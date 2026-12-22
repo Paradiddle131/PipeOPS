@@ -40,8 +40,9 @@ export function valuesOf(t: Tile, field: Field): string[] {
       n?.carries && 'shows more than its label',
       n?.stand_in && 'stand-in',
       !n?.owner && 'no owner',
-      !n?.description && 'no description',
-      t.stage !== 'source' && t.stage !== 'output' && !t.tests && 'no tests',
+      // what is withheld is not missing
+      !n?.restricted && !n?.description && 'no description',
+      !n?.restricted && t.stage !== 'source' && t.stage !== 'output' && !t.tests && 'no tests',
     ].filter((v): v is string => !!v);
   return [];
 }
