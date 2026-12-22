@@ -15,6 +15,7 @@ const shots = process.argv.includes('--shots') && process.argv[process.argv.inde
 if (shots) mkdirSync(shots, { recursive: true })
 // Painted text is not in the page, so keep what the last frame of each canvas wrote, in window pixels. A frame starts by filling the whole canvas.
 function listen() {
+  addEventListener('click', (e) => { const el = e.target.closest('button'), r = el?.getBoundingClientRect(); window.pressed = el && { el, x: r.x, y: r.y } }, true)
   const pen = CanvasRenderingContext2D.prototype, { fillText, fillRect } = pen
   window.painted = new Map()
   pen.fillRect = function (x, y, w, h) {

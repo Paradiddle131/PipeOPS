@@ -65,6 +65,11 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
     const r = el.getBoundingClientRect()
     if (Math.min(r.width, r.height) < 23.5) add('target-too-small', el, `${Math.round(r.width)}x${Math.round(r.height)}px, at least 24x24`)
   }
+  const { el: pressed, x: wasX, y: wasY } = window.pressed ?? {}
+  if (innerWidth > 600 && pressed?.isConnected && seen(pressed)) { // on a phone a sheet grows up from the bottom, and its handle with it
+    const r = pressed.getBoundingClientRect()
+    if (Math.hypot(r.x - wasX, r.y - wasY) > 8) add('pressed-control-moved', pressed, `jumped ${Math.round(r.x - wasX)}px across and ${Math.round(r.y - wasY)}px down when pressed`)
+  }
   for (const el of all) {
     if (getComputedStyle(el).cursor === 'pointer' && !el.closest(focusable) && !el.querySelector(':scope > input') && getComputedStyle(el.parentElement).cursor !== 'pointer') add('click-without-keyboard', el, 'looks clickable but cannot be reached with Tab')
   }
