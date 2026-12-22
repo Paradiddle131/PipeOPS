@@ -258,3 +258,17 @@ test('a reason next to the same one says only what is new', () => {
   expect(unlike(stopped('yellow'), stopped('green'))).toBe('wait[yellow]');
   expect(unlike('The disk is full', stopped('green'))).toBe('The disk is full');
 });
+
+test('a run that ended stays the same while another one goes on', () => {
+  const file = read<ListFile>('made-up-700/traces');
+  const [going, ended] = file.traces;
+  delete going.end;
+  going.status = 'running';
+  const known = new Map();
+  const at = Date.parse(going.start!) + 60_000;
+  const first = readRuns(file, at, known);
+  const second = readRuns(file, at + 5000, known);
+  const same = (id: string) => first.find((r) => r.id === id) === second.find((r) => r.id === id);
+  expect([same(ended.id), same(going.id)]).toEqual([true, false]);
+  expect(second.find((r) => r.id === going.id)!.end).toBe(at + 5000);
+});

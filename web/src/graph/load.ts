@@ -101,10 +101,17 @@ export function readGraph(
       restricted: !!e.restricted,
     });
   }
+  const busy = new Set(
+    runs
+      .flatMap((r) => (r.status === 'running' ? [...r.visits.values()] : []))
+      .filter((v) => v.status === 'running')
+      .map((v) => v.node),
+  );
   const view = connect('tables', tiles, links);
   for (const t of tiles) {
     t.fed = t.in.length;
     t.feeds = t.out.length;
+    t.busy = busy.has(t.key);
     t.seen =
       t.stage === 'source' &&
       t.status === 'unknown' &&

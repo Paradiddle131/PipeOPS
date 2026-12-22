@@ -57,6 +57,8 @@ import { Views } from './panels/Views.tsx';
 import { Strip } from './trace/Strip.tsx';
 import { timeline, walkAlong } from './trace/timeline.ts';
 import { StepCard } from './trace/Work.tsx';
+import { Following } from './live/Following.tsx';
+import { load, useLive } from './live/useLive.ts';
 import { useRuns } from './trace/useRuns.ts';
 
 interface Source {
@@ -64,6 +66,8 @@ interface Source {
   name: string;
   /** These are in a folder next to it. */
   runs?: true;
+  /** Somebody keeps it up to date. */
+  live?: true;
   columns?: true;
   values?: true;
   access?: true;
@@ -143,22 +147,27 @@ export function App() {
   }, []);
 
   const wanted = written.graph || sources[0]?.id;
+  const source = sources.find((s) => s.id === wanted);
+  const { live, last } = useLive(source?.live && wanted);
+  const known = sources.length > 0 && !(source?.live && !live);
+  const version = live?.files.graph;
   useEffect(() => {
     if (!wanted) return;
-    let current = true;
+    const path = `./graphs/${encodeURIComponent(wanted)}.json`;
     setProblem(null);
-    readJson<GraphFile>(`./graphs/${encodeURIComponent(wanted)}.json`).then(
+    if (version) return load<GraphFile>(path, version, (file) => setLoaded({ id: wanted, file: file! }));
+    let current = true;
+    readJson<GraphFile>(path).then(
       (file) => current && setLoaded({ id: wanted, file }),
       (e: Error) => current && setProblem(e.message),
     );
     return () => void (current = false);
-  }, [wanted]);
+  }, [wanted, version]);
 
-  const known = sources.length > 0;
-  const source = sources.find((s) => s.id === wanted);
-  const single = useRuns(source?.runs && wanted, written.column || written.value ? null : written.run);
+  const opens = written.column || written.value ? null : written.run;
+  const single = useRuns(known && source?.runs ? wanted : undefined, opens, live);
   const { runs, late, gaps, ready } = single;
-  const { access, ready: checked } = useAccess(source?.access && wanted);
+  const { access, ready: checked } = useAccess(known && source?.access ? wanted : undefined, live);
   // the runs know what will come late, and a map that opens before them would change under someone's eyes
   const all = useMemo(() => {
     if (!loaded || loaded.id !== wanted || !known || !ready || !checked) return undefined;
@@ -176,7 +185,7 @@ export function App() {
   }, [veiled]);
   const { domain, table, before, after } = place;
   const wantedRun = place.column || place.value ? null : place.run;
-  const { asked, columns, number } = useColumns(source, place.column, place.value);
+  const { asked, columns, number } = useColumns(source, place.column, place.value, live);
   const followed = number ? keyOf(number.asked.table, number.asked.column) : columns && place.column;
   /** The column on show, once what it is made of is known. */
   const column = followed && all?.byKey.has(partOf(followed)[0]) ? followed : null;
@@ -278,10 +287,14 @@ export function App() {
     ((hiding.length || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
       : slotsFor(largest, mapRoom(size));
+  /** What someone looks at keeps its order when there is news, and gets a new one when they look at something else. */
+  const looking = `${scope}|${sort}|${states}`;
+  const drawn = useRef<{ of: string; order: View['order'] }>({ of: '', order: undefined }).current;
   const build = useMemo(() => {
     if (!all) return null;
+    const kept = live && drawn.of === looking ? drawn.order : undefined;
     return (pinned: string[]) => {
-      const room: Room = { slots, opened: cells, first: filter, pinned };
+      const room: Room = { slots, opened: cells, first: filter, before: kept, pinned };
       if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
       if (follow) return followView(all, centre!, before, after, room);
       const arranged = { ...room, order: sort ? ORDERS[sort] : undefined };
@@ -295,6 +308,7 @@ export function App() {
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
   const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
   const map = useMemo(() => (lost ? build!([lost]) : plain), [build, plain, lost]);
+  useEffect(() => void (map && Object.assign(drawn, { of: looking, order: map.order })), [map]);
   const timed = useMemo(
     () =>
       along
@@ -541,7 +555,7 @@ export function App() {
             <LineageCanvas
               key={loaded!.id}
               name={loaded!.id}
-              {...{ view, all: along || !lanes ? all! : lanes, by, turned, inset, fitted }}
+              {...{ view, all: along || !lanes ? all! : lanes, news: all!, by, turned, inset, fitted }}
               {...{ lit: main.lit, hits: main.hits, selected: main.picked?.index ?? null }}
               scope={both ? `${run!.id} alone` : scope}
               time={both ? null : (timed?.picture ?? null)}
@@ -570,7 +584,7 @@ export function App() {
               <div className="half below" style={{ top: `${share * 100}%`, bottom: 0 }}>
                 <LineageCanvas
                   view={timed!.view}
-                  {...{ all: all!, turned, fitted, pointed }}
+                  {...{ all: all!, news: all!, turned, fitted, pointed }}
                   {...{ lit: below.lit, hits: below.hits, selected: below.picked?.index ?? null }}
                   scope={run!.id}
                   name={loaded!.id}
@@ -667,6 +681,7 @@ export function App() {
           />
         )}
         <span className="gap" />
+        {live && <Following {...{ live, last }} />}
         {all && !follow && !along && !column && !place.runs && (
           <Arrange
             by={inDomain ? null : by}

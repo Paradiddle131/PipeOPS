@@ -107,14 +107,20 @@ export class Painter {
   /**
    * Puts a new picture on screen, where every table travels from its old place to the new one. With `steady`, the
    * first table of that cell stays put on screen and the rest makes room around it. A layer keeps its corner, so that
-   * its name stays under the pointer. When `still`, nothing travels.
+   * its name stays under the pointer. When `still`, nothing travels. When `anchored`, the table nearest to the middle
+   * of the screen stays put.
    * A run along time starts at the `inset`, and the map comes back where it was.
    */
   show(
     view: View,
     picture: Picture,
     screen: { width: number; height: number },
-    { steady, still, inset }: { steady?: string; still?: boolean; inset: Inset },
+    {
+      steady,
+      still,
+      anchored,
+      inset,
+    }: { steady?: string; still?: boolean; anchored?: boolean; inset: Inset },
   ) {
     this.room = inset;
     this.all = extent(picture.boxes);
@@ -125,6 +131,7 @@ export class Painter {
     const from = new Map<number, Box>();
     let camera = old?.camera ?? { x: 0, y: 0, zoom: 1 };
     let stretch = 1;
+    let moved = false;
     if (time) {
       if (other) this.left = camera;
       const again = !other && old && (old.picture as TimePicture).trace.run.id === time.trace.run.id;
@@ -141,6 +148,13 @@ export class Painter {
         const was = corner(old.picture) ?? (first && old.boxes[old.view.byKey.get(first.key) ?? -1]);
         if (to && was) [shift.x, shift.y] = [to.x - was.x, to.y - was.y];
         camera = { ...camera, x: camera.x - shift.x * camera.zoom, y: camera.y - shift.y * camera.zoom };
+      }
+      const held = anchored && !time && !other ? this.nearest(old, view) : undefined;
+      if (held !== undefined) {
+        const [to, was] = [picture.boxes[view.byKey.get(old.view.tiles[held].key)!], old.boxes[held]];
+        [shift.x, shift.y] = [to.x - was.x, to.y - was.y];
+        camera = { ...camera, x: camera.x - shift.x * camera.zoom, y: camera.y - shift.y * camera.zoom };
+        moved = !!shift.x || !!shift.y;
       }
       for (const t of view.tiles) {
         // a table that was folded away comes out of the tile that stood for it
@@ -178,8 +192,16 @@ export class Painter {
     const { panes = new Map() } = window.lineage ?? {};
     window.lineage = { scene: this.scene, panes: panes.set(this.stage, this.scene) };
     if (time) this.hold(camera, stretch);
-    else if (steady || other) this.fly(camera, 0);
+    else if (steady || other || moved) this.fly(camera, 0);
     this.dirty = true;
+  }
+
+  /** The table in the middle of the screen that is also in the next picture. */
+  private nearest({ view, boxes, camera, width, height }: Scene, next: View): number | undefined {
+    const [x, y] = [(width / 2 - camera.x) / camera.zoom, (height / 2 - camera.y) / camera.zoom];
+    const far = (i: number) => Math.hypot(boxes[i].x - x, boxes[i].y - y);
+    const there = view.tiles.filter((t) => next.byKey.has(t.key)).map((t) => t.index);
+    return there.length ? there.reduce((a, b) => (far(b) < far(a) ? b : a)) : undefined;
   }
 
   /** Keeps a piece of the map on the screen, however far someone drags. */

@@ -2,8 +2,6 @@
 
 One map of an entire data platform: source systems, raw tables, dbt models, dashboards and delivered files.
 
-It joins what your tools report into one graph for the [canvas](web/README.md).
-
 ## Try it
 
 With [uv](https://docs.astral.sh/uv/), graph a made-up shop:
@@ -15,9 +13,17 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-Beside it are each column's origin and every run. `collector/src/pipeops/*.schema.json` describe them.
+`collector/src/pipeops/*.schema.json` describe the files.
 
 For your project, point `--dbt` at its `target` folder. `manifest.json` is enough.
+
+## Keep it live
+
+```sh
+pipeops live --dbt target --airflow http://airflow:8080 --serve 4300
+```
+
+`collect`, every few seconds. The built [canvas](web/README.md) follows, silent sources included.
 
 ## Follow one number
 
@@ -34,7 +40,7 @@ Only this command reads data, never writing personal values.
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, exposures |
 | OpenLineage events | loads from source systems, file deliveries |
-| Airflow's API | every try and wait: `pipeops airflow <url>`, then `--airflow` |
+| Airflow's API (`--airflow`) | every try and wait: saved by `pipeops airflow <url>` |
 | OpenTelemetry (`--otel`) | requests, queries, dbt's steps: exported files |
 | Kubernetes (`--pods`) | why pods waited or died: `kubectl get pods -w -o json`, then `events` |
 | Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog, BigQuery's `JOBS` |
@@ -49,14 +55,14 @@ Only this command reads data, never writing personal values.
 More in [pplk8s](examples/pplk8s/pipeops.yml).
 
 ```yaml
-stages: {landing: raw, reporting: mart} # your folder names, mapped to a stage
+stages: {landing: raw, reporting: mart} # your folders, their stage
 domains: {models/silver/sales: sales}   # by folder
 unlabelled: confidential                # tables nobody labelled
 late_after_hours: 26                    # without a schedule
 accounts: [loader]                      # pipelines, not readers
 
 systems:
-  - {id: crm, name: CRM, kind: saas, owner: Sales, address: "postgres://crm:5432"} # joins OpenLineage events
+  - {id: crm, name: CRM, kind: saas, owner: Sales, address: "postgres://crm:5432"} # joins events
   - {id: till, name: Shop till, feeds: [ds:raw.till_export]}
 consumers:
   - {id: agency, name: Mailing agency, reads: [exposure.corner_shop.file_mailing_list]}
@@ -66,13 +72,12 @@ consumers:
 
 Label models in dbt: `meta: {sensitivity: secret}`, or `public`, `internal` or `confidential`.
 Without a label, a table takes the strictest level it is built from.
-`collect` names what shows stricter values than its label admits.
+`collect` names tables showing more than their label admits.
 
 `--audience internal` writes a graph for people without clearance:
 
 - Confidential tables keep their name, owner and state, not their contents.
-- Secret tables disappear, also from other text. A path through them stays, marked
-  `restricted`.
+- Secret tables disappear, also from other text. Paths through them stay, `restricted`.
 
 Without it, the files hold everything, also who read what: never publish that. `pipeops log`
 shows what was made for whom.
