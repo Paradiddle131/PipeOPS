@@ -16,10 +16,10 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-Beside it are the runs and what each column is made of. `collector/src/pipeops/*.schema.json` describe the
-files.
+Beside it are what each column is made of and every run: why it failed, what took long, what will be
+late. `collector/src/pipeops/*.schema.json` describe the files.
 
-For your own project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
+For your project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
 
 ## Follow one number
 
@@ -27,8 +27,8 @@ For your own project, point `--dbt` at its `target` folder. Only `manifest.json`
 pipeops value ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
 ```
 
-With the options of `collect`, this goes back to the source rows of one number, the loads that brought them
-and, with `--repo`, the commits behind it. Only this command reads data, and never writes personal values.
+With the options of `collect`, this finds the source rows of a number, their loads and, with `--repo`, the
+commits behind it. Only this command reads data, and never writes personal values.
 
 ## What it reads
 
@@ -37,7 +37,7 @@ and, with `--repo`, the commits behind it. Only this command reads data, and nev
 | dbt files | models, tests, columns, results, owners, dashboards declared as exposures |
 | OpenLineage events | what runs outside dbt: loads from source systems, file deliveries |
 | Airflow's API | every task and try, and how long it waited: `pipeops airflow <url>`, then `--airflow` |
-| OpenTelemetry (`--otel`) | requests, queries and the steps of dbt, from the collector's file exporter |
+| OpenTelemetry (`--otel`) | requests, queries and dbt's steps, from the collector's file exporter |
 | Kubernetes (`--pods`) | what a pod waited for and why it died: `kubectl get pods,events -w -o json` |
 | `pipeops.yml` | what no tool reports, such as where a file goes after delivery |
 
@@ -66,7 +66,7 @@ Label a model with `meta: {sensitivity: secret}` in dbt. The levels are `public`
 `--audience internal` writes a graph for people without clearance:
 
 - Confidential tables keep their name, owner and state, and lose their contents.
-- Secret tables disappear, and so do their names in other text. A path through them stays as a link marked
+- Secret tables disappear, and so do their names in other text. A path through them stays, marked
   `restricted`.
 
 Without it, the file contains everything. Do not publish that.
