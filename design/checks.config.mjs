@@ -53,6 +53,7 @@ export default {
     follow: { path: '#graph=made-up-700', act: async (page) => page.mouse.dblclick(...await spot(page, 'failed')) },
     find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('orders') } },
     runs: { path: '#graph=made-up-700&runs=1' },
+    'runs-open': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.unfold').nth(1).click() },
     'run-on-map': { path: '#graph=made-up-700', act: (page) => failedRun(page) },
     'run-along-time': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&time=1') },
     'run-real': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.run').nth(5).click() },

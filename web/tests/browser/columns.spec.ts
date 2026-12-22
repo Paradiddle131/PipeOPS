@@ -73,7 +73,7 @@ test('from a table to one of its columns, on to another, and back to the map', a
   await page.mouse.click(x, y);
   await page.locator('.card').getByRole('button', { name: 'Follow' }).click();
   await expect(page.getByRole('region', { name: 'Open column' })).toContainText('gld_daily_sales');
-  await page.keyboard.press('Escape');
+  await page.goBack();
   await expect(page.getByRole('region', { name: 'Open column' })).toContainText('exp_net_sales_daily');
   await page.getByRole('button', { name: 'Close' }).last().click();
   await expect.poll(async () => (await tiles(page)).kind).toBe('lanes');

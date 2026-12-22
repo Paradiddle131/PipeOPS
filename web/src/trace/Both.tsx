@@ -19,6 +19,8 @@ interface Props {
 
 /** Between the map of a run and its time. At either end one of them has all of the screen. */
 export function Divider({ as, share, end, onShare }: Props) {
+  // what is left for the other half has to be worth looking at
+  const most = Math.min(MOST, (end - 170) / innerHeight);
   const at = as === 'map' ? end : as === 'time' ? START : share * innerHeight;
   return (
     <Grip
@@ -37,8 +39,8 @@ export function Divider({ as, share, end, onShare }: Props) {
       style={{ top: at }}
       onTo={(px) => {
         const next = px / innerHeight;
-        const way = px < innerHeight * LEAST * 0.5 ? 'time' : px > end - 48 && next > MOST ? 'map' : 'both';
-        onShare(way, Math.max(LEAST, Math.min(MOST, next)));
+        const way = px < innerHeight * LEAST * 0.5 ? 'time' : px > end - 48 && next > most ? 'map' : 'both';
+        onShare(way, Math.max(LEAST, Math.min(most, next)));
       }}
       onReset={() => onShare('both', EVEN)}
     />

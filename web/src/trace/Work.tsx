@@ -1,4 +1,5 @@
-import { X } from 'lucide-react';
+import { ChartGantt, Hourglass, X } from 'lucide-react';
+import { useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
 import type { Box } from '../canvas/layout.ts';
 import type { Status, Tile } from '../graph/types.ts';
@@ -130,8 +131,21 @@ export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: st
           </div>
         ))}
       </div>
-      {reason && <p className="reason">{reason}</p>}
+      {reason && <Reason text={reason} />}
     </>
+  );
+}
+
+const BRIEFLY = 90;
+/** Why it failed. What a program says at length is cut short until someone presses it. */
+function Reason({ text }: { text: string }) {
+  const [whole, setWhole] = useState(false);
+  if (text.length < BRIEFLY * 1.3) return <p className="reason">{text}</p>;
+  const short = `${text.slice(0, BRIEFLY).replace(/\s+\S*$/, '')}…`;
+  return (
+    <button className="reason" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+      {whole ? text : short}
+    </button>
   );
 }
 
@@ -147,19 +161,22 @@ export function StepCard({ trace, id, onClose }: { trace: Trace; id: string; onC
   return (
     <>
       <div className="head">
+        <span className="emblem step">
+          {span.kind === 'wait' ? <Hourglass size={26} /> : <ChartGantt size={26} />}
+        </span>
         <div>
           <h2>{span.name}</h2>
           <p className={span.status}>
             {span.start === undefined
-              ? RAN[span.status]
-              : `${RAN[span.status]} in ${took(span.end! - span.start)}`}
+              ? sentence(RAN[span.status])
+              : `${sentence(RAN[span.status])} in ${took(span.end! - span.start)}`}
           </p>
         </div>
         <button className="close" onClick={onClose} aria-label="Close">
           <X size={20} />
         </button>
       </div>
-      {reason && <p className="reason">{reason}</p>}
+      {reason && <Reason text={reason} />}
       {odd.map((text) => (
         <p className="facts" key={text}>
           {text}

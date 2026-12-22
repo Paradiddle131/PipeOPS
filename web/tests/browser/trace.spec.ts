@@ -5,7 +5,19 @@ const look = (page: Page) =>
   page.evaluate(() => {
     const { view, camera, selected, stretch, head, run } = window.lineage!.scene;
     const name = selected === null ? null : view.tiles[selected].name;
-    return { kind: view.kind, count: view.tiles.length, run: run?.run.name, name, stretch, head, ...camera };
+    // a camera that went and came back is off by less than anyone can see
+    const [x, y] = [Math.round(camera.x * 1000) / 1000, Math.round(camera.y * 1000) / 1000];
+    return {
+      ...camera,
+      x,
+      y,
+      kind: view.kind,
+      count: view.tiles.length,
+      run: run?.run.name,
+      name,
+      stretch,
+      head,
+    };
   });
 /** Where the first tile is that failed, or that has this key. */
 const spot = (page: Page, key?: string) =>
@@ -141,7 +153,7 @@ test('a press on the reason goes to the table where it began', async ({ page }) 
 
 test('all runs at a glance, and into one of them', async ({ page }) => {
   await open(page, '#graph=made-up-130');
-  await page.getByRole('button', { name: 'Runs', exact: true }).click();
+  await page.getByRole('button', { name: /^Runs/ }).click();
   const runs = page.getByRole('region', { name: 'Runs' });
   const count = await runs.locator('.run').count();
   await runs
@@ -243,9 +255,54 @@ test('the strip of a run pulls up into its time, and all the way is time alone',
   await expect.poll(async () => (await look(page)).kind).toBe('lanes');
 });
 
+test('a row of runs opens for large pictures, and folds again', async ({ page }) => {
+  await open(page, '#graph=made-up-130&runs=1');
+  const pictures = page.locator('.pipeline').first().locator('.run:not(.rest)');
+  const wide = async () => (await pictures.first().boundingBox())!.width;
+  const [before, count] = [await wide(), await pictures.count()];
+  const name = page.locator('.unfold').first();
+  await name.click();
+  expect(await wide()).toBeGreaterThan(before * 1.5);
+  expect(await pictures.count()).toBeGreaterThan(count);
+  await name.click();
+  expect(await wide()).toBeCloseTo(before, 0);
+});
+
+test('Escape closes one thing at a time, and opens nothing again', async ({ page }) => {
+  await open(page, '#graph=made-up-130&domain=Marketing');
+  const { x, y } = await spot(page);
+  await page.mouse.click(x, y);
+  await page.locator('.card .runs button').last().click();
+  await expect(page.getByRole('region', { name: 'Open run' })).toBeVisible();
+  await page.getByRole('button', { name: 'Time', exact: true }).click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  const there = () =>
+    page.evaluate(() => {
+      const q = new URLSearchParams(location.hash.slice(1));
+      return ['table', 'run', 'time', 'domain'].filter((k) => q.has(k)).join(' ');
+    });
+  expect(await there()).toBe('table run domain');
+  for (const left of ['run domain', 'domain', '', '']) {
+    await page.keyboard.press('Escape');
+    await expect.poll(there).toBe(left);
+  }
+});
+
+test('the canvas fills the screen after map and time together', async ({ page }) => {
+  const id = await openRun(page, 'made-up-130');
+  await open(page, `#graph=made-up-130&run=${id}&both=1`);
+  await page.getByRole('button', { name: 'Time', exact: true }).click();
+  const shape = () =>
+    page.locator('.stage canvas').evaluate((c: HTMLCanvasElement) => {
+      const { width, height } = c.getBoundingClientRect();
+      return c.width / c.height - width / height;
+    });
+  await expect.poll(shape).toBeCloseTo(0, 1);
+});
+
 test('a platform without runs has no way in', async ({ page }) => {
   await open(page, '#graph=corner-shop');
-  await expect(page.getByRole('button', { name: 'Runs', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Runs/ })).toHaveCount(0);
 });
 
 test.describe('on a phone', () => {
