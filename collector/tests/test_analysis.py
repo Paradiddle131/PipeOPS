@@ -6,6 +6,7 @@ from conftest import make_graph
 
 from pipeops.answers import add_answers
 from pipeops.audience import for_audience, traces_for_audience
+from pipeops.late import Habit
 from pipeops.traces import summarise
 
 START = datetime(2026, 12, 1, 5, tzinfo=UTC)
@@ -347,3 +348,10 @@ def test_a_pipeline_that_did_not_start_is_missed_but_not_on_its_days_off():
     late = answers(*weekdays, now=13 * DAY + 3600)[1]
     assert late[0]["text"] == "sales should have started 60 min ago"
     assert "expected" not in late[0]
+
+
+def test_a_pipeline_that_stopped_long_ago_is_due_at_its_next_turn():
+    day = 86400.0
+    weekdays = Habit([day * n for n in range(1, 20) if n % 7 not in (5, 6)])
+    assert weekdays.next(day * 18) == day * 21
+    assert weekdays.next(day * 60) == day * 61
