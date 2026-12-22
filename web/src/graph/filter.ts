@@ -11,6 +11,8 @@ export const FIELDS = [
   'level',
   'tag',
   'known',
+  'closed',
+  'reader',
   'text',
 ] as const;
 export type Field = (typeof FIELDS)[number];
@@ -21,8 +23,13 @@ export interface Rule {
   not?: true;
 }
 
+const HARM = ['shows more than its label', 'gives personal data'];
 const words = (text: string) => text.replace(/[_-]+/g, ' ');
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** A label someone gave is their decision. Without one, a table is as strict as what it is built from. */
+export const labelOf = ({ node: n }: Tile) =>
+  n!.sensitivity === 'unclassified' ? n!.sensitivity_inherited : n!.sensitivity;
 
 /** The values of one table in one field. */
 export function valuesOf(t: Tile, field: Field): string[] {
@@ -32,12 +39,14 @@ export function valuesOf(t: Tile, field: Field): string[] {
   if (field === 'stage') return [t.stage];
   if (field === 'kind') return [t.kind];
   if (field === 'owner') return n?.owner ? [n.owner] : [];
-  if (field === 'level')
-    return n ? [n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity] : [];
+  if (field === 'level') return n ? [labelOf(t)] : [];
+  if (field === 'closed') return t.access?.closed.map((c) => c.to) ?? [];
+  if (field === 'reader') return t.access?.reads.map((r) => r.who) ?? [];
   if (field === 'tag') return n?.tags ?? [];
   if (field === 'known')
     return [
-      n?.carries && 'shows more than its label',
+      n?.carries && HARM[0],
+      t.access?.gives.length && HARM[1],
       n?.stand_in && 'stand-in',
       n?.source_unknown && 'source not known',
       n?.reader_unknown && 'no known reader',
@@ -53,7 +62,15 @@ export function wordFor({ field, value }: Rule): string {
   if (field === 'status') return STATUS_LABEL[value as Tile['status']] ?? value;
   if (field === 'stage') return STAGE_LABEL[value as Tile['stage']] ?? value;
   if (field === 'known') return capital(value);
-  return field === 'text' || field === 'owner' ? value : capital(words(value));
+  return field === 'text' || field === 'owner' || field === 'reader' ? value : capital(words(value));
+}
+
+/** A rule as it reads on its own, and whether it has to be struck out to say the opposite. */
+export function saying(rule: Rule): { text: string; struck: boolean } {
+  const word = wordFor(rule);
+  if (rule.field === 'closed')
+    return { text: `${rule.not ? 'Open' : 'Closed'} to ${word.toLowerCase()}`, struck: false };
+  return { text: word, struck: !!rule.not };
 }
 
 const has = (t: Tile, { field, value }: Rule) =>
@@ -81,15 +98,25 @@ export interface Choice {
   count: number;
 }
 
-/** Every value in a field with its number of tables, the largest first, given what the other fields already ask. */
+/** Every value that tells the tables apart which the other fields leave, with their number, the largest first. */
 export function choices(all: View, rules: readonly Rule[], field: Field): Choice[] {
   const others = rules.filter((r) => r.field !== field);
+  const left = all.tiles.filter((t) => passes(t, others));
   const counts = new Map<string, number>();
-  for (const t of all.tiles)
-    if (passes(t, others)) for (const v of valuesOf(t, field)) counts.set(v, (counts.get(v) ?? 0) + 1);
+  for (const t of left) for (const v of valuesOf(t, field)) counts.set(v, (counts.get(v) ?? 0) + 1);
+  // what can harm someone comes before what is only untidy
+  const rank = (value: string) => Number(field === 'known' && !HARM.includes(value));
   return [...counts]
+    .filter(
+      ([value, count]) => count < left.length || rules.some((r) => r.field === field && r.value === value),
+    )
     .map(([value, count]) => ({ rule: { field, value }, count }))
-    .sort((a, b) => b.count - a.count || a.rule.value.localeCompare(b.rule.value));
+    .sort(
+      (a, b) =>
+        rank(a.rule.value) - rank(b.rule.value) ||
+        b.count - a.count ||
+        a.rule.value.localeCompare(b.rule.value),
+    );
 }
 
 /** Only the tables that pass. A path through tables that are left out stays, as one link that says so. */

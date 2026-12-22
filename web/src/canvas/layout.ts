@@ -78,7 +78,11 @@ export function layout(view: View, screen: Screen, chosen: Widths = {}): Picture
 /** About how wide a plate has to be for the whole name, with its icon, its marks and when it is due. */
 function fitting(t: Tile): number {
   if (t.more) return 0;
-  const marks = [t.status === 'failed' || t.status === 'stale', t.guarded, t.node?.stand_in];
+  const marks = [
+    t.status === 'failed' || t.status === 'stale',
+    t.guarded || t.node?.carries,
+    t.node?.stand_in,
+  ];
   return 53 + t.label.length * 11.4 + marks.filter(Boolean).length * 27 + (t.late?.expected ? 54 : 0);
 }
 

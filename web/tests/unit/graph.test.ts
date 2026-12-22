@@ -42,9 +42,16 @@ test('an unchecked source counts as seen once something loaded from it', () => {
   expect(graph([{ id: 'a', stage: 'source', status: 'unknown' }], []).tiles[0].seen).toBe(false);
 });
 
-test('a table is guarded by what it is built from, not only by its own label', () => {
-  const g = graph([{ id: 'a', stage: 'mart', sensitivity_inherited: 'secret' }], []);
-  expect(g.tiles[0].guarded).toBe(true);
+test('a label decides whether a table is guarded, and without one what it is built from does', () => {
+  const inherited = { stage: 'mart', sensitivity_inherited: 'secret' } as const;
+  const g = graph(
+    [
+      { id: 'a', ...inherited, sensitivity: 'unclassified' },
+      { id: 'b', ...inherited },
+    ],
+    [],
+  );
+  expect(g.tiles.map((t) => t.guarded)).toEqual([true, false]);
 });
 
 test('a loop does not hang the search for a path', () => {

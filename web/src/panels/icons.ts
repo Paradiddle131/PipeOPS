@@ -4,6 +4,8 @@ import {
   CircleDashed,
   CircleQuestionMark,
   Clock,
+  Eye,
+  EyeOff,
   Hourglass,
   Layers,
   Lock,
@@ -34,6 +36,8 @@ export const FIELD_ICON: Record<Field, LucideIcon> = {
   level: Lock,
   tag: Tag,
   known: CircleQuestionMark,
+  closed: EyeOff,
+  reader: Eye,
   text: TextCursorInput,
 };
 export const FIELD_WORD: Record<Field, string> = {
@@ -44,6 +48,8 @@ export const FIELD_WORD: Record<Field, string> = {
   kind: 'Kind',
   level: 'Label',
   tag: 'Tag',
-  known: 'Missing',
+  known: 'To check',
+  closed: 'Closed to',
+  reader: 'Read by',
   text: 'Name',
 };

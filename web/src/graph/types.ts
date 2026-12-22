@@ -1,3 +1,4 @@
+import type { Access } from '../access/types.ts';
 import type { Part } from '../columns/types.ts';
 import type { LateFile } from '../trace/types.ts';
 import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
@@ -99,7 +100,7 @@ export interface Tile {
   stage: Stage;
   domain: string;
   status: Status;
-  /** Confidential or secret, by its own label or by what it is built from. */
+  /** Confidential or secret by its label, or without one, by what it is built from. */
   guarded: boolean;
   tests: number;
   failedTests: number;
@@ -117,6 +118,8 @@ export interface Tile {
   in: number[];
   out: number[];
   node?: GraphNode;
+  /** Only there for those who may see everything. */
+  access?: Access;
   /** What its place in its group goes by, in a few letters. */
   say?: string;
   /** It will probably come later than usual. */

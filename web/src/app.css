@@ -501,6 +501,61 @@ select.pill {
   border: 1.5px solid var(--ink-2);
   background: none;
 }
+/* one line of the head of a card that can be pressed */
+.guard {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  margin: 1px 0 -4px -6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  color: var(--ink-2);
+  font-size: 15px;
+  text-align: start;
+}
+.guard:hover {
+  background: var(--line);
+}
+.readers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.readers > svg {
+  color: var(--ink-2);
+}
+.readers button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.readers button:hover {
+  border-color: var(--ink-2);
+}
+/* saw personal values */
+.readers .personal {
+  background: var(--line);
+  color: var(--ink);
+}
+/* took them out of the warehouse */
+.readers svg + svg,
+.readers button:not(:empty) > .lucide-download {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  padding: 1px;
+  border-radius: 4px;
+  background: var(--panel);
+}
 .beside {
   display: flex;
   align-items: flex-start;
@@ -932,7 +987,7 @@ select.pill {
     padding: 14px;
   }
   /* folded until someone pulls it up */
-  .card:not(.deep) :is(.beside, .columns, .work, .cells) {
+  .card:not(.deep) :is(.beside, .readers, .columns, .work, .cells) {
     display: none;
   }
   .runs {

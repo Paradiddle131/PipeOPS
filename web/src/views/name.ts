@@ -1,5 +1,5 @@
 import type { Place } from '../address.ts';
-import { fromText, wordFor } from '../graph/filter.ts';
+import { fromText, saying } from '../graph/filter.ts';
 import type { View } from '../graph/types.ts';
 
 const SORTED: Record<string, string> = {
@@ -19,7 +19,7 @@ export function nameFor(place: Place, all: View, run?: string): string {
     about && (column ? `${about}, ${column}` : place.follow ? `Around ${about}` : about),
     run && place.run && `run of ${run}`,
     place.domain,
-    ...rules.map((r) => (r.not ? `not ${wordFor(r)}` : wordFor(r))),
+    ...rules.map(saying).map(({ text, struck }) => (struck ? `not ${text}` : text)),
     LANES[place.by ?? ''],
     SORTED[place.sort ?? ''],
   ].filter(Boolean);

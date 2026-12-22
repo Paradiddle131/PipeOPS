@@ -5,7 +5,7 @@ Shows a `graph.json` from the [collector](../collector) as one map.
     npm ci
     npm run dev
 
-**Your own platform:** put the file in `public/graphs/` and add it to `public/graphs/index.json`, with `"runs"`, `"columns"` and `"values"` set to `true` for what is in the folder next to it. The two larger examples and their runs are invented by `scripts/`.
+**Your own platform:** put the file in `public/graphs/` and add it to `public/graphs/index.json`, with `"runs"`, `"columns"`, `"values"` and `"access"` set to `true` for what is in the folder next to it. `scripts/` invents the two larger examples.
 
 **Where things are**
 
@@ -13,8 +13,9 @@ Shows a `graph.json` from the [collector](../collector) as one map.
 - `src/canvas/`: `layout.ts` places the tiles and `paint.ts` draws them. Painted tiles keep 700 tables smooth.
 - `src/trace/`: runs. `timeline.ts` lays one along time; `past.ts` joins every run behind a table into one.
 - `src/columns/`: one column, or one number, back to its source. `path.ts` turns either into a view.
-- `src/panels/`: everything on top of the map. Every control sits in a `Hint`, which says more on hover, focus or a long press.
-- `src/design/`: colours and shapes. Change those to try another look.
+- `src/access/`, `src/views/`: who read what, and links that name no secret table.
+- `src/panels/`: everything on top of the map. Every control sits in a `Hint`.
+- `src/design/`: colours and shapes. Change them to try another look.
 - `src/address.ts`: the view is in the address, for example `#graph=corner-shop&table=<id>&follow=<id>`.
 
 **Checks:** `npm run check`, `npm test`, `npm run build`, `npm run e2e`. Browser tests read what is painted from `window.lineage.scene`.

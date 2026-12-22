@@ -1,8 +1,9 @@
-import { CircleDashed, FlaskConical, Lock } from 'lucide-react';
+import { CircleDashed, FlaskConical, Lock, LockOpen } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import { lateness, SURE } from '../trace/words.ts';
+import { labelOf } from '../graph/filter.ts';
 import { tidy } from '../graph/load.ts';
 import { ago } from './ago.ts';
 import { STATUS_ICON } from './icons.ts';
@@ -102,7 +103,13 @@ export function TableFacts({ tile }: { tile: Tile }) {
       {tile.guarded && (
         <span className="state">
           <Lock size={14} />
-          {node?.restricted ? 'Contents hidden' : node?.sensitivity_inherited}
+          {node?.restricted ? 'Contents hidden' : labelOf(tile)}
+        </span>
+      )}
+      {node?.carries && (
+        <span className="state">
+          <LockOpen size={14} />
+          Shows more than its label says
         </span>
       )}
     </>

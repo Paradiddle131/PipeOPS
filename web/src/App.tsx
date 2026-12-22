@@ -1,5 +1,6 @@
 import { ArrowLeft, ChartGantt, ChevronsUpDown, Maximize, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAccess, withAccess } from './access/useAccess.ts';
 import { usePlace, type As } from './address.ts';
 import type { Painter } from './canvas/Painter.ts';
 import { rowsFor, slotsFor, type Screen } from './canvas/layout.ts';
@@ -66,6 +67,7 @@ interface Source {
   runs?: true;
   columns?: true;
   values?: true;
+  access?: true;
 }
 interface Chosen {
   all: View | undefined;
@@ -159,11 +161,13 @@ export function App() {
   const source = sources.find((s) => s.id === wanted);
   const single = useRuns(source?.runs && wanted, written.column || written.value ? null : written.run);
   const { runs, late, ready } = single;
+  const { access, ready: checked } = useAccess(source?.access && wanted);
   // the runs know what will come late, and a map that opens before them would change under someone's eyes
-  const all = useMemo(
-    () => (loaded && loaded.id === wanted && known && ready ? readGraph(loaded.file, late, runs) : undefined),
-    [loaded, wanted, known, ready, late, runs],
-  );
+  const all = useMemo(() => {
+    if (!loaded || loaded.id !== wanted || !known || !ready || !checked) return undefined;
+    const graph = readGraph(loaded.file, late, runs);
+    return access ? withAccess(graph, access) : graph;
+  }, [loaded, wanted, known, ready, late, runs, access, checked]);
   const veiled = useMemo(() => all && veil(all), [all]);
   /** Where someone is, with codes turned back into the tables they stand for. */
   const place = useMemo(() => veiled?.find(written) ?? written, [veiled, written]);
@@ -742,6 +746,7 @@ export function App() {
                   : null
               }
               onNumber={(id) => go({ value: id, column: null, table: null }, true)}
+              onReader={(who) => show([{ field: 'reader', value: who }])}
               onHold={showHold}
               onShowRun={run && !wide ? () => pick(null) : null}
               onStep={(key) => go(select(key))}

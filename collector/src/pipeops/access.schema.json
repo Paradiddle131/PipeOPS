@@ -146,6 +146,40 @@
         ],
         "additionalProperties": false
       }
+    },
+    "closed": {
+      "type": "object",
+      "description": "What each narrower audience can't open",
+      "propertyNames": {
+        "enum": [
+          "public",
+          "internal",
+          "confidential"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Those of them it doesn't know about"
+          }
+        },
+        "required": [
+          "tables",
+          "hidden"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
@@ -155,7 +189,8 @@
     "audience",
     "given",
     "reads",
-    "unclear"
+    "unclear",
+    "closed"
   ],
   "additionalProperties": false
 }
