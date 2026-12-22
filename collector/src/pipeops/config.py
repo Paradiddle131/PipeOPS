@@ -1,0 +1,65 @@
+"""pipeops.yml: what no tool reports, and how this platform names its layers."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .graph import SENSITIVITY
+
+STAGES = ("source", "raw", "staging", "intermediate", "mart", "output")
+
+DEFAULT_STAGES = {
+    "raw": "raw",
+    "bronze": "staging",
+    "staging": "staging",
+    "snapshots": "staging",
+    "silver": "intermediate",
+    "intermediate": "intermediate",
+    "gold": "mart",
+    "marts": "mart",
+}
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass
+class Config:
+    stages: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_STAGES))
+    domains: dict[str, str] = field(default_factory=dict)
+    unlabelled: str = "confidential"
+    late_after_hours: float = 26
+    systems: list[dict[str, Any]] = field(default_factory=list)
+    consumers: list[dict[str, Any]] = field(default_factory=list)
+
+    @classmethod
+    def load(cls, path: Path | None) -> "Config":
+        if path is None:
+            return cls()
+        raw = yaml.safe_load(path.read_text()) or {}
+        unknown = set(raw) - set(cls.__dataclass_fields__)
+        if unknown:
+            raise ConfigError(f"{path}: unknown settings: {', '.join(sorted(unknown))}")
+        config = cls(**{**raw, "stages": {**DEFAULT_STAGES, **raw.get("stages", {})}})
+        config.check(path)
+        return config
+
+    def check(self, path: Path) -> None:
+        for layer, stage in self.stages.items():
+            if stage not in STAGES:
+                raise ConfigError(f"{path}: layer {layer} has stage {stage}; use one of {', '.join(STAGES)}")
+        if self.unlabelled not in SENSITIVITY:
+            raise ConfigError(f"{path}: unlabelled must be one of {', '.join(SENSITIVITY)}")
+        for entry in self.systems + self.consumers:
+            if "id" not in entry or "name" not in entry:
+                raise ConfigError(f"{path}: every system and consumer needs an id and a name: {entry}")
+            if entry.get("sensitivity", "public") not in SENSITIVITY:
+                raise ConfigError(f"{path}: {entry['id']} has an unknown sensitivity: {entry['sensitivity']}")
+
+    def domain_of(self, file: str | None) -> str | None:
+        """The domain of the longest folder in `domains` that holds this file."""
+        folders = [f for f in self.domains if file and file.startswith(f.rstrip("/") + "/")]
+        return self.domains[max(folders, key=len)] if folders else None

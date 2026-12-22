@@ -1,0 +1,17 @@
+name: docs
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  word-budgets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git clone -q https://github.com/Paradiddle131/loadout "$RUNNER_TEMP/loadout"
+      - run: git -C "$RUNNER_TEMP/loadout" checkout -q 1c1626a7dab3cd4c88d7d46670aa53a85fec653b
+      - run: python3 "$RUNNER_TEMP/loadout/bin/check-word-budgets" --base origin/main

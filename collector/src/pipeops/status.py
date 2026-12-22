@@ -1,0 +1,100 @@
+"""Decide what state everything is in, following the direction the data flows."""
+
+import re
+from datetime import datetime, timedelta
+from typing import Any
+
+from croniter import croniter
+
+from .config import Config
+from .graph import SENSITIVITY, Graph, parse_time
+from .openlineage import Job
+
+WORST = ("failed", "blocked", "stale")
+
+
+def flow_order(graph: Graph) -> list[str]:
+    """Parents before children. Tables that feed each other in a loop come last."""
+    waiting = {at: len(parents) for at, parents in graph.parents().items()}
+    children: dict[str, list[str]] = {at: [] for at in graph.nodes}
+    for source, target in graph.edges:
+        children[source].append(target)
+    order = [at for at, count in waiting.items() if count == 0]
+    for at in order:  # The list grows while it is read.
+        for child in children[at]:
+            waiting[child] -= 1
+            if waiting[child] == 0:
+                order.append(child)
+    placed = set(order)
+    return order + [at for at in graph.nodes if at not in placed]
+
+
+def apply(graph: Graph, jobs: list[Job], config: Config, now: datetime) -> None:
+    # dbt reports its own results better than its OpenLineage wrapper does, so only other jobs count here.
+    wrote = {o: job for job in jobs if job.integration != "DBT" for o in job.outputs}
+    parents = graph.parents()
+    for at in flow_order(graph):
+        node = graph.nodes[at]
+        above = [graph.nodes[p] for p in parents[at]]
+        _set_status(node, wrote.get(at), {p.get("status") for p in above}, config, now)
+        node["job"] = next((j for p in parents[at] if (j := graph.edges[p, at].get("job"))), None)
+        node["knowledge"] = node.get("knowledge") or ("full" if node.get("description") else "partial")
+        node["little_known"] = node["knowledge"] == "unknown"
+        states = {s for p in above for s in (p.get("status"), p.get("upstream_status"))}
+        node["upstream_status"] = next((s for s in WORST if s in states), "ok" if above else None)
+        _set_sensitivity(node, above, config)
+
+
+def _set_status(
+    node: dict[str, Any], job: Job | None, above: set[str | None], config: Config, now: datetime
+) -> None:
+    run, freshness = node.get("run") or {}, node.get("freshness") or {}
+    success = node.get("last_success")
+    if not success and job and job.state == "COMPLETE":
+        success = {"at": job.end}
+    output = node["stage"] == "output"
+
+    status, reason = "unknown", None
+    if run.get("state") in ("error", "fail"):
+        status, reason = "failed", _short(run.get("message"))
+    elif node.get("tests_failed"):
+        status, reason = "failed", f"{node['tests_failed']} of {node['tests_run']} tests failed"
+    elif job and job.state == "FAIL":
+        status, reason = "failed", _short(job.error) or f"{job.name} failed"
+    elif run.get("state") == "skipped":
+        status, reason = "blocked", "waiting on a failure upstream"
+    elif freshness.get("state") in ("warn", "error"):
+        status, reason = "stale", f"last loaded {freshness['loaded_at']}"
+    elif success and parse_time(success["at"]) < _due(node, config, now):
+        status, reason = "stale", f"last built {success['at']}"
+    elif output and above & {"failed", "blocked"}:
+        status, reason = "blocked", "reads something that failed"
+    elif output and "stale" in above:
+        status, reason = "stale", "reads something late"
+    elif success or freshness.get("state") == "pass" or (output and above == {"ok"}):
+        status = "ok"
+
+    node["status"], node["status_reason"] = status, reason
+    node["last_run_at"] = run.get("at") or (job.end if job else None) or freshness.get("loaded_at")
+    node["duration_s"] = run.get("duration_s")
+    rows = (success or {}).get("rows")
+    if isinstance(rows, int) and rows > 0:  # Some adapters say -1, or 0 for a view.
+        node["rows"] = rows
+
+
+def _due(node: dict[str, Any], config: Config, now: datetime) -> datetime:
+    if node.get("schedule"):
+        return croniter(node["schedule"], now).get_prev(datetime)
+    return now - timedelta(hours=config.late_after_hours)
+
+
+def _short(message: str | None) -> str | None:
+    return re.sub(r"\s+", " ", message or "").strip()[:200] or None
+
+
+def _set_sensitivity(node: dict[str, Any], above: list[dict[str, Any]], config: Config) -> None:
+    """Keep the label someone gave, and note the strictest level among it and everything it is built from."""
+    built_from = [p["sensitivity_inherited"] for p in above if "sensitivity_inherited" in p]
+    own = node.get("sensitivity") if node.get("sensitivity") in SENSITIVITY else None
+    node["sensitivity"] = own or "unclassified"
+    node["sensitivity_inherited"] = max([own or config.unlabelled, *built_from], key=SENSITIVITY.__getitem__)

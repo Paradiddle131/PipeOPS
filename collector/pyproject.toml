@@ -1,0 +1,29 @@
+[project]
+name = "pipeops"
+version = "0.1.0"
+description = "Merge dbt files, OpenLineage events and a hand-written file into one lineage graph"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6", "croniter>=2", "jsonschema>=4.20"]
+
+[project.scripts]
+pipeops = "pipeops.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pipeops"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

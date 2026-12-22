@@ -1,0 +1,164 @@
+"""Read a dbt target folder: manifest.json, and catalog.json, sources.json and run results when present."""
+
+import json
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+from .config import Config
+from .graph import Graph, parse_time, table_address, uri_address
+
+TABLES = ("model", "seed", "snapshot")
+STAGE_NAMES = ("raw", "staging", "intermediate", "mart")
+
+
+def _load(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def _meta(item: dict[str, Any]) -> dict[str, Any]:
+    """dbt moved meta into config; older files still have it at the top."""
+    return {**(item.get("meta") or {}), **((item.get("config") or {}).get("meta") or {})}
+
+
+class Runs:
+    """The latest result of every model and test, over any number of run_results.json files."""
+
+    def __init__(self, files: list[Path]):
+        self.last: dict[str, dict] = {}
+        self.last_success: dict[str, dict] = {}
+        self.history: dict[str, list[dict]] = defaultdict(list)
+        documents = [json.loads(f.read_text()) for f in files]
+        for doc in sorted(documents, key=lambda d: parse_time(d["metadata"]["generated_at"])):
+            for result in doc["results"]:
+                self._add(result, doc["metadata"]["generated_at"])
+
+    def _add(self, result: dict[str, Any], generated_at: str) -> None:
+        finished = (t["completed_at"] for t in reversed(result["timing"]) if t.get("completed_at"))
+        run = {
+            "state": result["status"],
+            "at": next(finished, generated_at),
+            "duration_s": round(result["execution_time"], 2),
+            "rows": (result.get("adapter_response") or {}).get("rows_affected"),
+            "message": result.get("message"),
+        }
+        node = result["unique_id"]
+        self.last[node] = run
+        if run["state"] == "success":
+            self.last_success[node] = run
+        self.history[node].append({"at": run["at"], "state": run["state"], "duration_s": run["duration_s"]})
+
+
+def _columns(item: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, Any]]:
+    """Names and types from the warehouse, descriptions from the project."""
+    columns = {
+        name.lower(): {"name": name.lower(), "type": c["type"]}
+        for name, c in catalog.get("columns", {}).items()
+        if not name.startswith("_")
+    }
+    for name, declared in item.get("columns", {}).items():
+        column = columns.setdefault(name.lower(), {"name": name.lower()})
+        for key, value in (("description", declared.get("description")), ("pii", _meta(declared).get("pii"))):
+            if value:
+                column[key] = value
+    return list(columns.values())
+
+
+def _table(key: str, item: dict[str, Any], config: Config) -> dict[str, Any]:
+    source = item["resource_type"] == "source"
+    meta, settings, tags = _meta(item), item.get("config") or {}, item.get("tags") or []
+    if source:
+        layer = "raw"
+    elif item["resource_type"] == "snapshot":
+        layer = "snapshots"
+    else:  # [project, folder, ..., name]; a model at the top of the project has no folder.
+        layer = item["fqn"][1] if len(item["fqn"]) > 2 else "models"
+    file = None if source else item["original_file_path"]
+    return {
+        "dbt_id": key,
+        "name": item["name"],
+        "kind": "table" if source else item["resource_type"],
+        "stage": meta.get("stage") if meta.get("stage") in STAGE_NAMES else config.stages.get(layer, "mart"),
+        "layer": layer,
+        "domain": meta.get("domain")
+        or config.domain_of(file)
+        or next((t for t in tags if t not in config.stages), None)
+        or settings.get("group")
+        or (item["source_name"] if source else None),
+        "owner": meta.get("owner") or settings.get("group"),
+        "sensitivity": meta.get("sensitivity"),
+        "description": item.get("description") or None,
+        "materialized": settings.get("materialized"),
+        "tags": tags,
+        "file": file,
+        "seen_by": ["dbt"],
+    }
+
+
+def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
+    manifest = json.loads((target / "manifest.json").read_text())
+    catalog = _load(target / "catalog.json")
+    described = {**catalog.get("nodes", {}), **catalog.get("sources", {})}
+    freshness = {r["unique_id"]: r for r in _load(target / "sources.json").get("results", [])}
+    runs = Runs(run_files)
+
+    tests = defaultdict(list)
+    for key, item in manifest["nodes"].items():
+        if item["resource_type"] == "test":
+            parents = item["depends_on"]["nodes"]
+            tests[item.get("attached_node") or (parents[-1] if parents else None)].append(key)
+
+    graph, address = Graph(), {}
+    tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in TABLES}
+    for key, item in {**tables, **manifest["sources"]}.items():
+        source = item["resource_type"] == "source"
+        at = table_address(item["database"], item["schema"], item["identifier"] if source else item["alias"])
+        address[key] = at
+        if at in graph.nodes:  # A model read back as a source is one table, and the model knows more.
+            continue
+        node = {"id": at, **_table(key, item, config), "columns": _columns(item, described.get(key, {}))}
+        checked = [runs.last[t] for t in tests[key] if t in runs.last]
+        node |= {
+            "run": runs.last.get(key),
+            "last_success": runs.last_success.get(key),
+            "history": runs.history.get(key),
+            "tests_defined": len(tests[key]),
+            "tests_run": len(checked),
+            "tests_failed": sum(t["state"] in ("fail", "error") for t in checked),
+            "tests_warned": sum(t["state"] == "warn" for t in checked),
+        }
+        if key in freshness:
+            result = freshness[key]
+            node["freshness"] = {"state": result["status"], "loaded_at": result.get("max_loaded_at")}
+        if source:
+            documented = any(c.get("description") for c in node["columns"])
+            node["knowledge"] = "unknown" if not node["description"] else "full" if documented else "partial"
+        graph.nodes[at] = node
+
+    for key, item in manifest.get("exposures", {}).items():
+        meta, target_uri = _meta(item), (_meta(item).get("target") or {}).get("uri")
+        address[key] = uri_address(target_uri) if target_uri else key
+        graph.nodes[address[key]] = {
+            "id": address[key],
+            "dbt_id": key,
+            "name": item.get("label") or item["name"],
+            "kind": meta.get("kind") or item["type"],
+            "stage": "output",
+            "layer": "exposure",
+            "domain": meta.get("domain"),
+            "owner": item["owner"].get("name"),
+            "sensitivity": meta.get("sensitivity"),
+            "url": item.get("url"),
+            "description": item.get("description") or None,
+            "tool": meta.get("tool"),
+            "target": meta.get("target"),
+            "schedule": meta.get("schedule"),
+            "columns": [],
+            "seen_by": ["dbt"],
+        }
+
+    for key, item in {**tables, **manifest.get("exposures", {})}.items():
+        for parent in item.get("depends_on", {}).get("nodes", []):
+            if parent in address:
+                graph.link(address[parent], address[key], ["dbt"])
+    return graph

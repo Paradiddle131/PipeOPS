@@ -1,0 +1,372 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PipeOPS graph",
+  "description": "The contract between the collector and the canvas.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "platform": {
+      "type": "string"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "audience": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "secret"
+      ]
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "by_stage": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "by_status": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "by_sensitivity": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The address of the table or file, the same in every tool"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "model, seed, snapshot, table, dashboard, file_delivery, database, saas, bucket and so on"
+          },
+          "stage": {
+            "enum": [
+              "source",
+              "raw",
+              "staging",
+              "intermediate",
+              "mart",
+              "output"
+            ]
+          },
+          "layer": {
+            "type": "string",
+            "description": "The platform's own word for the stage, such as bronze"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Missing when nothing says which domain it belongs to"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failed",
+              "blocked",
+              "stale",
+              "unknown"
+            ]
+          },
+          "status_reason": {
+            "type": "string"
+          },
+          "upstream_status": {
+            "enum": [
+              "ok",
+              "failed",
+              "blocked",
+              "stale"
+            ],
+            "description": "The worst state anywhere before it"
+          },
+          "last_run_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_s": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "job": {
+            "type": "string",
+            "description": "The job that writes it"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "duration_s": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "at",
+                "state"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every run in the files given, oldest first"
+          },
+          "tests_defined": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tests_run": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tests_failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tests_warned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "freshness": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string"
+              },
+              "loaded_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "sensitivity": {
+            "enum": [
+              "public",
+              "internal",
+              "confidential",
+              "secret",
+              "unclassified"
+            ],
+            "description": "The label someone gave it"
+          },
+          "sensitivity_inherited": {
+            "enum": [
+              "public",
+              "internal",
+              "confidential",
+              "secret"
+            ],
+            "description": "The strictest level among itself and everything it is built from"
+          },
+          "restricted": {
+            "const": true,
+            "description": "The audience may know it exists, not what is in it"
+          },
+          "knowledge": {
+            "enum": [
+              "full",
+              "partial",
+              "unknown"
+            ]
+          },
+          "little_known": {
+            "type": "boolean"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": "string"
+                },
+                "pii": {}
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "materialized": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "dbt_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "target": {
+            "type": "object"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string",
+            "description": "The id of the system that holds this dataset"
+          },
+          "seen_by": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "dbt",
+                "openlineage",
+                "yaml"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "stage",
+          "status",
+          "sensitivity",
+          "sensitivity_inherited",
+          "columns"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "seen_by": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "dbt",
+                "openlineage",
+                "yaml"
+              ]
+            }
+          },
+          "job": {
+            "type": "string"
+          },
+          "restricted": {
+            "const": true,
+            "description": "The path runs through something this audience may not know about"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "seen_by"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "column_edges": {
+      "type": "array",
+      "description": "[from table, from column, to table, to column]",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 4,
+        "maxItems": 4
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "platform",
+    "generated_at",
+    "audience",
+    "counts",
+    "nodes",
+    "edges",
+    "column_edges"
+  ],
+  "additionalProperties": false
+}
