@@ -49,7 +49,9 @@ class Step:
     @property
     def released_by(self) -> "Step | None":
         known = [
-            s for s in (*self.before, self.same_worker) if s and s.end is not None and s.start < self.start
+            s
+            for s in (*self.before, self.same_worker)
+            if s and s.seconds is not None and s.start < self.start
         ]
         return max(known, key=lambda s: s.end, default=None)
 
@@ -241,7 +243,7 @@ class Replay:
         """Whichever step is ready takes the next free thread, in the order of the night itself."""
         ran = sorted(ran, key=lambda s: s.start)
         began = self.start[whole]
-        needs = {s: [b for b in s.before if b.end is not None and b.start < s.start] for s in ran}
+        needs = {s: [b for b in s.before if b.seconds is not None and b.start < s.start] for s in ran}
         waiting = {s: len(needs[s]) for s in ran}
         then = defaultdict(list)
         for step in ran:
