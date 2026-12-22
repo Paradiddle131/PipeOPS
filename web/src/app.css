@@ -835,6 +835,14 @@ select.pill {
   }
   .which {
     flex: 1;
+    min-width: 0;
+    padding-right: 0;
+  }
+  .which span {
+    white-space: normal;
+  }
+  .strip .step {
+    width: 32px;
   }
   .wall {
     order: 1;
