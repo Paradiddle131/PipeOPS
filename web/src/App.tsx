@@ -382,6 +382,7 @@ export function App() {
           <div className="half" style={{ top: 0, bottom: both ? `${(1 - share) * 100}%` : 0 }}>
             <LineageCanvas
               key={loaded!.id}
+              name={loaded!.id}
               {...{ view, all: all!, turned, inset, fitted }}
               {...{ lit: main.lit, hits: main.hits, selected: main.picked?.index ?? null }}
               scope={both ? `${run!.id} alone` : scope}
@@ -404,6 +405,7 @@ export function App() {
                   {...{ all: all!, turned, fitted, pointed }}
                   {...{ lit: below.lit, hits: below.hits, selected: below.picked?.index ?? null }}
                   scope={run!.id}
+                  name={loaded!.id}
                   time={timed!.picture}
                   run={onMap}
                   inset={insetBelow}
@@ -536,10 +538,11 @@ export function App() {
           tip="Drag wider to see what is before and after it"
           axis="x"
           className="edge"
-          at={innerWidth - 12 - cardWide}
-          range={[innerWidth - 12 - Math.min(680, innerWidth * 0.6), innerWidth - 12 - 260]}
+          at={cardWide}
+          range={[260, Math.min(680, innerWidth * 0.6)]}
+          scale={() => -1}
           style={{ right: cardWide, height: cardHigh }}
-          onTo={(px) => setCardWide(innerWidth - 12 - px)}
+          onTo={setCardWide}
           onReset={() => setCardWide(CARD)}
         />
       )}

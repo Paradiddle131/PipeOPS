@@ -95,7 +95,8 @@ main,
   pointer-events: none;
 }
 .lanes,
-.stages {
+.stages,
+.edges {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -345,6 +346,15 @@ select.pill {
 .grip.y::after {
   width: 54px;
   height: 7px;
+}
+/* the right edge of a layer, beside its name */
+.edges .grip {
+  height: 28px;
+  pointer-events: auto;
+}
+.edges .grip::after {
+  width: 4px;
+  height: 18px;
 }
 .edge {
   top: calc(66px + var(--safe-top));

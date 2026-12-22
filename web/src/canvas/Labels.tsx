@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { STAGE_LABEL, STAGES, type View } from '../graph/types.ts';
+import { STAGE_LABEL, STAGES, type Stage, type View } from '../graph/types.ts';
+import { Grip } from '../panels/Grip.tsx';
 import { Hint } from '../panels/Hint.tsx';
 import { Counts } from '../panels/Tips.tsx';
 import type { Picture } from './layout.ts';
@@ -17,13 +18,16 @@ interface Props {
   low: number;
   onDomain: (domain: string) => void;
   onStage: (column: number) => void;
+  /** Without a width the stage is as wide as it is by itself. */
+  onWidth: (stage: Stage, width?: number) => void;
 }
 const LANE_WIDTH = 116;
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
-export function Labels({ all, view, picture, painter, top, low, onDomain, onStage }: Props) {
+export function Labels({ all, view, picture, painter, top, low, onDomain, onStage, onWidth }: Props) {
   const lanes = useRef<HTMLDivElement>(null);
   const stages = useRef<HTMLDivElement>(null);
+  const edges = useRef<HTMLDivElement>(null);
   const { vertical } = picture;
   const row = picture.lanes.length && vertical ? 40 : 0;
 
@@ -59,7 +63,9 @@ export function Labels({ all, view, picture, painter, top, low, onDomain, onStag
         const high = Math.max(above, top - 24);
         el.classList.toggle('stuck', high > above + 14);
         const free = Math.min(bottom - (far ? 10 : 40), low ? height - low - 26 : height);
-        place(el, Math.max(x, 2), high, high < free && right > 50 && x < width - 20);
+        const seen = high < free && right > 50 && x < width - 20;
+        place(el, Math.max(x, 2), high, seen);
+        place(edges.current?.children[i], right - 12, high + 1, seen && right < width);
       });
     });
   }, [painter, picture, top, low]);
@@ -116,6 +122,29 @@ export function Labels({ all, view, picture, painter, top, low, onDomain, onStag
             </Hint>
           );
         })}
+      </div>
+      <div className="edges" ref={edges}>
+        {picture.layers?.map(({ stage, width, beside, fits }) => (
+          <Grip
+            key={stage}
+            name={`Width of ${STAGE_LABEL[stage]}`}
+            tip={
+              <>
+                <b>Drag to give its names more room</b>
+                <small>
+                  {width === fits ? 'Press twice for its usual width' : 'Press twice to fit them all'}
+                </small>
+              </>
+            }
+            axis="x"
+            className=""
+            at={width}
+            range={[150, 640]}
+            scale={() => beside * painter.camera.zoom}
+            onTo={(width) => onWidth(stage, width)}
+            onReset={() => onWidth(stage, width === fits ? undefined : fits)}
+          />
+        ))}
       </div>
     </>
   );

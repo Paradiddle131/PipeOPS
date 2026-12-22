@@ -372,6 +372,33 @@ test('a stand-in says what is not real about it', async ({ page }) => {
   await expect(page.locator('.tip')).toContainText('No shop exists.');
 });
 
+test('a layer drags wider, and two presses fit its names', async ({ page }) => {
+  await page.goto('/#graph=pplk8s');
+  await page.waitForFunction(() => window.lineage);
+  const box = (name: string) =>
+    page.evaluate((name) => {
+      const { view, boxes, camera } = window.lineage!.scene;
+      const { x, width } = boxes[view.tiles.find((t) => t.name === name)!.index];
+      return { left: (x - width / 2) * camera.zoom + camera.x, width: width * camera.zoom };
+    }, name);
+  const [layer, before, after] = ['brz_synthetic_orders', 'synthetic_orders', 'slv_orders'];
+  const was = { layer: await box(layer), before: await box(before), after: await box(after) };
+  const edge = page.getByRole('separator', { name: 'Width of Bronze' });
+  const { x, y, width, height } = (await edge.boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 + 60, y + height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await box(layer)).width).toBeCloseTo(was.layer.width + 60, 0);
+  expect((await box(layer)).left).toBeCloseTo(was.layer.left, 0);
+  expect((await box(before)).left).toBeCloseTo(was.before.left, 0);
+  expect((await box(after)).left).toBeCloseTo(was.after.left + 60, 0);
+  await page.reload();
+  await expect.poll(async () => (await box(layer)).width).toBeCloseTo(was.layer.width + 60, 0);
+  await edge.dblclick();
+  await expect.poll(async () => (await box(layer)).width).toBeLessThan(was.layer.width + 40);
+});
+
 test('a wider card shows what is before and after, and stays that wide', async ({ page }) => {
   await page.goto('/#graph=pplk8s&table=warehouse.silver.orders');
   const card = page.locator('.card');

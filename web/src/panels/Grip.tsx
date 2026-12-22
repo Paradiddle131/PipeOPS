@@ -6,22 +6,24 @@ interface Props {
   tip: ReactNode;
   /** The way it moves. */
   axis: 'x' | 'y';
-  /** Where the edge is in the window, and between which places it can go. */
+  /** The size it sets, and between which sizes that can go. */
   at: number;
   range: [least: number, most: number];
+  /** How many pixels the edge moves for one more. Below zero when it grows the other way. */
+  scale?: () => number;
   className: string;
   style?: React.CSSProperties;
-  onTo: (px: number) => void;
+  onTo: (size: number) => void;
   /** Two presses. */
   onReset: () => void;
 }
 
 /** An edge that can be dragged, or moved with the arrow keys. */
-export function Grip({ name, tip, axis, at, range, className, style, onTo, onReset }: Props) {
-  /** How far from its middle it was taken, so that it does not jump to the pointer. */
-  const held = useRef(0);
+export function Grip(props: Props) {
+  const { name, tip, axis, at, range, scale = () => 1, className, style, onTo, onReset } = props;
+  const held = useRef({ px: 0, at, scale: 1 });
   const [least, most] = range;
-  const to = (px: number) => onTo(Math.max(least, Math.min(most, px)));
+  const to = (size: number) => onTo(Math.max(least, Math.min(most, size)));
   const of = (e: React.PointerEvent) => (axis === 'x' ? e.clientX : e.clientY);
   const keys: Record<string, number> =
     axis === 'x' ? { ArrowLeft: -1, ArrowRight: 1 } : { ArrowUp: -1, ArrowDown: 1 };
@@ -39,16 +41,19 @@ export function Grip({ name, tip, axis, at, range, className, style, onTo, onRes
         style={style}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
-          held.current = of(e) - at;
+          held.current = { px: of(e), at, scale: scale() };
         }}
-        onPointerMove={(e) => e.buttons && to(of(e) - held.current)}
+        onPointerMove={(e) => {
+          const { px, at, scale } = held.current;
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) to(at + (of(e) - px) / scale);
+        }}
         onDoubleClick={onReset}
         onKeyDown={(e) => {
           const way = keys[e.key];
           if (!way) return;
           e.preventDefault();
           e.stopPropagation();
-          to(at + way * 56);
+          to(at + (way * 56) / scale());
         }}
       />
     </Hint>
