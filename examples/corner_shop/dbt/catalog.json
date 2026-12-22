@@ -1,0 +1,702 @@
+{
+ "metadata": {
+  "dbt_schema_version": "https://schemas.getdbt.com/dbt/catalog/v1.json",
+  "dbt_version": "1.12.6",
+  "generated_at": "2026-12-22T15:36:03.829483Z"
+ },
+ "nodes": {
+  "model.corner_shop.int_order_costs": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "intermediate",
+    "name": "int_order_costs",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "order_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "order_id",
+     "comment": null
+    },
+    "cost": {
+     "type": "numeric",
+     "index": 2,
+     "name": "cost",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "model.corner_shop.int_order_costs"
+  },
+  "model.corner_shop.int_paid_orders": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "intermediate",
+    "name": "int_paid_orders",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "order_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "order_id",
+     "comment": null
+    },
+    "customer_id": {
+     "type": "integer",
+     "index": 2,
+     "name": "customer_id",
+     "comment": null
+    },
+    "order_date": {
+     "type": "date",
+     "index": 3,
+     "name": "order_date",
+     "comment": null
+    },
+    "amount": {
+     "type": "numeric(10,2)",
+     "index": 4,
+     "name": "amount",
+     "comment": null
+    },
+    "cost": {
+     "type": "numeric",
+     "index": 5,
+     "name": "cost",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "model.corner_shop.int_paid_orders"
+  },
+  "model.corner_shop.customer_value": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "marts",
+    "name": "customer_value",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "customer_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "customer_id",
+     "comment": null
+    },
+    "full_name": {
+     "type": "text",
+     "index": 2,
+     "name": "full_name",
+     "comment": null
+    },
+    "email": {
+     "type": "text",
+     "index": 3,
+     "name": "email",
+     "comment": null
+    },
+    "country": {
+     "type": "text",
+     "index": 4,
+     "name": "country",
+     "comment": null
+    },
+    "orders": {
+     "type": "bigint",
+     "index": 5,
+     "name": "orders",
+     "comment": null
+    },
+    "revenue": {
+     "type": "numeric",
+     "index": 6,
+     "name": "revenue",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "model.corner_shop.customer_value"
+  },
+  "model.corner_shop.daily_margin": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "marts",
+    "name": "daily_margin",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "margin_date": {
+     "type": "date",
+     "index": 1,
+     "name": "margin_date",
+     "comment": null
+    },
+    "margin": {
+     "type": "numeric",
+     "index": 2,
+     "name": "margin",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "model.corner_shop.daily_margin"
+  },
+  "model.corner_shop.daily_sales": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "marts",
+    "name": "daily_sales",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "sale_date": {
+     "type": "date",
+     "index": 1,
+     "name": "sale_date",
+     "comment": null
+    },
+    "web": {
+     "type": "numeric",
+     "index": 2,
+     "name": "web",
+     "comment": null
+    },
+    "till": {
+     "type": "numeric",
+     "index": 3,
+     "name": "till",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "model.corner_shop.daily_sales"
+  },
+  "model.corner_shop.stg_customers": {
+   "metadata": {
+    "type": "VIEW",
+    "schema": "staging",
+    "name": "stg_customers",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "customer_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "customer_id",
+     "comment": null
+    },
+    "full_name": {
+     "type": "text",
+     "index": 2,
+     "name": "full_name",
+     "comment": null
+    },
+    "email": {
+     "type": "text",
+     "index": 3,
+     "name": "email",
+     "comment": null
+    },
+    "country": {
+     "type": "text",
+     "index": 4,
+     "name": "country",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "model.corner_shop.stg_customers"
+  },
+  "model.corner_shop.stg_order_lines": {
+   "metadata": {
+    "type": "VIEW",
+    "schema": "staging",
+    "name": "stg_order_lines",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "line_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "line_id",
+     "comment": null
+    },
+    "order_id": {
+     "type": "integer",
+     "index": 2,
+     "name": "order_id",
+     "comment": null
+    },
+    "product_id": {
+     "type": "integer",
+     "index": 3,
+     "name": "product_id",
+     "comment": null
+    },
+    "quantity": {
+     "type": "integer",
+     "index": 4,
+     "name": "quantity",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "model.corner_shop.stg_order_lines"
+  },
+  "model.corner_shop.stg_orders": {
+   "metadata": {
+    "type": "VIEW",
+    "schema": "staging",
+    "name": "stg_orders",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "order_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "order_id",
+     "comment": null
+    },
+    "customer_id": {
+     "type": "integer",
+     "index": 2,
+     "name": "customer_id",
+     "comment": null
+    },
+    "order_date": {
+     "type": "date",
+     "index": 3,
+     "name": "order_date",
+     "comment": null
+    },
+    "amount": {
+     "type": "numeric(10,2)",
+     "index": 4,
+     "name": "amount",
+     "comment": null
+    },
+    "status": {
+     "type": "text",
+     "index": 5,
+     "name": "status",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "model.corner_shop.stg_orders"
+  },
+  "model.corner_shop.stg_products": {
+   "metadata": {
+    "type": "VIEW",
+    "schema": "staging",
+    "name": "stg_products",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "product_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "product_id",
+     "comment": null
+    },
+    "name": {
+     "type": "text",
+     "index": 2,
+     "name": "name",
+     "comment": null
+    },
+    "unit_cost": {
+     "type": "numeric(10,2)",
+     "index": 3,
+     "name": "unit_cost",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "model.corner_shop.stg_products"
+  },
+  "model.corner_shop.stg_till": {
+   "metadata": {
+    "type": "VIEW",
+    "schema": "staging",
+    "name": "stg_till",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "till": {
+     "type": "text",
+     "index": 1,
+     "name": "till",
+     "comment": null
+    },
+    "sale_date": {
+     "type": "date",
+     "index": 2,
+     "name": "sale_date",
+     "comment": null
+    },
+    "amount": {
+     "type": "numeric",
+     "index": 3,
+     "name": "amount",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "model.corner_shop.stg_till"
+  }
+ },
+ "sources": {
+  "source.corner_shop.shop_db.customers": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "raw",
+    "name": "customers",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "customer_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "customer_id",
+     "comment": null
+    },
+    "full_name": {
+     "type": "text",
+     "index": 2,
+     "name": "full_name",
+     "comment": null
+    },
+    "email": {
+     "type": "text",
+     "index": 3,
+     "name": "email",
+     "comment": null
+    },
+    "country": {
+     "type": "text",
+     "index": 4,
+     "name": "country",
+     "comment": null
+    },
+    "_loaded_at": {
+     "type": "timestamp with time zone",
+     "index": 5,
+     "name": "_loaded_at",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "source.corner_shop.shop_db.customers"
+  },
+  "source.corner_shop.shop_db.order_lines": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "raw",
+    "name": "order_lines",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "line_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "line_id",
+     "comment": null
+    },
+    "order_id": {
+     "type": "integer",
+     "index": 2,
+     "name": "order_id",
+     "comment": null
+    },
+    "product_id": {
+     "type": "integer",
+     "index": 3,
+     "name": "product_id",
+     "comment": null
+    },
+    "quantity": {
+     "type": "integer",
+     "index": 4,
+     "name": "quantity",
+     "comment": null
+    },
+    "_loaded_at": {
+     "type": "timestamp with time zone",
+     "index": 5,
+     "name": "_loaded_at",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "source.corner_shop.shop_db.order_lines"
+  },
+  "source.corner_shop.shop_db.orders": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "raw",
+    "name": "orders",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "order_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "order_id",
+     "comment": null
+    },
+    "customer_id": {
+     "type": "integer",
+     "index": 2,
+     "name": "customer_id",
+     "comment": null
+    },
+    "order_date": {
+     "type": "date",
+     "index": 3,
+     "name": "order_date",
+     "comment": null
+    },
+    "amount": {
+     "type": "numeric(10,2)",
+     "index": 4,
+     "name": "amount",
+     "comment": null
+    },
+    "status": {
+     "type": "text",
+     "index": 5,
+     "name": "status",
+     "comment": null
+    },
+    "_loaded_at": {
+     "type": "timestamp with time zone",
+     "index": 6,
+     "name": "_loaded_at",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "source.corner_shop.shop_db.orders"
+  },
+  "source.corner_shop.shop_db.products": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "raw",
+    "name": "products",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "product_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "product_id",
+     "comment": null
+    },
+    "name": {
+     "type": "text",
+     "index": 2,
+     "name": "name",
+     "comment": null
+    },
+    "unit_cost": {
+     "type": "numeric(10,2)",
+     "index": 3,
+     "name": "unit_cost",
+     "comment": null
+    },
+    "_loaded_at": {
+     "type": "timestamp with time zone",
+     "index": 4,
+     "name": "_loaded_at",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "source.corner_shop.shop_db.products"
+  },
+  "source.corner_shop.till.till_export": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "raw",
+    "name": "till_export",
+    "database": "platform_small",
+    "comment": null,
+    "owner": "warehouse"
+   },
+   "columns": {
+    "a": {
+     "type": "text",
+     "index": 1,
+     "name": "a",
+     "comment": null
+    },
+    "b": {
+     "type": "date",
+     "index": 2,
+     "name": "b",
+     "comment": null
+    },
+    "c": {
+     "type": "text",
+     "index": 3,
+     "name": "c",
+     "comment": null
+    }
+   },
+   "stats": {
+    "has_stats": {
+     "id": "has_stats",
+     "label": "Has Stats?",
+     "value": false,
+     "include": false,
+     "description": "Indicates whether there are statistics for this table"
+    }
+   },
+   "unique_id": "source.corner_shop.till.till_export"
+  }
+ },
+ "errors": null
+}

@@ -1,0 +1,5 @@
+systems:
+  - {id: shop, name: Web shop database, kind: database, owner: Shop owner, sensitivity: confidential, knowledge: full, feeds: [ds:raw.customers, ds:raw.orders, ds:raw.order_lines, ds:raw.products]}
+  - {id: till, name: Shop till, kind: unknown, knowledge: unknown, feeds: [ds:raw.till_export]}
+consumers:
+  - {id: mail_agency, name: Mailing agency, kind: external_system, owner: Marketing, sensitivity: confidential, knowledge: unknown, reads: [exposure.corner_shop.file_mailing_list]}

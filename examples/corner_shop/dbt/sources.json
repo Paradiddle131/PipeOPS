@@ -1,0 +1,158 @@
+{
+ "metadata": {
+  "dbt_schema_version": "https://schemas.getdbt.com/dbt/sources/v3.json",
+  "dbt_version": "1.12.6",
+  "generated_at": "2026-12-22T15:35:59.321495Z"
+ },
+ "results": [
+  {
+   "unique_id": "source.corner_shop.shop_db.order_lines",
+   "max_loaded_at": "2026-12-22T13:35:48.641565+00:00",
+   "snapshotted_at": "2026-12-22T15:35:59.276077+00:00",
+   "max_loaded_at_time_ago_in_s": 7210.634512,
+   "status": "pass",
+   "criteria": {
+    "warn_after": {
+     "count": 26,
+     "period": "hour"
+    },
+    "error_after": {
+     "count": 48,
+     "period": "hour"
+    },
+    "filter": null
+   },
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:59.210316Z",
+     "completed_at": "2026-12-22T15:35:59.210326Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:59.213646Z",
+     "completed_at": "2026-12-22T15:35:59.283414Z"
+    }
+   ],
+   "thread_id": "Thread-2 (worker)",
+   "execution_time": 0.08037018775939941
+  },
+  {
+   "unique_id": "source.corner_shop.shop_db.customers",
+   "max_loaded_at": "2026-12-22T13:35:48.615924+00:00",
+   "snapshotted_at": "2026-12-22T15:35:59.285202+00:00",
+   "max_loaded_at_time_ago_in_s": 7210.669278,
+   "status": "pass",
+   "criteria": {
+    "warn_after": {
+     "count": 26,
+     "period": "hour"
+    },
+    "error_after": {
+     "count": 48,
+     "period": "hour"
+    },
+    "filter": null
+   },
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:59.208390Z",
+     "completed_at": "2026-12-22T15:35:59.208403Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:59.211786Z",
+     "completed_at": "2026-12-22T15:35:59.291943Z"
+    }
+   ],
+   "thread_id": "Thread-1 (worker)",
+   "execution_time": 0.09327292442321777
+  },
+  {
+   "unique_id": "source.corner_shop.shop_db.products",
+   "max_loaded_at": "2026-12-19T15:35:48.624308+00:00",
+   "snapshotted_at": "2026-12-22T15:35:59.280485+00:00",
+   "max_loaded_at_time_ago_in_s": 259210.656177,
+   "status": "error",
+   "criteria": {
+    "warn_after": {
+     "count": 26,
+     "period": "hour"
+    },
+    "error_after": {
+     "count": 48,
+     "period": "hour"
+    },
+    "filter": null
+   },
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:59.215763Z",
+     "completed_at": "2026-12-22T15:35:59.215773Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:59.221572Z",
+     "completed_at": "2026-12-22T15:35:59.286817Z"
+    }
+   ],
+   "thread_id": "Thread-4 (worker)",
+   "execution_time": 0.07951784133911133
+  },
+  {
+   "unique_id": "source.corner_shop.shop_db.orders",
+   "max_loaded_at": "2026-12-22T13:35:48.618711+00:00",
+   "snapshotted_at": "2026-12-22T15:35:59.284469+00:00",
+   "max_loaded_at_time_ago_in_s": 7210.665758,
+   "status": "pass",
+   "criteria": {
+    "warn_after": {
+     "count": 26,
+     "period": "hour"
+    },
+    "error_after": {
+     "count": 48,
+     "period": "hour"
+    },
+    "filter": null
+   },
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:59.219924Z",
+     "completed_at": "2026-12-22T15:35:59.219934Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:59.223583Z",
+     "completed_at": "2026-12-22T15:35:59.294948Z"
+    }
+   ],
+   "thread_id": "Thread-3 (worker)",
+   "execution_time": 0.08593940734863281
+  }
+ ],
+ "elapsed_time": 0.26505017280578613
+}
