@@ -31,6 +31,7 @@ class Config:
     systems: list[dict[str, Any]] = field(default_factory=list)
     consumers: list[dict[str, Any]] = field(default_factory=list)
     jobs: list[dict[str, Any]] = field(default_factory=list)
+    accounts: list[str] = field(default_factory=list)  # that pipelines use to read the warehouse
     stand_ins: dict[str, str] = field(default_factory=dict)
 
     @classmethod

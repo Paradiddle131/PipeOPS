@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PipeOPS access",
+  "description": "Who read or gets what, beside graph.json. It names colleagues, so it is only written for the strictest audience.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "platform": {
+      "type": "string"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "audience": {
+      "const": "secret"
+    },
+    "since": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The first query seen"
+    },
+    "until": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "unclear": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Queries that could not be read"
+    },
+    "given": {
+      "type": "array",
+      "description": "Reports and files that can show personal data",
+      "items": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "personal": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "[table, column]"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Who gets it after that, as nodes"
+          }
+        },
+        "required": [
+          "node",
+          "personal",
+          "to"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reads": {
+      "type": "array",
+      "description": "One entry for each account and table",
+      "items": {
+        "type": "object",
+        "properties": {
+          "who": {
+            "type": "string",
+            "description": "The account"
+          },
+          "table": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Those whose values came out. Empty when rows were only counted"
+          },
+          "personal": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Which of them hold personal data"
+          },
+          "days": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Queries by day"
+          },
+          "first": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "through": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Applications"
+          },
+          "copied_to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tables outside the platform that were made from it"
+          },
+          "exported": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How often it was saved as a file"
+          },
+          "refused": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Queries the warehouse did not allow"
+          }
+        },
+        "required": [
+          "who",
+          "table",
+          "columns",
+          "days",
+          "first",
+          "last"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "platform",
+    "generated_at",
+    "audience",
+    "given",
+    "reads",
+    "unclear"
+  ],
+  "additionalProperties": false
+}
