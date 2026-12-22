@@ -40,6 +40,7 @@ export default {
   parts: { canvas: '.stage', primary: '.main', control: '.top .pill', titles: '.lanes button, .stages button', floats: '.tip, [role=dialog]' },
   states: {
     small: { path: '#graph=corner-shop', opening: true },
+    real: { path: '#graph=pplk8s', opening: true },
     large: { path: '#graph=made-up-700', opening: true },
     'stage-opened': { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Silver' }).click() },
     domain: { path: '#graph=made-up-700&domain=Sales', opening: true },

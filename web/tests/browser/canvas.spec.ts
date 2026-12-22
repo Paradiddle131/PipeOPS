@@ -37,7 +37,7 @@ async function settle(page: Page) {
     })
     .toBe(true);
 }
-async function open(page: Page, hash = '') {
+async function open(page: Page, hash = '#graph=made-up-130') {
   await page.goto(`/${hash}`);
   await page.waitForFunction(() => window.lineage);
   await settle(page);
