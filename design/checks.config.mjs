@@ -37,19 +37,19 @@ export default {
   ready: (page) => page.waitForFunction(() => window.lineage),
   painted() {
     const panes = [...window.lineage.panes]
-    const scene = panes.flatMap(([stage, { view, boxes, camera, selected }]) => {
+    const scene = panes.flatMap(([stage, { view, boxes, camera, selected, lit }]) => {
       const rect = stage.getBoundingClientRect()
       return boxes.map((b, i) => {
         const x = b.x * camera.zoom + camera.x + rect.left, y = b.y * camera.zoom + camera.y + rect.top, wide = (b.width * camera.zoom) / 2, high = (b.height * camera.zoom) / 2
-        return { name: view.tiles[i].name, chosen: i === selected, left: x - wide, right: x + wide, top: y - high, bottom: y + high }
+        return { name: view.tiles[i].name, chosen: i === selected, lit: !!lit?.has(i), left: x - wide, right: x + wide, top: y - high, bottom: y + high }
       })
     })
     return { scene, dimmed: panes.some(([, { hits }]) => hits), painted: [...document.querySelectorAll('.stage canvas')].flatMap((c) => window.painted.get(c) ?? []) }
   },
   settle: 700,
   sizes: [[390, 780], [768, 1024], [1440, 860], [2560, 1300]],
-  // A phone on its side, for the states that ask for it.
-  low: [780, 390],
+  // A phone on its side and a small laptop, for the states that ask for them.
+  low: [[780, 390], [1280, 720]],
   avoid: ['Error', 'Errored', 'Skipped', 'Outdated'],
   parts: { canvas: '.stage', primary: '.main', control: '.top .pill', titles: '.lanes button, .stages button', floats: '.tip, [role=dialog]', panels: '.card, .strip', filter: '.health [aria-pressed=true]' },
   states: {
@@ -69,6 +69,11 @@ export default {
     runs: { path: '#graph=made-up-700&runs=1' },
     'runs-open': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.unfold').nth(1).click() },
     'run-on-map': { path: '#graph=made-up-700', act: (page) => failedRun(page) },
+    'run-chosen': { low: true, path: '#graph=made-up-700', act: async (page) => {
+      await failedRun(page)
+      await page.evaluate(() => { location.hash += '&table=' + encodeURIComponent(window.lineage.scene.view.tiles.find((t) => /quotes_joined$/.test(t.name) && !t.more).key) })
+      await page.locator('.card').waitFor()
+    } },
     'run-along-time': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&time=1') },
     'run-real': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.run').nth(5).click() },
     cause: { path: '#graph=pplk8s&runs=1', act: async (page) => { await page.locator('.run.failed').first().click(); await page.waitForTimeout(300); await page.locator('.why button').first().click() } },

@@ -37,7 +37,7 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
     if (box && s.position !== 'absolute') {
       const range = document.createRange(); range.selectNodeContents(el)
       const t = s.overflowX === 'visible' ? range.getBoundingClientRect() : el.getBoundingClientRect(); const b = box.getBoundingClientRect()
-      if (t.right > b.right + 1.5 || t.left < b.left - 1.5 || t.bottom > b.bottom + 1.5) add('text-escapes-its-box', el, `runs ${Math.round(Math.max(t.right - b.right, b.left - t.left, t.bottom - b.bottom))}px outside`)
+      if (t.right > b.right + 1.5 || t.left < b.left - 1.5 || (t.bottom > b.bottom + 1.5 && getComputedStyle(box).overflowY === 'visible')) add('text-escapes-its-box', el, `runs ${Math.round(Math.max(t.right - b.right, b.left - t.left, t.bottom - b.bottom))}px outside`)
     }
     if (words?.test(el.textContent) && !el.closest('[title]')) add('word-not-in-vocabulary', el, `"${el.textContent.match(words)[0]}" has a fixed name in DESIGN.md, use that`)
   }
@@ -95,7 +95,16 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
 
   for (const c of document.querySelectorAll(`${parts.canvas} canvas`)) if (c.clientHeight && Math.abs(c.width / c.clientWidth - c.height / c.clientHeight) > 0.02) add('picture-stretched', c, `${c.width}x${c.height} pixels shown at ${c.clientWidth}x${c.clientHeight}, so presses land elsewhere`)
   if (dimmed && ![...document.querySelectorAll(parts.filter)].some(seen)) add('dimmed-without-reason', document.querySelector(parts.canvas), 'a filter dims tiles and no pressed control says so')
-  for (const el of [...document.querySelectorAll(parts.panels)].filter(seen)) {
+  const panels = [...document.querySelectorAll(parts.panels)].filter(seen)
+  panels.forEach((a, i) => { for (const b of panels.slice(i + 1)) if (over(a.getBoundingClientRect(), b.getBoundingClientRect(), 4)) add('panels-overlap', a, `lies under or over ${name(b)}`) })
+  // A title only hides a tile once it has a plate behind it.
+  const plates = [...document.querySelectorAll(parts.titles)].filter((el) => seen(el) && rgba(getComputedStyle(el).backgroundColor)[3] > 128)
+  // Below 1000px a whole path never fits, so there only the chosen table has to stay in sight.
+  for (const el of innerWidth < 1000 ? [] : [...panels, ...plates]) {
+    const r = el.getBoundingClientRect(), part = (t) => Math.max(0, Math.min(r.right, t.right) - Math.max(r.left, t.left)) * Math.max(0, Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top)) / ((t.right - t.left) * (t.bottom - t.top))
+    for (const t of tiles) if (t.lit && !t.chosen && part(t) > 0.3) found.push({ rule: 'path-covered', where: `tile "${t.name}"`, why: `${Math.round(part(t) * 100)}% of it is under ${name(el)}` })
+  }
+  for (const el of panels) {
     const r = el.getBoundingClientRect()
     if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) add('panel-cut-off', el, `reaches from ${Math.round(r.top)} to ${Math.round(r.bottom)} in a window ${innerHeight}px high`)
     for (const t of tiles.filter((t) => t.chosen)) if (over(t, r, 8)) found.push({ rule: 'chosen-tile-covered', where: `tile "${t.name}"`, why: `under ${name(el)}` })
