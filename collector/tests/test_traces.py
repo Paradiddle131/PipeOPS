@@ -80,6 +80,12 @@ def test_work_reported_by_two_tools_is_one_span(run):
     assert model["writes"] == ["platform_small.staging.stg_orders"]
 
 
+def test_dbts_start_up_is_a_step_of_its_own(run):
+    (start_up,) = [s for s in run["spans"] if s["name"] == traces.START_UP]
+    assert start_up["kind"] == "wait"
+    assert start_up["end"] == min(s["start"] for s in run["spans"] if s["kind"] == "model" and s.get("start"))
+
+
 def test_a_model_waits_for_the_tests_of_what_it_reads(run):
     by_id = {s["id"]: s for s in run["spans"]}
     waited_for = [by_id[a["span"]] for a in spans(run)["int_paid_orders"]["after"]]

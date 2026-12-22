@@ -54,7 +54,10 @@ def from_jobs(jobs: list[Job]) -> Spans:
     by_source: dict[str, Spans] = defaultdict(dict)
     for job in jobs:
         key = keys[job.run_id]
-        by_source[job.source][key] = _job_span(job, key, keys)
+        span = _job_span(job, key, keys)
+        if span["kind"] == "query" and span["status"] == "ok" and not (job.inputs or job.outputs):
+            continue  # Airflow reports a query it could not read as an empty one.
+        by_source[job.source][key] = span
     return merge(*by_source.values())
 
 
