@@ -17,8 +17,7 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-Beside the graph it writes what ran: `graph/traces.json` lists the runs, `graph/traces/` holds each one step
-by step. `--runs` takes the dbt results of any number of days.
+It also writes what ran: `graph/traces.json` lists the runs and `graph/traces/` holds each one step by step.
 
 For your own project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
 `catalog.json`, `sources.json` and `run_results.json` add column types, freshness and results.
