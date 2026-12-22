@@ -108,7 +108,11 @@ export function PartCard({ tile, table, open, onColumn, onTable, onRun, onClose 
   return (
     <>
       <div className="head">
-        <TileIcon tile={tile} size={52} />
+        <Hint side="left" tip={about?.description ?? howOf(part!)}>
+          <span className="emblem">
+            <TileIcon tile={tile} size={52} />
+          </span>
+        </Hint>
         <div>
           <h2>
             <Name>{tile.name}</Name>
@@ -121,9 +125,7 @@ export function PartCard({ tile, table, open, onColumn, onTable, onRun, onClose 
           <X size={20} />
         </button>
       </div>
-      {about?.description && <p>{about.description}</p>}
-      <p className="facts">{howOf(part!)}</p>
-      {about?.formula && <code>{about.formula}</code>}
+      {about?.formula ? <code>{about.formula}</code> : <p className="facts">{howOf(part!)}</p>}
       {cells.length > 0 && !step!.personal && (
         <ul className="cells">
           {sorted.slice(0, shown).map((c) => (

@@ -11,12 +11,15 @@ export function Visits({
   node,
   hue,
   runs,
+  most,
   open,
   onRun,
 }: {
   node: string;
   hue: string;
   runs: Run[];
+  /** How many fit. */
+  most: number;
   open: string | null;
   onRun: (id: string) => void;
 }) {
@@ -24,7 +27,7 @@ export function Visits({
     const visit = run.visits.get(node);
     return visit ? [[run, visit]] : [];
   });
-  const last = seen.slice(0, 10).reverse();
+  const last = seen.slice(0, most).reverse();
   const size = (v: Visit) => (v.end ?? 0) - (v.start ?? 0);
   const slowest = Math.max(1, ...last.map(([, v]) => size(v)));
   return (
@@ -41,7 +44,6 @@ export function Visits({
                 This table {RAN[visit.status]}
                 {visit.start !== undefined && ` in ${took(size(visit))}`}
               </span>
-              <small>{run.id === open ? 'This run is open' : 'Press to open this run'}</small>
             </>
           }
         >
@@ -78,14 +80,7 @@ export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: st
   const tests = trace.tests.get(node) ?? [];
   const broken = [main, ...tests, ...main.children].find((s) => s.status === 'failed' && s.reason);
   const reason = broken && reasonOf(trace, broken);
-  if (main.start === undefined)
-    return (
-      <p className="facts">
-        {main.status === 'skipped'
-          ? 'Not needed in this run.'
-          : 'Did not start, because something before it failed.'}
-      </p>
-    );
+  if (main.start === undefined) return null;
   const tries = main.children.filter((s) => s.kind === 'attempt');
   const parts = [...(tries.length ? tries : [main]), ...tests].filter((s) => s.start !== undefined);
   const from = Math.min(main.queued ?? main.start, main.start);
@@ -136,11 +131,6 @@ export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: st
         ))}
       </div>
       {reason && <p className="reason">{reason}</p>}
-      <p className="facts">
-        {took(main.end! - main.start)}
-        {waited > 500 && `, after waiting ${took(waited)}`}
-        {tests.length > 0 && `, ${plural(tests.length, 'test')}`}
-      </p>
     </>
   );
 }

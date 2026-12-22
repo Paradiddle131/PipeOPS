@@ -46,12 +46,10 @@ export function doubt({ steps }: ValueFile, nameOf: (table: string) => string) {
   const has = (how: Cell['late']) => steps.find((s) => s.cells.some((c) => c.late === how));
   const [sure, maybe] = [has(true), has('maybe')];
   if (root.check !== 'different' && !sure) return null;
-  const now = root.check === 'different' ? `, now it would be ${neat(root.now)}` : '';
   const step = sure ?? maybe;
-  if (!step) return { text: `Its sources or its SQL changed since${now}`, step: steps[0] };
+  if (!step) return { text: 'Its sources or its SQL changed since', step: steps[0] };
   const rows = plural(step.cells.filter((c) => c.late === (sure ? true : 'maybe')).length, 'row');
-  const came = sure ? 'came too late for it' : 'may have come too late for it';
-  return { text: `${rows} of ${nameOf(step.table)} ${came}${now}`, step };
+  return { text: `${rows} of ${nameOf(step.table)} ${sure ? 'came' : 'may have come'} too late`, step };
 }
 
 /** How many columns are before and after it, in how many tables. */

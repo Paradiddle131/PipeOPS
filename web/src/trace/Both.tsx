@@ -1,43 +1,47 @@
 import { useEffect, useRef } from 'react';
 import type { Painter } from '../canvas/Painter.ts';
-import { Hint } from '../panels/Hint.tsx';
+import type { As } from '../address.ts';
+import { Grip } from '../panels/Grip.tsx';
 
 /** How much of the height the map gets, and how far that can go. */
 export const EVEN = 0.46;
-const [LEAST, MOST] = [0.28, 0.68];
+const [LEAST, MOST] = [0.28, 0.7];
+/** Under the buttons at the top. */
+const START = 60;
 
-/** Between the map of a run and its time. Dragging gives one of them more room. */
-export function Divider({ share, onShare }: { share: number; onShare: (share: number) => void }) {
-  /** How far from its middle it was taken, so that it does not jump to the pointer. */
-  const held = useRef(0);
-  const set = (next: number) => onShare(Math.max(LEAST, Math.min(MOST, next)));
+interface Props {
+  as: As;
+  share: number;
+  /** Where the lower edge of the map is without a half below it. */
+  end: number;
+  onShare: (as: As, share: number) => void;
+}
+
+/** Between the map of a run and its time. At either end one of them has all of the screen. */
+export function Divider({ as, share, end, onShare }: Props) {
+  const at = as === 'map' ? end : as === 'time' ? START : share * innerHeight;
   return (
-    <Hint side="top" tip="Drag to give one half more room. Press twice for even halves">
-      <div
-        className="divider"
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Room for the map"
-        aria-valuemin={LEAST * 100}
-        aria-valuemax={MOST * 100}
-        aria-valuenow={Math.round(share * 100)}
-        tabIndex={0}
-        style={{ top: `${share * 100}%` }}
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          held.current = e.clientY / innerHeight - share;
-        }}
-        onPointerMove={(e) => e.buttons && set(e.clientY / innerHeight - held.current)}
-        onDoubleClick={() => set(EVEN)}
-        onKeyDown={(e) => {
-          const way = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-          if (!way) return;
-          e.preventDefault();
-          e.stopPropagation();
-          set(share + way * 0.04);
-        }}
-      />
-    </Hint>
+    <Grip
+      name="Room for the map"
+      tip={
+        as === 'both'
+          ? 'Drag to give one half more room'
+          : as === 'map'
+            ? 'Pull up for its time'
+            : 'Pull down for its map'
+      }
+      axis="y"
+      className={as === 'both' ? 'divider' : 'divider end'}
+      at={at}
+      range={[START, end]}
+      style={{ top: at }}
+      onTo={(px) => {
+        const next = px / innerHeight;
+        const way = px < innerHeight * LEAST * 0.5 ? 'time' : px > end - 48 && next > MOST ? 'map' : 'both';
+        onShare(way, Math.max(LEAST, Math.min(MOST, next)));
+      }}
+      onReset={() => onShare('both', EVEN)}
+    />
   );
 }
 

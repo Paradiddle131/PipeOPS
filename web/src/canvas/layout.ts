@@ -39,7 +39,17 @@ export interface Picture {
   /** Where the middle of each domain's row or column runs, and how much room it has. */
   lanes: { domain: string; at: number; size: number }[];
   blocks: Block[];
+  /** Beside each region: how wide its plates are, how many are side by side, and how wide they would hold every name. */
+  layers?: Layer[];
 }
+export interface Layer {
+  stage: Stage;
+  width: number;
+  beside: number;
+  fits: number;
+}
+/** Widths someone gave to stages. */
+export type Widths = Partial<Record<Stage, number>>;
 export interface Screen {
   width: number;
   height: number;
@@ -52,13 +62,35 @@ export const READABLE = 11.1;
 export const SLIM = 38;
 const FULL = 98;
 const CLOSEST = 1.15;
+/** Ribbons between two stages need this much to be told apart. */
+const LEAST_GUTTER = 110;
 
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
-export function layout(view: View, screen: Screen): Picture {
-  return view.kind === 'lanes' ? lanes(view, screen) : columns(view, screen);
+export function layout(view: View, screen: Screen, chosen: Widths = {}): Picture {
+  return view.kind === 'lanes' ? lanes(view, screen, chosen) : columns(view, screen);
+}
+
+/** About how wide a plate has to be for the whole name, with its icon, its marks and when it is due. */
+function fitting(t: Tile): number {
+  if (t.more) return 0;
+  const marks = [t.status === 'failed' || t.status === 'stale', t.guarded, t.node?.stand_in];
+  return 53 + t.label.length * 11.4 + marks.filter(Boolean).length * 27 + (t.late?.expected ? 54 : 0);
+}
+
+/** Shares out a width: no one gets more than they need, and who needs more than an even share gets the same. */
+function share(needs: number[], counts: number[], width: number): number[] {
+  let [left, among] = [width, total(counts)];
+  const result = needs.map(() => 0);
+  const order = needs.map((_, i) => i).sort((a, b) => needs[a] - needs[b]);
+  for (const i of order) {
+    result[i] = Math.min(needs[i], left / among);
+    left -= result[i] * counts[i];
+    among -= counts[i];
+  }
+  return result;
 }
 
 /** How many plates fit in one group of the platform view while every name can still be read. */
@@ -109,7 +141,7 @@ export function domainOrder(tiles: Tile[], links: Link[]): string[] {
 }
 
 /** One lane per domain, one band per stage, and in each crossing a short stack of plates. */
-function lanes(view: View, screen: Screen): Picture {
+function lanes(view: View, screen: Screen, chosen: Widths): Picture {
   const vertical = screen.height > screen.width;
   const row = SLIM + 4;
   const cells = new Map<string, Tile[]>();
@@ -126,7 +158,10 @@ function lanes(view: View, screen: Screen): Picture {
 
   const across = order.map((d) => most((t) => t.domain === d, vertical ? 'wide' : 'high'));
   const along = stages.map((s) => most((t) => t.stage === s, vertical ? 'high' : 'wide'));
-  let plate = 236;
+  const fits = stages.map((s) =>
+    clamp(Math.max(...view.tiles.filter((t) => t.stage === s).map(fitting)), 190, 480),
+  );
+  let plates = stages.map(() => 236);
   let lane = 20;
   let gutter = 84;
   if (vertical)
@@ -136,18 +171,23 @@ function lanes(view: View, screen: Screen): Picture {
       150,
     );
   else {
-    // plates and ribbons share what the shape of the screen leaves
+    // names come first: rather a little smaller than cut short, and ribbons get what is left
     const high = total(across) * row + order.length * lane;
-    const zoom = Math.max(READABLE / NAME, screen.height / high);
-    const each = (screen.width / zoom - 32) / stages.length;
-    plate = clamp(each - 125, 236, 330);
-    gutter = clamp((each * stages.length - plate * total(along)) / (stages.length - 1 || 1), 120, 460);
-    const long = total(along) * plate + (stages.length - 1) * gutter;
+    const gaps = stages.length - 1 || 1;
+    const whole = total(fits.map((fit, i) => fit * along[i])) + gaps * LEAST_GUTTER + 32;
+    const zoom = Math.max(READABLE / NAME, Math.min(screen.height / high, screen.width / whole));
+    const free = screen.width / zoom - 32;
+    plates = share(fits, along, Math.max(236 * total(along), free - gaps * LEAST_GUTTER));
+    const names = total(plates.map((plate, i) => plate * along[i]));
+    gutter = clamp((free - names) / gaps, LEAST_GUTTER, 460);
+    const long = names + (stages.length - 1) * gutter;
     const spare = (long * screen.height) / screen.width - high;
     lane = clamp(lane + spare / order.length, lane, 90);
   }
-  const acrossSizes = across.map((n) => n * (vertical ? plate + 10 : row) + lane - (vertical ? 10 : 4));
-  const alongSizes = along.map((n) => n * (vertical ? row : plate + 10) - (vertical ? 4 : 10));
+  // the others keep theirs, so that only what comes after it moves
+  if (!vertical) plates = plates.map((plate, i) => chosen[stages[i]] ?? plate);
+  const acrossSizes = across.map((n) => n * (vertical ? plates[0] + 10 : row) + lane - (vertical ? 10 : 4));
+  const alongSizes = along.map((n, i) => n * (vertical ? row : plates[i] + 10) - (vertical ? 4 : 10));
   const acrossAt = tracks(acrossSizes, 0);
   const alongAt = tracks(alongSizes, gutter);
 
@@ -162,6 +202,7 @@ function lanes(view: View, screen: Screen): Picture {
     };
     const [x, y] = vertical ? [middle.across, middle.along] : [middle.along, middle.across];
     const { wide, high } = shapeOf(tiles.length);
+    const plate = plates[s];
     tiles.forEach((t, i) => {
       boxes[t.index] = {
         x: x + (Math.floor(i / high) - (wide - 1) / 2) * (plate + 10),
@@ -191,6 +232,9 @@ function lanes(view: View, screen: Screen): Picture {
       at: acrossAt[i] + acrossSizes[i] / 2,
       size: acrossSizes[i],
     })),
+    layers: vertical
+      ? undefined
+      : stages.map((stage, i) => ({ stage, width: plates[i], beside: along[i], fits: fits[i] })),
   };
 }
 

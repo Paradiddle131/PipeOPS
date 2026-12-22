@@ -101,9 +101,7 @@ test('rows that came too late for a number carry nothing into it', () => {
   expect(look().late).toEqual([]);
   expect(look().shares.get('warehouse.silver.returns')).toBeCloseTo(1 / 6);
   expect(look().shares.get('warehouse.gold.daily_sales')).toBe(1);
-  expect(doubt(number, (t) => t.split('.').pop()!)!.text).toBe(
-    '5 rows of partner_returns came too late for it, now it would be 8,738.19',
-  );
+  expect(doubt(number, (t) => t.split('.').pop()!)!.text).toBe('5 rows of partner_returns came too late');
   const { cells } = number.steps.find((s) => s.table === 'warehouse.ds_source.partner_returns')!;
   for (const c of cells) c.late = true;
   expect(look().late).toEqual(
@@ -120,13 +118,9 @@ test('rows loaded since only count as too late when the number says so', () => {
     const steps = [[root], rows].map((cells) => ({ table: 't', column: 'c', cells }));
     return { id: 'x', asked: { table: 't', column: 'c', row: {} }, steps };
   };
-  expect(doubt(file(true, true, undefined), name)!.text).toBe(
-    '2 rows of returns came too late for it, now it would be 5',
-  );
-  expect(doubt(file('maybe', 'maybe'), name)!.text).toBe(
-    '2 rows of returns may have come too late for it, now it would be 5',
-  );
-  expect(doubt(file(undefined), name)!.text).toBe('Its sources or its SQL changed since, now it would be 5');
+  expect(doubt(file(true, true, undefined), name)!.text).toBe('2 rows of returns came too late');
+  expect(doubt(file('maybe', 'maybe'), name)!.text).toBe('2 rows of returns may have come too late');
+  expect(doubt(file(undefined), name)!.text).toBe('Its sources or its SQL changed since');
 });
 
 test('numbers get groups of three, and other values stay as they are', () => {

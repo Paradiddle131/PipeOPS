@@ -54,7 +54,6 @@ export function Runs({ runs, stageOf, slots, onRun }: Props) {
                       <span>
                         {plural(r.visits.size, 'table')}, {plural(r.spans, 'step')}
                       </span>
-                      <small>Press to open this run</small>
                     </>
                   }
                 >

@@ -27,6 +27,10 @@ export const hour = (at: string) => HOUR.format(Date.parse(at));
 export const lateness = ({ usual, expected, earliest }: LateFile) =>
   `Usually there at ${hour(usual)}, ${expected ? `now expected at ${hour(expected)}` : earliest ? `not before ${hour(earliest)}` : 'and will not come by itself'}`;
 
+/** The same in a word or two, beside the hour it is usually there. */
+export const due = ({ expected, earliest }: LateFile) =>
+  expected ? hour(expected) : earliest ? `after ${hour(earliest)}` : 'not coming';
+
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 /** When it ran, or for which day, as many runs for different days can start at once. */
 export const when = (r: Run) => (r.dataOf === undefined ? day(r.start) : `Data of ${DATE.format(r.dataOf)}`);
@@ -60,13 +64,6 @@ export const SPENT: Record<Spent['what'], { name: string; look: 'work' | 'aside'
   event: { name: 'Waiting for data', look: 'waits' },
   retry: { name: 'Tries that failed', look: 'lost' },
 };
-/** How much of a run went to tables, when that is less than half of it. */
-export function littleWork(spent: Spent[]): string {
-  const sum = (list: Spent[]) => list.reduce((all, s) => all + s.seconds, 0);
-  const work = sum(spent.filter((s) => SPENT[s.what].look === 'work'));
-  return work && work < sum(spent) / 2 ? `, only ${took(work * 1000)} on tables` : '';
-}
-
 export const RAN: Record<State, string> = {
   ok: 'passed',
   failed: 'failed',

@@ -96,14 +96,14 @@ export class Painter {
 
   /**
    * Puts a new picture on screen, where every table travels from its old place to the new one. With `steady`, the
-   * first table of that cell stays put on screen and the rest makes room around it. A run along time starts at the
-   * `inset`, and the map comes back where it was.
+   * first table of that cell stays put on screen and the rest makes room around it. When `still`, nothing travels.
+   * A run along time starts at the `inset`, and the map comes back where it was.
    */
   show(
     view: View,
     picture: Picture,
     screen: { width: number; height: number },
-    { steady, inset }: { steady?: string; inset: Inset },
+    { steady, still, inset }: { steady?: string; still?: boolean; inset: Inset },
   ) {
     this.room = inset;
     this.zoom.scaleExtent(view.kind === 'time' ? [1, MOST] : [0.02, 3]);
@@ -142,7 +142,7 @@ export class Painter {
         } else from.set(t.index, { ...box, x: box.x + shift.x, y: box.y + shift.y });
       }
     }
-    this.morph = from.size && !calm ? { from, start: performance.now() } : null;
+    this.morph = from.size && !calm && !still ? { from, start: performance.now() } : null;
     this.scene = {
       view,
       picture,

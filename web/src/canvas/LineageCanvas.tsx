@@ -4,9 +4,10 @@ import type { View } from '../graph/types.ts';
 import { markOf, type OnMap } from '../trace/paint.ts';
 import type { Frame, TimePicture } from '../trace/timeline.ts';
 import { TaskTip, WorkTip } from '../trace/Work.tsx';
+import { useKept } from '../panels/Grip.tsx';
 import { BlockTip, TileTip } from '../panels/Tips.tsx';
 import { Labels } from './Labels.tsx';
-import { layout, type Block, type Box, type Screen } from './layout.ts';
+import { layout, type Block, type Box, type Screen, type Widths } from './layout.ts';
 import type { Scene } from './paint.ts';
 import { indexOf, Painter, type Inset } from './Painter.ts';
 
@@ -19,6 +20,8 @@ interface Props {
   all: View;
   /** The camera shows everything again when this changes. */
   scope: string;
+  /** The platform, which keeps its own widths. */
+  name: string;
   selected: number | null;
   /** Tiles on the selected path. */
   lit: Set<number> | null;
@@ -52,7 +55,8 @@ export const mapRoom = ({ width, height }: Screen): Screen => ({
 
 /** Pan, pinch and zoom come from d3-zoom, and the picture is painted. */
 export function LineageCanvas(props: Props) {
-  const { view, time, run, all, scope, selected, lit, hits, turned, inset, fitted, onPick, onOpen } = props;
+  const { view, time, run, all, scope, name, selected, lit, hits, turned, inset, fitted, onPick, onOpen } =
+    props;
   const { room = mapRoom, pointed: other = null, onPoint, onPainter } = props;
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -83,19 +87,27 @@ export function LineageCanvas(props: Props) {
   }, []);
 
   const wide = screen && screen.width >= screen.height;
-  const picture = useMemo(() => screen && (time ?? layout(view, room(screen))), [view, time, screen]);
+  const [widths, setWidths] = useKept<Widths>(`layers of ${name}`, {});
+  const picture = useMemo(
+    () => screen && (time ?? layout(view, room(screen), widths)),
+    [view, time, screen, widths],
+  );
+  const drawn = useRef(widths);
 
   useEffect(() => {
     if (!picture || !screen || !painter) return;
     setTip(null);
     const now = `${scope}|${screen.width}|${screen.height}`;
     const same = shown.current === now;
+    const dragged = same && drawn.current !== widths;
+    drawn.current = widths;
     if (shown.current && !same && !time) cameras.current.set(shown.current, painter.camera);
     painter.show(view, picture, screen, {
-      steady: same ? (turned ?? view.tiles[0]?.cell) : undefined,
+      steady: same && !dragged ? (turned ?? view.tiles[0]?.cell) : undefined,
+      still: dragged,
       inset,
     });
-    if (time) return;
+    if (time || dragged) return;
     shown.current = now;
     if (!same) {
       returnTo.current = null;
@@ -122,7 +134,8 @@ export function LineageCanvas(props: Props) {
     }),
   );
 
-  const covered = wide ? 0 : inset.bottom;
+  // the card is beside the map or below it, and can be given more room there
+  const covered = wide ? inset.right : inset.bottom;
   // a tap frames the lit path in the space that is left, and letting go returns to where you were
   useEffect(() => {
     if (!picture || !painter || view.kind === 'follow' || time) return;
@@ -245,6 +258,7 @@ export function LineageCanvas(props: Props) {
           low={!wide && selected !== null ? inset.bottom : 0}
           onDomain={props.onDomain}
           onStage={props.onStage}
+          onWidth={(stage, width) => setWidths({ ...widths, [stage]: width })}
         />
       )}
       {pointed && painter && !time && !pointed.part && (
