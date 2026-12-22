@@ -6,7 +6,8 @@ from conftest import NOW, make_graph
 
 from pipeops import jobs, openlineage, status
 from pipeops.config import Config
-from pipeops.graph import ConfigError
+from pipeops.graph import ConfigError, Graph
+from pipeops.merge import merge
 
 RULES = Config(
     jobs=[
@@ -71,6 +72,16 @@ def test_a_run_that_airflow_and_openlineage_both_report_counts_once(tmp_path):
     seen[0].facets["airflow"] = {**about, "taskInstance": {"map_index": 0, "try_number": 1}}
     status.apply(graph, [*seen, replace(seen[0], run_id="r2", source="airflow")], RULES, NOW)
     assert len(graph.nodes["db.landing.shop_orders"]["history"]) == 1
+
+
+def test_a_file_only_airflow_knows_is_on_the_map_like_any_other():
+    file = "gs://out/net_sales/<date>.csv"
+    export = openlineage.Job("r1", "export.deliver", "export", "AIRFLOW", outputs={file}, source="airflow")
+    events = openlineage.Events(Graph(), [export])
+    jobs.add_files([export], events.graph)
+    told = Config(consumers=[{"id": "accountant", "reads": [file]}], stand_ins={file: "A test file."})
+    node = merge(Graph(), events, told).nodes[file]
+    assert (node["name"], node["stage"], node["stand_in"]) == ("net_sales.csv", "output", "A test file.")
 
 
 def test_a_task_that_builds_with_dbt_reaches_only_its_own_models(tmp_path):

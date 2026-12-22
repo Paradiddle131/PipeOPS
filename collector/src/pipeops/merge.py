@@ -63,11 +63,11 @@ def merge(dbt: Graph, events: Events, config: Config) -> Graph:
 
 
 def _place_undeclared(graph: Graph) -> None:
-    """A dataset only OpenLineage saw belongs to a declared system, or is something nobody declared."""
+    """A dataset that only a run mentions belongs to a declared system, or is something nobody declared."""
     systems = {uri_address(n["address"]): at for at, n in graph.nodes.items() if n.get("address")}
-    read = {source for source, _ in graph.edges}
+    read = {source for source, target in graph.edges if not target.startswith("consumer:")}
     for at, node in list(graph.nodes.items()):
-        if node["seen_by"] != ["openlineage"]:
+        if not {"dbt", "yaml"}.isdisjoint(node["seen_by"]):
             continue
         details: dict[str, Any] = {"kind": node.get("kind") or "dataset"}
         details["stage"], details["layer"] = (
