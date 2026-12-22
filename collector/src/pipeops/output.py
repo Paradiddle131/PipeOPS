@@ -1,9 +1,10 @@
-"""Write graph.json, the one file the canvas reads."""
+"""Write the files the canvas reads: graph.json, and the runs beside it."""
 
 import json
 from collections import Counter
 from datetime import datetime
 from importlib.resources import files
+from pathlib import Path
 from typing import Any
 
 import jsonschema
@@ -36,13 +37,33 @@ def document(graph: Graph, platform: str, now: datetime, audience: str) -> dict[
     }
 
 
-def schema() -> dict[str, Any]:
-    return json.loads(files("pipeops").joinpath("graph.schema.json").read_text())
+def write_traces(
+    folder: Path, traces: list[dict[str, Any]], platform: str, now: datetime, audience: str
+) -> None:
+    """The list of runs in traces.json and each run in its own file, so a page loads only what it shows."""
+    head = {
+        "schema_version": SCHEMA_VERSION, "platform": platform, "generated_at": now.isoformat(),
+        "audience": audience,
+    }  # fmt: skip
+    (folder / "traces").mkdir(parents=True, exist_ok=True)
+    for old in (folder / "traces").glob("[0-9a-f]" * 32 + ".json"):  # An earlier audience may have seen more.
+        old.unlink()
+    summaries = [t["summary"] for t in traces]
+    (folder / "traces.json").write_text(dump({**head, "traces": summaries}, "traces"))
+    for trace in traces:
+        path = folder / "traces" / f"{trace['summary']['id']}.json"
+        path.write_text(dump({**head, **trace}, "traces"))
 
 
-def dump(doc: dict[str, Any]) -> str:
+def schema(name: str = "graph") -> dict[str, Any]:
+    return json.loads(files("pipeops").joinpath(f"{name}.schema.json").read_text())
+
+
+def dump(doc: dict[str, Any], name: str = "graph") -> str:
     text = json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n"
-    error = next(jsonschema.Draft202012Validator(schema()).iter_errors(json.loads(text)), None)
+    error = jsonschema.exceptions.best_match(
+        jsonschema.Draft202012Validator(schema(name)).iter_errors(json.loads(text))
+    )
     if error:
-        raise ContractError(f"the graph breaks its schema at {error.json_path}: {error.message[:300]}")
+        raise ContractError(f"{name} breaks its schema at {error.json_path}: {error.message[:300]}")
     return text

@@ -12,6 +12,9 @@ from .graph import Graph, table_address, uri_address
 
 @dataclass
 class Job:
+    """One run of one job."""
+
+    run_id: str
     name: str
     root: str
     integration: str | None
@@ -19,7 +22,10 @@ class Job:
     end: str | None = None
     state: str | None = None
     error: str | None = None
+    inputs: set[str] = field(default_factory=set)
     outputs: set[str] = field(default_factory=set)
+    rows: int | None = None
+    facets: dict[str, Any] = field(default_factory=dict)  # of the job and the run together
 
 
 @dataclass
@@ -81,8 +87,14 @@ def collect(files: list[Path], known_tables: set[str]) -> Events:
         root = (_facet(run, "parent").get("root") or {}).get("job") or {}
         job = jobs.setdefault(
             run["runId"],
-            Job(info["name"], root.get("name") or info["name"], _facet(info, "jobType").get("integration")),
+            Job(
+                run["runId"],
+                info["name"],
+                root.get("name") or info["name"],
+                _facet(info, "jobType").get("integration"),
+            ),
         )
+        job.facets |= (info.get("facets") or {}) | (run.get("facets") or {})
         if event.get("eventType") == "START":
             job.start = event["eventTime"]
         else:
@@ -92,7 +104,10 @@ def collect(files: list[Path], known_tables: set[str]) -> Events:
 
         inputs = [dataset(i) for i in event.get("inputs", [])]
         outputs = [dataset(o) for o in event.get("outputs", [])]
+        job.inputs.update(inputs)
         job.outputs.update(outputs)
+        if len(outputs) == 1:
+            job.rows = graph.nodes[outputs[0]].get("rows", job.rows)
         for source in inputs:
             for target in outputs:
                 graph.link(source, target, ["openlineage"], job=job.root)

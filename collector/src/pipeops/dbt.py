@@ -64,6 +64,21 @@ def _columns(item: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, An
     return list(columns.values())
 
 
+def address(item: dict[str, Any]) -> str:
+    """Where a table lives, or where an exposure is delivered."""
+    if "schema" not in item or item["resource_type"] == "exposure":
+        uri = (_meta(item).get("target") or {}).get("uri")
+        return uri_address(uri) if uri else item["unique_id"]
+    name = item["identifier"] if item["resource_type"] == "source" else item["alias"]
+    return table_address(item["database"], item["schema"], name)
+
+
+def tested(item: dict[str, Any]) -> str | None:
+    """The dbt id of the table a test is about."""
+    parents = item["depends_on"]["nodes"]
+    return item.get("attached_node") or (parents[-1] if parents else None)
+
+
 def _table(key: str, item: dict[str, Any], config: Config) -> dict[str, Any]:
     source = item["resource_type"] == "source"
     meta, settings, tags = _meta(item), item.get("config") or {}, item.get("tags") or []
@@ -105,15 +120,13 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
     tests = defaultdict(list)
     for key, item in manifest["nodes"].items():
         if item["resource_type"] == "test":
-            parents = item["depends_on"]["nodes"]
-            tests[item.get("attached_node") or (parents[-1] if parents else None)].append(key)
+            tests[tested(item)].append(key)
 
-    graph, address = Graph(), {}
+    graph, places = Graph(), {}
     tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in TABLES}
     for key, item in {**tables, **manifest["sources"]}.items():
         source = item["resource_type"] == "source"
-        at = table_address(item["database"], item["schema"], item["identifier"] if source else item["alias"])
-        address[key] = at
+        at = places[key] = address(item)
         if at in graph.nodes:  # A model read back as a source is one table, and the model knows more.
             continue
         node = {"id": at, **_table(key, item, config), "columns": _columns(item, described.get(key, {}))}
@@ -136,10 +149,10 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
         graph.nodes[at] = node
 
     for key, item in manifest.get("exposures", {}).items():
-        meta, target_uri = _meta(item), (_meta(item).get("target") or {}).get("uri")
-        address[key] = uri_address(target_uri) if target_uri else key
-        graph.nodes[address[key]] = {
-            "id": address[key],
+        meta = _meta(item)
+        at = places[key] = address(item)
+        graph.nodes[at] = {
+            "id": at,
             "dbt_id": key,
             "name": item.get("label") or item["name"],
             "kind": meta.get("kind") or item["type"],
@@ -159,6 +172,6 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
 
     for key, item in {**tables, **manifest.get("exposures", {})}.items():
         for parent in item.get("depends_on", {}).get("nodes", []):
-            if parent in address:
-                graph.link(address[parent], address[key], ["dbt"])
+            if parent in places:
+                graph.link(places[parent], places[key], ["dbt"])
     return graph

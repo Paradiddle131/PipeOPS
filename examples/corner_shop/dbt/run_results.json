@@ -2,7 +2,9 @@
  "metadata": {
   "dbt_schema_version": "https://schemas.getdbt.com/dbt/run-results/v6.json",
   "dbt_version": "1.12.6",
-  "generated_at": "2026-12-22T15:35:55.191473Z"
+  "generated_at": "2026-12-22T15:35:55.191473Z",
+  "invocation_id": "f7b4a2e0-401b-493f-8639-22e789c544ec",
+  "invocation_started_at": "2026-12-22T15:35:51.210239Z"
  },
  "results": [
   {
@@ -924,5 +926,8 @@
    "overload_results": null
   }
  ],
- "elapsed_time": 1.7260115146636963
+ "elapsed_time": 1.7260115146636963,
+ "args": {
+  "which": "build"
+ }
 }

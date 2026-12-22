@@ -17,9 +17,11 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
+Beside the graph it writes what ran: `graph/traces.json` lists the runs, `graph/traces/` holds each one step
+by step. `--runs` takes the dbt results of any number of days.
+
 For your own project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
-Column types, freshness and results appear when `catalog.json`, `sources.json` and `run_results.json`
-are there too.
+`catalog.json`, `sources.json` and `run_results.json` add column types, freshness and results.
 
 ## What it reads
 
@@ -64,7 +66,8 @@ Without `--audience`, the file contains everything. Do not publish that one.
 
 ## Layout
 
-- `collector/` is the Python package. `src/pipeops/graph.schema.json` describes the file it writes.
+- `collector/` is the Python package. `src/pipeops/graph.schema.json` and `traces.schema.json` describe the
+  files it writes.
 - `examples/` holds made-up platforms to try it on.
 
 Apache 2.0 licensed.

@@ -9,11 +9,17 @@ import re
 from typing import Any
 
 from .graph import SENSITIVITY, Graph
+from .traces import summarise
 
 CONFIDENTIAL_FIELDS = (
     "id", "name", "kind", "stage", "layer", "domain", "owner", "sensitivity", "sensitivity_inherited",
     "status", "upstream_status", "last_run_at", "knowledge", "little_known",
 )  # fmt: skip
+CONFIDENTIAL_SPAN_FIELDS = (
+    "id", "parent", "name", "step", "kind", "tool", "worker", "status", "queued_at", "start", "end", "reads",
+    "writes", "checks", "after", "seen_by",
+)  # fmt: skip
+SIDES = ("reads", "writes", "checks")
 WITHHELD = "[withheld]"
 
 
@@ -24,10 +30,7 @@ def level(node: dict[str, Any]) -> str:
 
 
 def for_audience(graph: Graph, clearance: str) -> Graph:
-    top = SENSITIVITY[clearance]
-    above = {at for at, n in graph.nodes.items() if SENSITIVITY[level(n)] > top}
-    secret = {at for at in above if level(graph.nodes[at]) == "secret"}
-    names = _names([graph.nodes[at] for at in secret])
+    above, secret, names = _withheld(graph, clearance)
 
     out = Graph()
     for at, node in graph.nodes.items():
@@ -52,6 +55,59 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             if (source, end) not in graph.edges:
                 out.link(source, end, [], restricted=True)
     out.column_edges = {c for c in graph.column_edges if c[0] not in above and c[2] not in above}
+    return out
+
+
+def _withheld(graph: Graph, clearance: str) -> tuple[set[str], set[str], re.Pattern[str] | None]:
+    """The tables this audience may not open, those it may not know about, and the names to cut from text."""
+    top = SENSITIVITY[clearance]
+    above = {at for at, n in graph.nodes.items() if SENSITIVITY[level(n)] > top}
+    secret = {at for at in above if level(graph.nodes[at]) == "secret"}
+    return above, secret, _names([graph.nodes[at] for at in secret])
+
+
+def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: str) -> list[dict[str, Any]]:
+    """Cut the runs like the graph they belong to. `graph` is the full one."""
+    above, secret, names = _withheld(graph, clearance)
+    if not above:
+        return traces
+    kept = [(t, _visible_spans(t["spans"], above, secret)) for t in traces]
+    shown = {(t["summary"]["id"], s["id"]) for t, spans in kept for s in spans}
+    out = []
+    for trace, spans in kept:
+        about = {k: v for k, v in trace["summary"].items() if k in ("id", "data_from", "data_to", "trigger")}
+        for span in spans:
+            links = [x for x in span.get("after", []) if (x.get("trace", about["id"]), x["span"]) in shown]
+            if len(links) < len(span.get("after", [])):
+                links.append({"why": "data", "restricted": True})
+            if links:
+                span["after"] = links
+        touched = {at for s in trace["spans"] for side in SIDES for at in s.get(side, [])}
+        if not spans or (touched and touched <= secret):
+            continue
+        cut = summarise(about, _scrub(spans, names, "spans"))
+        if len(spans) < len(trace["spans"]):
+            cut["summary"]["restricted"] = True
+        out.append(cut)
+    return out
+
+
+def _visible_spans(spans: list[dict[str, Any]], above: set[str], secret: set[str]) -> list[dict[str, Any]]:
+    gone, out = set(), []
+    for span in spans:  # Parents come first, so what is inside a hidden span is hidden too.
+        reads, writes, checks = (set(span.get(side, [])) for side in SIDES)
+        if span.get("parent") in gone or (writes or reads | checks) & secret:
+            gone.add(span["id"])
+            continue
+        if (reads | writes | checks) & above:
+            span = {k: v for k, v in span.items() if k in CONFIDENTIAL_SPAN_FIELDS} | {"restricted": True}
+            if left := sorted(reads - secret):
+                span["reads"] = left
+            else:
+                span.pop("reads", None)
+            if span["kind"] == "test":  # A test is named after the column it checks.
+                span |= {"name": "test", "step": span["step"].rsplit("/", 1)[0] + "/test"}
+        out.append(dict(span))
     return out
 
 
@@ -83,6 +139,8 @@ def _scrub(value: Any, names: re.Pattern[str] | None, field: str = "") -> Any:
         return names.sub(WITHHELD, value)
     if isinstance(value, dict):
         return {k: _scrub(v, names, k) for k, v in value.items()}
+    if field in SIDES:  # Ids of tables that were left in.
+        return value
     if isinstance(value, list):
         return [_scrub(v, names) for v in value]
     return value
