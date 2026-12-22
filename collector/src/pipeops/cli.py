@@ -5,7 +5,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import dbt, openlineage, status
+from . import dbt, domains, openlineage, status
 from .audience import for_audience
 from .config import Config, ConfigError
 from .graph import SENSITIVITY, Graph, parse_time
@@ -50,7 +50,9 @@ def main(argv: list[str] | None = None) -> int:
     except (ConfigError, FileNotFoundError) as error:
         print(f"pipeops: {error}", file=sys.stderr)
         return 1
-    doc = document(for_audience(graph, args.audience), args.platform, now, args.audience)
+    graph = for_audience(graph, args.audience)
+    domains.infer(graph)
+    doc = document(graph, args.platform, now, args.audience)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(dump(doc))
     by_status = ", ".join(f"{count} {state}" for state, count in sorted(doc["counts"]["by_status"].items()))

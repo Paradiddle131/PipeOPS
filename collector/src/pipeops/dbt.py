@@ -83,8 +83,8 @@ def _table(key: str, item: dict[str, Any], config: Config) -> dict[str, Any]:
         "domain": meta.get("domain")
         or config.domain_of(file)
         or next((t for t in tags if t not in config.stages), None)
-        or settings.get("group")
-        or (item["source_name"] if source else None),
+        or settings.get("group"),
+        "source_name": item.get("source_name"),
         "owner": meta.get("owner") or settings.get("group"),
         "sensitivity": meta.get("sensitivity"),
         "description": item.get("description") or None,

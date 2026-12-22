@@ -11,7 +11,7 @@ import jsonschema
 from .graph import Graph
 
 SCHEMA_VERSION = "1"
-INTERNAL_FIELDS = ("run", "last_success", "address")
+INTERNAL_FIELDS = ("run", "last_success", "address", "source_name")
 
 
 class ContractError(Exception):

@@ -4,7 +4,7 @@ One map of an entire data platform: source systems, raw tables, dbt models, dash
 you send to others.
 
 PipeOPS does not run anything. Airflow, dbt and your BI tool keep their jobs. It reads what they already
-report and joins it into one lineage graph. The canvas that draws the graph is being built.
+report and joins it into one lineage graph. The [canvas](web/README.md) draws it.
 
 ## Try the collector
 

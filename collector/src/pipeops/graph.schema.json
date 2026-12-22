@@ -93,7 +93,11 @@
           },
           "domain": {
             "type": "string",
-            "description": "Missing when nothing says which domain it belongs to"
+            "description": "Missing only when nothing it connects to has one either"
+          },
+          "domain_guessed": {
+            "const": true,
+            "description": "Nobody assigned the domain; it comes from the neighbours or the dbt source name"
           },
           "owner": {
             "type": "string"
