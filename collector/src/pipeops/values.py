@@ -172,13 +172,14 @@ class Trail:
                 self.steps[at, column]["personal"] = True
         self.steps[at, column]["cells"].append(cell)
         self.cells[at, column, key] = self.waiting[at, column][key] = cell
-        cell["_value"] = value
+        cell |= {"_value": value, "_row": dict(zip(self.about(at).label, labels, strict=True))}
         return cell
 
     def explain(self, at: str, column: str, cells: dict[str, Cell]) -> None:
         """Find what each of these values was made from, one table further up."""
         step = self.steps[at, column]
         values = {key: cell.pop("_value") for key, cell in cells.items()}
+        named = {key: cell.pop("_row") for key, cell in cells.items()}
         item = self.project.items.get(at)
         if item is None or item["resource_type"] in ("source", "seed"):
             step["ends"] = "source"
@@ -199,7 +200,9 @@ class Trail:
                 if set(tables) - self.graph.nodes.keys() or set(tables) & self.above:
                     step["restricted"] = True  # Not in dbt's files, so nobody said who may see it.
                     return
-                rows = self.ask(self.for_rows(at, column, query, list(waiting)))
+                rows = self.ask(self.for_rows(at, column, query, {k: named[k] for k in waiting}))
+                if missed := {k: {} for k in waiting.keys() - {row[0] for row in rows}}:
+                    rows += self.ask(self.for_rows(at, column, query, missed))
             except (origins.CannotFollow, SqlglotError, ValueError, CannotAsk) as error:
                 reason = "failed" if isinstance(error, CannotAsk) else "unreadable"
                 print(f"pipeops: {at}.{column}: {error}", file=sys.stderr)
@@ -220,8 +223,11 @@ class Trail:
             for cell in waiting.values():
                 cell["check"] = "gone"
 
-    def for_rows(self, at: str, column: str, query: str, keys: list[str]) -> str:
-        """The rows with these fingerprints, as the SQL makes them now, in the types of the stored table."""
+    def for_rows(self, at: str, column: str, query: str, rows: dict[str, dict[str, Any]]) -> str:
+        """The rows with these fingerprints, as the SQL makes them now, in the types of the stored table.
+
+        Naming the values of the key as well lets the warehouse skip all other rows before it adds them up.
+        """
         dialect, types = self.project.dialect, self.project.types.get(at, {})
         identity = self.about(at).identity
         typed = []
@@ -230,12 +236,18 @@ class Trail:
             typed.append(f"cast({quoted} as {types[name]}) as {quoted}" if name in types else quoted)
         value = "'null'" if column == ROWS else self.json(f"t.{origins.quoted(column, dialect)}")
         key = origins.fingerprint("t", identity, dialect)
+        only = [
+            f"{self.json(f'made.{origins.quoted(name, dialect)}')} in ({', '.join(sorted(wanted))})"
+            for name in self.key(at)
+            if all(name in row for row in rows.values())
+            and (wanted := {_text(_written(row[name])) for row in rows.values()})
+        ]
         return f"""
             with made as ({query}),
-            typed as (select {", ".join(typed)}, _from from made),
+            typed as (select {", ".join(typed)}, _from from made where {" and ".join(only) or "true"}),
             found as (select {key} as _key, {value} as _value, _from from typed as t)
             select _key, _value, length(_from), case when length(_from) <= {MOST_TEXT} then _from end
-            from found where _key in ({", ".join(map(_text, keys))})"""
+            from found where _key in ({", ".join(map(_text, rows))})"""
 
     def compare(self, cell: Cell, stored: Any, now: Any, personal: bool) -> None:
         """Does the SQL still give what is stored? If not, its sources or its code changed since."""
@@ -347,6 +359,10 @@ def _writers(traces: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, Any]]
 
 def _read(text: str | None) -> Any:
     return json.loads(text, parse_float=Decimal, parse_int=Decimal) if text else None
+
+
+def _written(value: Any) -> str:
+    return str(value) if isinstance(value, Decimal) else json.dumps(value, ensure_ascii=False)
 
 
 def _shown(value: Any) -> str | None:
