@@ -212,7 +212,7 @@ test.describe('map and time together', () => {
     await page.mouse.down();
     await page.mouse.move(x + width / 2, y - 45, { steps: 5 });
     await page.mouse.up();
-    await expect.poll(async () => (await halves(page))[0].height).toBeCloseTo(height - 50, -1);
+    await expect.poll(async () => (await halves(page))[0].height).toBeCloseTo(height - 50, 0);
     await divider.press('ArrowDown');
     await expect.poll(async () => (await halves(page))[0].height).toBeGreaterThan(height - 40);
     await page.getByRole('button', { name: 'Map', exact: true }).click();

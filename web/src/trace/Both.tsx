@@ -8,6 +8,8 @@ const [LEAST, MOST] = [0.28, 0.68];
 
 /** Between the map of a run and its time. Dragging gives one of them more room. */
 export function Divider({ share, onShare }: { share: number; onShare: (share: number) => void }) {
+  /** How far from its middle it was taken, so that it does not jump to the pointer. */
+  const held = useRef(0);
   const set = (next: number) => onShare(Math.max(LEAST, Math.min(MOST, next)));
   return (
     <Hint side="top" tip="Drag to give one half more room. Press twice for even halves">
@@ -21,8 +23,11 @@ export function Divider({ share, onShare }: { share: number; onShare: (share: nu
         aria-valuenow={Math.round(share * 100)}
         tabIndex={0}
         style={{ top: `${share * 100}%` }}
-        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-        onPointerMove={(e) => e.buttons && set(e.clientY / innerHeight)}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          held.current = e.clientY / innerHeight - share;
+        }}
+        onPointerMove={(e) => e.buttons && set(e.clientY / innerHeight - held.current)}
         onDoubleClick={() => set(EVEN)}
         onKeyDown={(e) => {
           const way = { ArrowUp: -1, ArrowDown: 1 }[e.key];
