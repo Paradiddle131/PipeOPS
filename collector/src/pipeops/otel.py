@@ -83,10 +83,10 @@ def collect(files: list[Path]) -> Spans:
                 spans[span.key] = _together(spans[span.key], about) if span.key in spans else about
         if run and run not in spans:  # Airflow sends a run's own span only when the run has ended.
             first = next(s for s in members if s.is_airflow)
-            spans[run] = _span(first, first.about["airflow.dag_id"], "pipeline", "airflow", "unknown") | {
-                "key": run, "id": None, "parent": None, "end": None, "attributes": {}, "pod": None,
-            }  # fmt: skip
+            spans[run] = _never_sent(first, run, "airflow.dag_id", "pipeline")
         for span in members:
+            if _is_deferral(span) and (task := spans[span.key]["parent"]) not in spans:
+                spans[task] = _never_sent(span, task, "airflow.task_id", "task") | {"parent": run}
             if span.links and span.key in spans:
                 before = [raw[at].key for at in span.links if at in raw]
                 spans[span.key]["after"] = [{"key": key, "why": "order"} for key in before]
@@ -128,15 +128,19 @@ def _run(span: Raw) -> str:
     return keys.airflow_run(span.about["airflow.dag_id"], span.about["airflow.dag_run.run_id"])
 
 
+def _task(span: Raw) -> str:
+    copy, attempt = (int(span.about[f"airflow.task_instance.{k}"]) for k in ("map_index", "try_number"))
+    return keys.airflow_task(_run(span), span.about["airflow.task_id"], copy, attempt)
+
+
+def _is_deferral(span: Raw) -> bool:
+    return span.is_airflow and span.name.startswith("trigger.")
+
+
 def _key(span: Raw) -> str:
     """Its name in every tool, or its own when only OpenTelemetry knows it."""
-    if span.is_airflow and not span.name.startswith("trigger."):
-        if span.name.startswith("dag_run."):
-            return _run(span)
-        about = {k.removeprefix("airflow.task_instance."): v for k, v in span.about.items()}
-        return keys.airflow_task(
-            _run(span), about["airflow.task_id"], about["map_index"], about["try_number"]
-        )
+    if span.is_airflow and not _is_deferral(span):
+        return _run(span) if span.name.startswith("dag_run.") else _task(span)
     if span.name == "dbt.invocation":
         return keys.dbt(span.about["invocation_id"])
     return f"otel:{span.trace}/{span.id}"
@@ -182,7 +186,16 @@ def _parent(span: Raw, run: str | None) -> str | None:
     if above:
         return above.key
     # Its parent was never sent: still running, killed, or somebody else's.
+    if _is_deferral(span):
+        return _task(span)
     return run if run != span.key and (span.above_id or span.above) else None
+
+
+def _never_sent(span: Raw, key: str, name: str, kind: str) -> Span:
+    """What a span tells of the run or task it belongs to."""
+    return _span(span, span.about[name], kind, "airflow", "unknown") | {
+        "key": key, "id": None, "parent": None, "end": None, "attributes": {}, "pod": None,
+    }  # fmt: skip
 
 
 def _describe(span: Raw) -> Span:
@@ -234,7 +247,7 @@ def _airflow(span: Raw) -> Span:
             "start": _iso(datetime.fromisoformat(begun)) if begun else out["start"],
             "trigger": {"kind": STARTED_BY.get(started_by, started_by or "unknown")},
         }  # fmt: skip
-    if span.name.startswith("trigger."):  # The task gave its slot back and waits elsewhere.
+    if _is_deferral(span):  # The task gave its slot back and waits elsewhere.
         return _span(span, "deferred", "wait", "airflow")
     copy = span.about["airflow.task_instance.map_index"]
     name = span.about["airflow.task_id"] + (f"[{copy}]" if copy >= 0 else "")

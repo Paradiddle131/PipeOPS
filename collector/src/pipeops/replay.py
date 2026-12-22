@@ -275,7 +275,8 @@ class Replay:
         elif step.waits and (others := [s for s in step.elsewhere if s.end is not None]):
             end = max(start, *(self.finish(s) for s in others)) + step.noticed
         elif given is None and (ran := step.ran):
-            end = self._parts(step, ran) + step.end - max(s.end for s in ran)
+            last = max(s.end for s in ran)  # All there is of a run that is still going.
+            end = self._parts(step, ran) + (last if step.end is None else step.end) - last
         else:
             end = start + (step.seconds if given is None else given)
         self.end[step] = end = max(end, self.now) if known and known[1] is None else end
