@@ -101,12 +101,11 @@ export function Facets({ all, rules, words, onRules }: Props) {
                 <button
                   className="chip"
                   aria-pressed={rules.some((r) => r.field === rule.field && r.value === rule.value)}
-                  aria-label={`Only ${word} ${count.toLocaleString('en')}`}
                   onClick={() => press(rule)}
                 >
                   <Icon size={16} />
-                  <span>{word}</span>
-                  <small>{count.toLocaleString('en')}</small>
+                  <span className="unseen">Only </span>
+                  <span>{word}</span> <small>{count.toLocaleString('en')}</small>
                 </button>
               </Hint>
             );
