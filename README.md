@@ -72,5 +72,3 @@ Label a model with `meta: {sensitivity: secret}` in dbt. The levels are `public`
   `restricted`.
 
 Without it, the files hold everything, also who read what. Never publish that.
-
-Apache 2.0 licensed.
