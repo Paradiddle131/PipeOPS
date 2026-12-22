@@ -126,7 +126,8 @@
           "description": "logs: nobody reported this span, it was rebuilt from log lines"
         },
         "derived": { "const": true, "description": "No tool said what started it. Its place follows from the time and the tables" },
-        "restricted": { "const": true, "description": "The audience may know it ran, not what happened in it" }
+        "restricted": { "const": true, "description": "The audience may know it ran, not what happened in it" },
+        "folded": { "type": "integer", "description": "Stands for this many quick queries or operations, from the first to the last" }
       },
       "required": ["id", "name", "step", "kind", "status", "seen_by"],
       "additionalProperties": false
