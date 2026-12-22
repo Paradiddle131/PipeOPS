@@ -1,0 +1,55 @@
+stages: {exposed: mart, semantic: mart, legacy: mart, migration: mart}
+unlabelled: public # every row is generated or published by its owner
+
+# pplk8s's Airflow tasks call a loading service or start a dbt pod, so they report no tables themselves.
+jobs:
+  - {task: "{pipeline}_elt.extract[{source}.{entity}]", writes: "ds:ds_source.{source}_{entity}"}
+  - {task: "{pipeline}_elt.stage_{stage}.dbt_{stage}", builds: ["{pipeline}", "{stage}"]}
+  - {task: "returns_file_arrival.load", writes: "ds:ds_source.partner_returns"}
+  - {task: "{pipeline}_file_arrival.stage_{stage}.dbt_{stage}", builds: ["{pipeline}", "{stage}"]}
+  - {task: "{pipeline}_daily.dbt_{stage}", builds: ["{pipeline}", "{stage}"]}
+  - {task: "{pipeline}_monthly.extract[{source}.{entity}]", writes: "ds:ds_source.{source}_{entity}"}
+  - {task: "{pipeline}_monthly.stage_{stage}.dbt_{stage}", builds: ["{pipeline}", "{stage}"]}
+
+systems:
+  - {id: shop, name: Web shop, kind: database, stand_in: "No shop exists. The extraction service generates its customers and orders.", feeds: [ds:ds_source.synthetic_customers, ds:ds_source.synthetic_orders]}
+  - {id: ads, name: Ad platform, kind: saas, stand_in: "No ad account exists. The extraction service generates campaigns, spend and budgets.", feeds: [ds:ds_source.synthetic_campaigns, ds:ds_source.synthetic_ad_spend, ds:ds_source.synthetic_campaign_budgets]}
+  - {id: crm, name: CRM, kind: saas, stand_in: "No CRM exists. The extraction service generates its leads and bookings.", feeds: [ds:ds_source.synthetic_leads, ds:ds_source.synthetic_bookings]}
+  - {id: site_events, name: Site events, kind: stream, stand_in: "No website exists. The extraction service generates the visits and actions.", feeds: [ds:ds_source.synthetic_customer_actions]}
+  - {id: outreach, name: Partner outreach tool, kind: saas, stand_in: "No outreach tool exists. The extraction service generates partners, contacts, messages and replies.", feeds: [ds:ds_source.synthetic_partners, ds:ds_source.synthetic_partner_contacts, ds:ds_source.synthetic_outreach_messages, ds:ds_source.synthetic_outreach_replies]}
+  - {id: hiring, name: Applicant tracking, kind: saas, stand_in: "No applicants exist. The extraction service generates them.", feeds: [ds:ds_source.synthetic_applications]}
+  - {id: calls, name: Call recordings, kind: bucket, stand_in: "No calls were made. The extraction service generates the transcripts.", feeds: [ds:ds_source.synthetic_call_transcripts]}
+  - {id: landing, name: Partner returns drop, kind: bucket, address: "gs://landing", stand_in: "The bucket is an emulator and run.sh writes the files. No partner sends them.", feeds: [ds:ds_source.partner_returns]}
+  - {id: open_meteo, name: Open-Meteo, kind: api, owner: Open-Meteo, url: "https://open-meteo.com", description: "Public weather archive. pplk8s loads it by hand.", feeds: [ds:ds_source.open_meteo_hourly_weather]}
+  - {id: tlc, name: NYC taxi trip files, kind: files, owner: NYC Taxi and Limousine Commission, url: "https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page", description: "Public trip records, one file a month.", feeds: [ds:ds_source.tlc_yellow, ds:ds_source.tlc_green, ds:ops.file_versions]}
+
+consumers:
+  - id: metrics_agent
+    name: Metrics agent
+    kind: app
+    domain: metrics
+    description: Answers questions through dbt's metrics. Its warehouse login reads the tables the metrics are defined on.
+    reads:
+      - ds:semantic.time_spine
+      - ds:silver.ad_spend
+      - ds:silver.applications
+      - ds:silver.bookings
+      - ds:silver.call_signals
+      - ds:silver.campaign_budgets
+      - ds:silver.campaigns
+      - ds:silver.candidate_days
+      - ds:silver.candidate_stages
+      - ds:silver.customer_actions
+      - ds:silver.customers
+      - ds:silver.leads
+      - ds:silver.orders
+      - ds:silver.outreach_messages
+      - ds:silver.outreach_replies
+      - ds:silver.partners
+      - ds:silver.returns
+
+stand_ins:
+  exposure.pplk8s.finance_dashboard: "Declared in dbt. No dashboard exists."
+  exposure.pplk8s.sales_agent: "Declared in dbt. No such agent exists."
+  exposure.pplk8s.marketing_automation: "Declared in dbt. No such job exists."
+  exposure.pplk8s.partner_outreach_automation: "Declared in dbt. Nobody is contacted."

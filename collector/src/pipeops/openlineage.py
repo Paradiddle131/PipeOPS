@@ -18,6 +18,7 @@ class Job:
     name: str
     root: str
     integration: str | None
+    label: str | None = None  # which one of a mapped task's copies
     start: str = ""
     end: str | None = None
     state: str | None = None
@@ -99,6 +100,8 @@ def collect(files: list[Path], known_tables: set[str]) -> Events:
             job.start = event["eventTime"]
         else:
             job.end, job.state = event["eventTime"], event.get("eventType")
+        if label := (_facet(run, "airflow").get("taskInstance") or {}).get("rendered_map_index"):
+            job.label = label
         if message := _facet(run, "errorMessage").get("message"):
             job.error = message[:300]
 

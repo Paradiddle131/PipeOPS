@@ -6,10 +6,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import dbt, domains, openlineage, status, traces
+from . import dbt, domains, jobs, openlineage, status, traces
 from .audience import for_audience, traces_for_audience
-from .config import Config, ConfigError
-from .graph import SENSITIVITY, Graph, parse_time
+from .config import Config
+from .graph import SENSITIVITY, ConfigError, Graph, parse_time
 from .merge import merge
 from .output import document, dump, write_traces
 
@@ -21,7 +21,7 @@ def build(
     tables = dbt.collect(target, runs, config)
     observed = openlineage.collect(events, set(tables.nodes))
     graph = merge(tables, observed, config)
-    status.apply(graph, observed.jobs, config, now)
+    status.apply(graph, jobs.connect(observed.jobs, graph, config), config, now)
     return graph, traces.collect(observed.jobs, target, runs, set(graph.nodes))
 
 

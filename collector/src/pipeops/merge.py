@@ -3,31 +3,15 @@
 import copy
 from typing import Any
 
-from .config import Config, ConfigError
-from .graph import Graph, table_address, uri_address
+from .config import Config
+from .graph import Graph, find, uri_address
 from .openlineage import Events
 
 EMPTY = (None, [], "", {})
 
 
 def collect_config(config: Config, known: set[str]) -> Graph:
-    """The hand-written systems and consumers. `ds:schema.table` names a table without its database."""
-
-    def resolve(reference: str, owner: str) -> str:
-        if not reference.startswith("ds:"):
-            at = reference if reference in known else uri_address(reference)
-        else:
-            at = table_address(*reference[3:].split("."))
-            matches = [k for k in known if k == at or k.split(".", 1)[-1] == at]
-            if len(matches) > 1:
-                raise ConfigError(
-                    f"{owner}: {reference} matches several tables: {', '.join(sorted(matches))}"
-                )
-            at = matches[0] if matches else at
-        if at not in known:
-            raise ConfigError(f"{owner}: nothing in the platform is called {reference}")
-        return at
-
+    """The hand-written systems and consumers."""
     graph = Graph()
     for prefix, entries, stage, links in (
         ("system", config.systems, "source", "feeds"),
@@ -41,7 +25,7 @@ def collect_config(config: Config, known: set[str]) -> Graph:
                 "seen_by": ["yaml"], **details,
             }  # fmt: skip
             for reference in entry.get(links, []):
-                other = resolve(reference, at)
+                other = find(reference, known, at)
                 graph.link(*((at, other) if stage == "source" else (other, at)), ["yaml"])
     return graph
 
@@ -68,6 +52,9 @@ def merge(dbt: Graph, events: Events, config: Config) -> Graph:
     for part in (dbt, events.graph, written):
         for (source, target), edge in part.edges.items():
             out.link(place(source), place(target), edge["seen_by"], job=edge.get("job"))
+
+    for reference, why in config.stand_ins.items():
+        out.nodes[place(find(reference, known, "stand_ins"))]["stand_in"] = why
 
     _place_undeclared(out)
     # The column facet also names a query's own subqueries as tables; those lead nowhere.

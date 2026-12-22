@@ -1,0 +1,69 @@
+"""Connect tasks that report no tables, such as a call to a loading service, to the tables they fill.
+
+pipeops.yml names them by pattern. `{pipeline}_elt.extract[{source}.{entity}]` matches a task by its name,
+with the label of a mapped task in brackets; what the braces match fills the braces in `writes` or `builds`.
+"""
+
+import re
+from typing import Any
+
+from .config import Config
+from .graph import ConfigError, Graph, find
+from .openlineage import Job
+
+
+def _pattern(task: str) -> re.Pattern[str]:
+    seen: set[str] = set()
+
+    def field(match: re.Match[str]) -> str:
+        name = match[1]
+        if name in seen:
+            return f"(?P={name})"
+        seen.add(name)
+        return rf"(?P<{name}>[^.\[\]]+)"
+
+    parts = re.split(r"(\{\w+\})", task)
+    return re.compile(
+        "".join(re.sub(r"\{(\w+)\}", field, p) if p[:1] == "{" else re.escape(p) for p in parts)
+    )
+
+
+def _filled(rule: dict[str, Any], fields: dict[str, str], tables: Graph) -> set[str]:
+    try:
+        if "writes" in rule:
+            return {find(rule["writes"].format(**fields), set(tables.nodes), f"job {rule['task']}")}
+        tags = {t.format(**fields) for t in rule["builds"]}
+    except KeyError as error:
+        raise ConfigError(f"job {rule['task']}: nothing in the task's name fills {error}") from None
+    return {at for at, node in tables.nodes.items() if tags <= set(node.get("tags") or [])}
+
+
+def _never_started(jobs: list[Job]) -> list[Job]:
+    """A task behind a failure sends no event of its own; the end of its DAG run lists it."""
+    return [
+        Job(
+            f"{dag.run_id}/{task}",
+            f"{dag.name}.{task}",
+            dag.root,
+            "AIRFLOW",
+            None,
+            dag.end,
+            dag.end,
+            "BLOCKED",
+        )
+        for dag in jobs
+        for task, state in (dag.facets.get("airflowState") or {}).get("tasksState", {}).items()
+        if state == "upstream_failed" and dag.end
+    ]
+
+
+def connect(jobs: list[Job], tables: Graph, config: Config) -> list[Job]:
+    """Add the tables to each job's outputs. Returns the jobs, and the ones that never started."""
+    jobs = sorted(jobs + _never_started(jobs), key=lambda j: j.start)
+    rules = [(_pattern(rule["task"]), rule) for rule in config.jobs]
+    for job in jobs:
+        name = f"{job.name}[{job.label}]" if job.label else job.name
+        for pattern, rule in rules:
+            if match := pattern.fullmatch(name):
+                job.outputs |= _filled(rule, match.groupdict(), tables)
+    return jobs

@@ -232,6 +232,10 @@
           "little_known": {
             "type": "boolean"
           },
+          "stand_in": {
+            "type": "string",
+            "description": "Present when this is not the real thing: one sentence that says what is used instead"
+          },
           "columns": {
             "type": "array",
             "items": {

@@ -6,7 +6,7 @@ from typing import Any
 
 import yaml
 
-from .graph import SENSITIVITY
+from .graph import SENSITIVITY, ConfigError
 
 STAGES = ("source", "raw", "staging", "intermediate", "mart", "output")
 
@@ -22,10 +22,6 @@ DEFAULT_STAGES = {
 }
 
 
-class ConfigError(Exception):
-    pass
-
-
 @dataclass
 class Config:
     stages: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_STAGES))
@@ -34,6 +30,8 @@ class Config:
     late_after_hours: float = 26
     systems: list[dict[str, Any]] = field(default_factory=list)
     consumers: list[dict[str, Any]] = field(default_factory=list)
+    jobs: list[dict[str, Any]] = field(default_factory=list)
+    stand_ins: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path | None) -> "Config":
@@ -53,6 +51,9 @@ class Config:
                 raise ConfigError(f"{path}: layer {layer} has stage {stage}; use one of {', '.join(STAGES)}")
         if self.unlabelled not in SENSITIVITY:
             raise ConfigError(f"{path}: unlabelled must be one of {', '.join(SENSITIVITY)}")
+        for rule in self.jobs:
+            if "task" not in rule or ("writes" in rule) == ("builds" in rule):
+                raise ConfigError(f"{path}: every job needs a task, and either writes or builds: {rule}")
         for entry in self.systems + self.consumers:
             if "id" not in entry or "name" not in entry:
                 raise ConfigError(f"{path}: every system and consumer needs an id and a name: {entry}")
