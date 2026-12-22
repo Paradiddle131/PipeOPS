@@ -176,22 +176,6 @@ function ribbons(pen: Pen, scene: Scene, links: Link[]) {
   pen.globalAlpha = 1;
 }
 
-let halo: HTMLCanvasElement | undefined;
-/** The red light behind a failure, painted once and reused. */
-function redLight(): HTMLCanvasElement {
-  if (halo) return halo;
-  halo = document.createElement('canvas');
-  halo.width = halo.height = 128;
-  const pen = halo.getContext('2d')!;
-  const light = pen.createRadialGradient(64, 64, 0, 64, 64, 64);
-  light.addColorStop(0, look.fade(look.FAILED, 0.8));
-  light.addColorStop(0.35, look.fade(look.FAILED, 0.26));
-  light.addColorStop(1, look.fade(look.FAILED, 0));
-  pen.fillStyle = light;
-  pen.fillRect(0, 0, 128, 128);
-  return halo;
-}
-
 /** The table as a plate with its name on it. */
 function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number) {
   const { camera, selected, hovered, lit } = scene;
@@ -204,10 +188,6 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number)
   const body = shape(look.plate(t.stage, Math.round(width), Math.round(height)));
   const alpha = strength * (!live ? 0.13 : t.guest && !lit ? 0.5 : 1);
   pen.globalAlpha = alpha;
-  if (failed && live) {
-    const [w, h] = [width * 0.8, height * 1.7];
-    pen.drawImage(redLight(), x - w, y - h, 2 * w, 2 * h);
-  }
   pen.save();
   pen.translate(x, y);
 
