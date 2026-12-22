@@ -1,6 +1,6 @@
 ---
 version: alpha
-name: Rivers
+name: Rivers (candidate)
 description: Data flows as rivers of light across a dark map. The graph is the interface; text is what you get when you ask.
 colors:
   ground: "#0C1118"
@@ -30,45 +30,28 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 ---
 
 ## Overview
-The tokens above become `web/src/design/tokens.css`, and the marks below live in `web/src/design/`. `design/` checks both.
+The look is not settled. "Holds for any look" stays; everything after it, tokens included, may be replaced as a whole.
+`npm run tokens` in `design/` turns the tokens into CSS. The marks are in `web/src/design/`.
 
-The canvas fills the screen on every device, a phone included. A new screen starts as a graph and stays one: no page header, no list as a stand-in, no text panel until something is tapped.
+## Holds for any look
+- The graph fills the screen, on a phone too. No page header, no list in its place, no text panel before a tap.
+- Show state with shape, fill, width or motion before adding a word, and never with colour alone.
+- Names stay at least 11px on screen at every zoom, or disappear. A cut name shows in full on tap.
+- Wide screens flow left to right, tall screens top to bottom. Many tables fold into one stacked tile.
+- Say failed, waiting on a failure, late, not known. Not known never looks healthy.
+- A new fact goes on an existing mark first.
 
 ## Colors
-Each colour has one meaning.
-- Layer: source blue, raw slate, bronze, silver, gold, delivered green.
-- Red is failure, on the thing that failed and nowhere else. A table waiting on a failure is not red.
-- No colour means no fresh data arrived. A dry tile is an outline and a dry ribbon is a hollow bed.
-- A dashed outline means nobody reports its state. Never draw that as healthy.
-- Panels, controls and text use only ground, panel, line and ink. White dots are reserved for moving data.
-- Status is never colour alone: failed carries a cross, late a clock, restricted a lock.
-
-## Typography
-One family, three sizes on panels. Names on the canvas keep at least 11px on screen at every zoom, or disappear when there is no room. A cut name shows in full on tap and hover.
-
-## Layout
-- Wide screens flow left to right, tall screens top to bottom.
-- Choose the fold that shows tiles largest without panning. Over 160 ribbons, dots stop moving.
-- Zoomed out, many tables become one stacked tile. No view draws more than 160 tiles as page elements.
-- A control keeps its place when the view changes.
-- The bottom edge holds one card or one back button, within thumb reach.
+- Stage: source blue, raw slate, bronze, silver, gold, delivered green. A new category gets an icon or a place, not a colour.
+- Red is the thing that failed, never what waits on it.
+- No colour means no fresh data arrived: an outlined tile, a hollow ribbon. A dashed outline is not known.
+- White dots are moving data. They stop over 160 ribbons and for reduced motion.
 
 ## Shapes
 - Circle is a source, square a table, hexagon a delivery.
-- Ribbon width is volume. Dashes around a tile are its tests, bars inside it are its last seven runs, taller when they took longer.
-- A new fact about a table goes on an existing mark first. Add a new mark only when none fits.
+- Ribbon width is volume. Dashes around a tile are its tests; bars inside are its last seven runs, taller when slower.
+- A cross is failed, a clock late, a lock restricted.
+- A stacked tile fills to the share with fresh data.
 
 ## Components
-- **Tile**: a button with an accessible name that says the name and state.
-- **Stacked tile**: icon, count, and a level that shows the share with fresh data.
-- **Ribbon**: stacks beside its neighbours on the tile's edge and never hides one.
-- **Card**: one line of state and at most one action. Longer detail opens from it.
-
-## Do's and Don'ts
-- Do show state with fill, shape, width or motion before adding a word.
-- Do say what happened in the card in plain words: "failed, 2 of 9 tests".
-- Don't add a table, a side panel or a row of buttons to the opening view.
-- Don't add a colour for a new category. Use an icon or a position.
-- Don't use the words Error, Skipped or Outdated. Say failed, waiting on a failure, late, not known.
-- Do show how old the graph itself is, and turn that amber with a reason when it is late or a source could not be read.
-- Do stop the moving dots when the device asks for reduced motion.
+- The card at the bottom edge holds one line in plain words and at most one button.

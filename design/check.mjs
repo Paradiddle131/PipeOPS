@@ -23,13 +23,6 @@ const note = (f, c) => {
   if (all.has(key)) all.get(key).at.push(at); else all.set(key, { ...f, at: [at] })
 }
 
-// Controls that two `steady` states share must not move when the view changes.
-const placed = new Map()
-const places = (selector) => Object.fromEntries([...document.querySelectorAll(selector)].filter((e) => e.checkVisibility()).map((e) => {
-  const r = e.getBoundingClientRect()
-  return [(e.getAttribute('aria-label') ?? e.textContent).trim(), [r.x, r.y].map(Math.round)]
-}))
-
 async function run(c) {
   const state = config.states[c.state]
   const context = await browser.newContext({ viewport: { width: c.w, height: c.h }, reducedMotion: 'reduce' })
@@ -42,7 +35,6 @@ async function run(c) {
     const options = { colors: Object.values(design.colors), families: [...new Set(Object.values(design.typography).map((t) => t.fontFamily))], minText: 11, maxRows: 100, parts: config.parts, graphFirst: state.opening ? 0.85 : 0 }
     const words = config.avoid?.length ? `/\\b(${config.avoid.join('|')})\\b/i` : 'undefined'
     for (const f of await page.evaluate(`(${measure})({ ...${JSON.stringify(options)}, words: ${words} })`)) note(f, c)
-    if (state.steady) placed.set(c, await page.evaluate(places, config.parts.control))
     if (shots) await page.screenshot({ path: `${shots}/${c.w}-${c.state}.png` })
     const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
     for (const v of axe.violations) for (const n of v.nodes) note({ rule: `axe:${v.id}`, where: n.target.join(' '), why: v.help }, c)
@@ -65,14 +57,6 @@ const queue = [...cases]
 await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await run(queue.shift()) }))
 await browser.close()
 await server?.close()
-
-for (const [w] of config.sizes) {
-  const first = {}
-  for (const [c, now] of [...placed].filter(([c]) => c.w === w)) for (const [label, at] of Object.entries(now)) {
-    const was = first[label] ??= at
-    if (Math.hypot(at[0] - was[0], at[1] - was[1]) > 1) note({ rule: 'control-moves', where: label, why: `at ${at} here and at ${was} in another view` }, c)
-  }
-}
 
 const found = [...all.values()]
 if (process.argv.includes('--json')) writeFileSync(1, JSON.stringify(found))
