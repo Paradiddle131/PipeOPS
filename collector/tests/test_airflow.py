@@ -35,13 +35,13 @@ def test_only_changes_are_asked_for_and_the_rest_stays(monkeypatch):
     there = Airflow(monkeypatch)
     there.runs = [RUN | {"state": "running"}]
     there.tasks = [TASK | {"task_id": "load", "try_number": 0, "state": None}, TASK | {"task_id": "plan"}]
-    first = airflow.fetch("http://airflow", "2026-12-14")
+    first = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14")
     assert there.asked[0][1]["updated_at_gte"] == "2026-12-14"
 
     there.runs = [RUN | {"state": "success"}]
     there.tasks = [TASK | {"task_id": "load", "map_index": n} for n in (0, 1)]
     there.asked.clear()
-    second = airflow.fetch("http://airflow", "2026-12-14", first)
+    second = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14", first)
     assert there.asked[0][1]["updated_at_gte"] == "2026-12-21T02:59:30+00:00"
     assert [r["state"] for r in second["dag_runs"]] == ["success"]
     # the one record that stood for all copies of a task is gone once Airflow knows the copies
@@ -53,10 +53,10 @@ def test_only_changes_are_asked_for_and_the_rest_stays(monkeypatch):
 def test_a_new_try_joins_the_ones_before(monkeypatch):
     there = Airflow(monkeypatch)
     there.runs, there.tasks = [RUN], [TASK | {"task_id": "load", "state": "up_for_retry"}]
-    first = airflow.fetch("http://airflow", "2026-12-14")
+    first = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14")
     there.runs, there.earlier = [], [TASK | {"task_id": "load", "state": "failed"}]
     there.tasks = [TASK | {"task_id": "load", "try_number": 2, "state": "running"}]
-    second = airflow.fetch("http://airflow", "2026-12-14", first)
+    second = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14", first)
     assert sorted((t["try_number"], t["state"]) for t in second["task_instances"]) == [
         (1, "failed"), (2, "running"),
     ]  # fmt: skip

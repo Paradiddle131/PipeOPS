@@ -54,6 +54,26 @@ class Runs:
         self.history[node].append({"at": run["at"], "state": run["state"], "duration_s": run["duration_s"]})
 
 
+class Latest:
+    """Which run results matter: the recent ones, and older ones that hold the last word on some table."""
+
+    def __init__(self) -> None:
+        self.known: dict[Path, tuple[int, str, set[str]]] = {}
+
+    def needed(self, files: list[Path], since: float) -> list[Path]:
+        for file in files:
+            written = file.stat().st_mtime_ns
+            if file not in self.known or self.known[file][0] != written:
+                doc = json.loads(file.read_text())
+                nodes = {r["unique_id"] for r in doc["results"]}
+                self.known[file] = written, doc["metadata"]["generated_at"], nodes
+        last = {}
+        for file in sorted(files, key=lambda f: self.known[f][1]):
+            last |= dict.fromkeys(self.known[file][2], file)
+        keep = set(last.values())
+        return [f for f in files if f in keep or f.stat().st_mtime > since]
+
+
 def _columns(item: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, Any]]:
     """Names and types from the warehouse, descriptions from the project."""
     columns = {

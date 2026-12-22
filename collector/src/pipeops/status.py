@@ -32,7 +32,10 @@ def flow_order(graph: Graph) -> list[str]:
     return order + [at for at in graph.nodes if at not in placed]
 
 
-def apply(graph: Graph, jobs: list[Job], config: Config, now: datetime) -> None:
+def apply(
+    graph: Graph, jobs: list[Job], config: Config, now: datetime, heard: datetime | None = None
+) -> None:
+    """`heard` is when the orchestrator was last heard, if it has been silent since."""
     # dbt reports its own results better than its OpenLineage wrapper does, so only other jobs count here.
     wrote: dict[str, dict[str, Job]] = {}
     for job in jobs:
@@ -47,7 +50,11 @@ def apply(graph: Graph, jobs: list[Job], config: Config, now: datetime) -> None:
         node = graph.nodes[at]
         above = [graph.nodes[p] for p in parents[at]]
         writers = list(wrote.get(at, {}).values())
-        _set_status(node, writers[-1] if writers else None, {p.get("status") for p in above}, config, now)
+        _set_status(
+            node, writers[-1] if writers else None, {p.get("status") for p in above}, config, heard or now
+        )
+        if heard and node["status"] == "ok" and _missed(node, config, now):
+            node["status"], node["status_reason"] = "unknown", "due again since Airflow went silent"
         node["history"] = node.get("history") or [_run(job) for job in writers if job.end] or None
         named = (graph.edges[p, at].get("job") for p in parents[at])
         node["job"] = next(filter(None, named), writers[-1].root if writers else None)
@@ -105,6 +112,10 @@ def _run(job: Job) -> dict[str, Any]:
     if job.start and job.end:
         run["duration_s"] = round((parse_time(job.end) - parse_time(job.start)).total_seconds(), 2)
     return run
+
+
+def _missed(node: dict[str, Any], config: Config, now: datetime) -> bool:
+    return bool(node["last_run_at"]) and parse_time(node["last_run_at"]) < _due(node, config, now)
 
 
 def _due(node: dict[str, Any], config: Config, now: datetime) -> datetime:

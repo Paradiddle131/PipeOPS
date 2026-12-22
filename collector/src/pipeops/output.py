@@ -2,6 +2,7 @@
 
 import json
 from collections import Counter
+from collections.abc import Iterable
 from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
@@ -18,6 +19,14 @@ INTERNAL_FIELDS = ("run", "last_success", "address", "source_name")
 
 class ContractError(Exception):
     pass
+
+
+def replace(path: Path, text: str) -> None:
+    """Whole or not at all: someone may be reading it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(f".{path.name}.part")
+    part.write_text(text)
+    part.replace(path)
 
 
 def document(graph: Graph, platform: str, now: datetime, audience: str) -> dict[str, Any]:
@@ -53,7 +62,7 @@ def write_columns(folder: Path, graph: Graph, platform: str, now: datetime, audi
         tables.setdefault(to, {}).setdefault("restricted", []).append(name)
     folder.mkdir(parents=True, exist_ok=True)
     doc = {**_head(platform, now, audience), "tables": tables}
-    (folder / "columns.json").write_text(dump(doc, "columns"))
+    replace(folder / "columns.json", dump(doc, "columns"))
 
 
 def write_traces(
@@ -63,27 +72,42 @@ def write_traces(
     platform: str,
     now: datetime,
     audience: str,
+    stay: Iterable[str] = (),
 ) -> None:
     """The list of runs in traces.json and each run in its own file, so a page loads only what it shows.
 
-    `found` is what they say together: `late` and `gaps`.
+    `found` is what they say together: `late` and `gaps`. Of all runs written before, only those in `stay`
+    stay. An earlier audience may have seen more.
     """
     head = _head(platform, now, audience)
-    (folder / "traces").mkdir(parents=True, exist_ok=True)
-    for old in (folder / "traces").glob("[0-9a-f]" * 32 + ".json"):  # An earlier audience may have seen more.
-        old.unlink()
-    summaries = [t["summary"] for t in traces]
-    (folder / "traces.json").write_text(dump({**head, "traces": summaries, **found}, "traces"))
+    summaries, stay = [t["summary"] for t in traces], set(stay)
+    if stay:
+        before = json.loads((folder / "traces.json").read_text())["traces"]
+        summaries += [s for s in before if s["id"] in stay]
     for trace in traces:
         path = folder / "traces" / f"{trace['summary']['id']}.json"
-        path.write_text(dump({**head, **trace}, "traces"))
+        if trace["summary"]["status"] == "running" or not _says(path, head, trace):
+            replace(path, dump({**head, **trace}, "traces"))
+    replace(folder / "traces.json", dump({**head, "traces": summaries, **found}, "traces"))
+    ids = {s["id"] for s in summaries}
+    for old in (folder / "traces").glob("[0-9a-f]" * 32 + ".json"):
+        if old.stem not in ids:
+            old.unlink()
+
+
+def _says(path: Path, head: dict[str, Any], body: dict[str, Any]) -> bool:
+    """It is there already, except for the time it was made. Checking a file against its schema is slow."""
+    if not path.exists():
+        return False
+    now = {**head, **json.loads(json.dumps(body))}
+    return {**json.loads(path.read_text()), "generated_at": now["generated_at"]} == now
 
 
 def write_access(folder: Path, access: dict[str, Any], platform: str, now: datetime, audience: str) -> None:
     """Who read what, in access.json. It names colleagues, so it is only for those who may see everything."""
     path = folder / "access.json"
     if audience == max(SENSITIVITY, key=SENSITIVITY.__getitem__):
-        path.write_text(dump({**_head(platform, now, audience), **access}, "access"))
+        replace(path, dump({**_head(platform, now, audience), **access}, "access"))
     else:
         path.unlink(missing_ok=True)  # From an earlier collect, for others.
 
@@ -92,10 +116,9 @@ def write_value(folder: Path, found: dict[str, Any], platform: str, now: datetim
     """One followed value in its own file, and in the list of them, newest first."""
     head = _head(platform, now, audience)
     path = folder / "values" / f"{found['id']}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dump({**head, **found}, "values"))
+    replace(path, dump({**head, **found}, "values"))
     listed = {"id": found["id"], "at": head["generated_at"], **found["asked"]}
-    (folder / "values.json").write_text(dump({**head, "values": [listed, *_values(folder)]}, "values"))
+    replace(folder / "values.json", dump({**head, "values": [listed, *_values(folder)]}, "values"))
     return path
 
 
@@ -119,9 +142,7 @@ def keep_values(folder: Path, graph: Graph, platform: str, now: datetime, audien
         else:
             path.unlink()
     if kept or (folder / "values.json").exists():
-        (folder / "values.json").write_text(
-            dump({**_head(platform, now, audience), "values": kept}, "values")
-        )
+        replace(folder / "values.json", dump({**_head(platform, now, audience), "values": kept}, "values"))
 
 
 def schema(name: str = "graph") -> dict[str, Any]:

@@ -1,12 +1,11 @@
 """Read OpenLineage events, one JSON object per line, plain or gzipped."""
 
-import gzip
-import json
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .files import documents
 from .graph import Graph, file_name, table_address, uri_address
 
 
@@ -37,13 +36,9 @@ class Events:
 
 
 def _events(files: list[Path]) -> Iterator[dict[str, Any]]:
-    for path in files:
-        with gzip.open(path, "rt") if path.suffix == ".gz" else path.open() as lines:
-            for line in lines:
-                if line.strip():
-                    event = json.loads(line)
-                    if "run" in event:  # Job and dataset events describe; only run events observe.
-                        yield event
+    return (
+        e for e in documents(files) if "run" in e
+    )  # Events about jobs and datasets describe, not observe.
 
 
 def _facet(item: dict[str, Any], name: str) -> dict[str, Any]:
