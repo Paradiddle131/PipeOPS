@@ -17,19 +17,13 @@ from .replay import NEVER, Replay, Step
 
 DRAWS = 40
 WORTH_SAYING = 0.05  # A smaller delay than this share of the time a table usually takes is not worth saying.
-OVERRUN = [
-    0.1,
-    0.4,
-    1.0,
-    2.3,
-    9.0,
-]  # A step that runs longer than ever before: as long again, or far off either way.
+OVERRUN = [0.1, 0.4, 1, 2.3, 9]  # Longer than ever before: as long again, or far off either way.
 WEEK = 7 * 86400.0
-
-STRETCH = (
-    2.0  # A night that already runs late has more in store: on real nights the rest took up to this long.
-)
+STRETCH = 2.0  # On real nights that already ran late, the rest took up to this much longer.
+WORTH_BLAMING = 0.2  # What explains less than this share of a delay is not the reason.
 SUSPECTS = 8  # So many things that went slower than usual are tried as the reason.
+
+BY_HAND = ("manual", "backfill")  # Such runs start whenever someone asks, so they are never late.
 
 Measure = Callable[[Step], float]
 SECONDS: Measure = attrgetter("seconds")
@@ -142,7 +136,8 @@ class Tonight:
         self.analysis, self.now = analysis, now
         runs = defaultdict(list)
         for run in sorted(analysis.night.roots.values(), key=lambda r: r.start or 0):
-            if run.span["kind"] == "pipeline" and run.start is not None and run.start <= now:
+            planned = run.span["kind"] == "pipeline" and analysis.night.started_by[run.trace] not in BY_HAND
+            if planned and run.start is not None and run.start <= now:
                 runs[run.name].append(run)
         self.known = {name: p for name, r in runs.items() if (p := self._pipeline(r))}
         self.active: dict[str, Pipeline] = {}
@@ -327,11 +322,10 @@ class Tonight:
             for step in p.copy.values():
                 for at in step.span.get("writes", []):
                     known = self.seen.get(step.name)
-                    if (
-                        step not in ends
-                        or not p.landings.get(at)
-                        or (known and known[1] not in (None, NEVER))
-                    ):
+                    here = known and known[1] not in (None, NEVER)
+                    if step not in ends or not p.landings.get(at) or here:
+                        continue
+                    if p.tonight and self.analysis.written(at, p.tonight.start, self.now):  # By hand, since.
                         continue
                     usual, due = p.normal(at)
                     if ends[step] > due or self.now > due:
@@ -360,7 +354,7 @@ class Tonight:
             without = self._run(Usual(), {f: v for f, v in facts.items() if f != fact})
             for at, (_, step) in found.items():
                 won = as_it_is[step] - without[step]
-                if won > best.get(at, (0.0,))[0]:
+                if won > best.get(at, (WORTH_BLAMING * (found[at][0].expected - found[at][0].usual),))[0]:
                     best[at] = won, fact
         for at, (late, _) in found.items():
             if late.expected == NEVER:
@@ -381,13 +375,24 @@ class Tonight:
             for step in inside(p.tonight) if p.tonight else []:
                 if step.name in self.past and step.parent and step.start is not None:
                     facts["waited", step.name] = step.lag
-                    usual["waited", step.name] = Usual()(self.past[step.name], LAG)
+            for step in p.copy.values() if p.tonight else []:
+                if step.name in self.past and (ready := self._ready(step)):
+                    facts["waited", step.name] = self.now - ready
+        usual |= {(what, at): Usual()(self.past[at], LAG) for what, at in facts if what == "waited"}
         for step, end in ends.items():
             known = self.seen.get(step.name)
             if known and known[1] != NEVER and (step.whole or step.waits):
                 facts["took", step.name] = end - known[0]
                 usual["took", step.name] = Usual()(self.past[step.name], SECONDS)
         return facts, usual
+
+    def _ready(self, step: Step) -> float | None:
+        """Since when a step that has not started could have."""
+        around = [self.seen.get(s.name, (0, NEVER)) for s in (step.parent, *step.before) if s]
+        waits = step.name in self.seen or step.name in self.silent or step.elsewhere or not step.parent
+        if waits or any(end in (None, NEVER) for _, end in around[1:]) or around[0][1] is not None:
+            return None
+        return max(around[0][0], *(end for _, end in around[1:]), 0)
 
     def _why_never(self, p: Pipeline, asked: tuple[Pipeline, ...] = ()) -> Cause | None:
         """The failure in its own run, or in the runs it waits for."""
@@ -403,8 +408,9 @@ class Tonight:
         """The span of tonight's run, or the pattern of a pipeline that has not started."""
         if name in self.active:
             return self.active[name].tonight or self.active[name].pattern
-        same = [s for s in self.analysis.night.named[name] if s.trace in self._traces]
-        return next(s for s in same if s.span["kind"] != "attempt")
+        same = self.analysis.night.named[name]
+        tonight = [s for s in same if s.trace in self._traces and s.span["kind"] != "attempt"]
+        return next(iter(tonight or same))
 
     def _and_what_shows_them(self, found: list[Late]) -> list[Late]:
         """Dashboards, files and whoever gets them: as late as the last table they need."""

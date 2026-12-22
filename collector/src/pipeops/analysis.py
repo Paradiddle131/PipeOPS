@@ -11,7 +11,7 @@ from statistics import median
 from typing import Any
 
 from .graph import CARRIES, Graph
-from .replay import Night, Part, Replay, Step
+from .replay import NEARBY, Night, Part, Replay, Step
 
 # The first pattern that fits a message names the kind of failure.
 MESSAGES = {
@@ -55,7 +55,7 @@ class Change:
     usual: float | None = None
     now: float | None = None
     added: float = 0.0  # Seconds it made the run longer, often less than it took longer itself.
-    quote: str = ""  # why a try failed
+    cause: "Cause | None" = None  # why the first tries failed
 
 
 class Normal:
@@ -182,12 +182,19 @@ class Analysis:
     # why it failed
 
     def causes(self, run: Step) -> list[Cause]:
-        """One per failure that no other failure explains, the one that started first in front."""
-        failed = [s for s in inside(run) if s.span["status"] == "failed" and not tried_again(s)]
+        """One per failure that no other failure explains, the one that started first in front.
+
+        Of a run, or of one try of a task that got through later.
+        """
+        early = tried_again(run)
+        failed = [s for s in inside(run) if s.span["status"] == "failed" and (early or not tried_again(s))]
         outer = {a for s in failed for a in around(s)[1:]}
         pieces: dict[Step, list[Step]] = defaultdict(list)
         for step in sorted(set(failed) - outer, key=_began):
-            if (piece := _piece(step)).span["status"] == "failed":  # Else the tool got over it.
+            piece = _piece(step)
+            if (
+                piece.span["status"] == "failed" or early and piece is run.parent
+            ):  # Else the tool got over it.
                 pieces[piece].append(step)
         broken = {at for piece in pieces for at in _tables(piece)}
         found: dict[tuple, Cause] = {}
@@ -364,14 +371,17 @@ class Analysis:
         return max(1.0, median(ratios)) if len(ratios) >= 8 else 1.0
 
     def _retries(self, steps: list[Step], path: list[Part]) -> list[Change]:
+        """Tasks that ran again. What failed answers for the time, not what only ran again with it."""
+        again = {t: _began(tries(t)[-1]) for t in steps if len(tries(t)) > 1}
+        why = {t: next((c for one in tries(t)[:-1] for c in self.causes(one)), None) for t in again}
+        lost = [p for p in path if any(t in again and p.start < again[t] for t in around(p.step))]
         out = []
-        for task in steps:
-            if len(tried := tries(task)) > 1:
-                failed = [s for t in tried for s in inside(t) if s.span["status"] == "failed"]
-                quote = _message(failed, task)[2] if failed else ""
-                lost = [p for p in path if task in around(p.step) and p.start < _began(tried[-1])]
-                added = sum(p.end - p.start for p in lost)
-                out.append(Change(task, "retry", 1, len(tried), added, quote))
+        for task in sorted(again, key=lambda t: why[t] is None):
+            mine = [p for p in lost if _began(task) - NEARBY <= p.start < again[task]]
+            lost = [p for p in lost if p not in mine]
+            if mine or why[task]:
+                added = sum(p.end - p.start for p in mine)
+                out.append(Change(task, "retry", 1, len(tries(task)), added, why[task]))
         return out
 
     def _different_rows(self, usual: dict[Step, list[Step]]) -> list[Change]:
@@ -399,18 +409,18 @@ class Analysis:
         until = min(again, default=float("inf"))
         failing = _tables(failed) or ([cause.node] if cause.node else [])
         waiting = [at for s in self._stopped_with(failed) for at in s.span.get("writes", [])]
-        found = dict.fromkeys(at for at in waiting if not self._written(at, began, until))
+        found = dict.fromkeys(at for at in waiting if not self.written(at, began, until))
         queue = failing + list(found)
         for at in queue:
             for child in self.children.get(at, []):
-                if child not in found and child not in failing and not self._written(child, began, until):
+                if child not in found and child not in failing and not self.written(child, began, until):
                     found[child] = None
                     queue.append(child)
         return [at for at in found if at not in failing]
 
     def _stopped_with(self, failed: Step) -> list[Step]:
-        """The steps that come after this one, as the last good run of its pipeline had them."""
-        usual = self.history.before(failed)[:1]
+        """What came after this step the last times it went well. Once may not do: other steps fail too."""
+        usual = self.history.before(failed)[:3]
         found: dict[Step, None] = {}
         queue = [failed, *usual]
         for step in queue:
@@ -425,5 +435,5 @@ class Analysis:
                 around = around.parent
         return [s for s in found if s is not failed and s not in usual]
 
-    def _written(self, at: str, since: float, until: float) -> bool:
+    def written(self, at: str, since: float, until: float) -> bool:
         return any(since <= s.start < until and s.span["status"] == "ok" for s in self.night.writers[at])
