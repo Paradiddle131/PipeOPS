@@ -19,7 +19,7 @@ function listen() {
   window.painted = []
   pen.fillRect = function (x, y, w, h) {
     const m = this.getTransform()
-    if (w * m.a >= this.canvas.width && h * m.d >= this.canvas.height) window.painted = []
+    if (this.canvas.isConnected && w * m.a >= this.canvas.width && h * m.d >= this.canvas.height) window.painted = []
     return fillRect.call(this, x, y, w, h)
   }
   pen.fillText = function (text, x, y) {

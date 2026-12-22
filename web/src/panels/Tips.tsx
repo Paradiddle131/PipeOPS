@@ -1,6 +1,6 @@
 import { Lock } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
-import type { Box } from '../canvas/layout.ts';
+import type { Block, Box } from '../canvas/layout.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import { ago } from './ago.ts';
 import { STATUS_ICON } from './icons.ts';
@@ -64,22 +64,31 @@ export function TableFacts({ tile }: { tile: Tile }) {
   );
 }
 
-/** What a hover or a long press on a tile shows, beside that tile and always inside the window. */
-export function TileTip({ tile, at }: { tile: Tile; at: Box }) {
+/** Floats beside a place on the map, and always inside the window. */
+function Beside({ at, children }: { at: Box; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const { offsetWidth: w, offsetHeight: h, style } = box.current!;
-    const gap = at.size / 2 + 12;
-    const right = at.x + gap + w < innerWidth - 8;
-    const left = at.x - gap - w > 8;
     const inside = (n: number, most: number) => Math.max(8, Math.min(most - 8, n));
-    const x = right ? at.x + gap : left ? at.x - gap - w : inside(at.x - w / 2, innerWidth - w);
-    const y = right || left ? at.y - h / 2 : at.y - gap - h > 8 ? at.y - gap - h : at.y + gap;
+    const [side, edge] = [at.width / 2 + 12, at.height / 2 + 12];
+    const right = at.x + side + w < innerWidth - 8;
+    const left = at.x - side - w > 8;
+    const x = right ? at.x + side : left ? at.x - side - w : inside(at.x - w / 2, innerWidth - w);
+    const y = right || left ? at.y - h / 2 : at.y - edge - h > 8 ? at.y - edge - h : at.y + edge;
     style.translate = `${x}px ${inside(y, innerHeight - h)}px`;
   }, [at.x, at.y]);
-  const { more, name, stage, domain } = tile;
   return (
     <div className="tip beside-tile" ref={box} role="status">
+      {children}
+    </div>
+  );
+}
+
+/** What a hover or a long press on a table shows. */
+export function TileTip({ tile, at }: { tile: Tile; at: Box }) {
+  const { more, name, stage, domain } = tile;
+  return (
+    <Beside at={at}>
       <b>{name}</b>
       {more ? (
         <>
@@ -94,6 +103,19 @@ export function TileTip({ tile, at }: { tile: Tile; at: Box }) {
       ) : (
         <TableFacts tile={tile} />
       )}
-    </div>
+    </Beside>
+  );
+}
+
+/** The same for a whole group, as shown from far away. */
+export function BlockTip({ block, tiles, at }: { block: Block; tiles: Tile[]; at: Box }) {
+  return (
+    <Beside at={at}>
+      <b>
+        {STAGE_LABEL[block.stage]}, {block.domain}
+      </b>
+      <Counts tiles={tiles.filter((t) => t.domain === block.domain && t.stage === block.stage)} />
+      <small>Press to go there</small>
+    </Beside>
   );
 }

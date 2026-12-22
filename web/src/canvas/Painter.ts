@@ -4,8 +4,8 @@ import { select } from 'd3-selection';
 import 'd3-transition';
 import { zoom as d3zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior } from 'd3-zoom';
 import type { View } from '../graph/types.ts';
-import { extent, type Box, type Picture } from './layout.ts';
-import { paint, type Scene } from './paint.ts';
+import { extent, NAME, READABLE, type Block, type Box, type Picture } from './layout.ts';
+import { asBlocks, paint, type Scene } from './paint.ts';
 
 export interface Inset {
   top: number;
@@ -90,8 +90,8 @@ export class Painter {
         // a table that was folded away comes out of the tile that stood for it
         const was = old.view.byKey.get(t.key) ?? old.view.byKey.get(`more|${t.cell}`);
         if (was === undefined) continue;
-        const { x, y, size } = old.boxes[was];
-        from.set(t.index, { x: x + shift.x, y: y + shift.y, size });
+        const box = old.boxes[was];
+        from.set(t.index, { ...box, x: box.x + shift.x, y: box.y + shift.y });
       }
     }
     this.morph = from.size && !calm ? { from, start: performance.now() } : null;
@@ -126,9 +126,12 @@ export class Painter {
     else stage.interrupt().call(this.zoom.transform, target);
   }
 
-  /** The whole picture, in the space that is left. */
-  fit(inset: Inset) {
-    const { picture, width, height, view } = this.scene!;
+  /**
+   * The whole picture, in the space that is left. When `readable`, never so small that names cannot be read: then the
+   * picture starts at its beginning and runs on past the edge.
+   */
+  fit(inset: Inset, readable: boolean) {
+    const { picture, width, height } = this.scene!;
     const all = extent(picture.boxes);
     for (const r of picture.regions) {
       const right = Math.max(all.x + all.width, r.x + r.width);
@@ -138,21 +141,19 @@ export class Painter {
       all.width = right - all.x;
       all.height = bottom - all.y;
     }
-    // names hang below the last row, and stick out at the sides where there is no band around the tiles
-    const below = view.kind === 'follow' || (view.kind === 'tables' && picture.vertical) ? 38 : 0;
-    const beside = view.kind === 'follow' ? 40 : 0;
-    const free = {
-      width: width - inset.left - inset.right - 2 * beside,
-      height: height - inset.top - inset.bottom - below,
-    };
-    const zoom = Math.min(1.3, free.width / all.width, free.height / all.height);
-    const x = inset.left + beside + (free.width - all.width * zoom) / 2 - all.x * zoom;
-    const y = inset.top + (free.height - all.height * zoom) / 2 - all.y * zoom;
-    this.fly({ x, y, zoom }, this.morph ? TURN : 0);
+    const free = { width: width - inset.left - inset.right, height: height - inset.top - inset.bottom };
+    const whole = Math.min(1.3, free.width / all.width, free.height / all.height);
+    const zoom = readable ? Math.max(whole, READABLE / NAME) : whole;
+    const x = inset.left + Math.max(0, free.width - all.width * zoom) / 2 - all.x * zoom;
+    const y = inset.top + Math.max(0, free.height - all.height * zoom) / 2 - all.y * zoom;
+    this.fly({ x, y, zoom }, this.morph || !readable ? TURN : 0);
   }
 
-  /** Brings a set of tiles into the free space, moving no more than needed. */
-  frame(tiles: Iterable<number>, inset: Inset) {
+  /**
+   * Brings a set of tiles into the free space, moving no more than needed. Names stay readable, so if there is too
+   * little room for them all, it is `main` that comes into view.
+   */
+  frame(tiles: Iterable<number>, inset: Inset, main?: number) {
     const { picture, width, height, camera } = this.scene!;
     const area = extent([...tiles].map((i) => picture.boxes[i]));
     const margin = 30;
@@ -160,7 +161,13 @@ export class Painter {
       width: width - inset.left - inset.right - 2 * margin,
       height: height - inset.top - inset.bottom - 2 * margin,
     };
-    const zoom = Math.min(camera.zoom, free.width / area.width, free.height / area.height);
+    const least = Math.min(camera.zoom, READABLE / NAME);
+    const zoom = Math.max(least, Math.min(camera.zoom, free.width / area.width, free.height / area.height));
+    if (main !== undefined) {
+      const centre = extent([picture.boxes[main]]);
+      if (area.width * zoom > free.width) [area.x, area.width] = [centre.x, centre.width];
+      if (area.height * zoom > free.height) [area.y, area.height] = [centre.y, centre.height];
+    }
     const middle = { x: (width / 2 - camera.x) / camera.zoom, y: (height / 2 - camera.y) / camera.zoom };
     const slide = (start: number, size: number, low: number, room: number) =>
       Math.min(Math.max(start, low), low + room - size) - start;
@@ -185,20 +192,49 @@ export class Painter {
     const area = this.stage.getBoundingClientRect();
     const x = (clientX - area.left - camera.x) / camera.zoom;
     const y = (clientY - area.top - camera.y) / camera.zoom;
+    if (asBlocks(this.scene) > 0.5) return null;
     let best: number | null = null;
-    let nearest = 14 / camera.zoom;
+    let nearest = 8 / camera.zoom;
     boxes.forEach((b, i) => {
-      const outside = Math.max(Math.abs(x - b.x), Math.abs(y - b.y)) - b.size / 2;
+      const outside = Math.max(Math.abs(x - b.x) - b.width / 2, Math.abs(y - b.y) - b.height / 2);
       if (outside < nearest) [best, nearest] = [i, outside];
     });
     return best;
   }
 
-  /** Where a tile is in the window right now. */
-  placeOf(index: number): Box {
-    const { camera, boxes } = this.scene!;
-    const { x, y, size } = boxes[index];
-    return { x: x * camera.zoom + camera.x, y: y * camera.zoom + camera.y, size: size * camera.zoom };
+  /** From far away the map shows whole groups, and this finds the one under the pointer. */
+  blockAt(clientX: number, clientY: number): Block | null {
+    if (!this.scene || asBlocks(this.scene) <= 0.5) return null;
+    const area = this.stage.getBoundingClientRect();
+    const { camera, picture } = this.scene;
+    const x = (clientX - area.left - camera.x) / camera.zoom;
+    const y = (clientY - area.top - camera.y) / camera.zoom;
+    const reach = 6 / camera.zoom;
+    const inside = ({ box: b }: Block) =>
+      Math.abs(x - b.x) < b.width / 2 + reach && Math.abs(y - b.y) < b.height / 2 + reach;
+    return picture.blocks.find(inside) ?? null;
+  }
+
+  /** Goes near enough to a group to read its names. */
+  enter({ box }: Block, inset: Inset) {
+    const { width, height } = this.scene!;
+    const zoom = (READABLE + 2) / NAME;
+    const x = (inset.left + width - inset.right) / 2 - box.x * zoom;
+    const y = Math.max(
+      (inset.top + height - inset.bottom) / 2 - box.y * zoom,
+      inset.top - (box.y - box.height / 2) * zoom,
+    );
+    this.fly({ x, y, zoom });
+  }
+
+  boxOf(index: number): Box {
+    return this.scene!.boxes[index];
+  }
+
+  /** Where something on the map is in the window right now. */
+  placeOf(box: Box): Box {
+    const { x, y, zoom } = this.scene!.camera;
+    return { x: box.x * zoom + x, y: box.y * zoom + y, width: box.width * zoom, height: box.height * zoom };
   }
 
   private tick = (now: number) => {
@@ -227,7 +263,8 @@ export class Painter {
       return {
         x: from.x + (to.x - from.x) * k,
         y: from.y + (to.y - from.y) * k,
-        size: from.size + (to.size - from.size) * k,
+        width: from.width + (to.width - from.width) * k,
+        height: from.height + (to.height - from.height) * k,
       };
     });
     scene.arrival = k;

@@ -39,7 +39,8 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 - Nothing moves on its own. Motion only answers a tap, a hover or a zoom.
 - Hovering or focusing anything pressable shows one more line about it. A tap does the same on a phone.
 - Show state with shape, fill or width before adding a word, and never with colour alone.
-- Names stay at least 11px on screen at every zoom, or disappear. A cut name shows in full on tap.
+- Every table on screen carries its name, at least 11px high. A long name is cut in the middle, and whole on hover.
+- Too far away to read, a group becomes one block with its count.
 - Wide screens flow left to right, tall screens top to bottom. A long group shows its first tables and a "+12" tile that opens the rest.
 - Say failed, waiting on a failure, late, not known. Not known never looks healthy.
 - A new fact goes on an existing mark first.
@@ -50,8 +51,8 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 - No colour means no fresh data arrived: an outlined tile, a hollow ribbon. A dashed outline is not known.
 
 ## Shapes
-- Circle is a source, square a table, hexagon a delivery.
-- Streams are thin: 2 to 8 units, wider for more rows. Dashes around a tile are its tests; bars inside are its last seven runs, taller when slower.
+- Round ends are a source, square corners a table, pointed ends a delivery.
+- Streams are thin: 2 to 8 units, wider for more rows. Taller tiles add bars for the last seven runs and dashes for tests.
 - A cross is failed, a clock late, a lock restricted.
 
 ## Components

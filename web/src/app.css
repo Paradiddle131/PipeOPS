@@ -152,6 +152,12 @@ main,
   padding: 0 4px;
   line-height: 1;
 }
+/* tables pass under a name that stays at the edge */
+.stages .stuck {
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--ground);
+}
 .stages button:hover {
   text-decoration: underline;
   text-underline-offset: 4px;

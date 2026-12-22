@@ -1,5 +1,5 @@
 import type { Link, Tile, View } from '../graph/types.ts';
-import type { Box, Picture } from './layout.ts';
+import { NAME, SLIM, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
 
 export interface Camera {
@@ -39,10 +39,11 @@ function shape(d: string): Path2D {
   return p;
 }
 /** No text gets smaller than this on screen, in pixels. */
-const SMALLEST = 11.2;
-const CROSS = 'M-4.5-4.5 4.5 4.5M4.5-4.5-4.5 4.5';
-const CLOCK = 'M0-6v6l4 3';
-const LOCK = 'M-4.5-1h9v6h-9z M-2.7-1v-2.5a2.7 2.7 0 0 1 5.4 0V-1';
+const SMALLEST = 11;
+/** Marks on a 24 by 24 box, drawn as lines. */
+const CROSS = 'M5 5l14 14M19 5L5 19';
+const CLOCK = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3.500 2.500';
+const LOCK = 'M5 11h14v9.500H5z M8 11V8a4 4 0 0 1 8 0v3';
 
 const isLive = ({ lit, hits }: Scene, i: number) => (!lit || lit.has(i)) && (!hits || hits.has(i));
 const isDry = (t: Tile) => t.status === 'blocked' || t.status === 'unknown';
@@ -50,8 +51,8 @@ const isDry = (t: Tile) => t.status === 'blocked' || t.status === 'unknown';
 function curveOf(l: Link, boxes: Box[], { ports, vertical }: Picture): Curve {
   const [a, b, port] = [boxes[l.from], boxes[l.to], ports[l.index]];
   const [ax, ay, bx, by] = vertical
-    ? [a.y + a.size / 2 - 3, a.x + port.from, b.y - b.size / 2 + 3, b.x + port.to]
-    : [a.x + a.size / 2 - 3, a.y + port.from, b.x - b.size / 2 + 3, b.y + port.to];
+    ? [a.y + a.height / 2 - 3, a.x + port.from, b.y - b.height / 2 + 3, b.x + port.to]
+    : [a.x + a.width / 2 - 3, a.y + port.from, b.x - b.width / 2 + 3, b.y + port.to];
   const bend = Math.max(Math.abs(bx - ax) / 2, bx < ax ? 60 : 0);
   return vertical
     ? [ay, ax, ay, ax + bend, by, bx - bend, by, bx]
@@ -82,12 +83,24 @@ export function paint(pen: Pen, scene: Scene): void {
       scene,
       scene.view.links.filter((l) => l.from === hovered || l.to === hovered),
     );
-  const seen = scene.view.tiles.filter((t) => onScreen(scene, scene.boxes[t.index]));
-  for (const t of seen) tile(pen, scene, t);
-  breaks(pen, scene, seen);
+  const size = NAME * camera.zoom;
+  const whole = asBlocks(scene);
+  if (whole < 1)
+    for (const t of scene.view.tiles)
+      if (onScreen(scene, scene.boxes[t.index])) plate(pen, scene, t, 1 - whole, share(size, 10.7, SMALLEST));
+  if (whole) for (const b of scene.picture.blocks) block(pen, scene, b, whole);
+  breaks(pen, scene);
   pen.globalAlpha = 1;
-  pen.setTransform(density, 0, 0, density, 0, 0);
-  names(pen, scene);
+}
+
+const share = (n: number, from: number, to: number) => Math.max(0, Math.min(1, (n - from) / (to - from)));
+
+/**
+ * From far away names cannot be read, so each group of tables is one block with its count. This is how far that change
+ * is, 0 to 1. It follows the zoom and not the clock.
+ */
+export function asBlocks({ camera, picture }: Scene): number {
+  return picture.blocks.length ? 1 - share(NAME * camera.zoom, 9.8, 10.9) : 0;
 }
 
 /** One tinted band per stage. Between lanes it also quiets the ribbons that pass behind tables of others. */
@@ -105,10 +118,9 @@ function bands(pen: Pen, { picture, camera, view, lit, arrival }: Scene) {
 }
 
 function onScreen({ camera, width, height }: Scene, b: Box): boolean {
-  const reach = b.size + 40 / camera.zoom;
   const [x, y] = [b.x * camera.zoom + camera.x, b.y * camera.zoom + camera.y];
-  const margin = reach * camera.zoom;
-  return x > -margin && x < width + margin && y > -margin && y < height + margin;
+  const [right, down] = [b.width * camera.zoom + 20, b.height * camera.zoom + 20];
+  return x > -right && x < width + right && y > -down && y < height + down;
 }
 
 function dots(pen: Pen, { x, y, zoom }: Camera, width: number, height: number) {
@@ -180,301 +192,182 @@ function redLight(): HTMLCanvasElement {
   return halo;
 }
 
-/** Tiles are drawn on an 84 by 84 box, and gain detail as they get larger on screen. */
-function tile(pen: Pen, scene: Scene, t: Tile) {
-  const { camera, selected, lit } = scene;
-  const box = scene.boxes[t.index];
+/** The table as a plate with its name on it. */
+function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number) {
+  const { camera, selected, hovered, lit } = scene;
+  const { x, y, width, height } = scene.boxes[t.index];
   const live = isLive(scene, t.index);
-  const onscreen = box.size * camera.zoom;
+  const pixel = 1 / camera.zoom;
   const failed = t.status === 'failed';
-  pen.globalAlpha = !live ? 0.13 : t.guest && !lit ? 0.42 : 1;
+  const dry = isDry(t);
+  const hue = failed ? look.FAILED : look.HUE[t.stage];
+  const body = shape(look.plate(t.stage, Math.round(width), Math.round(height)));
+  const alpha = strength * (!live ? 0.13 : t.guest && !lit ? 0.5 : 1);
+  pen.globalAlpha = alpha;
   if (failed && live) {
-    const r = Math.max(box.size * 1.7, 34 / camera.zoom);
-    pen.drawImage(redLight(), box.x - r, box.y - r, 2 * r, 2 * r);
+    const [w, h] = [width * 0.8, height * 1.7];
+    pen.drawImage(redLight(), x - w, y - h, 2 * w, 2 * h);
   }
-  const scale = box.size / 76;
-  const pixel = 1 / (camera.zoom * scale);
-  const body = shape(look.outline(t.stage));
   pen.save();
-  pen.translate(box.x, box.y);
-  pen.scale(scale, scale);
-  pen.translate(-42, -42);
-  if (t.more) moreBody(pen, t, body, pixel);
-  else tableBody(pen, t, body, onscreen, pixel);
-  if (onscreen > 34 && t.tests) testRing(pen, t, body);
-  if (onscreen > 26) {
-    if (failed || t.more?.statuses.has('failed')) badge(pen, 75, 9, look.FAILED, CROSS);
-    else if (t.status === 'stale') badge(pen, 75, 9, look.INK, CLOCK);
-    if (t.guarded) badge(pen, 10, 10, look.INK, LOCK);
-  }
-  if (t.index === selected || t.index === scene.hovered) {
-    around(pen, 1.34);
-    pen.globalAlpha = t.index === selected ? 1 : 0.5;
-    pen.strokeStyle = look.INK;
-    pen.lineWidth = Math.max(3, 2.2 * pixel);
+  pen.translate(x, y);
+
+  const filled = !dry && !t.more;
+  pen.fillStyle = filled ? hue : look.mix(look.GROUND, hue, 0.1);
+  pen.fill(body);
+  if (t.more || dry) {
+    pen.strokeStyle = t.more
+      ? look.fade(hue, 0.7)
+      : t.status === 'blocked'
+        ? look.DRY_INK
+        : look.fade(hue, 0.75);
+    pen.lineWidth = Math.max(2, pixel);
+    if (t.status === 'unknown') pen.setLineDash([7, 7]);
     pen.stroke(body);
+    pen.setLineDash([]);
   }
+  if (t.index === selected || t.index === hovered) {
+    pen.globalAlpha = t.index === selected ? 1 : 0.6;
+    pen.strokeStyle = look.INK;
+    pen.lineWidth = Math.max(3.5, 2.2 * pixel);
+    pen.stroke(body);
+    pen.globalAlpha = alpha;
+  }
+  const ink = filled ? look.GROUND : look.INK;
+  const full = height > SLIM + 10;
+  const facts = full && !t.more && t.runs.length + t.tests > 0;
+  const inset = t.stage === 'source' || t.stage === 'output' ? 18 : 12;
+  let from = inset - width / 2;
+  let to = width / 2 - inset;
+  pen.font = `600 ${NAME}px ${look.FONT}`;
+  const text = !t.more ? t.label : t.more.keys.length ? `+${t.more.keys.length} more` : 'Show fewer';
+  const marks =
+    Number(failed || t.status === 'stale' || !!t.more?.statuses.has('failed')) + Number(t.guarded);
+  const room = to - from - (t.more ? 0 : 29) - marks * 27;
+  const lines = full ? wrap(pen, text, room) : [cut(pen, text, room)];
+  const top = facts ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
+  if (!t.more) {
+    line(pen, look.iconOf(t), from, top - 11, 22 / 24, ink);
+    from += 29;
+  }
+  const mark = (path: string, colour: string) => {
+    to -= 21;
+    line(pen, { path }, to, top - 10.5, 21 / 24, colour, 3);
+    to -= 6;
+  };
+  if (failed || t.more?.statuses.has('failed')) mark(CROSS, filled ? ink : look.FAILED);
+  else if (t.status === 'stale') mark(CLOCK, ink);
+  if (t.guarded) mark(LOCK, ink);
+
+  if (named) {
+    pen.globalAlpha = alpha * named;
+    pen.fillStyle = t.more ? look.mix(look.INK, hue, 0.3) : dry ? look.mix(look.INK, look.DRY_INK, 0.4) : ink;
+    pen.textAlign = 'left';
+    pen.textBaseline = 'middle';
+    lines.forEach((words, i) => pen.fillText(words, from, top + 1.5 + i * LINE));
+  }
+  if (facts) runsAndTests(pen, t, width / 2 - inset, height / 2 - 9, ink, failed);
   pen.restore();
 }
 
-function around(pen: Pen, scale: number) {
-  pen.translate(42, 42);
-  pen.scale(scale, scale);
-  pen.translate(-42, -42);
+/** Runs as bars, taller when slower, and tests as dashes. */
+function runsAndTests(pen: Pen, t: Tile, side: number, base: number, ink: string, onRed: boolean) {
+  const runs = t.runs.slice(-7);
+  const tallest = Math.max(...runs.map((r) => r.size)) || 1;
+  runs.forEach((run, i) => {
+    const height = 4 + (18 * run.size) / tallest;
+    pen.fillStyle =
+      run.state !== 'ok' && !onRed ? look.FAILED : i === runs.length - 1 ? ink : look.fade(ink, 0.5);
+    pen.fillRect(i * 11 - side, base - height, 8, height);
+  });
+  const tests = Math.min(t.tests, 10);
+  for (let i = 0; i < tests; i++) {
+    const bad = i < Math.min(tests, t.failedTests);
+    pen.fillStyle = bad && !onRed ? look.FAILED : look.fade(ink, bad ? 1 : 0.6);
+    pen.fillRect(side - (tests - i) * 13 + 3, base - (bad ? 9 : 5), 10, bad ? 9 : 5);
+  }
 }
 
-function icon(pen: Pen, t: Tile, x: number, y: number, scale: number, colour: string) {
-  const { path, solid } = look.iconOf(t);
+function line(pen: Pen, icon: look.Icon, x: number, y: number, scale: number, colour: string, width = 2) {
   pen.save();
   pen.translate(x, y);
   pen.scale(scale, scale);
   pen.fillStyle = pen.strokeStyle = colour;
-  pen.lineWidth = 1.9;
+  pen.lineWidth = width;
   pen.lineCap = pen.lineJoin = 'round';
-  if (solid) pen.fill(shape(path));
-  else pen.stroke(shape(path));
+  if (icon.solid) pen.fill(shape(icon.path));
+  else pen.stroke(shape(icon.path));
   pen.restore();
 }
 
-/** "+23" on a hollow stack: more tables that open with a tap. A minus once they are all shown. */
-function moreBody(pen: Pen, t: Tile, body: Path2D, pixel: number) {
-  const hue = look.HUE[t.stage];
-  const count = t.more!.keys.length;
-  pen.lineWidth = 2.5;
-  pen.strokeStyle = hue;
-  for (const shift of count ? [9, 0] : [0]) {
-    pen.save();
-    pen.translate(shift, shift);
-    pen.fillStyle = look.mix(look.GROUND, hue, shift ? 0.3 : 0.14);
-    pen.fill(body);
-    pen.stroke(body);
-    pen.restore();
+const cuts = new Map<string, string>();
+/** Cuts a long name in the middle, because names that look alike differ at the start or at the end. */
+function cut(pen: Pen, text: string, room: number): string {
+  const key = `${Math.round(room)}|${text}`;
+  const known = cuts.get(key);
+  if (known !== undefined) return known;
+  let short = text;
+  for (let keep = text.length - 1; keep > 2 && pen.measureText(short).width > room; keep--) {
+    const end = Math.ceil(keep * 0.55);
+    short = `${text.slice(0, keep - end)}…${text.slice(-end)}`;
   }
-  pen.font = `600 ${Math.max(count > 99 ? 27 : 34, SMALLEST * pixel)}px ${look.FONT}`;
+  cuts.set(key, short);
+  return short;
+}
+
+const LINE = 25;
+/** Two lines at most, broken between words. */
+function wrap(pen: Pen, text: string, room: number): string[] {
+  if (pen.measureText(text).width <= room) return [text];
+  const words = text.match(/[^_\s-]+[_\s-]*|[_\s-]+/g)!;
+  let first = '';
+  while (words.length > 1 && pen.measureText(first + words[0]).width <= room) first += words.shift();
+  return first ? [first, cut(pen, words.join(''), room)] : [cut(pen, text, room)];
+}
+
+/** All tables of one domain in one stage, once their names are too small to read. */
+function block(pen: Pen, scene: Scene, { cell, stage, box }: Block, strength: number) {
+  const tiles = scene.view.tiles.filter((t) => t.cell === cell);
+  const count = tiles.reduce((sum, t) => sum + (t.more ? t.more.keys.length : 1), 0);
+  const failed = tiles.some((t) => t.status === 'failed' || t.more?.statuses.has('failed'));
+  const live = tiles.some((t) => isLive(scene, t.index));
+  const pixel = 1 / scene.camera.zoom;
+  const { x, y, width, height } = box;
+  pen.globalAlpha = strength * (live ? 1 : 0.13);
+  pen.fillStyle = look.mix(look.GROUND, look.HUE[stage], 0.8);
+  pen.beginPath();
+  pen.roundRect(x - width / 2, y - height / 2, width, height, Math.min(height / 2, 9 * pixel));
+  pen.fill();
+  const size = Math.max(SMALLEST * pixel, Math.min(22 * pixel, height * 0.7));
+  pen.font = `600 ${size}px ${look.FONT}`;
   pen.textAlign = 'center';
   pen.textBaseline = 'middle';
-  pen.fillStyle = look.INK;
-  const label = count ? `+${count}` : '−';
-  // on a small tile the number matters more than the plus
-  pen.fillText(pen.measureText(label).width > 76 ? String(count) : label, 42, 44);
-}
-
-function tableBody(pen: Pen, t: Tile, body: Path2D, onscreen: number, pixel: number) {
-  const failed = t.status === 'failed';
-  const hue = failed ? look.FAILED : look.HUE[t.stage];
-  const dry = isDry(t);
-  if (dry) {
-    pen.fillStyle = t.seen ? look.mix(look.GROUND, hue, 0.5) : look.GROUND;
-    pen.fill(body);
-    pen.strokeStyle = t.status === 'blocked' ? look.DRY_INK : look.fade(hue, 0.75);
-    pen.lineWidth = Math.max(2.5, 1.1 * pixel);
-    if (t.status === 'unknown' && onscreen > 14) pen.setLineDash([5, 6]);
-    pen.stroke(body);
-    pen.setLineDash([]);
-  } else {
-    pen.fillStyle = hue;
-    pen.fill(body);
-  }
-  if (t.status === 'stale' && onscreen <= 26) {
-    pen.strokeStyle = look.INK;
-    pen.lineWidth = 1.5 * pixel;
-    pen.stroke(body);
-  }
-  if (onscreen <= 15) return;
-  const ink = t.seen ? look.INK : dry ? look.DRY_INK : look.GROUND;
-  const bars = onscreen > 46 && t.runs.length > 1;
-  if (!bars) return icon(pen, t, 22, 22, 1.67, ink);
-  if (!dry) {
-    pen.save();
-    pen.clip(body);
-    pen.fillStyle = 'rgba(0,0,0,.16)';
-    pen.fillRect(0, 56, 84, 28);
-    pen.restore();
-  }
-  icon(pen, t, 25, 14, 1.42, ink);
-  const runs = t.runs.slice(-7);
-  const tallest = Math.max(...runs.map((r) => r.size)) || 1;
-  const left = 42 - (runs.length * 5.6) / 2;
-  runs.forEach((run, i) => {
-    const height = 2 + (14 * run.size) / tallest;
-    const last = i === runs.length - 1;
-    pen.fillStyle =
-      run.state !== 'ok' && !failed
-        ? look.FAILED
-        : dry
-          ? look.DRY_INK
-          : look.fade(look.GROUND, last ? 1 : 0.55);
-    pen.fillRect(left + i * 5.6, 76 - height, 4, height);
-  });
-}
-
-/** One dash per test around the tile, red where it failed. */
-function testRing(pen: Pen, t: Tile, body: Path2D) {
-  const count = Math.min(t.tests, 12);
-  const step = look.around(t.stage) / count;
-  const dash = [step * 0.62, step * 0.38];
-  pen.save();
-  around(pen, 1.17);
-  pen.lineWidth = 3.6;
-  pen.lineCap = 'round';
-  pen.strokeStyle = look.fade(isDry(t) ? look.DRY_INK : look.HUE[t.stage], 0.8);
-  pen.setLineDash(dash);
-  pen.stroke(body);
-  const failed = Math.min(count, t.failedTests);
-  if (failed) {
-    pen.strokeStyle = look.FAILED;
-    pen.setLineDash([...Array.from({ length: failed }, () => dash).flat(), 0, look.around(t.stage)]);
-    pen.stroke(body);
-  }
-  pen.setLineDash([]);
-  pen.restore();
-}
-
-function badge(pen: Pen, x: number, y: number, colour: string, mark: string) {
-  for (const [radius, fill] of [
-    [16, look.GROUND],
-    [12.5, colour],
-  ] as const) {
-    pen.fillStyle = fill;
-    pen.beginPath();
-    pen.arc(x, y, radius, 0, 7);
-    pen.fill();
-  }
-  pen.save();
-  pen.translate(x, y);
-  pen.strokeStyle = look.GROUND;
-  pen.lineWidth = 2.6;
-  pen.lineCap = pen.lineJoin = 'round';
-  pen.stroke(shape(mark));
-  pen.restore();
-}
-
-type Area = [number, number, number, number];
-/** How much two areas share, in square pixels. */
-const shared = (a: Area, b: Area) =>
-  Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
-  Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-
-/**
- * Names keep a readable size at every zoom. A name goes below its tile. Where rows are packed it goes above if that covers
- * less, and side by side in a row it steps down under its neighbour. Where there is still no room, the less important
- * one is left out.
- */
-function names(pen: Pen, scene: Scene) {
-  const { view, boxes, camera, selected, lit, width: wide } = scene;
-  const all =
-    view.kind === 'follow' || (view.tiles.length <= 40 && view.kind === 'tables') || camera.zoom > 0.72;
-  const near = new Set(
-    selected === null ? [] : [selected, ...view.tiles[selected].in, ...view.tiles[selected].out],
-  );
-  // every tile takes part, on screen or not, so that no name comes or goes while you drag
-  const wanted = view.tiles.filter((t) => {
-    if (t.more || !isLive(scene, t.index)) return false;
-    return all || t.status === 'failed' || near.has(t.index) || (!!lit && lit.size < 20);
-  });
-  const rows = all && scene.picture.vertical;
-  wanted.sort(
-    (a, b) =>
-      (rows ? boxes[a.index].x - boxes[b.index].x : 0) ||
-      Number(b.index === selected) - Number(a.index === selected) ||
-      Number(b.status === 'failed') - Number(a.status === 'failed') ||
-      b.out.length - a.out.length,
-  );
-  pen.textAlign = 'center';
-  pen.textBaseline = 'top';
-  const taken: Area[] = [];
-  const tiles = view.tiles
-    .filter((t) => isLive(scene, t.index))
-    .map((t): Area => {
-      const { x, y, size } = boxes[t.index];
-      const [left, top, half] = [
-        x * camera.zoom + camera.x,
-        y * camera.zoom + camera.y,
-        (size * camera.zoom) / 2,
-      ];
-      return [left - half, top - half, left + half, top + half];
-    });
-  for (const t of wanted) {
-    const box = boxes[t.index];
-    const size = Math.min(17, Math.max(13, 14 * camera.zoom));
-    const middle = box.x * camera.zoom + camera.x;
-    const centre = box.y * camera.zoom + camera.y;
-    const reach = box.size * 0.62 * camera.zoom + 5;
-    pen.font = `600 ${size}px ${look.FONT}`;
-    const room = rows ? 116 : Math.max(96, 128 * camera.zoom);
-    const lines = wrap(pen, t.label, room, rows ? 1 : 2);
-    const width = Math.max(...lines.map((line) => pen.measureText(line).width));
-    const high = lines.length * size * 1.1;
-    // a name at the edge of the window moves in as long as its tile is in view
-    const edge = width / 2 + 4;
-    const x = middle > 0 && middle < wide ? Math.max(edge, Math.min(wide - edge, middle)) : middle;
-    const at = (y: number): Area => [x - width / 2 - 2, y, x + width / 2 + 2, y + high];
-    const places = [at(centre + reach)];
-    if (view.kind === 'lanes') places.push(at(centre - reach - high));
-    if (rows) {
-      const above = taken.filter((o) => shared(places[0], o)).map((o) => o[3]);
-      const lower = at(Math.max(...above) + 1);
-      if (above.length && !tiles.some((o) => shared(lower, o))) places.push(lower);
-    }
-    const free = places.filter((area) => !taken.some((o) => shared(area, o)));
-    if (!free.length) continue;
-    const covered = free.map((area) => tiles.reduce((sum, o) => sum + shared(area, o), 0));
-    const least = Math.min(...covered);
-    const matters = t.index === selected || t.status === 'failed';
-    if (view.kind === 'lanes' && least > 0 && !matters) continue;
-    const area = free[covered.indexOf(least)];
-    const y = area[1];
-    taken.push(area);
-    pen.fillStyle = t.status === 'failed' ? look.FAILED_TEXT : look.INK;
-    lines.forEach((line, i) => outlined(pen, line, x, y + i * size * 1.1));
-  }
-}
-
-function outlined(pen: Pen, text: string, x: number, y: number) {
-  pen.strokeStyle = look.GROUND;
-  pen.lineWidth = 5;
-  pen.lineJoin = 'round';
-  pen.strokeText(text, x, y);
-  pen.fillText(text, x, y);
-}
-
-const wrapped = new Map<string, string[]>();
-/** Broken after a separator, and shortened where it needs more lines than it may have. */
-function wrap(pen: Pen, text: string, room: number, most: number): string[] {
-  const key = `${pen.font}|${Math.round(room)}|${most}|${text}`;
-  const known = wrapped.get(key);
-  if (known) return known;
-  const lines = [''];
-  let cut = false;
-  for (const part of text.split(/(?<=[_. ])/)) {
-    const last = lines.length - 1;
-    if (!lines[last] || pen.measureText(lines[last] + part).width <= room) lines[last] += part;
-    else if (lines.length < most) lines.push(part);
-    else {
-      cut = true;
-      break;
-    }
-  }
-  const result = lines.map((line, i) => {
-    let s = line.trim() + (cut && i === most - 1 ? '…' : '');
-    while (pen.measureText(s).width > room && s.length > 3) s = `${s.replace(/…$/, '').slice(0, -1)}…`;
-    return s;
-  });
-  if (wrapped.size > 6000) wrapped.clear();
-  wrapped.set(key, result);
-  return result;
+  pen.fillStyle = look.GROUND;
+  pen.fillText(String(count), x, y + size * 0.06);
+  if (!failed) return;
+  const r = 7 * pixel;
+  const [cx, cy] = [x + width / 2 - r * 0.6, y - height / 2 + r * 0.6];
+  pen.fillStyle = look.GROUND;
+  pen.beginPath();
+  pen.arc(cx, cy, r * 1.35, 0, 7);
+  pen.fill();
+  pen.fillStyle = look.FAILED;
+  pen.beginPath();
+  pen.arc(cx, cy, r, 0, 7);
+  pen.fill();
+  line(pen, { path: CROSS }, cx - r * 0.65, cy - r * 0.65, (r * 1.3) / 24, look.GROUND, 4);
 }
 
 /** A red cross on the way out of a failure: nothing gets past it. */
-function breaks(pen: Pen, { boxes, picture, camera, view, lit }: Scene, seen: Tile[]) {
-  if (view.kind === 'lanes' && !lit) return;
+function breaks(pen: Pen, scene: Scene) {
+  const { boxes, picture, camera, view, lit } = scene;
+  if ((view.kind !== 'follow' && !lit) || asBlocks(scene)) return;
   pen.strokeStyle = look.FAILED;
   pen.lineCap = 'round';
-  for (const t of seen) {
+  for (const t of view.tiles) {
+    if (t.status !== 'failed' || !t.out.length || !isLive(scene, t.index)) continue;
     const box = boxes[t.index];
-    if (t.status !== 'failed' || !t.out.length || box.size * camera.zoom < 22) continue;
     const arm = Math.max(7, 4.5 / camera.zoom);
-    const ahead = box.size / 2 + 16 + arm;
+    const ahead = (picture.vertical ? box.height : box.width) / 2 + 12 + arm;
     const [x, y] = picture.vertical ? [box.x, box.y + ahead] : [box.x + ahead, box.y];
     pen.globalAlpha = 1;
     pen.lineWidth = arm * 0.7;

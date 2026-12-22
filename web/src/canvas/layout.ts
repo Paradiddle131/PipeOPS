@@ -1,16 +1,17 @@
 import { STAGES, type Link, type Stage, type Tile, type View } from '../graph/types.ts';
 
 /**
- * Where everything sits. Pure functions: a view and a screen in, a picture out.
- * Inside this file `along` is the direction data flows and `across` is the other one. Wide screens flow to the
- * right and tall screens flow down.
+ * Where everything sits. Pure functions: a view and a screen in, a picture out. A table is a plate with its name on
+ * it, so plates are always wider than high. Wide screens flow to the right and tall screens flow down.
  */
 export interface Box {
+  /** The middle of the plate. */
   x: number;
   y: number;
-  size: number;
+  width: number;
+  height: number;
 }
-/** A ribbon's own place on the edge of the tiles it joins. */
+/** A ribbon's own place on the edge of the plates it joins. */
 export interface Port {
   width: number;
   from: number;
@@ -23,6 +24,13 @@ export interface Region {
   width: number;
   height: number;
 }
+/** One domain in one stage as a whole, for when the names in it would be too small to read. */
+export interface Block {
+  cell: string;
+  stage: Stage;
+  domain: string;
+  box: Box;
+}
 export interface Picture {
   vertical: boolean;
   boxes: Box[];
@@ -30,37 +38,42 @@ export interface Picture {
   regions: Region[];
   /** Where the middle of each domain's row or column runs, and how much room it has. */
   lanes: { domain: string; at: number; size: number }[];
+  blocks: Block[];
 }
 export interface Screen {
   width: number;
   height: number;
 }
-interface Spot {
-  along: number;
-  across: number;
-}
 
-const TILE = 74;
-
-export function layout(view: View, screen: Screen): Picture {
-  return view.kind === 'lanes' ? lanes(view, screen) : folded(view, screen);
-}
+/** Names are this high on the map, and a view opens at a zoom where that is at least READABLE pixels. */
+export const NAME = 25;
+export const READABLE = 11.1;
+/** A slim plate holds a name. A full one also shows runs and tests. */
+export const SLIM = 38;
+const FULL = 98;
+const CLOSEST = 1.15;
 
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
-function finish(view: View, spots: Spot[], size: number, vertical: boolean): Picture {
-  const boxes = spots.map(({ along, across }): Box =>
-    vertical ? { x: across, y: along, size } : { x: along, y: across, size },
-  );
-  return { vertical, boxes, ports: ports(view.links, spots, size), regions: [], lanes: [] };
+export function layout(view: View, screen: Screen): Picture {
+  return view.kind === 'lanes' ? lanes(view, screen) : columns(view, screen);
 }
 
-function region(stage: Stage, along: [number, number], across: [number, number], vertical: boolean): Region {
-  const [a, b] = [along[1] - along[0], across[1] - across[0]];
-  return vertical
-    ? { stage, x: across[0], y: along[0], width: b, height: a }
-    : { stage, x: along[0], y: across[0], width: a, height: b };
+/** How many plates fit in one group of the platform view while every name can still be read. */
+export function slotsFor(domains: number, { width, height }: Screen): number {
+  const high = height * (NAME / READABLE);
+  const row = SLIM + 4;
+  return height > width
+    ? clamp(Math.floor((high / STAGES.length - 90) / row), 3, 6)
+    : clamp(Math.floor((high / domains - 20) / row), 4, 8);
+}
+
+/** Lays tracks of different sizes one after the other and gives the start of each. */
+function tracks(sizes: number[], gap: number): number[] {
+  let next = 0;
+  return sizes.map((size) => (next += size + gap) - size - gap);
 }
 
 /** Domains that exchange many links go next to each other, starting from the largest. */
@@ -91,81 +104,90 @@ export function domainOrder(tiles: Tile[], links: Link[]): string[] {
   return order;
 }
 
-const PITCH = { wide: 96, tall: 88 };
-
-/** One lane per domain and one band per stage. Each cell holds a small grid of tables, two rows until opened. */
+/** One lane per domain, one band per stage, and in each crossing a short stack of plates. */
 function lanes(view: View, screen: Screen): Picture {
   const vertical = screen.height > screen.width;
-  const [long, wide] = vertical ? [screen.height, screen.width] : [screen.width, screen.height];
-  const pitch = vertical ? PITCH.tall : PITCH.wide;
+  const row = SLIM + 4;
   const cells = new Map<string, Tile[]>();
   for (const t of view.tiles) cells.set(t.cell, [...(cells.get(t.cell) ?? []), t]);
-
-  // an opened cell gets wider as well as taller, and the others keep their shape
-  const base = vertical ? 3 : 4;
-  const deepOf = (cell: Tile[]) => clamp(Math.ceil(Math.sqrt(cell.length * 1.4)), base, 8);
   const stages = STAGES.filter((s) => view.tiles.some((t) => t.stage === s));
   const order = domainOrder(view.tiles, view.links);
-  const depth = new Map(stages.map((s) => [s, base]));
-  const rows = new Map(order.map((d) => [d, 1]));
-  for (const cell of cells.values()) {
-    const [{ stage, domain }] = cell;
-    depth.set(stage, Math.max(depth.get(stage)!, deepOf(cell)));
-    rows.set(domain, Math.max(rows.get(domain)!, Math.ceil(cell.length / deepOf(cell))));
-  }
+  // an opened group gets more columns, so that it does not become one endless stack
+  const shapeOf = (n: number) => {
+    const wide = n > 9 ? Math.min(4, Math.ceil(n / 8)) : 1;
+    return { wide, high: Math.ceil(n / wide) };
+  };
+  const most = (where: (t: Tile) => boolean, side: 'wide' | 'high') =>
+    Math.max(1, ...[...cells.values()].filter((c) => where(c[0])).map((c) => shapeOf(c.length)[side]));
 
-  // the space between bands and lanes stretches until the picture has the shape of the screen
-  const across = [...rows.values()].reduce((sum, n) => sum + n * pitch, 0);
-  const along = [...depth.values()].reduce((sum, n) => sum + n * pitch, 0);
-  const lane = vertical ? 22 : 48;
-  const breadth = across + (order.length - 1) * lane;
-  const gutter = clamp(((breadth * long) / wide - along) / Math.max(1, stages.length - 1), 150, 420);
-  const length = along + (stages.length - 1) * gutter;
-  const between = clamp((length * (wide / long) - across) / Math.max(1, order.length - 1), lane, lane * 3);
-
-  const start = new Map<Stage, number>();
-  let next = 0;
-  for (const [stage, deep] of depth) {
-    start.set(stage, next);
-    next += deep * pitch + gutter;
+  const across = order.map((d) => most((t) => t.domain === d, vertical ? 'wide' : 'high'));
+  const along = stages.map((s) => most((t) => t.stage === s, vertical ? 'high' : 'wide'));
+  let plate = 236;
+  let lane = 20;
+  let gutter = 84;
+  if (vertical)
+    gutter = clamp(
+      (screen.height * (NAME / READABLE) - total(along) * row) / (stages.length - 1 || 1),
+      84,
+      150,
+    );
+  else {
+    // plates and ribbons share what the shape of the screen leaves
+    const high = total(across) * row + order.length * lane;
+    const zoom = Math.max(READABLE / NAME, screen.height / high);
+    const each = (screen.width / zoom - 32) / stages.length;
+    plate = clamp(each - 125, 236, 330);
+    gutter = clamp((each * stages.length - plate * total(along)) / (stages.length - 1 || 1), 120, 460);
+    const long = total(along) * plate + (stages.length - 1) * gutter;
+    const spare = (long * screen.height) / screen.width - high;
+    lane = clamp(lane + spare / order.length, lane, 90);
   }
-  const middle = new Map<string, number>();
-  const named: Picture['lanes'] = [];
-  next = 0;
-  for (const domain of order) {
-    const size = rows.get(domain)! * pitch;
-    middle.set(domain, next + size / 2);
-    named.push({ domain, at: next + size / 2, size: size + between });
-    next += size + between;
-  }
-  const total = next - between;
+  const acrossSizes = across.map((n) => n * (vertical ? plate + 10 : row) + lane - (vertical ? 10 : 4));
+  const alongSizes = along.map((n) => n * (vertical ? row : plate + 10) - (vertical ? 4 : 10));
+  const acrossAt = tracks(acrossSizes, 0);
+  const alongAt = tracks(alongSizes, gutter);
 
-  const spots: Spot[] = [];
-  for (const cell of cells.values()) {
-    const deep = deepOf(cell);
-    const whole = depth.get(cell[0].stage)!;
-    const used = Math.ceil(cell.length / deep);
-    cell.forEach((t, i) => {
-      const row = Math.floor(i / deep);
-      const inRow = Math.min(deep, cell.length - row * deep);
-      spots[t.index] = {
-        along: start.get(t.stage)! + ((i % deep) + (whole - inRow) / 2 + 0.5) * pitch,
-        across: middle.get(t.domain)! + (row - (used - 1) / 2) * pitch,
+  const boxes: Box[] = [];
+  const blocks: Block[] = [];
+  for (const [cell, tiles] of cells) {
+    const { stage, domain } = tiles[0];
+    const [s, d] = [stages.indexOf(stage), order.indexOf(domain)];
+    const middle = {
+      along: alongAt[s] + alongSizes[s] / 2,
+      across: acrossAt[d] + acrossSizes[d] / 2,
+    };
+    const [x, y] = vertical ? [middle.across, middle.along] : [middle.along, middle.across];
+    const { wide, high } = shapeOf(tiles.length);
+    tiles.forEach((t, i) => {
+      boxes[t.index] = {
+        x: x + (Math.floor(i / high) - (wide - 1) / 2) * (plate + 10),
+        y: y + ((i % high) - (high - 1) / 2) * row,
+        width: plate,
+        height: SLIM,
       };
     });
+    const box = { x, y, width: wide * (plate + 10) - 10, height: high * row - 4 };
+    // on a tall screen a block leaves room above it for the name of its stage
+    if (vertical) Object.assign(box, { y: y + box.height * 0.2, height: box.height * 0.6 });
+    blocks.push({ cell, stage, domain, box });
   }
-  const picture = finish(view, spots, TILE, vertical);
-  const edge = vertical ? 12 : 24;
-  picture.regions = stages.map((s) =>
-    region(
-      s,
-      [start.get(s)! - edge, start.get(s)! + depth.get(s)! * pitch + edge],
-      [-edge, total + edge],
-      vertical,
+  const end = acrossAt[order.length - 1] + acrossSizes[order.length - 1];
+  return {
+    vertical,
+    boxes,
+    blocks,
+    ports: ports(view.links, boxes, vertical),
+    regions: stages.map((stage, i) =>
+      vertical
+        ? { stage, x: 0, y: alongAt[i] - 10, width: end, height: alongSizes[i] + 20 }
+        : { stage, x: alongAt[i] - 16, y: 0, width: alongSizes[i] + 32, height: end },
     ),
-  );
-  picture.lanes = named;
-  return picture;
+    lanes: order.map((domain, i) => ({
+      domain,
+      at: acrossAt[i] + acrossSizes[i] / 2,
+      size: acrossSizes[i],
+    })),
+  };
 }
 
 /** Sorts every column so that linked tables sit level with each other. */
@@ -191,83 +213,103 @@ function untangle(view: View, columns: number[][]): void {
 }
 
 /**
- * Tables in columns, by stage or by distance when following one table. A long column folds into staggered
- * rows, and of all possible folds the one that shows the tiles largest on this screen is used.
+ * Tables by stage, or by distance when following one table. Of all ways to fold them, the one that shows the
+ * plates largest on this screen is used.
  */
-function folded(view: View, screen: Screen): Picture {
+function columns(view: View, screen: Screen): Picture {
   const vertical = screen.height > screen.width;
-  const [long, wide] = vertical ? [screen.height, screen.width] : [screen.width, screen.height];
   const follow = view.kind === 'follow';
-  const columns: number[][] = [];
-  view.tiles.forEach((t) => (columns[t.column] ??= []).push(t.index));
-  const used = columns.filter(Boolean);
+  const found: number[][] = [];
+  view.tiles.forEach((t) => (found[t.column] ??= []).push(t.index));
+  const used = found.filter(Boolean);
   untangle(view, used);
 
-  const most = Math.max(...used.map((c) => c.length));
-  const named = follow || view.tiles.length <= 40;
-  const gap = named ? (vertical ? 138 : 152) : vertical ? 104 : 112;
-  const row = named ? (vertical ? 150 : 190) : 118;
-  const gutter = follow ? 70 : 150;
-  let best = { per: most, scale: 0, length: 0, breadth: 0 };
-  for (let per = most; per > 0; per--) {
-    const rows = used.reduce((sum, c) => sum + Math.ceil(c.length / per), 0);
-    const length = rows * row + (used.length - 1) * gutter;
-    const breadth = per * gap;
-    const scale = Math.min(long / length, wide / breadth);
-    if (scale > best.scale * 1.04) best = { per, scale, length, breadth };
-  }
-  // what is left of the screen goes into longer ribbons
-  const spare = Math.max(0, long / best.scale - best.length) / Math.max(1, used.length - 1);
-  const space = gutter + Math.min(spare, follow ? 90 : gutter * 2.2);
+  const least = follow ? 270 : 220;
+  const gutter = vertical ? 104 : 110;
+  const between = (used.length - 1) * gutter;
+  const longest = Math.max(...used.map((c) => c.length));
+  const options = [FULL, SLIM].flatMap((high) =>
+    Array.from({ length: longest }, (_, i) => {
+      const row = high + (high === FULL ? 22 : 8);
+      // tall screens fold a stage into so many columns, wide ones into so many rows
+      const shape = used.map(({ length: n }) => {
+        const wide = vertical ? Math.min(n, i + 1) : Math.ceil(n / (i + 1));
+        return { wide, high: Math.ceil(n / wide) };
+      });
+      const wide = shape.map((s) => s.wide * (least + 14));
+      const rows = shape.map((s) => s.high * row);
+      const width = vertical ? Math.max(...wide) : total(wide) + between;
+      const height = vertical ? total(rows) + between : Math.max(...rows);
+      return {
+        high,
+        row,
+        shape,
+        zoom: Math.min(CLOSEST, screen.width / width, screen.height / height),
+      };
+    }),
+  );
+  const largest = (list: typeof options) => list.reduce((a, b) => (b.zoom > a.zoom * 1.04 ? b : a));
+  const full = largest(options.filter((o) => o.high === FULL));
+  const best = full.zoom * NAME >= READABLE + 1 ? full : largest(options.filter((o) => o.high === SLIM));
 
-  const spots: Spot[] = [];
-  const bounds: [number, number][] = [];
-  let start = 0;
-  for (const column of used) {
-    const folds = Math.ceil(column.length / best.per);
+  // what is left of the screen goes into longer names first, and then into longer ribbons
+  const { row, high, shape } = best;
+  const [free, tall] = [screen.width / best.zoom, screen.height / best.zoom];
+  const side = vertical ? Math.max(...shape.map((s) => s.wide)) : total(shape.map((s) => s.wide));
+  const plate = clamp((free - (vertical ? 0 : between)) / side - 14, least, follow ? 380 : 330);
+  const left = vertical ? tall - total(shape.map((s) => s.high * row)) : free - side * (plate + 14);
+  const space = clamp(left / Math.max(1, used.length - 1), gutter, vertical ? 190 : 330);
+
+  const sizes = shape.map((s) => (vertical ? s.high * row - (row - high) : s.wide * (plate + 14) - 14));
+  const starts = tracks(sizes, space);
+  const boxes: Box[] = [];
+  used.forEach((column, c) => {
+    const { wide, high: rows } = shape[c];
     column.forEach((tile, i) => {
-      spots[tile] = {
-        along: start + (i % folds) * row,
-        across: ((i - (column.length - 1) / 2) * gap) / folds,
+      const [col, line] = [i % wide, Math.floor(i / wide)];
+      const inLine = Math.min(wide, column.length);
+      const middle = starts[c] + sizes[c] / 2;
+      const x = (col - (inLine - 1) / 2) * (plate + 14);
+      const y = (line - (rows - 1) / 2) * row;
+      boxes[tile] = {
+        x: vertical ? x : middle + x,
+        y: vertical ? middle + y : y,
+        width: plate,
+        height: high,
       };
     });
-    const end = start + (folds - 1) * row;
-    bounds.push([start - TILE / 2 - 36, end + TILE / 2 + 36]);
-    start = end + row + space;
-  }
-  // rows on a phone use the whole width, which leaves room for names
-  if (named && vertical) {
-    const widest = Math.max(...spots.map((s) => Math.abs(s.across)));
-    const stretch = clamp((wide / best.scale - 2 * 90) / (2 * widest || 1), 1, 1.6);
-    for (const spot of spots) spot.across *= stretch;
-  }
-  const picture = finish(view, spots, TILE, vertical);
-  if (follow) return picture;
-  const all = spots.map((s) => s.across);
-  const across: [number, number] = [
-    Math.min(...all) - 76,
-    Math.max(...all) + (named && !vertical ? 100 : 76),
-  ];
-  picture.regions = used.map((c, i) => region(view.tiles[c[0]].stage, bounds[i], across, vertical));
-  return picture;
+  });
+  const picture = { vertical, boxes, ports: ports(view.links, boxes, vertical), lanes: [], blocks: [] };
+  if (follow) return { ...picture, regions: [] };
+  const all = extent(boxes);
+  return {
+    ...picture,
+    regions: used.map((column, c) => {
+      const { stage } = view.tiles[column[0]];
+      return vertical
+        ? { stage, x: all.x - 14, y: starts[c] - 12, width: all.width + 28, height: sizes[c] + 24 }
+        : { stage, x: starts[c] - 18, y: all.y - 20, width: sizes[c] + 36, height: all.height + 40 };
+    }),
+  };
 }
 
-/** Ribbons share a tile's edge side by side, so none hides another. */
-function ports(links: Link[], spots: Spot[], size: number): Port[] {
+/** Ribbons share a plate's edge side by side, so none hides another. */
+function ports(links: Link[], boxes: Box[], vertical: boolean): Port[] {
   const result = links.map((l): Port => ({ width: l.width, from: 0, to: 0 }));
   const squeeze = links.map(() => 1);
-  const room = size - 12;
+  const across = (i: number) => (vertical ? boxes[i].x : boxes[i].y);
+  const room = (i: number) => (vertical ? boxes[i].width * 0.5 : boxes[i].height - 10);
   for (const [near, far] of [
     ['from', 'to'],
     ['to', 'from'],
   ] as const) {
     const edges = new Map<number, Link[]>();
     for (const l of links) edges.set(l[near], [...(edges.get(l[near]) ?? []), l]);
-    for (const list of edges.values()) {
-      const total = list.reduce((sum, l) => sum + l.width, 0) + 2 * (list.length - 1);
-      const scale = Math.min(1, room / total);
-      let at = (-total * scale) / 2;
-      list.sort((a, b) => spots[a[far]].across - spots[b[far]].across);
+    for (const [tile, list] of edges) {
+      const sum = list.reduce((all, l) => all + l.width, 0) + 2 * (list.length - 1);
+      const scale = Math.min(1, room(tile) / sum);
+      let at = (-sum * scale) / 2;
+      list.sort((a, b) => across(a[far]) - across(b[far]));
       for (const l of list) {
         result[l.index][near] = at + (l.width * scale) / 2;
         squeeze[l.index] = Math.min(squeeze[l.index], scale);
@@ -281,11 +323,11 @@ function ports(links: Link[], spots: Spot[], size: number): Port[] {
 
 export function extent(boxes: Iterable<Box>): { x: number; y: number; width: number; height: number } {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const { x, y, size } of boxes) {
-    left = Math.min(left, x - size / 2);
-    top = Math.min(top, y - size / 2);
-    right = Math.max(right, x + size / 2);
-    bottom = Math.max(bottom, y + size / 2);
+  for (const { x, y, width, height } of boxes) {
+    left = Math.min(left, x - width / 2);
+    top = Math.min(top, y - height / 2);
+    right = Math.max(right, x + width / 2);
+    bottom = Math.max(bottom, y + height / 2);
   }
   return { x: left, y: top, width: right - left, height: bottom - top };
 }

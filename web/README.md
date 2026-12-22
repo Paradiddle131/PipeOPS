@@ -9,7 +9,7 @@ Shows a `graph.json` from the [collector](../collector) as one map of the platfo
 
 **Where things are**
 
-- `src/graph/`: reads the file and decides what is shown. `fold` in `views.ts` ranks each group and folds the rest into a "+23" tile.
+- `src/graph/`: reads the file and decides what is shown. `fold` in `views.ts` ranks each group and folds the rest into a "+23 more" tile.
 - `src/canvas/`: `layout.ts` places the tiles and `paint.ts` draws them. Tiles are painted, not elements, so 700 tables stay smooth.
 - `src/panels/`: everything on top of the map. Every control sits in a `Hint`, which says more on hover, focus or a long press.
 - `src/design/`: colours and shapes. Change those to try another look.

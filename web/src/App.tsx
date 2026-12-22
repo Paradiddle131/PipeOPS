@@ -1,7 +1,8 @@
 import { ArrowLeft, Maximize, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { usePlace } from './address.ts';
-import { LineageCanvas } from './canvas/LineageCanvas.tsx';
+import { slotsFor } from './canvas/layout.ts';
+import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
 import { readGraph } from './graph/load.ts';
 import { STAGE_LABEL, STATUS_LABEL, type GraphFile, type Status, type View } from './graph/types.ts';
 import {
@@ -28,8 +29,8 @@ interface Loaded {
   id: string;
   all: View;
 }
-/** Tables shown per group before the rest folds away. */
-const SLOTS = { lanes: { wide: 8, phone: 6 }, other: { wide: 10, phone: 6 } };
+/** Tables shown per stage of one domain before the rest folds away. */
+const SLOTS = { wide: 10, phone: 6 };
 const NONE: ReadonlyMap<string, number> = new Map();
 const isWide = () => innerWidth >= 760;
 const isTall = () => innerHeight > innerWidth;
@@ -53,11 +54,13 @@ export function App() {
   const [fitted, setFitted] = useState(0);
   const [wide, setWide] = useState(isWide);
   const [tall, setTall] = useState(isTall);
+  const [high, setHigh] = useState(innerHeight);
 
   useEffect(() => {
     const measure = () => {
       setWide(isWide());
       setTall(isTall());
+      setHigh(innerHeight);
     };
     addEventListener('resize', measure);
     readJson<Source[]>('./graphs/index.json').then(setSources, (e: Error) => setProblem(e.message));
@@ -83,15 +86,19 @@ export function App() {
   const scope = [wanted, follow ? `${table} ${before} ${after}` : inDomain ? domain : '', wide].join('|');
   const { cells, turned } = opened.scope === scope ? opened : { cells: NONE, turned: null };
 
+  const domains = useMemo(() => new Set(all?.tiles.map((t) => t.domain)).size, [all]);
+  const slots =
+    follow || inDomain
+      ? SLOTS[wide ? 'wide' : 'phone']
+      : slotsFor(domains, mapRoom({ width: innerWidth, height: high }));
   const build = useMemo(() => {
     if (!all) return null;
-    const slots = SLOTS[follow || inDomain ? 'other' : 'lanes'][wide ? 'wide' : 'phone'];
     return (pinned: string | null) => {
       const room: Room = { slots, opened: cells, first: filter, pinned };
       if (follow) return followView(all, table!, before, after, room);
       return inDomain ? domainView(all, domain!, room) : platformView(all, room);
     };
-  }, [all, scope, cells, filter]);
+  }, [all, scope, cells, filter, slots]);
   const plain = useMemo(() => build && build(null), [build]);
   // a table found by name may be folded away, and then takes the last place in its group
   const lost = table && plain && !plain.byKey.has(table) && all!.byKey.has(table) ? table : null;

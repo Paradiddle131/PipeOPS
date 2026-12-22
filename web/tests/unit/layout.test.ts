@@ -18,7 +18,8 @@ function closest({ boxes }: Picture): number {
   let least = Infinity;
   boxes.forEach((a, i) =>
     boxes.slice(i + 1).forEach((b) => {
-      least = Math.min(least, Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) - (a.size + b.size) / 2);
+      const [x, y] = [Math.abs(a.x - b.x), Math.abs(a.y - b.y)];
+      least = Math.min(least, Math.max(x - (a.width + b.width) / 2, y - (a.height + b.height) / 2));
     }),
   );
   return least;
@@ -32,10 +33,11 @@ describe.each(Object.entries(SCREENS))('on a %s', (_, screen) => {
   });
 
   test.each(Object.entries(VIEWS))('%s: ribbons stay on the edge of their tiles', (_, view) => {
-    const { ports, boxes } = layout(view, screen);
+    const { ports, boxes, vertical } = layout(view, screen);
+    const edge = vertical ? 'width' : 'height';
     for (const l of view.links) {
-      expect(Math.abs(ports[l.index].from)).toBeLessThan(boxes[l.from].size / 2);
-      expect(Math.abs(ports[l.index].to)).toBeLessThan(boxes[l.to].size / 2);
+      expect(Math.abs(ports[l.index].from)).toBeLessThan(boxes[l.from][edge] / 2);
+      expect(Math.abs(ports[l.index].to)).toBeLessThan(boxes[l.to][edge] / 2);
     }
   });
 });

@@ -4,6 +4,7 @@ import { Hint } from '../panels/Hint.tsx';
 import { Counts } from '../panels/Tips.tsx';
 import type { Picture } from './layout.ts';
 import { domainIcon, HUE } from './look.ts';
+import { asBlocks } from './paint.ts';
 import type { Painter } from './Painter.ts';
 
 interface Props {
@@ -30,7 +31,10 @@ export function Labels({ all, view, picture, painter, top, onDomain, onStage }: 
       el.style.transform = `translate(${x}px, ${y}px)`;
       el.style.visibility = visible ? '' : 'hidden';
     };
-    return painter.onFrame(({ camera: { x: cx, y: cy, zoom }, width, height }) => {
+    return painter.onFrame((scene) => {
+      const { width, height } = scene;
+      const { x: cx, y: cy, zoom } = scene.camera;
+      const far = vertical && asBlocks(scene) > 0.5;
       picture.lanes.forEach(({ at, size }, i) => {
         const el = lanes.current?.children[i];
         const middle = at * zoom + (vertical ? cx : cy);
@@ -49,8 +53,10 @@ export function Labels({ all, view, picture, painter, top, onDomain, onStage }: 
         el.style.fontSize = `${size}px`;
         const [x, y] = [r.x * zoom + cx, r.y * zoom + cy];
         const [right, bottom] = [x + r.width * zoom, y + r.height * zoom];
-        const high = Math.max(y - 32, top - 24);
-        place(el, Math.max(x, 2), high, high < bottom - 40 && right > 50 && x < width - 20);
+        const above = far ? y + r.height * zoom * 0.4 - 25 : y - 32;
+        const high = Math.max(above, top - 24);
+        el.classList.toggle('stuck', high > above + 14);
+        place(el, Math.max(x, 2), high, high < bottom - (far ? 10 : 40) && right > 50 && x < width - 20);
       });
     });
   }, [painter, picture, top]);
