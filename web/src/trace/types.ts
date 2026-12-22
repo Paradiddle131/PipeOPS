@@ -22,6 +22,26 @@ export interface ListFile {
   generated_at: string;
   traces: SummaryFile[];
   late?: LateFile[];
+  gaps?: GapFile[];
+}
+/** What a pipeline left out, though it handles one period after the other. */
+export interface GapFile {
+  pipeline: string;
+  every: 'month' | 'day' | 'hour';
+  none: string[];
+  tables: { node: string; lacks: string[] }[];
+}
+/** Periods without a run of a pipeline, or without data in a table. Times are milliseconds. */
+export interface Gap {
+  pipeline: string;
+  every: GapFile['every'];
+  /** Every period it should have, oldest first. */
+  due: number[];
+  lacks: ReadonlySet<number>;
+}
+export interface Gaps {
+  pipelines: Map<string, Gap>;
+  tables: Map<string, Gap>;
 }
 /** Something that will probably not be there at its usual time. */
 export interface LateFile {
@@ -139,6 +159,8 @@ export interface Run {
   cause?: SummaryFile['cause'];
   /** The day whose data it handled, when that is another day than the one it ran on. */
   dataOf?: number;
+  /** Start of the period it handled, also when that is the day it ran on. */
+  period?: number;
   /** Only there when this is not one run. */
   past?: Past;
   start: number;

@@ -48,7 +48,7 @@ import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, shareIn, Tie } from './trace/Both.tsx';
 import { markOf, type OnMap } from './trace/paint.ts';
 import { isPast, pastId, readPast, versions } from './trace/past.ts';
-import type { Cause, LateFile } from './trace/types.ts';
+import type { Cause, Gap, LateFile } from './trace/types.ts';
 import { Holds, holdsOf } from './trace/Holds.tsx';
 import { Runs, type Left } from './trace/Runs.tsx';
 import { isLost, tells, veil } from './views/veil.ts';
@@ -157,14 +157,14 @@ export function App() {
   const known = sources.length > 0;
   const source = sources.find((s) => s.id === wanted);
   const single = useRuns(source?.runs && wanted, written.column || written.value ? null : written.run);
-  const { runs, late, ready } = single;
+  const { runs, late, gaps, ready } = single;
   const { access, ready: checked } = useAccess(source?.access && wanted);
   // the runs know what will come late, and a map that opens before them would change under someone's eyes
   const all = useMemo(() => {
     if (!loaded || loaded.id !== wanted || !known || !ready || !checked) return undefined;
-    const graph = readGraph(loaded.file, late, runs);
+    const graph = readGraph(loaded.file, late, runs, gaps.tables);
     return access ? withAccess(graph, access) : graph;
-  }, [loaded, wanted, known, ready, late, runs, access, checked]);
+  }, [loaded, wanted, known, ready, late, runs, gaps, access, checked]);
   const veiled = useMemo(() => all && veil(all), [all]);
   /** Where someone is, with codes turned back into the tables they stand for. */
   const place = useMemo(() => veiled?.find(written) ?? written, [veiled, written]);
@@ -379,6 +379,11 @@ export function App() {
   };
   // what holds something up is found once its run is there
   const [sought, setSought] = useState<LateFile | null>(null);
+  /** The days of a pipeline among all others. */
+  const showGap = ({ pipeline, due }: Gap) => {
+    left.set(wanted!, { open: new Map([[pipeline, due.length]]), scroll: 0, at: pipeline });
+    go({ runs: true, table: null }, true);
+  };
   const showHold = (late: LateFile) => {
     if (!runs.some((r) => r.id === late.trace)) return;
     setSought(late);
@@ -607,6 +612,7 @@ export function App() {
       {place.runs && runs.length > 0 && (
         <Runs
           {...{ runs, stageOf }}
+          gaps={gaps.pipelines}
           key={loaded!.id}
           kept={left.get(wanted!) ?? left.set(wanted!, { scroll: 0 }).get(wanted!)!}
           slots={wide ? Math.max(3, Math.min(8, Math.floor((size.width - 238) / 124))) : 3}
@@ -741,6 +747,7 @@ export function App() {
               onNumber={(id) => go({ value: id, column: null, table: null }, true)}
               onReader={(who) => show([{ field: 'reader', value: who }])}
               onHold={showHold}
+              onGap={showGap}
               onShowRun={run && !wide ? () => pick(null) : null}
               onStep={(key) => go(select(key))}
               onClose={() => pick(null)}

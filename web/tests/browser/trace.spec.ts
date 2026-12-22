@@ -398,9 +398,29 @@ test('the name of a run shows where its time went', async ({ page }) => {
   // its loads had one place between them
   await page
     .getByRole('button', { name: /^marketing_elt, / })
-    .last()
+    .first()
     .click();
   const name = page.getByRole('region', { name: 'Open run' }).locator('.which');
   await name.hover();
   await expect(page.locator('.spent')).toContainText('Waiting for a free place');
+});
+
+test('a table that lacks days says so on the map, and leads to where its runs stopped', async ({ page }) => {
+  await page.goto('/#graph=pplk8s');
+  await page.waitForFunction(() => window.lineage);
+  await page.getByRole('button', { name: '2 with missing days' }).click();
+  const card = page.getByRole('complementary');
+  await expect(card).toContainText('partner_returns');
+  await expect(card.getByRole('img', { name: '8 of 32 days missing: 21–24, 26–29 Nov' })).toBeVisible();
+  // what is built from it says so too, and leads back
+  await page.evaluate(() => (location.hash = '#graph=pplk8s&table=warehouse.exposed.net_sales_daily'));
+  await expect(card).toContainText('exp_net_sales_daily');
+  await card.getByRole('button', { name: 'partner_returns' }).first().click();
+  await page.locator('.gap-days').click();
+  const hole = page.getByRole('region', { name: 'Runs' }).getByText('26–29 Nov', { exact: true });
+  await expect(hole).toBeInViewport();
+  await hole.hover();
+  await expect(page.locator('.tip')).toContainText('returns_file_arrival did not run');
+  await page.goBack();
+  await expect(card).toContainText('partner_returns');
 });
