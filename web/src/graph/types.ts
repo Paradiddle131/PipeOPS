@@ -8,6 +8,8 @@ export type { Stage, Status };
 export interface GraphFile {
   schema_version: '1';
   platform: string;
+  /** Who may see this file: the strictest label they are cleared for. */
+  audience?: string;
   generated_at: string;
   nodes: GraphNode[];
   edges: { from: string; to: string; restricted?: true }[];
