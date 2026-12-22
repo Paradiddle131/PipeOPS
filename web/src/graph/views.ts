@@ -1,0 +1,181 @@
+import { connect } from './load.ts';
+import { STAGES, type Link, type Status, type Tile, type View } from './types.ts';
+
+/** Up to this many tables, domains get no lanes of their own. */
+export const FEW = 40;
+
+/** How much of a cell is shown before the rest folds into one "+23" tile. */
+export interface Room {
+  slots: number;
+  /** How often someone asked for more, per cell. */
+  opened: ReadonlyMap<string, number>;
+  /** These states come first, because someone filters on them. */
+  first?: ReadonlySet<Status>;
+  /** Always shown. */
+  pinned?: string | null;
+}
+
+/** Everything reachable from one tile in one direction, with the number of steps to it. */
+export function reach(view: View, start: number, way: 'in' | 'out', steps = Infinity): Map<number, number> {
+  const found = new Map([[start, 0]]);
+  for (const [i, depth] of found) {
+    if (depth >= steps) continue;
+    for (const j of view.tiles[i][way]) if (!found.has(j)) found.set(j, depth + 1);
+  }
+  return found;
+}
+
+/** The whole platform: one lane per domain, one column per stage. A small one is a single set of tables. */
+export function platformView(all: View, room: Room): View {
+  const every = all.tiles.map((t) => t.index);
+  if (all.tiles.length <= FEW) return fold(all, 'tables', every, byStage, room);
+  return fold(all, 'lanes', every, (t) => [`${t.domain}|${t.stage}`, STAGES.indexOf(t.stage)], room);
+}
+
+/** One domain opened: its own tables plus, paler, the tables of other domains that feed them. */
+export function domainView(all: View, domain: string, room: Room): View {
+  const own = all.tiles.filter((t) => t.domain === domain).map((t) => t.index);
+  const mine = new Set(own);
+  const guests = new Set(own.flatMap((i) => all.tiles[i].in).filter((i) => !mine.has(i)));
+  return fold(all, 'tables', [...own, ...guests], byStage, room, guests);
+}
+
+/** One table with a number of steps before and after it. */
+export function followView(all: View, key: string, before: number, after: number, room: Room): View {
+  const start = all.byKey.get(key)!;
+  const keep = new Set([
+    ...reach(all, start, 'in', before).keys(),
+    ...reach(all, start, 'out', after).keys(),
+  ]);
+  const rank = ranks(all, keep);
+  const byStep = (t: Tile): [string, number] => [`step ${rank.get(t.index)}`, rank.get(t.index)!];
+  return fold(all, 'follow', keep, byStep, { ...room, pinned: key });
+}
+
+/** The tiles that stand for a set of tables, whether those are shown or folded away. */
+export function tilesOf(view: View, keys: ReadonlySet<string>): Set<number> {
+  const holds = (t: Tile) => (t.more ? t.more.keys.some((k) => keys.has(k)) : keys.has(t.key));
+  return new Set(view.tiles.filter(holds).map((t) => t.index));
+}
+
+/** Everything before and after one table. */
+export function pathThrough(all: View, key: string): Set<string> {
+  const start = all.byKey.get(key)!;
+  const path = [...reach(all, start, 'in').keys(), ...reach(all, start, 'out').keys()];
+  return new Set(path.map((i) => all.tiles[i].key));
+}
+
+const byStage = (t: Tile): [string, number] => [t.stage, STAGES.indexOf(t.stage)];
+
+/** How many links lie between the start of the path and each table. Loops stop counting. */
+function ranks(all: View, keep: Set<number>): Map<number, number> {
+  const rank = new Map([...keep].map((i) => [i, 0]));
+  const links = all.links.filter((l) => keep.has(l.from) && keep.has(l.to));
+  for (let round = 0, moved = true; moved && round < keep.size; round++) {
+    moved = false;
+    for (const l of links) {
+      const next = rank.get(l.from)! + 1;
+      if (rank.get(l.to)! >= next || next > keep.size) continue;
+      rank.set(l.to, next);
+      moved = true;
+    }
+  }
+  return rank;
+}
+
+const URGENT: Status[] = ['failed', 'stale', 'blocked'];
+
+/**
+ * Puts tables in cells and shows the ones that matter most in each: trouble first, then what most others depend
+ * on. The rest folds into a last tile that keeps their links.
+ */
+function fold(
+  all: View,
+  kind: View['kind'],
+  keep: Iterable<number>,
+  place: (t: Tile) => [cell: string, column: number],
+  { slots, opened, first, pinned }: Room,
+  guests = new Set<number>(),
+): View {
+  const cells = new Map<string, { column: number; list: Tile[] }>();
+  for (const i of keep) {
+    const [cell, column] = place(all.tiles[i]);
+    if (!cells.has(cell)) cells.set(cell, { column, list: [] });
+    cells.get(cell)!.list.push(all.tiles[i]);
+  }
+  const urgency = (t: Tile) => {
+    if (first?.has(t.status)) return -1;
+    const at = URGENT.indexOf(t.status);
+    return at < 0 ? URGENT.length : at;
+  };
+
+  const tiles: Tile[] = [];
+  const at = new Map<number, number>();
+  for (const [cell, { column, list }] of cells) {
+    list.sort(
+      (a, b) =>
+        Number(guests.has(a.index)) - Number(guests.has(b.index)) ||
+        urgency(a) - urgency(b) ||
+        b.feeds - a.feeds ||
+        a.index - b.index,
+    );
+    const room = slots * (1 + 3 * (opened.get(cell) ?? 0));
+    const shown = list.length > room ? list.slice(0, room - 1) : list;
+    const hidden = list.slice(shown.length);
+    const pin = hidden.findIndex((t) => t.key === pinned);
+    if (pin >= 0) [shown[shown.length - 1], hidden[pin]] = [hidden[pin], shown[shown.length - 1]];
+    for (const t of shown) {
+      at.set(t.index, tiles.length);
+      const guest = guests.has(t.index);
+      tiles.push({ ...t, index: tiles.length, guest, cell, column, in: [], out: [] });
+    }
+    if (list.length <= slots) continue;
+    for (const t of hidden) at.set(t.index, tiles.length);
+    tiles.push(moreTile(tiles.length, cell, column, list[0], hidden));
+  }
+
+  const links = new Map<string, Link & { flowing: number }>();
+  for (const l of all.links) {
+    const [from, to] = [at.get(l.from), at.get(l.to)];
+    if (from === undefined || to === undefined || from === to) continue;
+    const key = `${from}>${to}`;
+    const known = links.get(key);
+    if (!known) {
+      links.set(key, { ...l, index: links.size, from, to, flowing: l.share });
+      continue;
+    }
+    known.width = Math.min(14, Math.hypot(known.width, l.width));
+    known.count++;
+    known.flowing += l.share;
+    known.share = known.flowing / known.count;
+    known.restricted &&= l.restricted;
+  }
+  return connect(kind, tiles, [...links.values()]);
+}
+
+function moreTile(index: number, cell: string, column: number, like: Tile, hidden: Tile[]): Tile {
+  const statuses = new Map<Status, number>();
+  for (const t of hidden) statuses.set(t.status, (statuses.get(t.status) ?? 0) + 1);
+  return {
+    index,
+    key: `more|${cell}`,
+    name: hidden.length ? `${hidden.length} more` : 'Show fewer',
+    kind: 'more',
+    stage: like.stage,
+    domain: like.domain,
+    status: 'ok',
+    guarded: false,
+    tests: 0,
+    failedTests: 0,
+    runs: [],
+    seen: false,
+    guest: false,
+    fed: 0,
+    feeds: 0,
+    cell,
+    column,
+    in: [],
+    out: [],
+    more: { keys: hidden.map((t) => t.key), statuses },
+  };
+}

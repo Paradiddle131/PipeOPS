@@ -1,0 +1,116 @@
+import { expect, test } from 'vitest';
+import { domainView, followView, pathThrough, platformView, reach, tilesOf } from '../../src/graph/views.ts';
+import type { Tile } from '../../src/graph/types.ts';
+import { example, graph, room } from './helpers.ts';
+
+const shop = () =>
+  graph(
+    [
+      { id: 'db', stage: 'source', status: 'unknown' },
+      { id: 'raw', stage: 'raw', domain: 'sales' },
+      { id: 'stg', stage: 'staging', domain: 'sales', status: 'failed' },
+      { id: 'fct', stage: 'mart', domain: 'sales', status: 'blocked' },
+      { id: 'money', stage: 'mart', domain: 'cash_flow', status: 'blocked' },
+      { id: 'board', stage: 'output', domain: 'cash_flow', status: 'blocked' },
+    ],
+    ['db>raw', 'raw>stg', 'stg>fct', 'fct>money', 'money>board', 'db>gone'],
+  );
+const keys = (view: { tiles: { key: string }[] }) => view.tiles.map((t) => t.key).sort();
+
+test('a table without a domain takes the one of its neighbours', () => {
+  expect(shop().tiles[0].domain).toBe('Sales');
+});
+
+test('links to tables the file does not contain are left out', () => {
+  expect(shop().links).toHaveLength(5);
+});
+
+test('links after a failure carry nothing, and the one into it still flows', () => {
+  expect(shop().links.map((l) => l.share)).toEqual([1, 1, 0, 0, 0]);
+});
+
+test('an unchecked source counts as seen once something loaded from it', () => {
+  expect(shop().tiles[0].seen).toBe(true);
+  expect(graph([{ id: 'a', stage: 'source', status: 'unknown' }], []).tiles[0].seen).toBe(false);
+});
+
+test('a table is guarded by what it is built from, not only by its own label', () => {
+  const g = graph([{ id: 'a', stage: 'mart', sensitivity_inherited: 'secret' }], []);
+  expect(g.tiles[0].guarded).toBe(true);
+});
+
+test('a loop does not hang the search for a path', () => {
+  const g = graph(
+    [
+      { id: 'a', stage: 'staging' },
+      { id: 'b', stage: 'staging' },
+    ],
+    ['a>b', 'b>a'],
+  );
+  expect(reach(g, 0, 'out').size).toBe(2);
+});
+
+const count = (tiles: Tile[]) => tiles.reduce((sum, t) => sum + (t.more ? t.more.keys.length : 1), 0);
+
+test('no table or link disappears when groups are folded', () => {
+  const all = example('made-up-700');
+  const view = platformView(all, room(8));
+  expect(count(view.tiles)).toBe(all.tiles.length);
+  expect(view.tiles.length).toBeLessThan(all.tiles.length / 1.5);
+  const inside = new Map(view.tiles.flatMap((t) => (t.more?.keys ?? [t.key]).map((k) => [k, t.index])));
+  const own = all.links.filter(
+    (l) => inside.get(all.tiles[l.from].key) === inside.get(all.tiles[l.to].key),
+  ).length;
+  expect(view.links.reduce((sum, l) => sum + l.count, 0)).toBe(all.links.length - own);
+});
+
+test('trouble is never folded away while something healthy is shown', () => {
+  const view = platformView(example('made-up-700'), room(8));
+  for (const { more, cell } of view.tiles) {
+    if (!more?.statuses.has('failed')) continue;
+    expect(view.tiles.filter((t) => t.cell === cell && !t.more).every((t) => t.status === 'failed')).toBe(
+      true,
+    );
+  }
+});
+
+test('asking for more shows more, and at the end offers to fold again', () => {
+  const all = example('made-up-700');
+  const size = (times: number) => {
+    const view = platformView(all, room(8, { opened: new Map([['Sales|staging', times]]) }));
+    return view.tiles.filter((t) => t.cell === 'Sales|staging');
+  };
+  expect(size(0)).toHaveLength(8);
+  expect(size(1).length).toBeGreaterThan(20);
+  expect(size(5).at(-1)!.more!.keys).toEqual([]);
+});
+
+test('a filtered state comes to the front, and a table someone looked for is always there', () => {
+  const all = example('made-up-700');
+  const hidden = platformView(all, room(8)).tiles.find((t) => t.more?.keys.length)!.more!.keys[0];
+  expect(platformView(all, room(8, { pinned: hidden })).byKey.has(hidden)).toBe(true);
+  const late = platformView(all, room(8, { first: new Set(['stale']) }));
+  const shown = late.tiles.filter((t) => t.status === 'stale').length;
+  expect(shown).toBe(all.tiles.filter((t) => t.status === 'stale').length);
+});
+
+test('an opened domain holds its own tables and marks those that only feed it', () => {
+  const view = domainView(shop(), 'Cash flow', room(10));
+  expect(keys(view)).toEqual(['board', 'fct', 'money']);
+  expect(view.tiles.filter((t) => t.guest).map((t) => t.key)).toEqual(['fct']);
+});
+
+test('following a table shows only the steps asked for', () => {
+  expect(keys(followView(shop(), 'stg', 1, 1, room(10)))).toEqual(['fct', 'raw', 'stg']);
+  expect(keys(followView(shop(), 'stg', 0, 9, room(10)))).toEqual(['board', 'fct', 'money', 'stg']);
+});
+
+test('a selected table lights everything before and after it, folded or not', () => {
+  const all = shop();
+  expect(pathThrough(all, 'stg').size).toBe(6);
+  const big = example('made-up-700');
+  const view = platformView(big, room(8));
+  const path = pathThrough(big, big.tiles.find((t) => t.status === 'failed')!.key);
+  const lit = [...tilesOf(view, path)].map((i) => view.tiles[i]);
+  for (const key of path) expect(lit.some((t) => t.key === key || t.more?.keys.includes(key))).toBe(true);
+});

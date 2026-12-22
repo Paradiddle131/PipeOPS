@@ -1,0 +1,66 @@
+import { describe, expect, test } from 'vitest';
+import { layout, type Picture } from '../../src/canvas/layout.ts';
+import { domainView, followView, platformView } from '../../src/graph/views.ts';
+import { example, graph, room } from './helpers.ts';
+
+const SCREENS = { desktop: { width: 1290, height: 690 }, phone: { width: 374, height: 590 } };
+const all = example('made-up-700');
+const busiest = all.tiles.reduce((a, b) => (b.in.length + b.out.length > a.in.length + a.out.length ? b : a));
+const VIEWS = {
+  'corner shop': example('corner-shop'),
+  platform: platformView(all, room(8)),
+  'opened group': platformView(all, room(8, { opened: new Map([['Sales|staging', 1]]) })),
+  domain: domainView(all, 'Sales', room(10)),
+  follow: followView(all, busiest.key, 2, 2, room(10)),
+};
+
+function closest({ boxes }: Picture): number {
+  let least = Infinity;
+  boxes.forEach((a, i) =>
+    boxes.slice(i + 1).forEach((b) => {
+      least = Math.min(least, Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) - (a.size + b.size) / 2);
+    }),
+  );
+  return least;
+}
+
+describe.each(Object.entries(SCREENS))('on a %s', (_, screen) => {
+  test.each(Object.entries(VIEWS))('%s: every tile has its own place', (_, view) => {
+    const picture = layout(view, screen);
+    expect(picture.boxes.filter(Boolean)).toHaveLength(view.tiles.length);
+    expect(closest(picture)).toBeGreaterThan(0);
+  });
+
+  test.each(Object.entries(VIEWS))('%s: ribbons stay on the edge of their tiles', (_, view) => {
+    const { ports, boxes } = layout(view, screen);
+    for (const l of view.links) {
+      expect(Math.abs(ports[l.index].from)).toBeLessThan(boxes[l.from].size / 2);
+      expect(Math.abs(ports[l.index].to)).toBeLessThan(boxes[l.to].size / 2);
+    }
+  });
+});
+
+test('data flows right on a wide screen and down on a tall one', () => {
+  const g = graph(
+    [
+      { id: 'a', stage: 'raw' },
+      { id: 'b', stage: 'mart' },
+    ],
+    ['a>b'],
+  );
+  const [wide, tall] = [layout(g, SCREENS.desktop).boxes, layout(g, SCREENS.phone).boxes];
+  expect(wide[1].x).toBeGreaterThan(wide[0].x);
+  expect(tall[1].y).toBeGreaterThan(tall[0].y);
+});
+
+test('a loop still gets a picture', () => {
+  const g = graph(
+    [
+      { id: 'a', stage: 'staging' },
+      { id: 'b', stage: 'staging' },
+    ],
+    ['a>b', 'b>a'],
+  );
+  const boxes = layout(followView(g, 'a', 3, 3, room(10)), SCREENS.desktop).boxes;
+  expect(boxes.every((b) => Number.isFinite(b.x) && Math.abs(b.x) < 5000)).toBe(true);
+});

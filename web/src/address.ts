@@ -1,0 +1,61 @@
+import { useCallback, useEffect, useState } from 'react';
+
+/** What is on screen, kept in the address, so any view can be shared and the browser's back button works. */
+export interface Place {
+  graph: string;
+  domain: string | null;
+  table: string | null;
+  follow: boolean;
+  before: number;
+  after: number;
+}
+
+function read(): Place {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const steps = (name: string) => Math.max(0, Math.min(50, Number(q.get(name) ?? 2) || 0));
+  return {
+    graph: q.get('graph') ?? '',
+    domain: q.get('domain'),
+    table: q.get('table'),
+    follow: q.has('follow') && q.has('table'),
+    before: steps('before'),
+    after: steps('after'),
+  };
+}
+
+function write(p: Place): string {
+  const q = new URLSearchParams();
+  if (p.graph) q.set('graph', p.graph);
+  if (p.domain) q.set('domain', p.domain);
+  if (p.table) q.set('table', p.table);
+  if (p.follow) {
+    q.set('follow', '1');
+    q.set('before', String(p.before));
+    q.set('after', String(p.after));
+  }
+  return `#${q}`;
+}
+
+const depth = () => (history.state as { depth?: number } | null)?.depth ?? 0;
+
+export function usePlace() {
+  const [place, setPlace] = useState(read);
+  useEffect(() => {
+    const sync = () => setPlace(read());
+    addEventListener('popstate', sync);
+    return () => removeEventListener('popstate', sync);
+  }, []);
+  /** `deeper` adds a step to go back to. Without it the current step is replaced. */
+  const go = useCallback((change: Partial<Place>, deeper = false) => {
+    const next = { ...read(), ...change };
+    if (deeper) history.pushState({ depth: depth() + 1 }, '', write(next));
+    else history.replaceState({ depth: depth() }, '', write(next));
+    setPlace(next);
+  }, []);
+  const back = useCallback(() => {
+    if (depth() > 0) return history.back();
+    const now = read();
+    go(now.follow ? { follow: false } : { domain: null, table: null });
+  }, [go]);
+  return { place, go, back };
+}

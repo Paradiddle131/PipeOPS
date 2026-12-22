@@ -1,0 +1,156 @@
+import {
+  siApachekafka,
+  siGooglebigquery,
+  siGooglecloudstorage,
+  siGooglesheets,
+  siHubspot,
+  siMetabase,
+  siMongodb,
+  siMysql,
+  siPostgresql,
+  siShopify,
+  siSnowflake,
+  siStripe,
+  siZendesk,
+} from 'simple-icons';
+import { STAGES, type Stage, type Tile } from '../graph/types.ts';
+
+export { outline } from '../design/shapes';
+
+/**
+ * What the painted canvas needs from the look: the tokens of src/design/tokens.css, and an icon as a path.
+ * Shapes come from src/design/shapes.ts, so a new look there changes the canvas too.
+ */
+const css = getComputedStyle(document.documentElement);
+const token = (name: string) => css.getPropertyValue(`--${name}`).trim();
+
+export const GROUND = token('ground');
+export const DOT = token('ground-dot');
+export const INK = token('ink');
+export const FAILED = token('failed');
+export const FAILED_TEXT = token('failed-text');
+export const DRY = token('dry');
+export const DRY_INK = token('dry-ink');
+export const FONT = token('font');
+export const HUE = Object.fromEntries(STAGES.map((s) => [s, token(s)])) as Record<Stage, string>;
+
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+export const fade = (hex: string, alpha: number) => `rgba(${channels(hex).join(',')},${alpha})`;
+export function mix(a: string, b: string, t = 0.5): string {
+  const to = channels(b);
+  return `rgb(${channels(a)
+    .map((v, i) => Math.round(v + (to[i] - v) * t))
+    .join(',')})`;
+}
+
+/** Length of each outline, for spacing one dash per test. */
+export const around = (stage: Stage) => (stage === 'source' ? 239 : stage === 'output' ? 247 : 273);
+
+/** Icons are paths on a 24 by 24 box. A `solid` one is a real logo and is filled; the rest are drawn as lines. */
+export interface Icon {
+  path: string;
+  solid?: boolean;
+}
+
+const logo = (icon: { path: string }): Icon => ({ path: icon.path, solid: true });
+const LOGOS: [RegExp, Icon][] = [
+  [/postgres/i, logo(siPostgresql)],
+  [/kafka/i, logo(siApachekafka)],
+  [/hubspot/i, logo(siHubspot)],
+  [/shopify/i, logo(siShopify)],
+  [/stripe/i, logo(siStripe)],
+  [/zendesk/i, logo(siZendesk)],
+  [/mysql/i, logo(siMysql)],
+  [/mongo/i, logo(siMongodb)],
+  [/bigquery/i, logo(siGooglebigquery)],
+  [/snowflake/i, logo(siSnowflake)],
+  [/metabase/i, logo(siMetabase)],
+  [/google sheet/i, logo(siGooglesheets)],
+  [/\bgcs\b|cloud storage/i, logo(siGooglecloudstorage)],
+];
+
+const DRAWN = {
+  table: 'M3.5 5.5h17v13h-17z M3.5 10h17 M9.5 10v8.5',
+  view: 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z',
+  layers: 'M12 3 3 7.6l9 4.6 9-4.6z M3 12.2l9 4.6 9-4.6 M3 16.8l9 4.6 9-4.6',
+  camera: 'M4 7.5h3.2L9 5h6l1.8 2.5H20v11.5H4z M12 10a3.2 3.2 0 1 0 0 6.4A3.2 3.2 0 0 0 12 10z',
+  bars: 'M4 20V11 M9.3 20V4 M14.6 20v-6 M20 20V8',
+  file: 'M6 2.8h8l4.5 4.5v14H6z M14 2.8v4.5h4.5 M9 13h6 M9 16.8h6',
+  app: 'M12 3v3 M5 8.5h14v11H5z M9 13v1.5 M15 13v1.5 M2.5 12v4 M21.5 12v4',
+  code: 'M8 6 2.5 12 8 18 M16 6l5.5 6-5.5 6 M13.5 4l-3 16',
+  drum: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+  bucket: 'M4 6h16l-2 14H6z M4 6c0-1.5 3.6-2.5 8-2.5S20 4.5 20 6',
+  boxes: 'M8 3h8v7H8z M3 13h8v7H3z M13 13h8v7h-8z',
+};
+const BY_KIND: Record<string, keyof typeof DRAWN> = {
+  database: 'drum',
+  warehouse: 'drum',
+  saas: 'app',
+  application: 'app',
+  app: 'app',
+  api: 'code',
+  website: 'code',
+  bucket: 'bucket',
+  file_delivery: 'file',
+  files: 'file',
+  dataset: 'file',
+  seed: 'file',
+  dashboard: 'bars',
+  snapshot: 'camera',
+};
+const BY_STAGE: Record<Stage, keyof typeof DRAWN> = {
+  source: 'drum',
+  raw: 'table',
+  staging: 'view',
+  intermediate: 'layers',
+  mart: 'table',
+  output: 'bars',
+};
+
+export function iconOf(t: Tile): Icon {
+  if (t.stage === 'source' || t.stage === 'output') {
+    const found = LOGOS.find(([word]) => word.test(t.name));
+    if (found) return found[1];
+  }
+  return { path: DRAWN[BY_KIND[t.kind] ?? BY_STAGE[t.stage]] };
+}
+
+/** Simple line drawings for the business domains most platforms have. Any other domain gets boxes. */
+const DOMAINS: [RegExp, string][] = [
+  [
+    /financ|money|billing/i,
+    'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M15 8.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.3 0 3.2 6 1.7 6 5 0 1.5-1.3 2.5-3 2.5-1.4 0-2.6-.6-3.2-1.7 M12 5.500v13',
+  ],
+  [/market|campaign/i, 'M4 10v4l3 .5 1.5 5h2.500l-1.3-4.600L19 18V6L7 9.500z M21.5 10.500v3'],
+  [
+    /sales|order|commerce/i,
+    'M2.5 4H5l2.6 11h10.200L20.5 7.500H6 M9 20.300a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.400z M17 20.300a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.400z',
+  ],
+  [
+    /customer|learner|identity/i,
+    'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M4.5 20.500c.4-3.8 3.5-6 7.5-6s7.1 2.2 7.5 6',
+  ],
+  [
+    /people|staff|recruit|team/i,
+    'M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M2.5 19.500c.3-3.3 3-5 6.5-5s6.2 1.7 6.5 5 M15.5 5.300a3.5 3.5 0 0 1 0 6.4 M18 15c2 .7 3.3 2.2 3.5 4.5',
+  ],
+  [/product|catalog/i, 'M12 3 4 7v10l8 4 8-4V7z M4 7l8 4 8-4 M12 11v10'],
+  [
+    /service|support|call/i,
+    'M4 14v-2a8 8 0 0 1 16 0v2 M4 13h3v6H5.500A1.5 1.5 0 0 1 4 17.500z M20 13h-3v6h1.500a1.5 1.5 0 0 0 1.5-1.500z',
+  ],
+  [/supply|stock|warehouse/i, DRAWN.boxes],
+  [
+    /logistic|deliver|ship/i,
+    'M2.5 6h11v10h-11z M13.5 9.500h4l3.5 3.500v3h-7.5 M7 19a1.8 1.8 0 1 0 0-3.600A1.8 1.8 0 0 0 7 19z M17 19a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.600z',
+  ],
+  [/risk|audit|legal/i, 'M12 3v18 M7 21h10 M4 7h16 M4 7l-2 6a3 3 0 0 0 5 0z M20 7l-3 6a3 3 0 0 0 5 0z'],
+  [
+    /content|course/i,
+    'M12 6.500C10 5 6.5 4.5 3 5v13.500c3.5-.5 7 0 9 1.5 2-1.5 5.5-2 9-1.500V5c-3.5-.5-7 0-9 1.500z M12 6.500V20',
+  ],
+  [/partner|vendor|shop|till/i, 'M4 10v10h16V10 M3 10l2-6h14l2 6z M9.5 20v-6h5v6'],
+  [/engage|event|product use/i, 'M2.5 12h4l3 7.5 5-15 3 7.500h4'],
+  [/feedback|review/i, 'M4 5h16v11H11l-4.5 4v-4H4z'],
+];
+export const domainIcon = (domain: string) => DOMAINS.find(([word]) => word.test(domain))?.[1] ?? DRAWN.boxes;
