@@ -5,7 +5,7 @@ import { runView } from '../../src/graph/views.ts';
 import { readRuns, readTrace } from '../../src/trace/load.ts';
 import { stack, timeline, walkAlong } from '../../src/trace/timeline.ts';
 import type { ListFile, SpanFile, TraceFile } from '../../src/trace/types.ts';
-import { gist, unusual } from '../../src/trace/words.ts';
+import { gist, unlike, unusual } from '../../src/trace/words.ts';
 import { example, graph } from './helpers.ts';
 
 const SCREENS = { desktop: { width: 1392, height: 668 }, phone: { width: 374, height: 528 } };
@@ -249,4 +249,12 @@ test('a long error is cut to what matters in it', () => {
     gist('Database Error in model orders (models/orders.sql)\n  column "status" does not exist\n  LINE 13:'),
   ).toBe('column "status" does not exist');
   expect(gist('The disk is full')).toBe('The disk is full');
+});
+
+test('a reason next to the same one says only what is new', () => {
+  const stopped = (file: string) => `Stopped by hand. Before that, wait[${file}] got no answer`;
+  expect(unlike(stopped('green'))).toBe(stopped('green'));
+  expect(unlike(stopped('green'), stopped('green'))).toBe('');
+  expect(unlike(stopped('yellow'), stopped('green'))).toBe('wait[yellow]');
+  expect(unlike('The disk is full', stopped('green'))).toBe('The disk is full');
 });

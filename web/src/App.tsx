@@ -12,6 +12,7 @@ import { doubt, reachOf, rowOf } from './columns/words.ts';
 import { readGraph } from './graph/load.ts';
 import {
   STAGE_LABEL,
+  STAGES,
   STATUS_LABEL,
   STATUSES,
   type GraphFile,
@@ -291,12 +292,12 @@ export function App() {
   }, [all, centre]);
 
   /** Shows more of some cells, or folds them again once nothing is left to show. */
-  const turn = (names: string[], fold: boolean) => {
+  const turn = (names: string[], fold: boolean, turned = names[0]) => {
     const next = new Map(cells);
     for (const name of names)
       if (fold) next.delete(name);
       else next.set(name, (next.get(name) ?? 0) + 1);
-    setOpened({ scope: openedIn, cells: next, turned: names.length === 1 ? names[0] : null });
+    setOpened({ scope: openedIn, cells: next, turned });
   };
   const turnStage = (column: number) => {
     const folded = (part ?? view!).tiles.filter((t) => t.more && t.column === column);
@@ -304,6 +305,7 @@ export function App() {
     turn(
       (left.length ? left : folded).map((t) => t.cell),
       !left.length,
+      STAGES[column],
     );
   };
   /** Selects a table, and goes there when it is outside the steps on show. */
@@ -669,10 +671,10 @@ export function App() {
           onClose={() => go({ column: null, value: null, table: null }, true)}
         />
       )}
-      {!run && !column && !card && holds.length > 0 && (
+      {!run && !column && !card && !place.runs && holds.length > 0 && (
         <Holds holds={holds} most={wide ? 3 : 2} onHold={showHold} />
       )}
-      {!run && !column && (wide || !card) && (
+      {!run && !column && !place.runs && (wide || !card) && (
         <div className="dock">
           {sources.length > 1 && (
             <Hint
@@ -699,7 +701,7 @@ export function App() {
               </span>
             </Hint>
           )}
-          {runs.length > 0 && !place.runs && (
+          {runs.length > 0 && (
             <Hint
               tip={
                 <>

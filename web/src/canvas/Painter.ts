@@ -106,7 +106,8 @@ export class Painter {
 
   /**
    * Puts a new picture on screen, where every table travels from its old place to the new one. With `steady`, the
-   * first table of that cell stays put on screen and the rest makes room around it. When `still`, nothing travels.
+   * first table of that cell stays put on screen and the rest makes room around it. A layer keeps its corner, so that
+   * its name stays under the pointer. When `still`, nothing travels.
    * A run along time starts at the `inset`, and the map comes back where it was.
    */
   show(
@@ -132,12 +133,13 @@ export class Painter {
       if (stretch > 1) picture.boxes = time.at(stretch);
     } else if (other && this.left) camera = this.left;
     if (old) {
-      const anchor = !time && !other && steady && view.tiles.find((t) => t.cell === steady);
-      const before = anchor ? old.view.byKey.get(anchor.key) : undefined;
       const shift = { x: 0, y: 0 };
-      if (anchor && before !== undefined) {
-        shift.x = picture.boxes[anchor.index].x - old.boxes[before].x;
-        shift.y = picture.boxes[anchor.index].y - old.boxes[before].y;
+      if (steady && !time && !other) {
+        const corner = (of: Picture) => of.regions.find((r) => r.stage === steady);
+        const first = view.tiles.find((t) => t.cell === steady);
+        const to = corner(picture) ?? (first && picture.boxes[first.index]);
+        const was = corner(old.picture) ?? (first && old.boxes[old.view.byKey.get(first.key) ?? -1]);
+        if (to && was) [shift.x, shift.y] = [to.x - was.x, to.y - was.y];
         camera = { ...camera, x: camera.x - shift.x * camera.zoom, y: camera.y - shift.y * camera.zoom };
       }
       for (const t of view.tiles) {
