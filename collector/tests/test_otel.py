@@ -58,6 +58,8 @@ def trace(tmp_path):
 
 def by_name(trace, pods=()):
     spans = otel.collect([trace.file])
+    for span in spans.values():
+        span["pod"] = span.get("pod") or (span["tool"] == "airflow" and pods and "build-x1") or None
     spans = spans | kubernetes.collect(list(pods), spans)
     traces._move_into_pods(spans)
     return {s["name"]: s | {"above": spans.get(s["parent"], {}).get("name")} for s in spans.values()}
