@@ -80,7 +80,7 @@ main,
 .stage {
   height: 100%;
 }
-.stage {
+.map {
   touch-action: none;
 }
 .stage:focus-visible {
@@ -123,7 +123,8 @@ main,
   line-height: 1.05;
   text-align: start;
 }
-.lanes svg {
+.lanes svg,
+.finder li svg {
   flex: none;
   width: 20px;
   fill: none;
@@ -243,12 +244,6 @@ main,
 .pill.unknown {
   color: var(--ink-2);
 }
-.pill .red {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--failed);
-}
 .pill[aria-pressed='true'] {
   background: var(--ink);
   color: var(--ground);
@@ -322,14 +317,27 @@ select.pill {
   position: absolute;
   top: calc(66px + var(--safe-top));
   right: 12px;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
   width: 306px;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--panel);
-  max-height: calc(100% - 152px);
+  max-height: calc(100% - 72px - var(--safe-top) - var(--safe-bottom) - var(--low, 76px));
+  overflow-y: auto;
+}
+.card > * {
+  flex: none;
+}
+/* scrolls between the name and the button, which stay */
+.card > .body {
+  flex: 0 1 auto;
+  display: grid;
+  gap: inherit;
+  margin: -3px -16px;
+  padding: 3px 16px;
   overflow-y: auto;
 }
 /* an edge to drag */
@@ -665,6 +673,7 @@ select.pill {
   text-align: start;
 }
 .finder li span {
+  flex: 1;
   overflow-wrap: anywhere;
 }
 .finder li small {
@@ -690,12 +699,17 @@ select.pill {
     gap: 6px;
   }
   .wide-only,
-  .health .ok,
-  .health .unknown {
+  .health:has(.failed, .blocked, .stale) :is(.ok, .unknown) {
     display: none;
   }
   .stages button {
     min-height: 26px;
+  }
+  /* more to press than there is to see */
+  .stages button::after {
+    position: absolute;
+    inset: -8px 0;
+    content: '';
   }
   .steps {
     gap: 1px;
@@ -706,7 +720,11 @@ select.pill {
   .dock {
     bottom: calc(26px + var(--safe-bottom));
   }
+  .card .head {
+    touch-action: none;
+  }
   .card {
+    max-height: calc(100% - 152px);
     inset: auto 8px calc(8px + var(--safe-bottom));
     gap: 10px;
     width: auto;
@@ -717,6 +735,11 @@ select.pill {
     display: none;
   }
   .runs {
+    height: 30px;
+  }
+}
+@media (max-height: 599px) {
+  .card .runs {
     height: 30px;
   }
 }
@@ -1023,7 +1046,21 @@ select.pill {
 .run.failed span {
   color: var(--failed-text);
 }
+.run em {
+  margin-left: auto;
+}
+.run .cause {
+  white-space: normal;
+}
+.pill .red,
+.run .red {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--failed);
+}
 .run.rest {
+  place-content: center;
   place-items: center;
   background: none;
 }

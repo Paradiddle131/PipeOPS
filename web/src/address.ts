@@ -7,7 +7,8 @@ export interface Place {
   graph: string;
   domain: string | null;
   table: string | null;
-  follow: boolean;
+  /** The table whose steps before and after it are on show. */
+  follow: string | null;
   before: number;
   after: number;
   /** The open run, and how it is shown: on the map, along time, or both, one above the other. */
@@ -22,12 +23,13 @@ export interface Place {
 
 function read(): Place {
   const q = new URLSearchParams(location.hash.slice(1));
+  const follow = q.get('follow');
   const steps = (name: string) => Math.max(0, Math.min(50, Number(q.get(name) ?? 2) || 0));
   return {
     graph: q.get('graph') ?? '',
     domain: q.get('domain'),
     table: q.get('table'),
-    follow: q.has('follow') && q.has('table'),
+    follow: follow === '1' ? q.get('table') : follow,
     before: steps('before'),
     after: steps('after'),
     run: q.get('run'),
@@ -44,7 +46,7 @@ function write(p: Place): string {
   if (p.domain) q.set('domain', p.domain);
   if (p.table) q.set('table', p.table);
   if (p.follow) {
-    q.set('follow', '1');
+    q.set('follow', p.follow);
     q.set('before', String(p.before));
     q.set('after', String(p.after));
   }
@@ -79,7 +81,7 @@ export function usePlace() {
     else if (now.column || now.value) go({ column: null, value: null, table: null });
     else if (now.as !== 'map') go({ as: 'map' });
     else if (now.run) go({ run: null });
-    else go(now.follow ? { follow: false } : { domain: null, table: null });
+    else go(now.follow ? { follow: null } : { domain: null, table: null });
   }, [go]);
   return { place, go, back };
 }

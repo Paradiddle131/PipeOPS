@@ -123,13 +123,7 @@ export function Strip(props: Props) {
             {failed && <Failed size={15} />}
             {run.name}
           </b>
-          <span>
-            {head !== null
-              ? clock(head)
-              : run.past
-                ? `As of ${day(run.past.asOf)}`
-                : `${when(run)}, ${took(length)}`}
-          </span>
+          <span>{head !== null ? clock(head) : run.past ? `As of ${day(run.past.asOf)}` : when(run)}</span>
         </button>
       </Hint>
       <div

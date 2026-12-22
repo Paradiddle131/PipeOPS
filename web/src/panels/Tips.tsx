@@ -1,5 +1,5 @@
 import { FlaskConical, Lock } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import { lateness, SURE } from '../trace/words.ts';
@@ -9,6 +9,15 @@ import { STATUS_ICON } from './icons.ts';
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** Lets a long name break after its separators instead of inside a word. */
+export const Name = ({ children }: { children: string }) =>
+  children.split(/(?<=[_./-])|(?=\[)/).map((part, i) => (
+    <Fragment key={i}>
+      {part}
+      <wbr />
+    </Fragment>
+  ));
 
 /** How many tables are in each state, worst first. */
 export function Counts({ tiles, of }: { tiles?: Tile[]; of?: Map<Status, number> }) {

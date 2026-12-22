@@ -58,6 +58,8 @@ export function LineageCanvas(props: Props) {
   const { view, time, run, all, scope, name, selected, lit, hits, turned, inset, fitted, onPick, onOpen } =
     props;
   const { room = mapRoom, pointed: other = null, onPoint, onPainter } = props;
+  /** Everything that moves the map when dragged: the stage, and the names over it. */
+  const map = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [painter, setPainter] = useState<Painter | null>(null);
@@ -68,15 +70,20 @@ export function LineageCanvas(props: Props) {
   const pointer = useRef({ x: 0, y: 0 });
   const returnTo = useRef<Scene['camera'] | null>(null);
   const shown = useRef('');
+  const opened = useRef('');
+  /** The table the camera went to last, and where it was before that. */
+  const went = useRef<{ to: string; from: Scene['camera'] } | null>(null);
+  const failure = useRef('');
+  const lastFit = useRef(-Infinity);
   /** Where the camera was in the views left so far, to come back to. */
   const cameras = useRef(new Map<string, Scene['camera']>());
 
   useLayoutEffect(() => {
-    const p = new Painter(stage.current!, canvas.current!);
+    const p = new Painter(map.current!, canvas.current!);
     const observer = new ResizeObserver(([e]) =>
       setScreen({ width: Math.round(e.contentRect.width), height: Math.round(e.contentRect.height) }),
     );
-    observer.observe(stage.current!);
+    observer.observe(map.current!);
     setPainter(p);
     onPainter?.(p);
     return () => {
@@ -107,13 +114,14 @@ export function LineageCanvas(props: Props) {
       still: dragged,
       inset,
     });
+    if (dragged && !Object.keys(widths).length) painter.fit(inset, false);
     if (time || dragged) return;
     shown.current = now;
     if (!same) {
       returnTo.current = null;
       const before = cameras.current.get(now);
       if (before) painter.fly(before, 0);
-      else painter.fit(inset, true, view.kind === 'follow' ? (selected ?? undefined) : undefined);
+      else painter.fit(inset, true, view.centre);
     } else if (turned)
       painter.frame(
         view.tiles.filter((t) => t.cell === turned).map((t) => t.index),
@@ -138,10 +146,18 @@ export function LineageCanvas(props: Props) {
   const covered = `${inset.right} ${inset.bottom}`;
   // a tap frames the lit path in the space that is left, and letting go returns to where you were
   useEffect(() => {
-    if (!picture || !painter || view.kind === 'follow' || time) return;
-    if (selected !== null) {
+    const arrived = opened.current !== shown.current;
+    opened.current = shown.current;
+    if (!picture || !painter || time) return;
+    if (view.kind === 'follow') {
+      // it fits the screen as it is, and only the card can be in the way
+      if (selected !== null && !arrived) painter.reveal(selected, inset);
+    } else if (selected !== null) {
       returnTo.current ??= painter.camera;
-      if (wide && lit) painter.frame(lit, inset, selected);
+      const { key } = view.tiles[selected];
+      // when only the room beside the card changed, the map takes back what it gave
+      if (went.current?.to !== key || painter.moved) went.current = { to: key, from: painter.camera };
+      if (wide && lit) painter.frame(lit, inset, selected, went.current.from);
       else painter.reveal(selected, inset);
     } else if (returnTo.current) {
       painter.fly(returnTo.current);
@@ -149,8 +165,13 @@ export function LineageCanvas(props: Props) {
     }
   }, [selected === null ? null : view.tiles[selected].key, covered, screen, !picture, painter]);
   useEffect(() => {
-    if (picture && painter && time) painter.uncover(selected, inset);
-  }, [selected === null ? null : view.tiles[selected].key, covered, !picture, !time, painter]);
+    if (!picture || !painter || !time) return;
+    // a run that failed opens on where that began
+    const fresh = failure.current !== time.trace.run.id;
+    failure.current = time.trace.run.id;
+    const [cause] = fresh ? (run?.origin ?? []) : [];
+    painter.uncover(selected ?? (cause === undefined ? undefined : indexOf(view, cause)) ?? null, inset);
+  }, [selected === null ? null : view.tiles[selected].key, covered, !picture, time?.trace.run.id, painter]);
   // a run opened on the map comes into view, and closing it returns to where you were
   useEffect(() => {
     if (!picture || !painter || time || selected !== null || view.kind === 'follow') return;
@@ -177,7 +198,12 @@ export function LineageCanvas(props: Props) {
   }, [hits && [...hits].map((i) => view.tiles[i].key).join(), painter]);
   useEffect(() => {
     setTip(null);
-    if (fitted) painter!.fit(inset, false);
+    if (!fitted) return;
+    // two presses also give every layer its usual width
+    const twice = performance.now() - lastFit.current < 1000 && Object.keys(widths).length > 0;
+    lastFit.current = performance.now();
+    if (twice) setWidths({});
+    else painter!.fit(inset, false);
   }, [fitted]);
 
   const under = (e: React.MouseEvent) =>
@@ -202,7 +228,7 @@ export function LineageCanvas(props: Props) {
     const first = !again && index !== null && !view.tiles[index].more;
     lastTap.current = { key: first ? view.tiles[index].key : '', at: now, x: e.clientX, y: e.clientY };
     if (index !== null && (again || view.tiles[index].more)) onOpen(index);
-    else onPick(index === selected && view.kind !== 'follow' ? null : index);
+    else onPick(index === selected ? null : index);
   }
   function down(e: React.PointerEvent) {
     clearTimeout(press.current.timer);
@@ -244,7 +270,7 @@ export function LineageCanvas(props: Props) {
   const place = (index: number) => inWindow(painter!.placeOf(painter!.boxOf(index)));
 
   return (
-    <div className="map">
+    <div className="map" ref={map}>
       <div
         ref={stage}
         className="stage"

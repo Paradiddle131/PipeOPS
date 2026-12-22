@@ -62,6 +62,8 @@ export const READABLE = 11.1;
 export const SLIM = 38;
 const FULL = 98;
 const CLOSEST = 1.15;
+/** A layer is never narrower than this, for a dozen letters of a name. */
+export const THIN = 190;
 /** Ribbons between two stages need this much to be told apart. */
 const LEAST_GUTTER = 110;
 
@@ -93,13 +95,17 @@ function share(needs: number[], counts: number[], width: number): number[] {
   return result;
 }
 
-/** How many plates fit in one group of the platform view while every name can still be read. */
-export function slotsFor(domains: number, { width, height }: Screen): number {
+/**
+ * How many plates of one group the platform view shows while every name can still be read. Goes by the largest group
+ * of each domain, as a domain of a few tables leaves its room to the others.
+ */
+export function slotsFor(largest: number[], { width, height }: Screen): number {
   const high = height * (NAME / READABLE);
   const row = SLIM + 4;
-  return height > width
-    ? clamp(Math.floor((high / STAGES.length - 90) / row), 3, 6)
-    : clamp(Math.floor((high / domains - 20) / row), 4, 8);
+  if (height > width) return clamp(Math.floor((high / STAGES.length - 90) / row), 3, 6);
+  // a few pixels past the edge are better than one name less in every group
+  const fits = (slots: number) => total(largest.map((n) => Math.min(n, slots) * row + 20)) <= high * 1.02;
+  return [8, 7, 6, 5, 4].find(fits) ?? 3;
 }
 
 /** How many plates fit below each other while every name can still be read. */
@@ -159,7 +165,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
   const across = order.map((d) => most((t) => t.domain === d, vertical ? 'wide' : 'high'));
   const along = stages.map((s) => most((t) => t.stage === s, vertical ? 'high' : 'wide'));
   const fits = stages.map((s) =>
-    clamp(Math.max(...view.tiles.filter((t) => t.stage === s).map(fitting)), 190, 480),
+    clamp(Math.max(...view.tiles.filter((t) => t.stage === s).map(fitting)), THIN, 480),
   );
   let plates = stages.map(() => 236);
   let lane = 20;
@@ -185,7 +191,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     lane = clamp(lane + spare / order.length, lane, 90);
   }
   // the others keep theirs, so that only what comes after it moves
-  if (!vertical) plates = plates.map((plate, i) => chosen[stages[i]] ?? plate);
+  if (!vertical) plates = plates.map((plate, i) => Math.max(THIN, chosen[stages[i]] ?? plate));
   const acrossSizes = across.map((n) => n * (vertical ? plates[0] + 10 : row) + lane - (vertical ? 10 : 4));
   const alongSizes = along.map((n, i) => n * (vertical ? row : plates[i] + 10) - (vertical ? 4 : 10));
   const acrossAt = tracks(acrossSizes, 0);

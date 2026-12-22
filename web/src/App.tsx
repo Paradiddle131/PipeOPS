@@ -1,5 +1,5 @@
 import { ArrowLeft, ChartGantt, ChevronsUpDown, Maximize, Search } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePlace, type As } from './address.ts';
 import type { Painter } from './canvas/Painter.ts';
 import { rowsFor, slotsFor, type Screen } from './canvas/layout.ts';
@@ -35,15 +35,15 @@ import { Grip, useKept } from './panels/Grip.tsx';
 import { Health } from './panels/Health.tsx';
 import { Hint } from './panels/Hint.tsx';
 import { STATUS_ICON } from './panels/icons.ts';
-import { Pull } from './panels/Pull.tsx';
+import { Pull, usePull } from './panels/Pull.tsx';
 import { Steps } from './panels/Steps.tsx';
 import { plural } from './panels/Tips.tsx';
-import { Divider, EVEN, Tie } from './trace/Both.tsx';
+import { Divider, EVEN, shareIn, Tie } from './trace/Both.tsx';
 import { markOf, type OnMap } from './trace/paint.ts';
 import { isPast, pastId, readPast, versions } from './trace/past.ts';
 import type { Cause, LateFile } from './trace/types.ts';
 import { Holds, holdsOf } from './trace/Holds.tsx';
-import { Runs } from './trace/Runs.tsx';
+import { Runs, type Left } from './trace/Runs.tsx';
 import { Strip } from './trace/Strip.tsx';
 import { timeline, walkAlong } from './trace/timeline.ts';
 import { StepCard } from './trace/Work.tsx';
@@ -60,7 +60,7 @@ interface Source {
 interface Chosen {
   all: View | undefined;
   table: string | null;
-  follow: boolean;
+  centre: string | null;
   filter: ReadonlySet<Status>;
   onMap: OnMap | null;
 }
@@ -73,19 +73,22 @@ const SLOTS = { wide: 10, phone: 6 };
 const NONE: ReadonlyMap<string, number> = new Map();
 const NOTHING: ReadonlySet<string> = new Set();
 const NONE_BEHIND: ReadonlyMap<string, string> = new Map();
-const isWide = () => innerWidth >= 760;
-const isTall = () => innerHeight > innerWidth;
+const windowSize = () => ({ width: innerWidth, height: innerHeight });
+/** From this width on the card is beside the map. */
+const WIDE = 760;
 /** What the controls leave for a run along time, and for the map of its tables when that is above it. */
-const timeRoom = (wide: boolean, high: number, top: number, low: number) => ({
-  width: innerWidth - (wide ? 48 : 16),
+const timeRoom = ({ width }: Screen, high: number, top: number, low: number) => ({
+  width: width - (width >= WIDE ? 48 : 16),
   height: high - top - low,
 });
 const TOP = { alone: 100, below: 40 };
 const partRoom = ({ width, height }: Screen) => ({ width: width - 48, height: Math.max(80, height - 116) });
 /** Screens lower than this have no room for two halves. */
 const TALL = 600;
-/** How wide the card is until someone drags it. */
-const CARD = 306;
+/** How wide the card is until someone drags it, and between which widths that can go. */
+const CARD = { usual: 306, least: 260, most: 680 };
+/** The map keeps at least this much beside the card. */
+const MAP = 420;
 
 async function readJson<T>(path: string): Promise<T> {
   const answer = await fetch(path);
@@ -102,18 +105,18 @@ export function App() {
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setFilter] = useState<Set<Status>>(new Set());
   const [finding, setFinding] = useState(false);
+  const finder = useRef<HTMLButtonElement>(null);
   const [opened, setOpened] = useState({ scope: '', cells: NONE, turned: null as string | null });
   const [fitted, setFitted] = useState(0);
-  const [wide, setWide] = useState(isWide);
-  const [tall, setTall] = useState(isTall);
-  const [high, setHigh] = useState(innerHeight);
+  /** How the list of runs was left, for when someone comes back to it. */
+  const left = useRef(new Map<string, Left>()).current;
+  const [size, setSize] = useState(windowSize);
+  const high = size.height;
+  const wide = size.width >= WIDE;
+  const tall = high > size.width;
 
   useEffect(() => {
-    const measure = () => {
-      setWide(isWide());
-      setTall(isTall());
-      setHigh(innerHeight);
-    };
+    const measure = () => setSize(windowSize());
     addEventListener('resize', measure);
     readJson<Source[]>('./graphs/index.json').then(setSources, (e: Error) => setProblem(e.message));
     return () => removeEventListener('resize', measure);
@@ -146,7 +149,9 @@ export function App() {
   const followed = number ? keyOf(number.asked.table, number.asked.column) : columns && place.column;
   /** The column on show, once what it is made of is known. */
   const column = followed && all?.byKey.has(partOf(followed)[0]) ? followed : null;
-  const follow = !column && place.follow && !!table && !!all?.byKey.has(table);
+  /** The table that is followed. Another one can be selected meanwhile. */
+  const centre = !column && place.follow && all?.byKey.has(place.follow) ? place.follow : null;
+  const follow = !!centre;
   const inDomain = !column && !!domain && !!all?.tiles.some((t) => t.domain === domain);
   // the open run can also stand for all runs that led to what is in one table
   const past = useMemo(
@@ -164,16 +169,21 @@ export function App() {
   const low = (wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0);
   const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
   const [along, both] = [as !== 'map', as === 'both'];
-  const [share, setShare] = useKept('map share', EVEN);
+  /** The lower edge of the map without a half below it. */
+  const end = high - low + 6;
+  const [wished, setShare] = useKept('map share', EVEN);
+  const share = shareIn(wished, end, high);
   const [halves, setHalves] = useState<{ map: Painter | null; time: Painter | null }>({
     map: null,
     time: null,
   });
   const [pointed, setPointed] = useState<string | null>(null);
   const way = column && `${column} ${number?.id ?? ''}`;
-  const scope = [wanted, way ?? (follow ? `${table} ${before} ${after}` : inDomain ? domain : ''), wide].join(
-    '|',
-  );
+  const scope = [
+    wanted,
+    way ?? (follow ? `${centre} ${before} ${after}` : inDomain ? domain : ''),
+    wide,
+  ].join('|');
   const openedIn = along ? run!.id : scope;
   const { cells, turned } = opened.scope === openedIn ? opened : { cells: NONE, turned: null };
 
@@ -209,36 +219,41 @@ export function App() {
     const last = new Map([...runs].reverse().map((r) => [r.name, r]));
     return [...last.values()].filter((r) => r.status === 'failed').map((r) => r.name);
   }, [runs]);
-  const domains = useMemo(() => new Set(all?.tiles.map((t) => t.domain)).size, [all]);
+  const largest = useMemo(() => {
+    const sizes = new Map<string, Map<string, number>>();
+    for (const { domain, stage } of all?.tiles ?? []) {
+      const groups = sizes.get(domain) ?? new Map<string, number>();
+      sizes.set(domain, groups.set(stage, (groups.get(stage) ?? 0) + 1));
+    }
+    return [...sizes.values()].map((groups) => Math.max(...groups.values()));
+  }, [all]);
   const slots =
-    follow || inDomain || column
-      ? SLOTS[wide ? 'wide' : 'phone']
-      : slotsFor(domains, mapRoom({ width: innerWidth, height: high }));
+    follow || inDomain || column ? SLOTS[wide ? 'wide' : 'phone'] : slotsFor(largest, mapRoom(size));
   const build = useMemo(() => {
     if (!all) return null;
-    return (pinned: string | null) => {
+    return (pinned: string[]) => {
       const room: Room = { slots, opened: cells, first: filter, pinned };
       if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
-      if (follow) return followView(all, table!, before, after, room);
+      if (follow) return followView(all, centre!, before, after, room);
       return inDomain ? domainView(all, domain!, room) : platformView(all, room);
     };
   }, [all, scope, cells, filter, slots, columns, number]);
-  const plain = useMemo(() => build && build(null), [build]);
+  const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
   const away = (key: string) => !!plain && !plain.byKey.has(key) && all!.byKey.has(key);
   const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
-  const map = useMemo(() => (lost ? build!(lost) : plain), [build, plain, lost]);
+  const map = useMemo(() => (lost ? build!([lost]) : plain), [build, plain, lost]);
   const timed = useMemo(
     () =>
       along
         ? timeline(
             trace!,
             all!,
-            both ? timeRoom(wide, high * (1 - share), TOP.below, low) : timeRoom(wide, high, TOP.alone, low),
+            both ? timeRoom(size, high * (1 - share), TOP.below, low) : timeRoom(size, high, TOP.alone, low),
             cells,
           )
         : null,
-    [along, both, both && share, trace, all, wide, high, low, cells],
+    [along, both, both && share, trace, all, size, low, cells],
   );
   const pinned = both && table && !timed!.view.byKey.has(table) ? table : null;
   const part = useMemo(() => {
@@ -246,15 +261,21 @@ export function App() {
     const { origin } = onMap!;
     const whole = { ...onMap!, head: null };
     const tiles = all!.tiles.map((t) => ({ ...t, status: markOf(whole, t).status }));
-    const slots = rowsFor(partRoom({ width: innerWidth, height: high * share }));
+    const slots = rowsFor(partRoom({ width: size.width, height: high * share }));
     const ahead = new Set(timed!.view.tiles.map((t) => t.key));
     const ran = new Map([...run!.visits.keys(), ...origin].map((key) => [key, true]));
-    return runView({ ...all!, tiles }, ran, { slots, opened: cells, first: filter, pinned, ahead });
+    return runView({ ...all!, tiles }, ran, {
+      slots,
+      opened: cells,
+      first: filter,
+      pinned: pinned ? [pinned] : [],
+      ahead,
+    });
   }, [timed, both, run, cells, filter, pinned]);
   const view = part ?? timed?.view ?? map;
   const stageOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.stage, [all]);
 
-  const chosen = { all, table, follow, filter, onMap };
+  const chosen = { all, table, centre, filter, onMap };
   const main = useChosen(view, chosen);
   const below = useChosen(both ? timed!.view : null, chosen);
   const picked = main.picked ?? below.picked;
@@ -262,12 +283,12 @@ export function App() {
   const steps = useMemo(() => {
     const sizes = (way: 'in' | 'out') => {
       const found: number[] = [];
-      for (const depth of reach(all!, all!.byKey.get(table!)!, way).values())
+      for (const depth of reach(all!, all!.byKey.get(centre!)!, way).values())
         if (depth) found[depth - 1] = (found[depth - 1] ?? 0) + 1;
       return found;
     };
     return follow ? { before: sizes('in'), after: sizes('out') } : null;
-  }, [all, follow, follow && table]);
+  }, [all, centre]);
 
   /** Shows more of some cells, or folds them again once nothing is left to show. */
   const turn = (names: string[], fold: boolean) => {
@@ -285,11 +306,13 @@ export function App() {
       !left.length,
     );
   };
+  /** Selects a table, and goes there when it is outside the steps on show. */
+  const select = (key: string) => ({ table: key, ...(follow && !map!.byKey.has(key) && { follow: key }) });
   /** To the table where a failure began, or to the step that failed when it is not about a table. */
   const showCause = ({ node, span }: Cause) => {
     if (node && all!.byKey.has(node)) {
       const there = as === 'both' || (as === 'time' && timed!.view.byKey.has(node));
-      return go({ table: node, as: there ? as : roomy ? 'both' : 'map' }, true);
+      return go({ ...select(node), as: there ? as : roomy ? 'both' : 'map' }, true);
     }
     let step = trace!.byId.get(span);
     while (step?.parent && step.parent !== trace!.root) step = step.parent;
@@ -301,7 +324,7 @@ export function App() {
     if (!runs.some((r) => r.id === late.trace)) return;
     setSought(late);
     setFilter(new Set());
-    go({ run: late.trace!, as: roomy ? 'both' : 'time', table: null, follow: false }, true);
+    go({ run: late.trace!, as: roomy ? 'both' : 'time', table: null, follow: null }, true);
   };
   useEffect(() => {
     if (!sought || !timed || trace?.run.id !== sought.trace) return;
@@ -315,7 +338,7 @@ export function App() {
   /** A step that writes no table is not on the map. */
   const showAs = (as: As, deeper = false) =>
     go({ as, table: as === 'map' && card && !all!.byKey.has(card.key) ? null : table }, deeper);
-  const pick = (key: string | null) => go({ table: key }, !!key && follow);
+  const pick = (key: string | null) => go({ table: key });
   const open = (t: Tile) => {
     if (t.more) {
       turn([t.cell], !t.more.keys.length);
@@ -323,12 +346,13 @@ export function App() {
     } else if (t.part?.unknown || t.part?.column === '*') pick(t.key);
     else if (t.part) go({ column: t.key, value: null, table: null }, true);
     else if (timed || column) pick(t.key);
-    else if (!(follow && t.key === table)) go({ table: t.key, follow: true, before: 2, after: 2 }, true);
+    else if (t.key !== centre) go({ table: t.key, follow: t.key, before: 2, after: 2 }, true);
   };
   const find = (key: string) => {
     setFinding(false);
     const t = all!.tiles[all!.byKey.get(key)!];
-    go({ table: key, domain: inDomain ? t.domain : null, column: null, value: null }, true);
+    const domain = inDomain ? t.domain : null;
+    go({ table: key, follow: follow ? key : null, domain, column: null, value: null }, true);
   };
 
   useEffect(() => {
@@ -342,8 +366,8 @@ export function App() {
       } else if (e.key === 'Escape') {
         // one thing less each time, and never back into something that was closed
         if (place.runs) go({ runs: false });
-        else if (follow && !timed) go({ follow: false });
         else if (picked) pick(null);
+        else if (follow && !timed) go({ follow: null });
         else if (run) go({ run: null, as: 'map' });
         else if (column) go({ column: null, value: null });
         else if (inDomain) go({ domain: null });
@@ -353,7 +377,7 @@ export function App() {
         e.preventDefault();
         const time = timed && (!both || at.closest('.below')) ? timed : null;
         const from = (time && both ? below : main).picked?.index ?? null;
-        const next = time ? walkAlong(time, from, e.key) : walk(view, from, e.key, innerHeight > innerWidth);
+        const next = time ? walkAlong(time, from, e.key) : walk(view, from, e.key, tall);
         if (next !== null) go({ table: (time?.view ?? view).tiles[next].key });
       }
     };
@@ -369,8 +393,11 @@ export function App() {
     return () => seen.disconnect();
   }, []);
   const covered = card && !wide ? cardHigh + 16 : 0;
-  const [cardWide, setCardWide] = useKept('card', CARD);
+  const [wideCard, setCardWide] = useKept('card', CARD.usual);
+  const widest = Math.max(CARD.usual, Math.min(CARD.most, size.width - MAP));
+  const cardWide = Math.min(wideCard, widest);
   const [deep, setDeep] = useState(false);
+  const pull = usePull(deep, setDeep, () => pick(null));
   const beside = card ? cardWide + 30 : 24;
   const holds = useMemo(() => holdsOf(counted.filter((t) => filter.has(t.status))), [counted, filter]);
   const inset = useMemo(() => {
@@ -390,14 +417,22 @@ export function App() {
       top: follow ? 76 : lanes && tall ? 136 : 100,
       right: beside,
       bottom,
-      left: lanes && !tall ? 134 : 24,
+      // beside a card the names of domains make room, and only their icons stay
+      left: !lanes || tall ? 24 : card ? 52 : 134,
     };
   }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low]);
   const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
 
   const Failed = STATUS_ICON.failed;
   const fit = !place.runs && (
-    <Hint tip="Fit all of it on the screen">
+    <Hint
+      tip={
+        <>
+          <b>Fit all of it on the screen</b>
+          {view?.kind === 'lanes' && wide && <small>Press twice for layers of the usual width</small>}
+        </>
+      }
+    >
       <button className="pill square" aria-label="Fit everything" onClick={() => setFitted((n) => n + 1)}>
         <Maximize size={18} />
       </button>
@@ -423,9 +458,9 @@ export function App() {
               run={onMap}
               room={both ? partRoom : undefined}
               onPainter={(map) => setHalves((h) => ({ ...h, map }))}
-              onDomain={(d) => go({ domain: d, table: null, follow: false }, true)}
+              onDomain={(d) => go({ domain: d, table: null, follow: null }, true)}
               onStage={turnStage}
-              onPick={(i) => pick(i === null ? (follow && !run ? table : null) : view.tiles[i].key)}
+              onPick={(i) => pick(i === null ? null : view.tiles[i].key)}
               onOpen={(i) => open(view.tiles[i])}
               {...(both && { pointed, onPoint: setPointed })}
             />
@@ -456,7 +491,8 @@ export function App() {
           {trace && roomy && !follow && (
             <Divider
               {...{ as, share }}
-              end={high - low + 6}
+              end={end}
+              right={card ? cardWide + 24 : 0}
               onShare={(way, share) => {
                 setShare(share);
                 if (way !== as) showAs(way);
@@ -476,7 +512,9 @@ export function App() {
       {place.runs && runs.length > 0 && (
         <Runs
           {...{ runs, stageOf }}
-          slots={wide ? Math.max(3, Math.min(8, Math.floor((innerWidth - 238) / 124))) : 3}
+          key={loaded!.id}
+          kept={left.get(wanted!) ?? left.set(wanted!, { scroll: 0 }).get(wanted!)!}
+          slots={wide ? Math.max(3, Math.min(8, Math.floor((size.width - 238) / 124))) : 3}
           onRun={(id) => go({ runs: false, run: id, as: 'time' }, true)}
         />
       )}
@@ -500,12 +538,23 @@ export function App() {
           </>
         )}
         {(!follow || timed) && !place.runs && !column && all && (
-          <Health tiles={counted} chosen={filter} onChange={setFilter} />
+          <Health
+            tiles={counted}
+            chosen={filter}
+            onChange={setFilter}
+            at={table}
+            onGo={(key) => go(select(key))}
+          />
         )}
         <span className="gap" />
         {wide && fit}
         <Hint tip="Find a table by name, domain, layer or state (/)">
-          <button className="pill square" aria-label="Find a table" onClick={() => setFinding(true)}>
+          <button
+            className="pill square"
+            aria-label="Find a table"
+            ref={finder}
+            onClick={() => setFinding(true)}
+          >
             <Search size={19} />
           </button>
         </Hint>
@@ -516,11 +565,14 @@ export function App() {
           aria-label="Selected"
           key={card.key}
           ref={sized}
-          style={wide ? { width: cardWide } : undefined}
+          style={
+            wide
+              ? ({ width: cardWide, '--low': `${run || column ? low : 76}px` } as React.CSSProperties)
+              : undefined
+          }
+          {...(!wide && pull)}
         >
-          {!wide && (
-            <Pull open={deep} onOpen={setDeep} onClose={() => (follow && !timed ? back() : pick(null))} />
-          )}
+          {!wide && <Pull open={deep} onOpen={setDeep} />}
           {card.part ? (
             <PartCard
               tile={card}
@@ -537,19 +589,24 @@ export function App() {
               onClose={() => pick(null)}
             />
           ) : !all.byKey.has(card.key) ? (
-            <StepCard trace={trace!} id={card.key.split('#')[1]} onClose={() => pick(null)} />
+            <StepCard
+              {...{ trace: trace!, runs }}
+              id={card.key.split('#')[1]}
+              onRun={(id) => go({ run: id, table: null }, true)}
+              onClose={() => pick(null)}
+            />
           ) : (
             <TableCard
               {...{ runs, run, trace }}
-              room={(wide ? cardWide : innerWidth - 16) - 32}
+              room={(wide ? cardWide : size.width - 16) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
               onPast={() => go({ run: pastId(card.key), as: roomy ? 'both' : 'time', table: null }, true)}
               tile={all.tiles[all.byKey.get(card.key)!]}
               all={all}
-              following={follow}
+              following={card.key === centre}
               onFollow={() =>
                 timed || column
-                  ? go({ table: card.key, follow: true, as: 'map', column: null, value: null }, true)
+                  ? go({ table: card.key, follow: card.key, as: 'map', column: null, value: null }, true)
                   : open(card)
               }
               asked={asked.filter((a) => a.table === card.key || a.through === card.key)}
@@ -561,8 +618,8 @@ export function App() {
               onNumber={(id) => go({ value: id, column: null, table: null }, true)}
               onHold={showHold}
               onShowRun={run && !wide ? () => pick(null) : null}
-              onStep={(key) => (follow ? go({ table: key, follow: true }, true) : pick(key))}
-              onClose={follow && !timed ? back : () => pick(null)}
+              onStep={(key) => go(select(key))}
+              onClose={() => pick(null)}
             />
           )}
         </aside>
@@ -574,11 +631,11 @@ export function App() {
           axis="x"
           className="edge"
           at={cardWide}
-          range={[260, Math.min(680, innerWidth * 0.6)]}
+          range={[CARD.least, widest]}
           scale={() => -1}
           style={{ right: cardWide, height: cardHigh }}
           onTo={setCardWide}
-          onReset={() => setCardWide(CARD)}
+          onReset={() => setCardWide(CARD.usual)}
         />
       )}
       {run && (wide || !card) && (
@@ -589,7 +646,7 @@ export function App() {
           usual={trace?.usual}
           spent={trace?.spent ?? []}
           onCause={showCause}
-          onTable={(key) => go({ table: key })}
+          onTable={(key) => go(select(key))}
           others={run.past ? versions(all!, runs, run.past.node) : runs.filter((r) => r.name === run.name)}
           onHead={(at) => setMoment({ run: run.id, at })}
           onRun={(id) => go({ run: id })}
@@ -629,10 +686,7 @@ export function App() {
                   value={wanted}
                   onChange={(e) => {
                     setFilter(new Set());
-                    go(
-                      { graph: e.target.value, domain: null, table: null, follow: false, runs: false },
-                      true,
-                    );
+                    go({ graph: e.target.value, domain: null, table: null, follow: null, runs: false }, true);
                   }}
                 >
                   {sources.map((s) => (
@@ -673,6 +727,7 @@ export function App() {
       {all && (
         <Finder
           open={finding}
+          from={finder}
           onOpenChange={setFinding}
           all={all}
           onFind={find}
@@ -693,7 +748,7 @@ export function App() {
 /** What someone chose, as it looks in one picture. */
 function useChosen(
   view: View | null | undefined,
-  { all, table, follow, filter, onMap }: Chosen,
+  { all, table, centre, filter, onMap }: Chosen,
 ): { picked: Tile | null; card: Tile | null; lit: Set<number> | null; hits: Set<number> | null } {
   const index = table ? view?.byKey.get(table) : undefined;
   const picked = index === undefined ? null : view!.tiles[index];
@@ -701,19 +756,21 @@ function useChosen(
   const time = view?.kind === 'time';
   const alone = time || view?.kind === 'path';
   const lit = useMemo(() => {
-    if (!card || view!.kind === 'follow') return null;
+    // everything here is about the one that is followed
+    if (!card || (view!.kind === 'follow' && card.key === centre)) return null;
     if (!alone) return tilesOf(view!, pathThrough(all!, card.key));
     return new Set([...reach(view!, card.index, 'in').keys(), ...reach(view!, card.index, 'out').keys()]);
-  }, [view, card?.key, follow]);
+  }, [view, card?.key, centre]);
   const hits = useMemo(() => {
-    if (!view || !filter.size) return null;
+    // the path of a selected table comes before a state
+    if (!view || !filter.size || lit) return null;
     const passes = view.tiles.filter((t) => {
       const mark = onMap && !time ? markOf(onMap, t) : null;
       if (mark) return !mark.absent && filter.has(mark.status);
       return t.more ? [...filter].some((s) => t.more!.statuses.has(s)) : filter.has(t.status);
     });
     return new Set(passes.map((t) => t.index));
-  }, [view, filter, onMap]);
+  }, [view, filter, onMap, lit]);
   return { picked, card, lit, hits };
 }
 

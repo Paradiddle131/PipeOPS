@@ -1,14 +1,17 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { Search, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { domainIcon } from '../canvas/look.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Tile, type View } from '../graph/types.ts';
-import { Name } from './Cards.tsx';
+import { Name } from './Tips.tsx';
 import { TileIcon } from './TileIcon.tsx';
 
 const SHOWN = 30;
 
 interface Props {
   open: boolean;
+  /** Where the keyboard goes on when nothing was picked. */
+  from: RefObject<HTMLElement | null>;
   onOpenChange: (open: boolean) => void;
   all: View;
   onFind: (key: string) => void;
@@ -22,26 +25,31 @@ interface Found {
 }
 
 /** Finds tables by name, domain, layer or state, failures first, and then columns by name. */
-export function Finder({ open, onOpenChange, all, onFind, onColumn }: Props) {
+export function Finder({ open, from, onOpenChange, all, onFind, onColumn }: Props) {
   const what = onColumn ? 'Find a table or a column' : 'Find a table';
   const [words, setWords] = useState('');
   const [at, setAt] = useState(0);
   const [shown, setShown] = useState(SHOWN);
   useEffect(() => {
     if (!open) return;
-    setWords('');
+    chosen.current = false;
     setAt(0);
     setShown(SHOWN);
   }, [open]);
   const found = useMemo((): Found[] => {
     if (!open) return [];
     const parts = words.toLowerCase().split(/\s+/).filter(Boolean);
+    /** Words in the name count for more than the name of the domain. */
+    const named = (t: Tile) => Number(parts.every((p) => t.name.toLowerCase().includes(p)));
     const tables = all.tiles
       .filter((t) => {
         const text = `${t.name} ${t.domain} ${STAGE_LABEL[t.stage]} ${STATUS_LABEL[t.status]}`.toLowerCase();
         return parts.every((p) => text.includes(p));
       })
-      .sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || b.feeds - a.feeds)
+      .sort(
+        (a, b) =>
+          named(b) - named(a) || STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || b.feeds - a.feeds,
+      )
       .map((tile) => ({ tile }));
     if (!onColumn || !parts.length) return tables;
     const columns = all.tiles.flatMap((tile) =>
@@ -55,7 +63,12 @@ export function Finder({ open, onOpenChange, all, onFind, onColumn }: Props) {
     );
     return [...tables, ...columns];
   }, [open, words, all, !onColumn]);
-  const choose = ({ tile, column }: Found) => (column ? onColumn!(tile.key, column) : onFind(tile.key));
+  const chosen = useRef(false);
+  const choose = ({ tile, column }: Found) => {
+    chosen.current = true;
+    if (column) onColumn!(tile.key, column);
+    else onFind(tile.key);
+  };
 
   function press(e: React.KeyboardEvent) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -68,7 +81,7 @@ export function Finder({ open, onOpenChange, all, onFind, onColumn }: Props) {
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="veil" />
-        <Dialog.Popup className="finder">
+        <Dialog.Popup className="finder" finalFocus={() => (chosen.current ? false : from.current)}>
           <Dialog.Title className="unseen">{what}</Dialog.Title>
           <div className="query">
             <Search size={19} />
@@ -78,6 +91,8 @@ export function Finder({ open, onOpenChange, all, onFind, onColumn }: Props) {
               aria-label={what}
               placeholder={what}
               value={words}
+              // the last words are still there, and typing replaces them
+              onFocus={(e) => e.target.select()}
               onKeyDown={press}
               onChange={(e) => {
                 setWords(e.target.value);
@@ -98,6 +113,10 @@ export function Finder({ open, onOpenChange, all, onFind, onColumn }: Props) {
                     <Name>{column ?? tile.name}</Name>
                     {column && <small>{tile.name}</small>}
                   </span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d={domainIcon(tile.domain)} />
+                  </svg>
+                  <span className="unseen">{tile.domain}</span>
                 </button>
               </li>
             ))}

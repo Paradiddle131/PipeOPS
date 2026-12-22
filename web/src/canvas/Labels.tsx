@@ -3,7 +3,7 @@ import { STAGE_LABEL, STAGES, type Stage, type View } from '../graph/types.ts';
 import { Grip } from '../panels/Grip.tsx';
 import { Hint } from '../panels/Hint.tsx';
 import { Counts } from '../panels/Tips.tsx';
-import type { Picture } from './layout.ts';
+import { THIN, type Picture } from './layout.ts';
 import { domainIcon, HUE } from './look.ts';
 import { asBlocks } from './paint.ts';
 import type { Painter } from './Painter.ts';
@@ -21,7 +21,7 @@ interface Props {
   /** Without a width the stage is as wide as it is by itself. */
   onWidth: (stage: Stage, width?: number) => void;
 }
-const LANE_WIDTH = 116;
+const LANE = { x: 8, width: 116, small: 32 };
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
 export function Labels({ all, view, picture, painter, top, low, onDomain, onStage, onWidth }: Props) {
@@ -30,6 +30,11 @@ export function Labels({ all, view, picture, painter, top, low, onDomain, onStag
   const edges = useRef<HTMLDivElement>(null);
   const { vertical } = picture;
   const row = picture.lanes.length && vertical ? 40 : 0;
+  const plates = useMemo(
+    () =>
+      picture.lanes.map(({ domain }) => view.tiles.filter((t) => t.domain === domain).map((t) => t.index)),
+    [view, picture],
+  );
 
   useEffect(() => {
     const place = (el: Element | undefined, x: number, y: number, visible: boolean) => {
@@ -41,16 +46,35 @@ export function Labels({ all, view, picture, painter, top, low, onDomain, onStag
       const { width, height } = scene;
       const { x: cx, y: cy, zoom } = scene.camera;
       const far = vertical && asBlocks(scene) > 0.5;
+      // over tables there is only room for the icons
+      const over = (i: number) => {
+        const { x, width } = picture.boxes[i];
+        const [from, to] = [(x - width / 2) * zoom + cx, (x + width / 2) * zoom + cx];
+        return from < LANE.x + LANE.width && to > LANE.x;
+      };
+      const small = !vertical && plates.some((tiles) => tiles.some(over));
       picture.lanes.forEach(({ at, size }, i) => {
         const el = lanes.current?.children[i];
         const middle = at * zoom + (vertical ? cx : cy);
         const room = Math.min(vertical ? 110 : 60, size * zoom);
-        if (el instanceof HTMLElement) {
-          el.style.width = `${vertical ? room : LANE_WIDTH}px`;
-          el.style.height = `${vertical ? row : Math.max(24, room)}px`;
-        }
+        if (!(el instanceof HTMLElement)) return;
+        const high = vertical ? row : Math.max(24, Math.min(room, small ? LANE.small : 60));
+        el.lastElementChild!.classList.toggle('unseen', small);
+        el.style.width = `${vertical ? room : small ? LANE.small : LANE.width}px`;
+        el.style.height = `${high}px`;
         if (vertical) place(el, middle - room / 2, top - row - 24, middle > 0 && middle < width);
-        else place(el, 8, middle - Math.max(24, room) / 2, middle > top && middle < height - 30);
+        else {
+          // a table on the selected path comes before the name of its domain
+          const hides = (i: number) => {
+            const { x, y, width, height } = picture.boxes[i];
+            const [far, near] = [Math.abs(y * zoom + cy - middle), (height * zoom + high) / 2];
+            return far < near && (x - width / 2) * zoom + cx < LANE.x + LANE.small && over(i);
+          };
+          const free = !small || !plates[i].some((t) => scene.lit?.has(t) && hides(t));
+          // names of stages stay just above here, and an icon does not go under them
+          const least = small ? top + 8 + high / 2 : top;
+          place(el, LANE.x, middle - high / 2, free && middle > least && middle < height - 30);
+        }
       });
       picture.regions.forEach((r, i) => {
         const el = stages.current?.children[i];
@@ -139,7 +163,7 @@ export function Labels({ all, view, picture, painter, top, low, onDomain, onStag
             axis="x"
             className=""
             at={width}
-            range={[150, 640]}
+            range={[THIN, 640]}
             scale={() => beside * painter.camera.zoom}
             onTo={(width) => onWidth(stage, width)}
             onReset={() => onWidth(stage, width === fits ? undefined : fits)}

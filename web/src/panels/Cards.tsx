@@ -1,5 +1,5 @@
 import { ChartGantt, Clock, FlaskConical, History, Lock, Route, X } from 'lucide-react';
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { HUE } from '../canvas/look.ts';
 import { Columns } from '../columns/Panels.tsx';
 import type { Asked } from '../columns/types.ts';
@@ -12,19 +12,10 @@ import { Visits, Work } from '../trace/Work.tsx';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
-import { plural, TableFacts } from './Tips.tsx';
+import { Name, plural, TableFacts } from './Tips.tsx';
 
 /** Neighbours are shown from this much room on. With less there is none for their names, and the map has them. */
 const NAMED = 300;
-
-/** Lets a long name break after its separators instead of inside a word. */
-export const Name = ({ children }: { children: string }) =>
-  children.split(/(?<=[_./-])/).map((part, i) => (
-    <Fragment key={i}>
-      {part}
-      <wbr />
-    </Fragment>
-  ));
 
 const Close = ({ onClick }: { onClick: () => void }) => (
   <button className="close" onClick={onClick} aria-label="Close">
@@ -125,90 +116,93 @@ export function TableCard(props: TableProps) {
         </div>
         <Close onClick={onClose} />
       </div>
-      {visited ? (
-        <Visits
-          node={tile.key}
-          hue={HUE[tile.stage]}
-          runs={runs}
-          most={Math.floor(room / 27)}
-          open={run?.id ?? null}
-          onRun={onRun}
-        />
-      ) : (
-        tile.runs.length > 1 && (
-          <div
-            className="runs"
-            role="img"
-            aria-label={`Last ${tile.runs.length} runs, ${failedRuns} failed`}
-            style={{ color: HUE[tile.stage] }}
-          >
-            {tile.runs.map((r, i) => (
-              <Hint key={i} side="top" tip={runLine(r)}>
-                <i className={r.state} style={{ height: `${14 + (86 * r.size) / tallest}%` }} />
+      <div className="body">
+        {visited ? (
+          <Visits
+            node={tile.key}
+            hue={HUE[tile.stage]}
+            runs={runs}
+            most={Math.floor(room / 27)}
+            open={run?.id ?? null}
+            onRun={onRun}
+          />
+        ) : (
+          tile.runs.length > 1 && (
+            <div
+              className="runs"
+              role="img"
+              aria-label={`Last ${tile.runs.length} runs, ${failedRuns} failed`}
+              style={{ color: HUE[tile.stage] }}
+            >
+              {tile.runs.map((r, i) => (
+                <Hint key={i} side="top" tip={runLine(r)}>
+                  <i className={r.state} style={{ height: `${14 + (86 * r.size) / tallest}%` }} />
+                </Hint>
+              ))}
+            </div>
+          )
+        )}
+        {(came || late || props.onShowRun) && (
+          <div className="times">
+            {props.onShowRun && (
+              <button onClick={props.onShowRun}>
+                <ChartGantt size={16} />
+                {run!.name}
+              </button>
+            )}
+            {late && (
+              <Hint
+                side="top"
+                tip={
+                  <>
+                    <b>{lateness(late)}</b>
+                    <span>{SURE[late.sure] + late.text}</span>
+                    {late.trace && <small>Press to go to what holds it up</small>}
+                  </>
+                }
+              >
+                <button className="due" onClick={() => onHold(late)}>
+                  <span className="unseen">{lateness(late)}</span>
+                  <Clock size={16} />
+                  <s>{hour(late.usual)}</s>
+                  {due(late)}
+                </button>
               </Hint>
-            ))}
+            )}
+            {came && (
+              <Hint
+                side="top"
+                tip={
+                  <>
+                    <b>{origin(came)}</b>
+                    {came.behind && <span>{missing(came)}</span>}
+                    <small>Press to see how its data got here</small>
+                  </>
+                }
+              >
+                <button className="past" onClick={onPast}>
+                  <span className="unseen">{origin(came)}</span>
+                  <History size={16} />
+                  {status === 'failed' && 'Data from '}
+                  {day(came.asOf)}
+                  {came.behind && <Clock size={16} />}
+                </button>
+              </Hint>
+            )}
           </div>
-        )
-      )}
-      {(came || late || props.onShowRun) && (
-        <div className="times">
-          {props.onShowRun && (
-            <button onClick={props.onShowRun}>
-              <ChartGantt size={16} />
-              {run!.name}
-            </button>
-          )}
-          {late && (
-            <Hint
-              side="top"
-              tip={
-                <>
-                  <b>{lateness(late)}</b>
-                  <span>{SURE[late.sure] + late.text}</span>
-                  {late.trace && <small>Press to go to what holds it up</small>}
-                </>
-              }
-            >
-              <button className="due" onClick={() => onHold(late)}>
-                <span className="unseen">{lateness(late)}</span>
-                <Clock size={16} />
-                <s>{hour(late.usual)}</s>
-                {due(late)}
-              </button>
-            </Hint>
-          )}
-          {came && (
-            <Hint
-              side="top"
-              tip={
-                <>
-                  <b>{origin(came)}</b>
-                  {came.behind && <span>{missing(came)}</span>}
-                  <small>Press to see how its data got here</small>
-                </>
-              }
-            >
-              <button className="past" onClick={onPast}>
-                <span className="unseen">{origin(came)}</span>
-                <History size={16} />
-                {day(came.asOf)}
-                {came.behind && <Clock size={16} />}
-              </button>
-            </Hint>
-          )}
-        </div>
-      )}
-      {trace && visit && <Work trace={trace} node={tile.key} hue={HUE[tile.stage]} />}
-      {room >= NAMED && tile.fed + tile.feeds > 0 && (
-        <div className="beside">
-          <Neighbours tiles={tile.in.map((i) => all.tiles[i])} onStep={onStep} />
-          <TileIcon tile={tile} size={22} />
-          <Neighbours tiles={tile.out.map((i) => all.tiles[i])} onStep={onStep} />
-        </div>
-      )}
-      {!run && (
-        <Columns {...{ tile, asked: props.asked, onColumn: props.onColumn, onNumber: props.onNumber }} />
-      )}
+        )}
+        {trace && visit && <Work trace={trace} node={tile.key} hue={HUE[tile.stage]} />}
+        {room >= NAMED && tile.fed + tile.feeds > 0 && (
+          <div className="beside">
+            <Neighbours tiles={tile.in.map((i) => all.tiles[i])} onStep={onStep} />
+            <TileIcon tile={tile} size={22} />
+            <Neighbours tiles={tile.out.map((i) => all.tiles[i])} onStep={onStep} />
+          </div>
+        )}
+        {!run && (
+          <Columns {...{ tile, asked: props.asked, onColumn: props.onColumn, onNumber: props.onNumber }} />
+        )}
+      </div>
       {!following && (
         <Hint
           side="top"

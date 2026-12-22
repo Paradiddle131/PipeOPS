@@ -12,6 +12,7 @@ export function Hint({ tip, side = 'bottom', children }: Props) {
   const [open, setOpen] = useState(false);
   const held = useRef(false);
   const timer = useRef(0);
+  const from = useRef({ x: 0, y: 0 });
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (!open || !held.current) return;
@@ -25,17 +26,29 @@ export function Hint({ tip, side = 'bottom', children }: Props) {
 
   const stop = () => clearTimeout(timer.current);
   return (
-    <Tooltip.Root open={open} onOpenChange={(next) => !held.current && setOpen(next)}>
+    <Tooltip.Root
+      open={open}
+      onOpenChange={(next, about) => {
+        // Escape closes this and what it was meant for
+        about.allowPropagation();
+        if (!held.current) setOpen(next);
+      }}
+    >
       <Tooltip.Trigger
         delay={180}
         render={children}
         onPointerDown={(e: React.PointerEvent) => {
           if (e.pointerType === 'mouse') return;
           stop();
+          from.current = { x: e.clientX, y: e.clientY };
           timer.current = window.setTimeout(() => {
             held.current = true;
             setOpen(true);
           }, 420);
+        }}
+        onPointerMove={(e: React.PointerEvent) => {
+          // a finger that drags does not ask
+          if (Math.hypot(e.clientX - from.current.x, e.clientY - from.current.y) > 9) stop();
         }}
         onPointerUp={stop}
         onPointerCancel={stop}

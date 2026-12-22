@@ -78,7 +78,60 @@ test('a double click follows a table, and Escape climbs out', async ({ page }) =
   await page.mouse.dblclick(x, y);
   await expect.poll(async () => (await look(page)).kind).toBe('follow');
   await page.keyboard.press('Escape');
+  await expect(page.locator('.card')).toBeHidden();
+  expect((await look(page)).kind).toBe('follow');
+  await page.keyboard.press('Escape');
   await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+});
+
+test('another table can be read while one is followed', async ({ page }) => {
+  await open(page);
+  const { x, y } = await spot(page);
+  await page.mouse.dblclick(x, y);
+  await expect.poll(async () => (await look(page)).kind).toBe('follow');
+  await settle(page);
+  const { count, selected } = await look(page);
+  const other = await page.evaluate(() => {
+    const { view, boxes, camera } = window.lineage!.scene;
+    const t = view.tiles.find((t) => !t.more && t.index !== view.centre)!;
+    return { x: boxes[t.index].x * camera.zoom + camera.x, y: boxes[t.index].y * camera.zoom + camera.y };
+  });
+  await page.mouse.click(other.x, other.y);
+  await expect.poll(async () => (await look(page)).selected).not.toBe(selected);
+  expect((await look(page)).count).toBe(count);
+  await page.getByRole('button', { name: 'Follow' }).click();
+  await expect(page.getByRole('button', { name: 'Follow' })).toBeHidden();
+  await page.goBack();
+  await expect.poll(async () => (await look(page)).count).toBe(count);
+});
+
+test('the map can be dragged by the name of a domain, but not off the screen', async ({ page }) => {
+  await open(page);
+  const { width, height, x, y } = (await page.getByRole('button', { name: 'Finance' }).boundingBox())!;
+  const before = await look(page);
+  const drag = async (far: number) => {
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2 + far, y + height / 2 + far / 3, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(120);
+  expect((await look(page)).x).toBeCloseTo(before.x + 120, 0);
+  expect((await look(page)).kind).toBe('lanes');
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 100);
+  await page.mouse.down();
+  await page.mouse.move(1400, 800, { steps: 3 });
+  await page.mouse.up();
+  await page.mouse.move(100, 100);
+  await page.mouse.down();
+  await page.mouse.move(1400, 800, { steps: 3 });
+  await page.mouse.up();
+  const left = await page.evaluate(() => {
+    const { boxes, camera, width } = window.lineage!.scene;
+    return width - Math.min(...boxes.map((b) => (b.x - b.width / 2) * camera.zoom + camera.x));
+  });
+  expect(left).toBeGreaterThan(60);
 });
 
 test('a "+20" tile opens in place, and folds again', async ({ page }) => {
@@ -267,6 +320,19 @@ test('search finds a table by part of its name and opens where it lives', async 
   await expect.poll(async () => (await look(page)).selected).toMatch(/^stg_supply__shipments/);
 });
 
+test('search remembers the words and gives the keyboard back', async ({ page }) => {
+  await open(page, '#graph=made-up-130');
+  const words = page.getByRole('textbox', { name: 'Find a table' });
+  await page.keyboard.press('/');
+  await words.fill('ledger');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Find a table' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(words).toHaveValue('ledger');
+  await page.keyboard.type('sales');
+  await expect(words).toHaveValue('sales');
+});
+
 test('an address opens the same view again', async ({ page }) => {
   await open(page, '#graph=corner-shop&table=analytics&follow=1');
   expect((await look(page)).kind).toBe('tables'); // an unknown table falls back to the whole platform
@@ -280,6 +346,48 @@ test('the state filter counts what it shows', async ({ page }) => {
   await failed.click();
   await expect(failed).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => window.lineage!.scene.hits!.size)).toBeGreaterThan(0);
+});
+
+test('one failed table after another, each with its path', async ({ page }) => {
+  await open(page, '#graph=made-up-700');
+  await page.getByRole('button', { name: /Failed$/ }).click();
+  const next = page.getByRole('button', { name: 'Next failed table' });
+  const seen: (string | null)[] = [];
+  for (let i = 0; i < 4; i++) {
+    await next.click();
+    await expect.poll(async () => (await look(page)).selected).not.toBe(seen.at(-1) ?? null);
+    seen.push((await look(page)).selected);
+    expect(await page.evaluate(() => window.lineage!.scene.lit!.size)).toBeGreaterThan(1);
+  }
+  expect(new Set(seen).size).toBe(3);
+  expect(seen[3]).toBe(seen[0]);
+});
+
+test('Escape closes a card, also while a button says more about itself', async ({ page }) => {
+  await open(page, '#graph=pplk8s&table=warehouse.silver.orders');
+  await page.getByRole('button', { name: 'Fit everything' }).hover();
+  await expect(page.locator('.tip')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card')).toHaveCount(0);
+});
+
+test('a card leaves room for the map, and gives back what it took', async ({ page }) => {
+  await open(page, '#graph=made-up-700&table=sales.intermediate.quotes');
+  const edge = page.getByRole('separator', { name: 'Width of the card' });
+  const width = async () => (await page.locator('.card').boundingBox())!.width;
+  const before = (await look(page)).x;
+  for (let i = 0; i < 5; i++) await edge.press('ArrowLeft');
+  await expect.poll(width).toBeCloseTo(586, 0);
+  await expect.poll(async () => (await look(page)).x).toBeLessThan(before - 200);
+  await edge.dblclick();
+  await settle(page);
+  expect((await look(page)).x).toBeCloseTo(before, 0);
+  // a smaller window gets a smaller card, and the size someone chose is kept
+  for (let i = 0; i < 5; i++) await edge.press('ArrowLeft');
+  await page.setViewportSize({ width: 800, height: 800 });
+  await expect.poll(width).toBeCloseTo(380, 0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(width).toBeCloseTo(586, 0);
 });
 
 test('the bare link opens the first platform', async ({ page }) => {
@@ -408,6 +516,8 @@ test('a layer drags wider, and two presses fit its names', async ({ page }) => {
   await expect.poll(async () => (await box(layer)).width).toBeCloseTo(was.layer.width + 60, 0);
   await edge.dblclick();
   await expect.poll(async () => (await box(layer)).width).toBeLessThan(was.layer.width + 40);
+  await page.getByRole('button', { name: 'Fit everything' }).dblclick();
+  await expect.poll(async () => (await box(layer)).width).toBeCloseTo(was.layer.width, 0);
 });
 
 test('a wider card shows what is before and after, and stays that wide', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { layout, type Picture } from '../../src/canvas/layout.ts';
+import { layout, slotsFor, type Picture } from '../../src/canvas/layout.ts';
 import { domainView, followView, platformView } from '../../src/graph/views.ts';
 import { example, graph, room } from './helpers.ts';
 
@@ -87,4 +87,11 @@ test('a stage is as wide as its names need, and a width someone chose moves only
   expect(wider[0]).toEqual(raw);
   expect(wider[1].width).toBe(staging.width + 100);
   expect(wider[2].x).toBe(mart.x + 100);
+});
+
+test('as many names are shown per group as fit on the screen, and small domains leave room to large ones', () => {
+  const laptop = { width: 1120, height: 522 };
+  expect(slotsFor(Array(8).fill(20), laptop)).toBe(3);
+  expect(slotsFor(Array(8).fill(20), SCREENS.desktop)).toBe(4);
+  expect(slotsFor([20, 2, 2, 2, 2, 2, 2, 20], SCREENS.desktop)).toBe(8);
 });

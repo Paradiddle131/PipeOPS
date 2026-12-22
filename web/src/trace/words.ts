@@ -35,6 +35,20 @@ const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', 
 /** When it ran, or for which day, as many runs for different days can start at once. */
 export const when = (r: Run) => (r.dataOf === undefined ? day(r.start) : `Data of ${DATE.format(r.dataOf)}`);
 
+/** The same in as few letters as it takes. */
+export const whenShort = (r: Run) => when(r).replace('Data of ', '');
+
+/**
+ * What matters in what a program says at length: the innermost cause, or what comes after the name of the model,
+ * which is on the card already.
+ */
+export function gist(text: string): string {
+  const inner = /.*Caused by \w+\(["']?(?:\w+\([^)]*\): )?(.+)/s.exec(text)?.[1].replace(/["']\)+$/, '');
+  const said = inner ?? text.replace(/^[A-Z][\w ]* Error in \w+ \S+ \([^)]*\)\s*/, '');
+  const [line] = said.split('\n');
+  return line.length > 117 ? `${line.slice(0, 90).replace(/\s+\S*$/, '')}…` : line;
+}
+
 /** How sure the collector is about why a run failed. */
 export const SURE: Record<Cause['sure'], string> = { known: '', likely: 'Likely: ', guess: 'A guess: ' };
 
