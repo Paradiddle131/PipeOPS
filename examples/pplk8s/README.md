@@ -6,5 +6,13 @@ With its cluster up, this runs its DAGs for three days of data and collects them
     ./run.sh ~/pplk8s /tmp/pplk8s-run
     ./collect.sh /tmp/pplk8s-run ../../web/public/graphs/pplk8s.json
 
+The runs on the canvas also show requests, queries and pods, because more was kept while they ran:
+
+- `spans.jsonl`: pplk8s's traces, from its `make tracing-up`.
+- `pods.json` and `events.json`: `kubectl get pods -A -w --output-watch-events -o json`, and the same for `events`.
+
+`collect.sh` uses them when they are in the results folder.
+If your pplk8s has no `net_sales_delivery` DAG, take the accountant and the file it reads out of `pipeops.yml`.
+
 Real: the DAG runs, dbt results, tests, freshness, file events and load times.
 Not real: the companies behind the data. `stand_ins` and `stand_in` in `pipeops.yml` say so for each one.

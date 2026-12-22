@@ -108,7 +108,7 @@ def sentence(graph: Graph, cause: Cause) -> str:
         said = "The code of {table} changed, and that broke it"
     elif cause.column and cause.kind == "data":
         said = next((text for test, text in TESTS.items() if span["name"].startswith(test)), said)
-    elif cause.kind == "killed" and cause.said.span["tool"] == "kubernetes":
+    elif cause.kind == "killed" and cause.said.span.get("tool") == "kubernetes":
         said = "The pod of {step} was stopped before it was done"
     elif cause.missing and not cause.column:  # A whole table.
         said = "{missing} does not exist"

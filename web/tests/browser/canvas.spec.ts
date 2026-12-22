@@ -394,6 +394,7 @@ test('a layer drags wider, and two presses fit its names', async ({ page }) => {
   expect((await box(before)).left).toBeCloseTo(was.before.left, 0);
   expect((await box(after)).left).toBeCloseTo(was.after.left + 60, 0);
   await page.reload();
+  await page.waitForFunction(() => window.lineage);
   await expect.poll(async () => (await box(layer)).width).toBeCloseTo(was.layer.width + 60, 0);
   await edge.dblclick();
   await expect.poll(async () => (await box(layer)).width).toBeLessThan(was.layer.width + 40);
