@@ -3,12 +3,14 @@
 It works on what the audience may see, so nothing it says can give away more than that.
 """
 
+from datetime import datetime
 from statistics import median
 from typing import Any
 
 from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root
 from .graph import Graph, iso
-from .replay import Part, Step
+from .late import Late, find_late
+from .replay import NEVER, Part, Step
 
 SMALL = 0.03  # Parts of the slow path below this share of the run are folded together.
 MOST_PARTS = 12
@@ -35,13 +37,14 @@ TESTS = {  # What dbt's own tests say, by the start of their names, when the col
 }
 
 
-def add_answers(traces: list[dict[str, Any]], graph: Graph) -> None:
-    """Put `analysis` in every run."""
+def add_answers(traces: list[dict[str, Any]], graph: Graph, now: datetime) -> list[dict[str, Any]]:
+    """Put `analysis` in every run. Returns what will probably arrive late."""
     analysis = Analysis(traces, graph)
     for trace in traces:
         run = analysis.night.roots[trace["summary"]["id"]]
         if answers := _answers(analysis, run):
             trace["analysis"] = answers
+    return [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())]
 
 
 def _answers(analysis: Analysis, run: Step) -> dict[str, Any]:
@@ -164,3 +167,46 @@ def _change(run: Step, change: Change) -> dict[str, Any]:
         **{k: round(v, 2) for k, v in numbers.items() if v is not None},
         **({"quote": change.quote[:QUOTE]} if change.quote else {}),
     }  # fmt: skip
+
+
+def _late(graph: Graph, late: Late, now: float) -> dict[str, Any]:
+    waits = late.why and late.why[0] == "not started"
+    times = {"usual": late.usual}
+    if late.expected < NEVER:
+        times |= {"earliest": late.earliest} if waits else {}
+        times |= {} if waits else {k: getattr(late, k) for k in ("expected", "earliest", "latest")}
+    sure = "likely" if late.chance >= 0.5 else "guess"
+    if late.expected == NEVER or now > late.due:
+        sure = "known"
+    blamed = late.cause.step if late.cause else late.why[1] if late.why and not waits else None
+    return {
+        "node": late.node, **{k: iso(t) for k, t in times.items()},
+        **({"trace": blamed.trace, "span": shown(blamed).span["id"]} if blamed else {}),
+        "sure": sure, "text": _excuse(graph, late, now),
+    }  # fmt: skip
+
+
+def _excuse(graph: Graph, late: Late, now: float) -> str:
+    if late.cause:
+        return sentence(graph, late.cause)
+    if late.expected == NEVER:
+        return "Something it needs failed"
+    if not late.why:
+        return "Everything runs slower than usual"
+    what, step = late.why
+    name, was, usual = shown(step).span["name"], _spell(late.was), _spell(late.normally)
+    if what == "not started":
+        return f"{name} should have started {_spell(now - late.normally)} ago"
+    if what == "began":
+        return f"{name} started {_spell(late.was - late.normally)} late"
+    if what == "waited":
+        return f"{name} waited {was} to start, usually {usual}"
+    if step.end is None or step.end > now:
+        return f"{name} has been running for {_spell(now - step.start)}, usually {usual}"
+    return f"{name} took {was}, usually {usual}"
+
+
+def _spell(seconds: float) -> str:
+    if seconds < 90:
+        return f"{seconds:.0f} s"
+    return f"{seconds / 60:.0f} min" if seconds < 5400 else f"{seconds / 3600:.1f} h"

@@ -34,6 +34,7 @@ class Step:
     before: list["Step"] = field(default_factory=list)  # in the same parent
     elsewhere: list["Step"] = field(default_factory=list)  # in another run
     same_worker: "Step | None" = None
+    noticed: float = 0.0  # Seconds from the end of what it waited for elsewhere until it went on.
 
     @property
     def name(self) -> str:
@@ -64,6 +65,12 @@ class Step:
             if s and s.seconds is not None and s.start < self.start
         ]
         return max(known, key=lambda s: s.end, default=None)
+
+    @property
+    def lag(self) -> float:
+        """Seconds from when it could have started until it did."""
+        last = self.released_by
+        return self.start - (last.end if last else self.parent.start if self.parent else self.start)
 
     @property
     def ran(self) -> list["Step"]:
@@ -115,6 +122,11 @@ class Night:
                 lane.sort(key=lambda s: s.start)
                 for first, second in zip(lane, lane[1:], strict=False):
                     second.same_worker = first
+        for step in self.steps.values():
+            others = [s.end for s in step.elsewhere if s.end is not None]
+            if step.seconds is not None and others:
+                known = max(others) if step.span["kind"] != "wait" else max(step.start, *others)
+                step.noticed = max(0.0, (step.end if step.span["kind"] == "wait" else step.start) - known)
         self.released: dict[Step, list[Step]] = defaultdict(list)  # what waited for a step
         self.writers: dict[str, list[Step]] = defaultdict(list)  # of a table, in the order they started
         for step in self.steps.values():
@@ -219,8 +231,11 @@ class Replay:
         seen: dict[str, tuple[float, float | None]] | None = None,
         now: float = float("-inf"),
         begins: Callable[["Replay", Step], float] = lambda _, root: root.start,
+        lag: Callable[[Step], float] = lambda step: step.lag,
+        silent: frozenset[str] = frozenset(),
     ):
-        self.seconds, self.seen, self.now, self.begins = seconds, seen or {}, now, begins
+        self.seconds, self.seen, self.now, self.begins, self.lag = seconds, seen or {}, now, begins, lag
+        self.silent = silent  # Steps that may have started by now, though nobody would have told.
         self.start: dict[Step, float] = {}
         self.end: dict[Step, float] = {}
 
@@ -235,18 +250,21 @@ class Replay:
 
     def _run(self, step: Step, start: float) -> float:
         known = self.seen.get(step.name)
-        self.start[step] = start = known[0] if known else max(start, self.now)
+        if known or step.name not in self.silent:
+            start = known[0] if known else max(start, self.now)
+        self.start[step] = start
         given = self.seconds(step)
         if known and known[1] is not None:
             end = known[1]
+            if end == NEVER and given is None and step.ran:
+                self._parts(step, step.ran)  # Some of its parts may have got through.
         elif step.span["kind"] == "wait" and (others := [s for s in step.elsewhere if s.end is not None]):
-            noticed = max(0, step.end - max(step.start, *(s.end for s in others)))
-            end = max(start, *(self.finish(s) for s in others)) + noticed
+            end = max(start, *(self.finish(s) for s in others)) + step.noticed
         elif given is None and (ran := step.ran):
             end = self._parts(step, ran) + step.end - max(s.end for s in ran)
         else:
             end = start + (step.seconds if given is None else given)
-        self.end[step] = end
+        self.end[step] = end = max(end, self.now) if known and known[1] is None else end
         return end
 
     def _parts(self, whole: Step, ran: list[Step]) -> float:
@@ -268,8 +286,7 @@ class Replay:
 
         def run(step: Step, at: float) -> float:
             """Returns when its thread is free again."""
-            could = [b.end for b in needs[step]] + ([step.same_worker.end] if step.same_worker else [])
-            end = self._run(step, at + step.start - max(could, default=whole.start))
+            end = self._run(step, at + self.lag(step))
             for other in then[step]:
                 waiting[other] -= 1
                 if not waiting[other] and other not in started:
