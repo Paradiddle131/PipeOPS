@@ -11,6 +11,7 @@ from typing import Any
 from . import (
     airflow,
     columns,
+    datahub,
     dbt,
     domains,
     jobs,
@@ -43,14 +44,19 @@ def build(
     spans: list[Path] = (),
     pods: list[Path] = (),
     project: columns.Project | None = None,
+    catalogs: list[Path] = (),
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it."""
     tables = dbt.collect(target, runs, config)
     observed = openlineage.collect(events, set(tables.nodes))
     recorded = airflow.collect(records)
     jobs.add_files(recorded, observed.graph)
-    graph = merge(tables, observed, config)
-    _tell(columns.follow(graph, project or columns.Project(target, runs)))
+    project = project or columns.Project(target, runs)
+    ends, elsewhere = datahub.collect(catalogs, tables, project.dialect, config)
+    if elsewhere:
+        print(f"pipeops: left out, reading nothing of this platform: {_few(elsewhere)}", file=sys.stderr)
+    graph = merge(tables, observed, config, ends)
+    _tell(columns.follow(graph, project))
     ran = jobs.connect(observed.jobs + recorded, graph, config)
     reported = otel.collect(spans)
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
@@ -63,8 +69,11 @@ def build(
 def _tell(unread: dict[str, str]) -> None:
     for reason in dict.fromkeys(unread.values()):
         tables = [at for at, why in unread.items() if why == reason]
-        more = f" and {len(tables) - 3} more" if len(tables) > 3 else ""
-        print(f"pipeops: no columns for {', '.join(tables[:3])}{more}: {reason}", file=sys.stderr)
+        print(f"pipeops: no columns for {_few(tables)}: {reason}", file=sys.stderr)
+
+
+def _few(names: list[str]) -> str:
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -121,6 +130,7 @@ def _add_inputs(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--airflow", type=Path, nargs="*", default=[], help="files `pipeops airflow` saved")
     parser.add_argument("--otel", type=Path, nargs="*", default=[], help="OTLP .jsonl or .jsonl.gz")
     parser.add_argument("--pods", type=Path, nargs="*", default=[], help="pods and events, from kubectl")
+    parser.add_argument("--datahub", type=Path, nargs="*", default=[], help="files `datahub ingest` wrote")
     parser.add_argument("--config", type=Path, help="pipeops.yml")
     parser.add_argument("--out", type=Path, default=Path("graph.json"))
 
@@ -137,7 +147,9 @@ def _build(args: argparse.Namespace, now: datetime) -> tuple[Graph, list[dict[st
     runs = args.runs if args.runs is not None else [default_run] if default_run.exists() else []
     config = Config.load(args.config)
     project = columns.Project(args.dbt, runs)
-    full, ran = build(args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods, project)
+    full, ran = build(
+        args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub
+    )
     return full, ran, project
 
 

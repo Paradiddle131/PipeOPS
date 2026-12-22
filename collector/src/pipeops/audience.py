@@ -20,6 +20,7 @@ CONFIDENTIAL_SPAN_FIELDS = (
     "writes", "checks", "after", "seen_by",
 )  # fmt: skip
 SIDES = ("reads", "writes", "checks")
+IDS = (*SIDES, "tables")  # Those of hidden tables are taken out before the text is cut.
 
 
 def level(node: dict[str, Any]) -> str:
@@ -39,6 +40,8 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             node = {k: node.get(k) for k in CONFIDENTIAL_FIELDS} | {"restricted": True, "columns": []}
         elif node.get("system") in secret:
             node = {k: v for k, v in node.items() if k != "system"}
+        if "parts" in node:
+            node = node | {"parts": _parts(node["parts"], secret, names)}
         if carries := [c for c in node.get("carries", []) if above.isdisjoint((c["table"], c["from"][0]))]:
             node = node | {"carries": carries}
         else:
@@ -65,6 +68,17 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             {k: v for k, v in c.items() if k != "formula" or c["name"] != name}
             for c in out.nodes[at]["columns"]
         ]
+    return out
+
+
+def _parts(parts: list[dict[str, Any]], secret: set[str], names: Names | None) -> list[dict[str, Any]]:
+    """A chart may be called after the table it shows, and a source table after the one it fills."""
+    out = []
+    for part in parts:
+        tables = [t for t in part.get("tables", []) if t not in secret]
+        if tables or not part.get("tables"):
+            name = names.cut(part["name"]) if names else part["name"]
+            out.append({**part, "name": name, **({"tables": tables} if tables else {})})
     return out
 
 
@@ -145,7 +159,7 @@ def _first_visible(start: str, children: dict[str, list[str]], secret: set[str])
 
 def _scrub(value: Any, names: Names | None, field: str = "", own: tuple[str, ...] = ("id",)) -> Any:
     """`own` are fields that hold the names of what is shown itself."""
-    if names is None or field in own or field in SIDES:
+    if names is None or field in own or field in IDS:
         return value
     if isinstance(value, str):
         return names.cut(value)
