@@ -106,6 +106,7 @@ class Night:
     def __init__(self, traces: list[dict[str, Any]]):
         self.steps: dict[tuple[str, str], Step] = {}
         self.roots: dict[str, Step] = {}
+        self.started_by = {t["summary"]["id"]: t["summary"].get("trigger", {}).get("kind") for t in traces}
         self.named: dict[str, list[Step]] = defaultdict(list)  # the same step in every run, and all its tries
         for trace in traces:
             at = trace["summary"]["id"]

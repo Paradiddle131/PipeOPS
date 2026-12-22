@@ -30,7 +30,7 @@ def span(number, name, start, end, *after, parent=1, **more):
     )
 
 
-def night(day, spans, end, name="sales", status="ok", begin=0):
+def night(day, spans, end, name="sales", status="ok", begin=0, by="schedule"):
     pipeline = {"kind": "pipeline", "step": name, "status": status}
     spans = [span(1, name, begin, end, parent=None, **pipeline), *spans]
     for s in spans:
@@ -38,7 +38,7 @@ def night(day, spans, end, name="sales", status="ok", begin=0):
             if key in s:
                 s[key] = (START + timedelta(days=day, seconds=s[key])).isoformat()
     number = sum(map(ord, name)) * 1000 + day
-    return summarise({"id": f"{number:032x}"}, spans)
+    return summarise({"id": f"{number:032x}", "trigger": {"kind": by}}, spans)
 
 
 def good(day, orders=10, rates=4):
@@ -118,6 +118,17 @@ def test_the_reason_may_be_deep_inside_a_task_or_only_in_its_log():
         assert cause["quote"].endswith(gone)
     (cause,) = last(night(0, [span(2, "validate", 0, 5, **task)], 5, status="failed"))["causes"]
     assert cause["quote"] == "The pod failed."
+
+
+def test_a_task_that_got_through_later_still_says_why_the_first_try_failed():
+    gone = 'relation "mart.rates" does not exist'
+    first = span(3, "try 1", 0, 4, parent=2, kind="attempt", status="failed", status_reason=gone)
+    second = span(4, "try 2", 6, 9, parent=2, kind="attempt")
+    found = last(night(0, [span(2, "validate", 0, 9, kind="task"), first, second], 9))
+    (change,) = found["changes"]
+    assert (change["what"], change["added_s"], change["sure"]) == ("retry", 6, "known")
+    assert (change["text"], change["quote"]) == ("mart.rates does not exist", gone)
+    assert "causes" not in found
 
 
 def test_without_anything_to_go_on_it_says_it_is_a_guess():
@@ -201,6 +212,24 @@ def test_a_load_that_takes_too_long_makes_everything_after_it_late():
     assert [x["node"] for x in late] == ["raw.orders", "silver.orders", "mart.sales", "board"]
     assert {x["text"] for x in late} == {"load orders has been running for 40 s, usually 10 s"}
     assert late[1]["usual"] < late[1]["earliest"] <= late[1]["expected"] <= late[1]["latest"]
+
+
+def test_a_step_that_should_have_started_is_the_reason():
+    run = going(5, 40)
+    for s in run["spans"][3:]:
+        s.pop("start", None), s.pop("end", None)
+        s["status"] = "queued"
+    run["spans"][0]["status"] = "running"
+    del run["spans"][0]["end"]
+    late = answers(*[good(day) for day in range(5)], run, now=5 * DAY + 40)[1]
+    assert late[0]["text"] == "orders has waited 30 s to start"
+
+
+def test_runs_that_someone_asked_for_are_never_late():
+    asked = [good(day) for day in range(5)]
+    for run in asked:
+        run["summary"]["trigger"]["kind"] = "backfill"
+    assert answers(*asked, now=6 * DAY)[1] == []
 
 
 def test_what_failed_will_not_come_by_itself():

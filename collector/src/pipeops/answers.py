@@ -23,7 +23,7 @@ SAID = {  # With the table where it began, and without one.
     "permission": ("No permission to read {table}", "{step} was refused access"),
     "schema": ("{missing} is gone from {table}, or has a new name", "{missing} does not exist"),
     "data": ("{table} has {rows} that a test refuses", "{step} stopped on bad data"),
-    "code": ("The code of {table} does not work", "The code of {step} does not work"),
+    "code": ("An error in the code of {table}", "An error in the code of {step}"),
     "contract": ("{table} no longer has the columns it promises", "{step} broke a contract"),
     "killed": ("The worker was stopped in the middle of {step}",) * 2,
     "lost": ("The connection to the database dropped during {step}",) * 2,
@@ -62,7 +62,7 @@ def _answers(analysis: Analysis, run: Step) -> dict[str, Any]:
         path = analysis.night.slow_path(run)
         out["spent"] = spent(path)
         out["slow_path"] = [_part(run, *p) for p in folded(path)]
-        out["changes"] = [_change(run, c) for c in analysis.changes(run)[:MOST_CHANGES]]
+        out["changes"] = [_change(analysis.graph, run, c) for c in analysis.changes(run)[:MOST_CHANGES]]
     return {k: v for k, v in out.items() if v not in ([], None)}
 
 
@@ -85,17 +85,22 @@ def _cause(analysis: Analysis, run: Step, cause: Cause) -> dict[str, Any]:
     said = cause.said or cause.step
     where = {"span": said.span["id"]} | ({"trace": said.trace} if said.trace != run.trace else {})
     return {
-        **where, "kind": cause.kind, "sure": cause.sure, "text": sentence(analysis.graph, cause),
-        **({"node": cause.node} if cause.node else {}),
-        **({"quote": cause.quote[:QUOTE]} if cause.quote else {}),
-    }  # fmt: skip
+        **where,
+        "kind": cause.kind,
+        **_why(analysis.graph, cause),
+    }
+
+
+def _why(graph: Graph, cause: Cause) -> dict[str, str]:
+    said = {"node": cause.node, "quote": cause.quote[:QUOTE]}
+    return {"sure": cause.sure, "text": sentence(graph, cause)} | {k: v for k, v in said.items() if v}
 
 
 def sentence(graph: Graph, cause: Cause) -> str:
-    span, node = cause.step.span, graph.nodes.get(cause.node or "")
+    span, node = shown(cause.step).span, graph.nodes.get(cause.node or "")
     said = SAID[cause.kind][0 if node else 1]
     if cause.changed:
-        said = "The code of {table} changed, and now it fails"
+        said = "The code of {table} changed, and that broke it"
     elif cause.column and cause.kind == "data":
         said = next((text for test, text in TESTS.items() if span["name"].startswith(test)), said)
     elif cause.missing and not cause.column:  # A whole table.
@@ -199,12 +204,12 @@ def _part(run: Step, part: Part, steps: int) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def _change(run: Step, change: Change) -> dict[str, Any]:
+def _change(graph: Graph, run: Step, change: Change) -> dict[str, Any]:
     numbers = {"usual": change.usual, "now": change.now, "added_s": change.added or None}
     return {
         **_where(run, change.step), "what": change.what,
         **{k: round(v, 2) for k, v in numbers.items() if v is not None},
-        **({"quote": change.quote[:QUOTE]} if change.quote else {}),
+        **(_why(graph, change.cause) if change.cause else {}),
     }  # fmt: skip
 
 
@@ -231,7 +236,7 @@ def _excuse(graph: Graph, late: Late, now: float) -> str:
     if late.expected == NEVER:
         return "Something it needs failed"
     if not late.why:
-        return "Everything runs slower than usual"
+        return "Many steps took a little longer than usual"
     what, step = late.why
     step, was = shown(step), _spell(late.was)
     name = step.span["name"]
@@ -243,7 +248,7 @@ def _excuse(graph: Graph, late: Late, now: float) -> str:
     if what == "began":
         return f"{name} started {_spell(late.was - late.normally)} late"
     if what == "waited":
-        return f"{name} waited {was} to start{usually}"
+        return f"{name} {'waited' if step.start else 'has waited'} {was} to start{usually}"
     if step.end is None or step.end > now:
         return f"{name} has been running for {_spell(now - step.start)}{usually}"
     return f"{name} took {was}{usually}"

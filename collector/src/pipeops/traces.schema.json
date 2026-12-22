@@ -178,15 +178,16 @@
         "kind": {
           "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "killed", "lost", "missing", "unknown"]
         },
-        "sure": {
-          "enum": ["known", "likely", "guess"],
-          "description": "known: the tool's own message says so. likely: the lineage or a change in the code points there. guess: only where it showed"
-        },
+        "sure": { "$ref": "#/$defs/sure" },
         "text": { "type": "string" },
         "quote": { "type": "string", "description": "What the tool said" }
       },
       "required": ["span", "kind", "sure", "text"],
       "additionalProperties": false
+    },
+    "sure": {
+      "enum": ["known", "likely", "guess"],
+      "description": "known: the tool's own message says so. likely: the lineage or a change in the code points there. guess: only where it showed"
     },
     "spent": {
       "type": "object",
@@ -228,7 +229,10 @@
         "usual": { "type": "number", "description": "In seconds. For rows and retry a count, for everything 1" },
         "now": { "type": "number" },
         "added_s": { "$ref": "#/$defs/seconds", "description": "How much sooner the run would have ended without it. Of two retried tasks side by side only one may count" },
-        "quote": { "type": "string", "description": "What the tool said when the first tries failed" }
+        "text": { "type": "string", "description": "For retry: why the first tries failed" },
+        "sure": { "$ref": "#/$defs/sure" },
+        "node": { "$ref": "#/$defs/node", "description": "Where that began" },
+        "quote": { "type": "string", "description": "What the tool said" }
       },
       "required": ["span", "what"],
       "additionalProperties": false
