@@ -6,7 +6,7 @@ at it, `guess` when it is only the usual suspect.
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from statistics import median
 from typing import Any
 
@@ -27,7 +27,7 @@ MESSAGES = {
     "unreachable": r"tim(ed|e) ?out|connection refused|max retries|\b50[234]\b|could not connect|unreachable"
     r"|did not answer|name or service not known|connection to server",
     "code": r"syntax error|compilation error|is ambiguous|must appear in the group by"
-    r"|function .* does not exist",
+    r"|function .* does not exist|has no attribute|\b(type|key|name|attribute|import|modulenotfound)error\b",
 }
 MOVES = ("load", "delivery", "task", "attempt")  # Spans that bring data in or out, when they touch a table.
 PAST_RUNS = 20
@@ -37,11 +37,15 @@ MUCH_SLOWER = 1.25
 
 @dataclass
 class Cause:
-    step: Step  # that failed
+    step: Step  # that failed: a task, or the model, test or load in it
     kind: str
     sure: str
     node: str | None = None  # where it began
-    column: str | None = None
+    missing: str | None = None  # the column or table a message says is not there
+    column: str | None = None  # that holds the bad data
+    changed: bool = False  # whether its code did
+    said: Step | None = None  # the span inside the step whose message explains it
+    quote: str = ""
 
 
 @dataclass
@@ -51,6 +55,7 @@ class Change:
     usual: float | None = None
     now: float | None = None
     added: float = 0.0  # Seconds it made the run longer, often less than it took longer itself.
+    quote: str = ""  # why a try failed
 
 
 class Normal:
@@ -109,26 +114,49 @@ def root(step: Step) -> Step:
     return step
 
 
-def _inside(step: Step) -> list[Step]:
+def inside(step: Step) -> list[Step]:
     found = [step]
     for s in found:
         found += s.children
     return found
 
 
-def _tried_again(step: Step | None) -> bool:
+def around(step: Step) -> list[Step]:
+    """The step and everything it is part of."""
+    found = [step]
+    while found[-1].parent:
+        found.append(found[-1].parent)
+    return found
+
+
+def _tried_again(step: Step) -> bool:
     """An attempt counts only when it was the last one."""
-    while step:
-        if step.span["kind"] == "attempt":
-            last = max(step.parent.children, key=_began)
-            if step is not last:
-                return True
-        step = step.parent
-    return False
+    tries = [s for s in around(step) if s.span["kind"] == "attempt"]
+    return any(t is not max(t.parent.children, key=_began) for t in tries)
 
 
-def _tables(step: Step) -> set[str]:
-    return set(step.span.get("writes") or step.span.get("checks") or [])
+def _piece(step: Step) -> Step:
+    """The model, test, load or task a span is part of."""
+    outer = around(step)
+    known = [s for s in outer if s.span.get("writes") or s.span.get("checks") or s.span["kind"] == "wait"]
+    return next(iter(known + [s for s in outer if s.span["kind"] == "task"]), step)
+
+
+def _tables(step: Step) -> list[str]:
+    return step.span.get("writes") or step.span.get("checks") or []
+
+
+def _message(leaves: list[Step], piece: Step) -> tuple[str, Step, str]:
+    """What kind of failure the messages are about, which span says so, and the line that does."""
+    spans = dict.fromkeys(s for leaf in reversed(leaves) for s in [leaf, *around(leaf)])
+    spans = [s for s in spans if s in leaves or piece in around(s)]
+    for step in spans:
+        lines = [*step.span.get("status_reason", "").splitlines(), *step.span.get("log", {}).get("tail", [])]
+        for kind, pattern in MESSAGES.items():
+            if found := next((line for line in lines if re.search(pattern, line, re.I)), None):
+                return kind, step, found.strip()
+    said = next((s for s in spans if s.span.get("status_reason", "").strip()), leaves[-1])
+    return "unknown", said, next(iter(said.span.get("status_reason", "").strip().splitlines()), "")
 
 
 def _code(step: Step) -> str | None:
@@ -151,15 +179,19 @@ class Analysis:
 
     def causes(self, run: Step) -> list[Cause]:
         """One per failure that no other failure explains, the one that started first in front."""
-        failed = [s for s in _inside(run) if s.span["status"] == "failed"]
-        around = {s.parent for s in failed}
-        first = [s for s in failed if s not in around and not _tried_again(s)]
-        first.sort(key=_began)
-        broken = {at for s in first for at in _tables(s)}
-        alone = [s for s in first if not self._above(_tables(s)) & (broken - _tables(s))]
+        failed = [s for s in inside(run) if s.span["status"] == "failed" and not _tried_again(s)]
+        outer = {a for s in failed for a in around(s)[1:]}
+        pieces: dict[Step, list[Step]] = defaultdict(list)
+        for step in sorted(set(failed) - outer, key=_began):
+            if (piece := _piece(step)).span["status"] == "failed":  # Else the tool got over it.
+                pieces[piece].append(step)
+        broken = {at for piece in pieces for at in _tables(piece)}
         found: dict[tuple, Cause] = {}
-        for cause in map(self._cause, alone):
-            found.setdefault((cause.kind, cause.node or cause.step), cause)
+        for piece, leaves in pieces.items():
+            own = set(_tables(piece))
+            if not self._above(own) & (broken - own):
+                cause = self._cause(piece, *_message(leaves, piece))
+                found.setdefault((cause.kind, cause.node or cause.step), cause)
         return list(found.values())
 
     def _above(self, tables: set[str]) -> set[str]:
@@ -174,30 +206,41 @@ class Analysis:
     def _is_raw(self, at: str) -> bool:
         return self.graph.nodes.get(at, {}).get("stage") == "raw"
 
-    def _cause(self, step: Step) -> Cause:
-        text = step.span.get("status_reason") or ""
-        kind = next((k for k, p in MESSAGES.items() if re.search(p, text, re.I)), "unknown")
-        own = next(iter(_tables(step)), None)
-        if step.span["kind"] == "wait":
-            return self._never_came(step)
+    def _cause(self, step: Step, kind: str, said: Step, line: str) -> Cause:
+        def cause(sure: str, node: str | None = None, **more: Any) -> Cause:
+            return Cause(step, kind, sure, node, said=said, quote=line, **more)
+
+        if step.span["kind"] == "wait" and kind in ("unreachable", "unknown"):
+            return self._never_came(step) or cause("guess")
+
+        own = _tables(step)[0] if len(_tables(step)) == 1 else None
         if kind in ("lost", "killed"):
-            return Cause(step, kind, "known", own)
-        if own and self._is_raw(own) and step.span["kind"] in MOVES:
-            return Cause(step, kind, "guess" if kind == "unknown" else "known", own)
+            return cause("known", own)
+        if step.span["kind"] in MOVES and own and self._is_raw(own):
+            return cause("guess" if kind == "unknown" else "known", own)
+        gone = re.search(r'(?:relation|table) "?([\w.:-]+)"?(?: does not exist| was not found)', line, re.I)
+        if gone and kind == "schema" and not (own and self._changed_code(step, own) == own):
+            return cause("known", self._called(gone[1]), missing=gone[1])
         if own is None:
-            return Cause(step, kind, "guess")
-        if kind == "permission" and (named := self._named(text, own)):
-            return Cause(step, kind, "known", named)
+            return cause("guess" if kind == "unknown" else "likely")
+        if kind == "permission" and (named := self._named(line, own)):
+            return cause("known", named)
         if changed := self._changed_code(step, own):
             certain = changed == own and kind in ("schema", "code", "contract")
-            return Cause(step, "code", "known" if certain else "likely", changed)
+            return replace(cause("known" if certain else "likely", changed, changed=True), kind="code")
         if kind == "code":
-            return Cause(step, kind, "likely", own)
-        column = self._column(step, text, own)
+            return cause("likely", own)
+        gone = re.search(r'column "?(?:\w+\.)?(\w+)"? does not exist|unrecognized name: (\w+)', line, re.I)
+        missing = gone and (gone[1] or gone[2])
+        column = missing or self._column(step, line, own)
         raw = self._came_from(own, column)
-        if len(raw) == 1:
-            return Cause(step, kind, "likely", *raw[0])
-        return Cause(step, kind, "guess", own, column)
+        node, column = raw[0] if len(raw) == 1 else (own, column)
+        return cause("likely" if len(raw) == 1 else "guess", node, missing=missing, column=column)
+
+    def _called(self, name: str) -> str | None:
+        """The table a tool calls by the last parts of its address."""
+        found = [at for at in self.graph.nodes if at == name or at.endswith("." + name)]
+        return found[0] if len(found) == 1 else None
 
     def _named(self, text: str, own: str) -> str | None:
         """The table a message is about, if it is one the failed step is built from."""
@@ -224,8 +267,10 @@ class Analysis:
         return next((s for s in reversed(self.night.writers[at]) if s.start <= until), None)
 
     def _code_differs(self, step: Step) -> bool:
-        code, past = _code(step), [c for s in self.history.before(step)[:5] if (c := _code(s))]
-        return bool(code and past and code not in past and len(set(past)) == 1)
+        """Whether no try of this run had the code that all of the last runs had."""
+        tonight = {_code(s) for s in self.night.named[step.name] if s.trace == step.trace}
+        past = {c for s in self.history.before(step)[:5] if (c := _code(s))}
+        return len(past) == 1 and None not in tonight and not tonight & past
 
     def _column(self, step: Step, text: str, own: str) -> str | None:
         """The column a message or the name of a test is about."""
@@ -242,7 +287,7 @@ class Analysis:
         return max(named, key=len, default=None)
 
     def _came_from(self, own: str, column: str | None) -> list[tuple[str, str | None]]:
-        """The raw columns this one was copied from, or all raw tables above when nobody knows."""
+        """The raw columns this one was copied from. When nobody knows: those of the same name, or all."""
         found, stack, seen = {}, [(own, column)], set()
         while stack:
             at = stack.pop(0)
@@ -251,9 +296,11 @@ class Analysis:
                 if self._is_raw(at[0]):
                     found.setdefault(*at)
                 stack += sorted(self.column_parents.get(at, ()))
-        return list(found.items()) or [(at, column) for at in self._above({own}) if self._is_raw(at)]
+        above = [at for at in self._above({own}) if self._is_raw(at)]
+        same = [at for at in above if any(c["name"] == column for c in self.graph.nodes[at]["columns"])]
+        return list(found.items()) or [(at, column) for at in same or above]
 
-    def _never_came(self, step: Step) -> Cause:
+    def _never_came(self, step: Step) -> Cause | None:
         """A wait that ran out: blame what it waited for, in its own run if there was one."""
         waited_for = [root(s) for s in step.elsewhere]
         usual = [root(s) for past in self.history.before(step)[:5] for s in past.elsewhere]
@@ -264,21 +311,21 @@ class Analysis:
                 if r.name == past.name and past.start < r.start <= step.end
             ]
             if not since:
-                brought = [s for s in _inside(past) if s.span["kind"] in MOVES and s.span.get("writes")]
+                brought = [s for s in inside(past) if s.span["kind"] in MOVES and s.span.get("writes")]
                 return Cause(step, "missing", "likely", brought[0].span["writes"][0] if brought else None)
             waited_for.append(max(since, key=lambda r: r.start))
         for run in waited_for:
             if run.span["status"] != "ok" and (found := self.causes(run)):
                 return found[0]
-        return Cause(step, "missing", "guess")
+        return None
 
     # what was different
 
     def changes(self, run: Step) -> list[Change]:
         """What was not as usual, the step that cost the run most time in front."""
-        steps = [s for s in _inside(run) if s.seconds is not None and s is not run and not s.tried_again]
+        steps = [s for s in inside(run) if s.seconds is not None and s is not run and not s.tried_again]
         usual = {s: past for s in steps if len(past := self.history.before(s)) >= ENOUGH_RUNS}
-        own = [s for s in usual if not s.ran and s.span["kind"] != "wait" and s.span["status"] == "ok"]
+        own = [s for s in usual if s.whole and not s.parent.whole and s.span["status"] == "ok"]
         pace, path, out = self._pace(own, usual), self.night.slow_path(run), []
         length = self._again(run, {})
 
@@ -316,10 +363,12 @@ class Analysis:
         for step in steps:
             if step.span["kind"] == "attempt":
                 tries[step.parent].append(step)
-        return [
-            Change(task, "retry", 1, len(tried), max(t.start for t in tried) - task.start)
-            for task, tried in tries.items()
-        ]
+        out = []
+        for task, tried in tries.items():
+            failed = [s for t in tried for s in inside(t) if s.span["status"] == "failed"]
+            quote = _message(failed, task)[2] if failed else ""
+            out.append(Change(task, "retry", 1, len(tried), max(t.start for t in tried) - task.start, quote))
+        return out
 
     def _different_rows(self, usual: dict[Step, list[Step]]) -> list[Change]:
         out = []
@@ -332,7 +381,9 @@ class Analysis:
         return out
 
     def _new_code(self, steps: list[Step]) -> list[Change]:
-        return [Change(s, "code") for s in steps if s.span.get("writes") and self._code_differs(s)]
+        """Not on the first few runs, when a table that grows bit by bit was still being set up."""
+        new = {s.name: s for s in steps if s.span.get("writes") and self._code_differs(s)}
+        return [Change(s, "code") for s in new.values() if len(self.history.before(s)) >= ENOUGH_RUNS]
 
     # what it holds up
 
@@ -342,7 +393,7 @@ class Analysis:
         began = _began(run)
         again = [s.start for s in self.history.steps[run.name] if s.start > began]
         until = min(again, default=float("inf"))
-        failing = list(_tables(failed) or ({cause.node} if cause.node else ()))
+        failing = _tables(failed) or ([cause.node] if cause.node else [])
         waiting = [at for s in self._stopped_with(failed) for at in s.span.get("writes", [])]
         found = dict.fromkeys(at for at in waiting if not self._written(at, began, until))
         queue = failing + list(found)

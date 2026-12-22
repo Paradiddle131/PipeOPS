@@ -9,12 +9,14 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cached_property
 from heapq import heapify, heappop, heappush
 from typing import Any
 
 from .graph import parse_time
 
 SAME_MOMENT = 0.05  # Seconds. Tools round and send their times apart.
+NEVER = float("inf")
 NEARBY = 1.0  # A step that ended this shortly before another began may well have released it.
 
 
@@ -41,6 +43,14 @@ class Step:
     @property
     def tried_again(self) -> bool:
         return any(c.span["kind"] == "attempt" for c in self.children)
+
+    @cached_property
+    def whole(self) -> bool:
+        """Its parts are not worth telling apart, such as the queries of a model or the pod of a task."""
+        return self.span["kind"] not in ("pipeline", "wait") and all(
+            c.whole and c.span["kind"] != "task" and not c.span.get("writes") and not c.span.get("checks")
+            for c in self.children
+        )
 
     @property
     def seconds(self) -> float | None:
@@ -78,12 +88,14 @@ class Night:
     def __init__(self, traces: list[dict[str, Any]]):
         self.steps: dict[tuple[str, str], Step] = {}
         self.roots: dict[str, Step] = {}
+        self.named: dict[str, list[Step]] = defaultdict(list)  # the same step in every run, and all its tries
         for trace in traces:
             at = trace["summary"]["id"]
             for span in trace["spans"]:
                 parent = self.steps.get((at, span.get("parent", "")))
                 times = (_time(span.get(k)) for k in ("start", "end", "queued_at"))
                 step = self.steps[at, span["id"]] = Step(at, span, parent, *times)
+                self.named[step.name].append(step)
                 if parent:
                     parent.children.append(step)
                 else:
@@ -198,15 +210,15 @@ class Replay:
     """Runs a night again with other durations: `seconds` answers for the steps it knows, else None.
 
     With `now` it runs only what is left of a night. `seen` holds what already started there, by step name,
-    with its start and its end, which for a step still running is the end expected.
+    with its start and, once it ended, its end. What failed ends never, and so does all that waits for it.
     """
 
     def __init__(
         self,
         seconds: Callable[[Step], float | None],
-        seen: dict[str, tuple[float, float]] | None = None,
+        seen: dict[str, tuple[float, float | None]] | None = None,
         now: float = float("-inf"),
-        begins: Callable[[Step], float] = lambda root: root.start,
+        begins: Callable[["Replay", Step], float] = lambda _, root: root.start,
     ):
         self.seconds, self.seen, self.now, self.begins = seconds, seen or {}, now, begins
         self.start: dict[Step, float] = {}
@@ -217,23 +229,21 @@ class Replay:
         while root.parent:
             root = root.parent
         if root not in self.end:
-            self.end[root] = self.begins(root) + root.seconds  # Two runs that wait for each other end here.
-            self._run(root, self.begins(root))
+            self.end[root] = root.end  # Two runs that wait for each other end here.
+            self._run(root, self.begins(self, root))
         return self.end.get(step, step.end)
 
     def _run(self, step: Step, start: float) -> float:
         known = self.seen.get(step.name)
         self.start[step] = start = known[0] if known else max(start, self.now)
         given = self.seconds(step)
-        if known and known[1] <= self.now:
+        if known and known[1] is not None:
             end = known[1]
-        elif step.span["kind"] == "wait" and step.elsewhere:
-            later = [s for s in step.elsewhere if s.end is not None and s.end > step.start]
-            end = max([start, *(self.finish(s) + max(0, step.end - s.end) for s in later)])
+        elif step.span["kind"] == "wait" and (others := [s for s in step.elsewhere if s.end is not None]):
+            noticed = max(0, step.end - max(step.start, *(s.end for s in others)))
+            end = max(start, *(self.finish(s) for s in others)) + noticed
         elif given is None and (ran := step.ran):
             end = self._parts(step, ran) + step.end - max(s.end for s in ran)
-        elif known:
-            end = known[1]
         else:
             end = start + (step.seconds if given is None else given)
         self.end[step] = end
@@ -257,13 +267,14 @@ class Replay:
             heappush(ready, (max((self.end[b] for b in needs[step]), default=began), order[step]))
 
         def run(step: Step, at: float) -> float:
+            """Returns when its thread is free again."""
             could = [b.end for b in needs[step]] + ([step.same_worker.end] if step.same_worker else [])
             end = self._run(step, at + step.start - max(could, default=whole.start))
             for other in then[step]:
                 waiting[other] -= 1
                 if not waiting[other] and other not in started:
                     arrive(other)
-            return end
+            return at if end == NEVER else end
 
         started = {s for s in ran if s.name in self.seen}
         busy = [(run(s, began), s.span.get("worker")) for s in ran if s in started]
