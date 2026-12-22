@@ -16,6 +16,7 @@ from .graph import Graph, table_address, uri_address
 
 DATASET = re.compile(r"urn:li:dataset:\(urn:li:dataPlatform:([^,]+),(.*),\w+\)")
 FIELD = re.compile(r"urn:li:schemaField:\((urn:li:.*\)),([^()]*(?:\([^()]*\)[^()]*)*)\)")
+FILES = {"file", "folder", "web", "sharepoint", "s3", "gcs", "abs"}
 # How a tool's sync is usually called differs from how the platform is.
 WAREHOUSES = {"postgres": {"postgres", "redshift"}, "databricks": {"databricks", "unity-catalog", "hive"}}
 
@@ -70,10 +71,12 @@ class Records:
 
 
 class Reader:
-    def __init__(self, records: Records, tables: Graph, warehouse: str, config: Config):
+    def __init__(
+        self, records: Records, tables: Graph, warehouse: str, config: Config, graph: Graph, by: str
+    ):
         self.records, self.tables, self.config = records, tables, config
+        self.graph, self.by = graph, [by]
         self.home = WAREHOUSES.get(warehouse, {warehouse})
-        self.graph = Graph()
         self.up: dict[str, set[str]] = defaultdict(set)
         self.job: dict[str, str] = {}
         self.field_up: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
@@ -131,7 +134,8 @@ class Reader:
         while stack:
             urn, name = at = stack.pop()
             if table := self.table(urn):
-                if table in self.tables.nodes:
+                known = {c["name"] for c in self.tables.nodes.get(table, {}).get("columns", [])}
+                if table in self.tables.nodes and (not known or name in known):
                     found.add((table, name))
                 continue
             above = self.field_up.get(at, set()) - seen
@@ -149,8 +153,8 @@ class Reader:
             return at
         if not (match := DATASET.fullmatch(urn)):
             return None
-        platform, path = match[1].lower(), match[2]
-        group, _, name = path.rpartition(".")
+        platform = match[1].lower()
+        group, name = _split(platform, match[2])
         at = uri_address(f"{platform}://{group}")
         system = self._add(at, name=group or platform, kind=platform, stage="source", layer="system")
         parts = system.setdefault("parts", [])
@@ -160,8 +164,9 @@ class Reader:
 
     def _add(self, at: str, **details: Any) -> dict[str, Any]:
         known = {k: v for k, v in details.items() if v}
-        start = {"id": at, "columns": [], "seen_by": ["datahub"], **known}
+        start = {"id": at, "columns": [], "seen_by": [], **known}
         node = self.graph.nodes.setdefault(at, start)
+        node["seen_by"] += [b for b in self.by if b not in node["seen_by"]]
         node.setdefault("knowledge", "unknown")
         return node
 
@@ -175,8 +180,8 @@ class Reader:
                 if self.table(origin) or not (system := self.place(origin)):
                     continue
                 self.place(urn)
-                self.graph.link(system, at, ["datahub"], job=self.job.get(urn))
-                name = DATASET.fullmatch(origin)[2].rpartition(".")[2]
+                self.graph.link(system, at, self.by, job=self.job.get(urn))
+                name = _split(*DATASET.fullmatch(origin).groups())[1]
                 part = next(p for p in self.graph.nodes[system]["parts"] if p["name"] == name)
                 part["tables"] = sorted({*part.get("tables", []), at})
 
@@ -198,7 +203,7 @@ class Reader:
             info = self.records.get(urn, "dashboardInfo")
             for inner in _urns(info.get("dashboards")):
                 if {_place(urn), _place(inner)} <= set(self.graph.nodes):
-                    self.graph.link(_place(inner), _place(urn), ["datahub"])
+                    self.graph.link(_place(inner), _place(urn), self.by)
         return elsewhere
 
     def _output(self, urn: str, info: dict[str, Any], charts: list[str], datasets: list[str]) -> bool:
@@ -231,7 +236,7 @@ class Reader:
             url=info.get("dashboardUrl") or info.get("chartUrl") or info.get("externalUrl"),
         )  # fmt: skip
         for origin in sorted(told):
-            self.graph.link(self.place(origin), node["id"], ["datahub"])
+            self.graph.link(self.place(origin), node["id"], self.by)
         gaps = told != origins or not origins
         if kind == "dashboard":
             node["parts"] = [self._part(name, about, reads, tool) for name, about, reads in parts]
@@ -249,7 +254,7 @@ class Reader:
         if tables := sorted({self.place(o) for o in reads if _platform(o) != tool}):
             part["tables"] = tables
         # A text box reads nothing, and says so with an empty list of inputs in some tools only.
-        if not reads or any(_platform(o) == tool for o in reads):
+        if not reads and not about.get("readsNothing") or any(_platform(o) == tool for o in reads):
             part["source_unknown"] = True
         return part
 
@@ -265,6 +270,15 @@ class Reader:
             info = self.records.get(owner["owner"], "corpUserInfo")
             return info.get("displayName") or _name(owner["owner"]).split("@")[0]
         return None
+
+
+def _split(platform: str, path: str) -> tuple[str, str]:
+    """The system and what is in it: `shop.public` and `orders`, or a bucket and a file."""
+    if platform.lower() in FILES:
+        group, slash, name = path.partition("/")
+        return (group, name) if slash else ("", path)
+    group, _, name = path.rpartition(".")
+    return group, name
 
 
 def _platform(urn: str) -> str | None:
@@ -284,14 +298,18 @@ def _place(urn: str) -> str:
 def _field(urn: str) -> tuple[str, str] | None:
     if not (match := FIELD.fullmatch(urn)):
         return None
-    return match[1], match[2].rsplit(".", 1)[-1].lower()
+    # Power BI writes a name as people see it, such as `Avg. price`; the others write a path of types.
+    name = match[2] if "dataPlatform:powerbi," in match[1] else match[2].rsplit(".", 1)[-1]
+    return match[1], name.lower()
 
 
-def collect(files: list[Path], tables: Graph, warehouse: str, config: Config) -> tuple[Graph, list[str]]:
+def collect(
+    sources: dict[str, Records], tables: Graph, warehouse: str, config: Config
+) -> tuple[Graph, list[str]]:
     """The graph, and the dashboards left out because they read nothing of this platform."""
-    if not files:
-        return Graph(), []
-    reader = Reader(Records(files), tables, warehouse, config)
-    reader.read_loads()
-    left_out = reader.read_dashboards()
-    return reader.graph, left_out
+    graph, left_out = Graph(), []
+    for by, records in sources.items():
+        reader = Reader(records, tables, warehouse, config, graph, by)
+        reader.read_loads()
+        left_out += reader.read_dashboards()
+    return graph, left_out

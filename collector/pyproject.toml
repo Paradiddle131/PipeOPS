@@ -13,6 +13,7 @@ dependencies = [
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2"]  # Only to follow single values.
+pbix = ["pbixray>=0.15"]  # Only to open the data model in .pbix files.
 
 [project.scripts]
 pipeops = "pipeops.cli:main"

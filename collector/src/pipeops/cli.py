@@ -19,6 +19,7 @@ from . import (
     labels,
     openlineage,
     otel,
+    powerbi,
     readers,
     reads,
     record,
@@ -48,6 +49,7 @@ def build(
     project: columns.Project | None = None,
     catalogs: list[Path] = (),
     queries: list[Path] = (),
+    power_bi: list[Path] = (),
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it."""
     tables = dbt.collect(target, runs, config)
@@ -55,7 +57,8 @@ def build(
     recorded = airflow.collect(records)
     jobs.add_files(recorded, observed.graph)
     project = project or columns.Project(target, runs)
-    ends, elsewhere = datahub.collect(catalogs, tables, project.dialect, config)
+    found = {"datahub": datahub.Records(catalogs), "powerbi": powerbi.collect(power_bi)}
+    ends, elsewhere = datahub.collect(found, tables, project.dialect, config)
     if elsewhere:
         print(f"pipeops: left out, reading nothing of this platform: {_few(elsewhere)}", file=sys.stderr)
     graph = merge(tables, observed, config, ends)
@@ -140,6 +143,7 @@ def _add_inputs(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--otel", type=Path, nargs="*", default=[], help="OTLP .jsonl or .jsonl.gz")
     parser.add_argument("--pods", type=Path, nargs="*", default=[], help="pods and events, from kubectl")
     parser.add_argument("--datahub", type=Path, nargs="*", default=[], help="files `datahub ingest` wrote")
+    parser.add_argument("--powerbi", type=Path, nargs="*", default=[], help="folders with .pbip projects")
     parser.add_argument("--config", type=Path, help="pipeops.yml")
     parser.add_argument("--out", type=Path, default=Path("graph.json"))
     _add_log(parser)
@@ -168,7 +172,7 @@ def _build(args: argparse.Namespace, now: datetime) -> tuple[Graph, list[dict[st
     project = columns.Project(args.dbt, runs)
     full, ran = build(
         args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
-        getattr(args, "queries", []),
+        getattr(args, "queries", []), args.powerbi,
     )  # fmt: skip
     return full, ran, project
 

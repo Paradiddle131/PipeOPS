@@ -45,7 +45,7 @@ def _same_outputs(declared: Graph, found: Graph) -> dict[str, str]:
 
 
 def merge(dbt: Graph, events: Events, config: Config, found: Graph | None = None) -> Graph:
-    """`found` is what DataHub's files say."""
+    """`found` is what DataHub's and Power BI's files say."""
     out, found = Graph(), found or Graph()
     # dbt-ol names an exposure by its dbt id; the dbt reader may have placed it at its delivery address.
     alias = {n["dbt_id"]: at for at, n in dbt.nodes.items() if n.get("dbt_id")}
@@ -95,7 +95,7 @@ def _place_undeclared(graph: Graph) -> None:
     systems = {uri_address(n["address"]): at for at, n in graph.nodes.items() if n.get("address")}
     read = {source for source, target in graph.edges if not target.startswith("consumer:")}
     for at, node in list(graph.nodes.items()):
-        if not {"dbt", "yaml", "datahub"}.isdisjoint(node["seen_by"]):
+        if not {"dbt", "yaml", "datahub", "powerbi"}.isdisjoint(node["seen_by"]):
             continue
         details: dict[str, Any] = {"kind": node.get("kind") or "dataset"}
         details["stage"], details["layer"] = (

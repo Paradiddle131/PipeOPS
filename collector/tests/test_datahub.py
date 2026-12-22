@@ -36,7 +36,7 @@ def read(tmp_path):
         path = tmp_path / "bi.json"
         path.write_text(json.dumps(records))
         known = make_graph({t: {} for t in tables}, [])
-        return datahub.collect([path], known, "duckdb", Config())
+        return datahub.collect({"datahub": datahub.Records([path])}, known, "duckdb", Config())
 
     return read
 
