@@ -22,6 +22,8 @@ NUMBER = re.compile(r"\(#(\d+)\)$|^Merge pull request #(\d+) ")
 MOST = 300
 FILLS = ("query", "seed", "macro", "setting", "project", "new", "load")  # Ways that change the data itself.
 
+Codes = dict[tuple[str, str], tuple[str | None, str | None, str]]  # by the commit and the table
+
 
 @dataclass
 class Sources:
@@ -42,8 +44,9 @@ class Changes:
         self.rules = [(shaped(rule["file"]), rule) for rule in config.code]
         self.codes: dict[str, Code] = {}
         self.compiled: dict[str, Compiled | None] = {}
-        # What runs would call the code of a table before and after a change, by the commit and the table.
-        self.codes_of: dict[tuple[str, str], tuple[str | None, str | None]] = {}
+        # What runs would call the code of a table before and after a commit on the main branch, and when it
+        # landed. Also of commits that give the same data, so that the code of any run can be placed.
+        self.codes_of: Codes = {}
 
     def _main(self) -> str:
         said = self.repo.git("symbolic-ref", "--short", "refs/remotes/origin/HEAD").strip()
@@ -129,7 +132,7 @@ class Changes:
 
     def _change(self, about: dict[str, Any], old: str, new: str) -> dict[str, Any] | None:
         files = self.repo.changed(old, new)
-        touches, adds, broken = self._models(files, old, new)
+        touches, adds, broken = self._models(files, old, new, about)
         runs = set()
         for file in files:
             tables, pipelines = self._outside(file, old, new)
@@ -152,7 +155,7 @@ class Changes:
         return {k: v for k, v in found.items() if v not in (None, [], False)}
 
     def _models(
-        self, files: list[str], old: str, new: str
+        self, files: list[str], old: str, new: str, about: dict[str, Any]
     ) -> tuple[dict[str, Touch], list[dict[str, Any]], list[dict[str, str]]]:
         """What the dbt project's part of a change touches, what it adds, and what it would break."""
         was, now = (self.repo.project(c, self.project) for c in (old, new))
@@ -163,8 +166,10 @@ class Changes:
         after = self._compiled(new, now)
         if before and after:
             found = from_queries(found, before, after)
-            for name in found.keys() & self.places.keys():
-                self.codes_of[new, self.places[name]] = (before.name_of(name), after.name_of(name))
+            for name, at in self.places.items() if about["state"] == "merged" else []:
+                codes = before.name_of(name), after.name_of(name)
+                if codes[0] != codes[1]:
+                    self.codes_of[new, at] = (*codes, about["at"])
         adds = []
         for name in sorted(n for n, t in found.items() if t.how == "new" and n not in self.places):
             code = self._code(new, now).models.get(name, "")
@@ -224,7 +229,7 @@ class Changes:
         return {**change, "reaches": reached} if reached else change
 
 
-def first_runs(changes: list[dict[str, Any]], traces: list[dict[str, Any]], codes: dict) -> None:
+def first_runs(changes: list[dict[str, Any]], traces: list[dict[str, Any]], codes: Codes) -> None:
     """Say which run was the first with the new code, or that none has been yet.
 
     A merge is not a release: until an image is built or a clone is pulled, runs go on with the old code. The
@@ -259,10 +264,12 @@ def first_runs(changes: list[dict[str, Any]], traces: list[dict[str, Any]], code
 
 
 def _first_use(
-    spans: list[tuple[float, str, str | None]], landed: float, codes: tuple[str | None, str | None] | None
+    spans: list[tuple[float, str, str | None]],
+    landed: float,
+    codes: tuple[str | None, str | None, str] | None,
 ) -> tuple[tuple[float, str, str | None] | None, bool]:
     after = [s for s in spans if s[0] >= landed]
-    if codes and codes[1] and codes[0] != codes[1]:
+    if codes and codes[1]:
         if exact := next((s for s in after if s[2] == codes[1]), None):
             return exact, True
         if any(s[2] == codes[0] for s in after[-1:]):
@@ -279,6 +286,11 @@ def _listed(value: str | list[str] | None) -> list[str]:
 
 def reach(graph: Graph, start: dict[str, list[str]]) -> list[str]:
     """The tables whose data depends on these columns, or on the rows (`*`), of these tables."""
+    return list(dict.fromkeys(at for at, _ in cells(graph, start)))
+
+
+def cells(graph: Graph, start: dict[str, list[str]]) -> dict[tuple[str, str], int]:
+    """The columns that depend on these, or on the rows (`*`), and how many tables away each is."""
     after: dict[str, list[str]] = defaultdict(list)
     for source, target in graph.edges:
         after[source].append(target)
@@ -287,11 +299,11 @@ def reach(graph: Graph, start: dict[str, list[str]]) -> list[str]:
         uses[table, column].add((to, name))
     known = {to for _, _, to, *_ in graph.column_edges}
     queue = [(at, column) for at, columns in start.items() for column in columns]
-    seen = dict.fromkeys(queue)
+    seen = dict.fromkeys(queue, 0)
     for at, column in queue:
         found = {(child, ROWS) for child in after[at] if column == ROWS or child not in known}
         for cell in sorted(found | (uses[at, column] if column != ROWS else set())):
             if cell not in seen:
-                seen[cell] = None
+                seen[cell] = seen[at, column] + 1
                 queue.append(cell)
-    return list(dict.fromkeys(at for at, _ in queue))
+    return seen

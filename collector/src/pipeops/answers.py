@@ -15,10 +15,12 @@ from .graph import Graph, iso
 from .late import Late, find_late
 from .problems import Failure, Problem, Spell, find_problems
 from .replay import NEVER, Part, Step
+from .suspects import Suspects
 
 SMALL = 0.03  # Parts of the slow path below this share of the run are folded together.
 MOST_PARTS = 12
 MOST_CHANGES = 8
+MOST_SUSPECTS = 5
 QUOTE = 300
 
 SAID = {  # With the table where it began, and without one.
@@ -46,12 +48,14 @@ TESTS = {  # What dbt's own tests say, by the start of their names, when the col
 }
 
 
-def add_answers(traces: list[dict[str, Any]], graph: Graph, now: datetime) -> dict[str, list[dict[str, Any]]]:
+def add_answers(
+    traces: list[dict[str, Any]], graph: Graph, now: datetime, suspects: Suspects | None = None
+) -> dict[str, list[dict[str, Any]]]:
     """Put `analysis` in every run and its first cause in the summary.
 
     Returns what the runs say together: the `problems`, and what will probably be `late`.
     """
-    analysis = Analysis(traces, graph, now.timestamp())
+    analysis = Analysis(traces, graph, now.timestamp(), suspects)
     failures: list[Failure] = []
     for trace in traces:
         run = analysis.night.roots[trace["summary"]["id"]]
@@ -108,7 +112,12 @@ def _cause(analysis: Analysis, run: Step, cause: Cause) -> dict[str, Any]:
         **where,
         "kind": cause.kind,
         **_why(analysis.graph, cause),
+        **_suspects(cause),
     }
+
+
+def _suspects(cause: Cause) -> dict[str, list[str]]:
+    return {"changes": cause.changes[:MOST_SUSPECTS]} if cause.changes else {}
 
 
 def _why(graph: Graph, cause: Cause) -> dict[str, str]:
@@ -155,7 +164,7 @@ def _problem(analysis: Analysis, problem: Problem) -> dict[str, Any]:
         "id": problem.id, "kind": problem.kind, "sure": last.cause.sure, "text": text,
         "trace": said.trace, "span": said.span["id"],
         "began": list(dict.fromkeys(f.cause.node for f in latest.failures if f.cause.node)),
-        "failed": list(failed), "held_up": list(held),
+        "failed": list(failed), "held_up": list(held), **_suspects(latest.failures[0].cause),
         "times": [_time(spell) for spell in problem.spells],
     }  # fmt: skip
 
