@@ -8,19 +8,20 @@ after an hour.
 import hashlib
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from . import keys
 from .files import documents
+from .graph import parse_time
 
 Span = dict[str, Any]
 LABEL_LENGTH = 63
 
 
-def collect(files: list[Path], known: Iterable[str]) -> dict[str, Span]:
-    """`known` are the keys of the tasks that ran. A label holds a shortened form of a run's name."""
+def collect(files: list[Path], known: dict[str, Span]) -> dict[str, Span]:
+    """`known` holds the tasks that ran, by key. A label has a shortened form of a run's name."""
     tasks = {}
     for key in known:
         if found := keys.TASK.fullmatch(key):
@@ -38,7 +39,7 @@ def collect(files: list[Path], known: Iterable[str]) -> dict[str, Span]:
         labels = pod["metadata"].get("labels", {})
         about = (*(labels.get(k) for k in ("dag_id", "run_id", "task_id")), labels.get("map_index", "-1"))
         if task := tasks.get((*about, labels.get("try_number"))):
-            spans |= _pod(pod, events[name], task)
+            spans |= _pod(pod, events[name], task) | _wrap_up(keys.pod(name), pod, known[task])
     return spans
 
 
@@ -108,6 +109,18 @@ def _pod(pod: dict[str, Any], events: dict[str, dict[str, Any]], task: str) -> d
     wait("start container", (pulled if pulling else None) or placed, begun)
     spans[key]["attributes"] = {k: v for k, v in spans[key]["attributes"].items() if v}
     return spans
+
+
+def _wrap_up(key: str, pod: dict[str, Any], task: Span) -> dict[str, Span]:
+    """Airflow asks every few seconds how a pod is doing, so its task ends well after the pod's work."""
+    begun, end = _container(pod).get("state", {}).get("terminated", {}).get("finishedAt"), task.get("end")
+    if not begun or not end or (parse_time(end) - parse_time(begun)).total_seconds() < 1:
+        return {}  # Kubernetes counts in whole seconds.
+    at = f"{key}/wrap up"
+    return {at: {
+        "key": at, "parent": task["key"], "name": "wrap up the pod", "kind": "wait", "tool": "airflow",
+        "status": "ok", "start": begun, "end": end, "seen_by": ["kubernetes"],
+    }}  # fmt: skip
 
 
 def _when(event: dict[str, Any] | None) -> str | None:

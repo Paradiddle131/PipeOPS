@@ -20,7 +20,12 @@
         "platform": { "type": "string" },
         "generated_at": { "$ref": "#/$defs/time" },
         "audience": { "enum": ["public", "internal", "confidential", "secret"] },
-        "traces": { "type": "array", "items": { "$ref": "#/$defs/summary" }, "description": "Newest first" }
+        "traces": { "type": "array", "items": { "$ref": "#/$defs/summary" }, "description": "Newest first" },
+        "late": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/late" },
+          "description": "What will probably not be there at its usual time, the first one due in front. Only pipelines with three good runs at regular times are watched: a table that is not listed may still be late"
+        }
       },
       "required": ["schema_version", "platform", "generated_at", "audience", "traces"],
       "additionalProperties": false
@@ -164,6 +169,22 @@
         "slow_path": { "type": "array", "items": { "$ref": "#/$defs/part" }, "description": "What decided how long the run took. The parts follow each other and cover all of it" },
         "changes": { "type": "array", "items": { "$ref": "#/$defs/change" }, "description": "What was not as usual, the most costly first" }
       },
+      "additionalProperties": false
+    },
+    "late": {
+      "type": "object",
+      "properties": {
+        "node": { "$ref": "#/$defs/node", "description": "A table, or a dashboard or file that shows it" },
+        "usual": { "$ref": "#/$defs/time", "description": "When it usually lands" },
+        "expected": { "$ref": "#/$defs/time", "description": "Missing when it will not come until someone does something" },
+        "earliest": { "$ref": "#/$defs/time" },
+        "latest": { "$ref": "#/$defs/time" },
+        "trace": { "$ref": "#/$defs/trace_id", "description": "The run that holds it up, if it started" },
+        "span": { "$ref": "#/$defs/span_id", "description": "The step that holds it up" },
+        "sure": { "enum": ["known", "likely", "guess"], "description": "known: it is late already, or what it needs failed" },
+        "text": { "type": "string", "description": "What holds it up" }
+      },
+      "required": ["node", "usual", "sure", "text"],
       "additionalProperties": false
     },
     "seconds": { "type": "number", "minimum": 0 },

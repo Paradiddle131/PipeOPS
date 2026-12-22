@@ -133,7 +133,8 @@ def test_what_a_killed_pod_had_sent_is_found_inside_it(trace, tmp_path):
     spans = by_name(trace, [file])
     assert (spans["orders"]["above"], spans["pod"]["above"]) == ("pod", "build")
     assert (spans["pod"]["status"], spans["pod"]["status_reason"]) == ("failed", "OOMKilled, exit code 137")
-    assert [spans[k]["start"][17:19] for k in ("find a node", "start container")] == ["03", "04"]
+    waits = ("find a node", "start container", "wrap up the pod")
+    assert [spans[k]["start"][17:19] for k in waits] == ["03", "04", "27"]
 
 
 def test_a_service_talking_to_itself_is_not_a_run(trace):
@@ -161,3 +162,11 @@ FILLED = f'create table {NEW} (n int); insert into {NEW} select 1 from "db"."raw
 )
 def test_a_statement_in_a_few_words(statement, name, reads, writes):
     assert sql.describe(statement, "db") == (name, reads, writes)
+
+
+def test_a_run_that_has_not_ended_still_holds_its_tasks(trace):
+    trace.task("load", 1, 10, "e" * 16)
+    trace.task("build", 11, 20, "e" * 16)
+    spans = by_name(trace)
+    assert (spans["shop"]["status"], spans["shop"]["end"]) == ("unknown", None)
+    assert spans["load"]["above"] == spans["build"]["above"] == "shop"
