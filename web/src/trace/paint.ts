@@ -5,7 +5,7 @@ import type { Status, Tile } from '../graph/types.ts';
 import { fits, LEAST, PAD, triesOf, type Bar, type Frame, type Piece, type TimePicture } from './timeline.ts';
 import type { Run, State, Visit } from './types.ts';
 import { took } from './words.ts';
-import { paintWall } from './wall.ts';
+import { lost, paintWall } from './wall.ts';
 
 /** One run shown on the map, up to a moment when someone drags through it. */
 export interface OnMap {
@@ -168,6 +168,9 @@ function frame(pen: Pen, { span, y, height }: Frame, x: (ms: number) => number) 
   pen.beginPath();
   pen.roundRect(left, y, Math.max(right - left, 24), height, 14);
   pen.fill();
+  const tries = triesOf(span!);
+  for (const t of tries.slice(0, -1))
+    if (t.status === 'failed') lost(pen, x(t.start!), y, Math.max(x(t.end!) - x(t.start!), 6), 6);
 }
 
 function title(

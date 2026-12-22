@@ -13,7 +13,7 @@ interface Props {
   scale?: () => number;
   className: string;
   style?: React.CSSProperties;
-  onTo: (size: number) => void;
+  onTo: (size: number, byKey: boolean) => void;
   /** Two presses. */
   onReset: () => void;
 }
@@ -23,7 +23,7 @@ export function Grip(props: Props) {
   const { name, tip, axis, at, range, scale = () => 1, className, style, onTo, onReset } = props;
   const held = useRef({ px: 0, at, scale: 1 });
   const [least, most] = range;
-  const to = (size: number) => onTo(Math.max(least, Math.min(most, size)));
+  const to = (size: number, byKey = false) => onTo(Math.max(least, Math.min(most, size)), byKey);
   const of = (e: React.PointerEvent) => (axis === 'x' ? e.clientX : e.clientY);
   const keys: Record<string, number> =
     axis === 'x' ? { ArrowLeft: -1, ArrowRight: 1 } : { ArrowUp: -1, ArrowDown: 1 };
@@ -53,7 +53,7 @@ export function Grip(props: Props) {
           if (!way) return;
           e.preventDefault();
           e.stopPropagation();
-          to(at + (way * 56) / scale());
+          to(at + (way * 56) / scale(), true);
         }}
       />
     </Hint>

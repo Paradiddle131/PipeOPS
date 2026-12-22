@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { Fragment, useMemo } from 'react';
 import { STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
@@ -8,6 +9,9 @@ interface Props {
   tiles: Tile[];
   chosen: ReadonlySet<Status>;
   onChange: (chosen: Set<Status>) => void;
+  /** The selected table, and a way to the next one in a state. */
+  at: string | null;
+  onGo: (key: string) => void;
 }
 
 const MEANS: Record<Status, string> = {
@@ -20,7 +24,7 @@ const MEANS: Record<Status, string> = {
 const NAMED = 4;
 
 /** How many tables are in each state. A press brings those to the front and dims everything else. */
-export function Health({ tiles, chosen, onChange }: Props) {
+export function Health({ tiles, chosen, onChange, at, onGo }: Props) {
   const by = useMemo(() => {
     const lists = new Map<Status, Tile[]>(STATUSES.map((s) => [s, []]));
     for (const t of tiles) lists.get(t.status)!.push(t);
@@ -33,40 +37,63 @@ export function Health({ tiles, chosen, onChange }: Props) {
         const Icon = STATUS_ICON[s];
         const list = by.get(s)!;
         const count = list.length.toLocaleString('en');
+        const now = list.findIndex((t) => t.key === at);
+        const next = list[(now + 1) % list.length];
         return (
-          <Hint
-            key={s}
-            tip={
-              <>
-                <b>
-                  {count} {STATUS_LABEL[s].toLowerCase()}
-                </b>
-                <span>{MEANS[s]}</span>
-                {list.slice(0, NAMED).map((t) => (
-                  <span className="state" key={t.key}>
-                    <TileIcon tile={t} size={20} />
-                    {t.name}
-                  </span>
-                ))}
-                {list.length > NAMED && <span>and {(list.length - NAMED).toLocaleString('en')} more</span>}
-                <small>{chosen.has(s) ? 'Press to show everything' : 'Press to show only these'}</small>
-              </>
-            }
-          >
-            <button
-              className={`pill ${s}`}
-              aria-pressed={chosen.has(s)}
-              aria-label={`${count} ${STATUS_LABEL[s]}`}
-              onClick={() => {
-                const next = new Set(chosen);
-                if (!next.delete(s)) next.add(s);
-                onChange(next);
-              }}
+          <Fragment key={s}>
+            <Hint
+              tip={
+                <>
+                  <b>
+                    {count} {STATUS_LABEL[s].toLowerCase()}
+                  </b>
+                  <span>{MEANS[s]}</span>
+                  {list.slice(0, NAMED).map((t) => (
+                    <span className="state" key={t.key}>
+                      <TileIcon tile={t} size={20} />
+                      {t.name}
+                    </span>
+                  ))}
+                  {list.length > NAMED && <span>and {(list.length - NAMED).toLocaleString('en')} more</span>}
+                  <small>{chosen.has(s) ? 'Press to show everything' : 'Press to show only these'}</small>
+                </>
+              }
             >
-              <Icon size={17} />
-              {count}
-            </button>
-          </Hint>
+              <button
+                className={`pill ${s}`}
+                aria-pressed={chosen.has(s)}
+                aria-label={`${count} ${STATUS_LABEL[s]}`}
+                onClick={() => {
+                  const next = new Set(chosen);
+                  if (!next.delete(s)) next.add(s);
+                  onChange(next);
+                }}
+              >
+                <Icon size={17} />
+                {count}
+              </button>
+            </Hint>
+            {chosen.has(s) && next.key !== at && (
+              <Hint
+                tip={
+                  <>
+                    <b>{next.name}</b>
+                    <small>
+                      Press to go there, {((now + 1) % list.length) + 1} of {count}
+                    </small>
+                  </>
+                }
+              >
+                <button
+                  className="pill square"
+                  aria-label={`Next ${STATUS_LABEL[s].toLowerCase()} table`}
+                  onClick={() => onGo(next.key)}
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </Hint>
+            )}
+          </Fragment>
         );
       })}
     </div>

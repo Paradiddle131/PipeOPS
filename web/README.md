@@ -15,6 +15,6 @@ Shows a `graph.json` from the [collector](../collector) as one map.
 - `src/columns/`: one column, or one number, back to its source. `path.ts` turns either into a view.
 - `src/panels/`: everything on top of the map. Every control sits in a `Hint`, which says more on hover, focus or a long press.
 - `src/design/`: colours and shapes. Change those to try another look.
-- `src/address.ts`: the view is in the address, for example `#graph=corner-shop&table=<id>&follow=1`.
+- `src/address.ts`: the view is in the address, for example `#graph=corner-shop&table=<id>&follow=<id>`.
 
 **Checks:** `npm run check`, `npm test`, `npm run build`, `npm run e2e`. Browser tests read what is painted from `window.lineage.scene`.

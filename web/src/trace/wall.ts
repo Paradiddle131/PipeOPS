@@ -42,6 +42,12 @@ export function paintWall(
   pen.globalAlpha = 1;
 }
 
+/** A red upper edge: a try that failed, after which it was tried again. */
+export function lost(pen: Pen, x: number, y: number, width: number, height: number) {
+  pen.fillStyle = look.FAILED;
+  pen.fillRect(x, y, width, height);
+}
+
 /** Tasks lie behind their tables. One is red when it failed and none of its tables did. */
 function paintSteps(
   pen: Pen,
@@ -56,7 +62,8 @@ function paintSteps(
   const row = Math.min(height / rows, height / 2);
   const top = (height - row * rows) / 2;
   for (const [s, r] of at as [Step, number][]) {
-    const told = failed.some((v) => v.start! >= s.start! && v.end! <= s.end!);
+    const again = steps.some((o) => o.name === s.name && o.start! >= s.end! && o !== s);
+    const told = again || failed.some((v) => v.start! >= s.start! && v.end! <= s.end!);
     pen.globalAlpha = head !== null && s.start! > head ? 0.3 : 1;
     const red = s.status === 'failed' && !told;
     pen.fillStyle = s.waits
@@ -64,7 +71,9 @@ function paintSteps(
       : red
         ? look.FAILED
         : look.mix(look.GROUND, look.DRY, 0.6);
-    pen.fillRect(x(s.start!), top + r * row, Math.max(1.5, x(s.end!) - x(s.start!) - 1), row - 1);
+    const [left, wide] = [x(s.start!), Math.max(1.5, x(s.end!) - x(s.start!) - 1)];
+    pen.fillRect(left, top + r * row, wide, row - 1);
+    if (again && s.status === 'failed') lost(pen, left, top + r * row, wide, 3);
   }
   pen.globalAlpha = 1;
 }

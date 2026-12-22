@@ -1,16 +1,23 @@
 import { ChevronRight } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Stage } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import { plural } from '../panels/Tips.tsx';
 import { lineOf, stack } from './timeline.ts';
 import type { Run } from './types.ts';
-import { about, SURE, when } from './words.ts';
+import { about, RAN, SURE, took, whenShort } from './words.ts';
 import { Wall } from './Wall.tsx';
 
+/** What was open and how far down it was. */
+export interface Left {
+  open?: ReadonlyMap<string, number>;
+  scroll: number;
+}
 interface Props {
   runs: Run[];
+  /** Written here, so that the way back leads to the same place. */
+  kept: Left;
   stageOf: (node: string) => Stage | undefined;
   /** How many runs of one pipeline fit next to each other. */
   slots: number;
@@ -21,7 +28,7 @@ interface Props {
 const OPEN = 12;
 
 /** Every pipeline with its last runs, newest first. Each run is a picture of itself, on one scale per pipeline. */
-export function Runs({ runs, stageOf, slots, onRun }: Props) {
+export function Runs({ runs, kept, stageOf, slots, onRun }: Props) {
   const pipelines = useMemo(() => {
     const by = new Map<string, Run[]>();
     for (const r of runs) by.set(r.name, [...(by.get(r.name) ?? []), r]);
@@ -30,13 +37,15 @@ export function Runs({ runs, stageOf, slots, onRun }: Props) {
   }, [runs]);
   /** Pipelines whose pictures are large, and how many of them are shown. */
   const [open, setOpen] = useState<ReadonlyMap<string, number>>(
-    () => new Map(pipelines.length === 1 ? [[pipelines[0][0], OPEN]] : []),
+    () => kept.open ?? new Map(pipelines.length === 1 ? [[pipelines[0][0], OPEN]] : []),
   );
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => void (list.current!.scrollTop = kept.scroll), []);
   const show = (name: string, count: number) => {
     const next = new Map(open);
     if (count) next.set(name, count);
     else next.delete(name);
-    setOpen(next);
+    setOpen((kept.open = next));
   };
   const [Failed, Waiting] = [STATUS_ICON.failed, STATUS_ICON.blocked];
   // with few pipelines there is room for larger pictures
@@ -44,7 +53,13 @@ export function Runs({ runs, stageOf, slots, onRun }: Props) {
   const across = Math.min(slots, most);
   const high = Math.max(26, Math.min(most > 3 ? 64 : 140, (innerHeight - 150) / pipelines.length - 62));
   return (
-    <div className="runs-map" role="region" aria-label="Runs">
+    <div
+      className="runs-map"
+      role="region"
+      aria-label="Runs"
+      ref={list}
+      onScroll={(e) => void (kept.scroll = e.currentTarget.scrollTop)}
+    >
       {pipelines.map(([name, list]) => {
         const count = open.get(name);
         const fit = count ?? slots;
@@ -58,7 +73,9 @@ export function Runs({ runs, stageOf, slots, onRun }: Props) {
           '--high': `${Math.max(70, Math.min(130, rows * 44))}px`,
         };
         const small = { '--slots': across, '--high': `${high}px` };
-        const failed = list.filter((r) => r.status === 'failed').length;
+        const failures = (some: Run[]) => some.filter((r) => r.status === 'failed').length;
+        const failed = failures(list);
+        const hidden = failures(list.slice(shown.length));
         return (
           <div className="pipeline" key={name} style={(count ? large : small) as React.CSSProperties}>
             <Hint
@@ -97,23 +114,31 @@ export function Runs({ runs, stageOf, slots, onRun }: Props) {
                     </>
                   }
                 >
-                  <button
-                    className={`run ${r.status}`}
-                    onClick={() => onRun(r.id)}
-                    aria-label={`${r.name}, ${about(r)}`}
-                  >
+                  <button className={`run ${r.status}`} onClick={() => onRun(r.id)}>
                     <Wall run={r} stageOf={stageOf} span={longest} />
+                    <span className="unseen">
+                      {r.name}, {RAN[r.status]}
+                    </span>
                     <span>
                       {r.status === 'failed' && <Failed size={14} />}
                       {(r.status === 'queued' || r.status === 'running') && <Waiting size={14} />}
-                      {when(r)}
+                      {whenShort(r)}
+                      {count && <em>{took(r.end - r.start)}</em>}
                     </span>
+                    {count && r.cause && <span className="cause">{r.cause.text}</span>}
                   </button>
                 </Hint>
               ))}
               {shown.length < list.length && (
                 <button className="run rest" onClick={() => show(name, fit + OPEN)}>
                   +{list.length - shown.length} more
+                  {hidden > 0 && (
+                    <span className="red">
+                      <Failed size={14} />
+                      {hidden}
+                      <span className="unseen">failed</span>
+                    </span>
+                  )}
                 </button>
               )}
             </div>

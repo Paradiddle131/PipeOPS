@@ -5,7 +5,7 @@ import { runView } from '../../src/graph/views.ts';
 import { readRuns, readTrace } from '../../src/trace/load.ts';
 import { stack, timeline, walkAlong } from '../../src/trace/timeline.ts';
 import type { ListFile, SpanFile, TraceFile } from '../../src/trace/types.ts';
-import { unusual } from '../../src/trace/words.ts';
+import { gist, unusual } from '../../src/trace/words.ts';
 import { example, graph } from './helpers.ts';
 
 const SCREENS = { desktop: { width: 1392, height: 668 }, phone: { width: 374, height: 528 } };
@@ -235,4 +235,18 @@ test('a retry says why its first tries failed', () => {
   expect(unusual({ span: 'a', what: 'retry', usual: 1, now: 3, text, sure: 'likely' })).toBe(
     'Took 3 tries, usually 1. Likely: time_spine does not exist',
   );
+});
+
+test('a long error is cut to what matters in it', () => {
+  const pool =
+    "HTTPSConnectionPool(host='files.example', port=443): Max retries exceeded with url: /a.parquet";
+  const inner =
+    "HTTPSConnection(host='files.example', port=443): Failed to resolve 'files.example' (Name not known)";
+  expect(gist(`${pool} (Caused by NameResolutionError("${inner}"))`)).toBe(
+    "Failed to resolve 'files.example' (Name not known)",
+  );
+  expect(
+    gist('Database Error in model orders (models/orders.sql)\n  column "status" does not exist\n  LINE 13:'),
+  ).toBe('column "status" does not exist');
+  expect(gist('The disk is full')).toBe('The disk is full');
 });

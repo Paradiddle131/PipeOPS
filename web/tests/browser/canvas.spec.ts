@@ -348,6 +348,48 @@ test('the state filter counts what it shows', async ({ page }) => {
   expect(await page.evaluate(() => window.lineage!.scene.hits!.size)).toBeGreaterThan(0);
 });
 
+test('one failed table after another, each with its path', async ({ page }) => {
+  await open(page, '#graph=made-up-700');
+  await page.getByRole('button', { name: /Failed$/ }).click();
+  const next = page.getByRole('button', { name: 'Next failed table' });
+  const seen: (string | null)[] = [];
+  for (let i = 0; i < 4; i++) {
+    await next.click();
+    await expect.poll(async () => (await look(page)).selected).not.toBe(seen.at(-1) ?? null);
+    seen.push((await look(page)).selected);
+    expect(await page.evaluate(() => window.lineage!.scene.lit!.size)).toBeGreaterThan(1);
+  }
+  expect(new Set(seen).size).toBe(3);
+  expect(seen[3]).toBe(seen[0]);
+});
+
+test('Escape closes a card, also while a button says more about itself', async ({ page }) => {
+  await open(page, '#graph=pplk8s&table=warehouse.silver.orders');
+  await page.getByRole('button', { name: 'Fit everything' }).hover();
+  await expect(page.locator('.tip')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card')).toHaveCount(0);
+});
+
+test('a card leaves room for the map, and gives back what it took', async ({ page }) => {
+  await open(page, '#graph=made-up-700&table=sales.intermediate.quotes');
+  const edge = page.getByRole('separator', { name: 'Width of the card' });
+  const width = async () => (await page.locator('.card').boundingBox())!.width;
+  const before = (await look(page)).x;
+  for (let i = 0; i < 5; i++) await edge.press('ArrowLeft');
+  await expect.poll(width).toBeCloseTo(586, 0);
+  await expect.poll(async () => (await look(page)).x).toBeLessThan(before - 200);
+  await edge.dblclick();
+  await settle(page);
+  expect((await look(page)).x).toBeCloseTo(before, 0);
+  // a smaller window gets a smaller card, and the size someone chose is kept
+  for (let i = 0; i < 5; i++) await edge.press('ArrowLeft');
+  await page.setViewportSize({ width: 800, height: 800 });
+  await expect.poll(width).toBeCloseTo(380, 0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(width).toBeCloseTo(586, 0);
+});
+
 test('the bare link opens the first platform', async ({ page }) => {
   await open(page, '');
   await expect.poll(async () => (await look(page)).count).toBeGreaterThan(0);
@@ -474,6 +516,8 @@ test('a layer drags wider, and two presses fit its names', async ({ page }) => {
   await expect.poll(async () => (await box(layer)).width).toBeCloseTo(was.layer.width + 60, 0);
   await edge.dblclick();
   await expect.poll(async () => (await box(layer)).width).toBeLessThan(was.layer.width + 40);
+  await page.getByRole('button', { name: 'Fit everything' }).dblclick();
+  await expect.poll(async () => (await box(layer)).width).toBeCloseTo(was.layer.width, 0);
 });
 
 test('a wider card shows what is before and after, and stays that wide', async ({ page }) => {

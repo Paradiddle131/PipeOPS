@@ -6,6 +6,12 @@ import { Grip } from '../panels/Grip.tsx';
 /** How much of the height the map gets, and how far that can go. */
 export const EVEN = 0.46;
 const [LEAST, MOST] = [0.28, 0.7];
+/** The other half has to be worth looking at, in pixels. */
+const HALF = 170;
+const mostIn = (end: number, high: number) => Math.max(LEAST, Math.min(MOST, (end - HALF) / high));
+/** The share someone chose, as far as this window has room for it. */
+export const shareIn = (wished: number, end: number, high: number) =>
+  Math.max(LEAST, Math.min(mostIn(end, high), wished));
 /** Under the buttons at the top. */
 const START = 60;
 
@@ -14,13 +20,14 @@ interface Props {
   share: number;
   /** Where the lower edge of the map is without a half below it. */
   end: number;
+  /** What a card covers on the right. */
+  right: number;
   onShare: (as: As, share: number) => void;
 }
 
 /** Between the map of a run and its time. At either end one of them has all of the screen. */
-export function Divider({ as, share, end, onShare }: Props) {
-  // what is left for the other half has to be worth looking at
-  const most = Math.min(MOST, (end - 170) / innerHeight);
+export function Divider({ as, share, end, right, onShare }: Props) {
+  const most = mostIn(end, innerHeight);
   const at = as === 'map' ? end : as === 'time' ? START : share * innerHeight;
   return (
     <Grip
@@ -36,11 +43,17 @@ export function Divider({ as, share, end, onShare }: Props) {
       className={as === 'both' ? 'divider' : 'divider end'}
       at={at}
       range={[START, end]}
-      style={{ top: at }}
-      onTo={(px) => {
+      style={as === 'both' ? { top: at, right } : { top: at }}
+      onTo={(px, byKey) => {
+        if (px === at) return;
         const next = px / innerHeight;
-        const way = px < innerHeight * LEAST * 0.5 ? 'time' : px > end - 48 && next > most ? 'map' : 'both';
-        onShare(way, Math.max(LEAST, Math.min(most, next)));
+        // a key goes on from the last size there is, and a pointer has to go nearly all the way
+        const [low, high] = byKey
+          ? as === 'both'
+            ? [share > LEAST ? 0 : LEAST, share < most ? 1 : most]
+            : [0, 1]
+          : [LEAST / 2, Math.max(most, (end - 48) / innerHeight)];
+        onShare(next < low ? 'time' : next > high ? 'map' : 'both', shareIn(next, end, innerHeight));
       }}
       onReset={() => onShare('both', EVEN)}
     />
