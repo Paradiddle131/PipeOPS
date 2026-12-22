@@ -19,13 +19,14 @@ from . import (
     openlineage,
     otel,
     reads,
+    record,
     status,
     traces,
     values,
     warehouse,
 )
 from .answers import add_answers
-from .audience import for_audience, traces_for_audience
+from .audience import above_clearance, for_audience, traces_for_audience
 from .config import Config
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
 from .merge import merge
@@ -98,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     save.add_argument("url", help="signs in with AIRFLOW_TOKEN, or AIRFLOW_USERNAME and AIRFLOW_PASSWORD")
     save.add_argument("--days", type=int, default=7)
     save.add_argument("--out", type=Path, default=Path("airflow.json"))
+    _add_log(commands.add_parser("log", help="show what was given to whom, and whether the record is whole"))
     args = parser.parse_args(argv)
     if args.command == "airflow":
         since = datetime.now(UTC) - timedelta(days=args.days)
@@ -106,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{args.out}: {len(saved['dag_runs'])} runs, {len(saved['task_instances'])} tasks")
         return 0
     try:
-        return _collect(args) if args.command == "collect" else _value(args)
+        return {"collect": _collect, "value": _value, "log": _log}[args.command](args)
     except (ConfigError, FileNotFoundError, CannotAsk) as error:
         print(f"pipeops: {error}", file=sys.stderr)
         return 1
@@ -123,6 +125,16 @@ def _add_inputs(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--pods", type=Path, nargs="*", default=[], help="pods and events, from kubectl")
     parser.add_argument("--config", type=Path, help="pipeops.yml")
     parser.add_argument("--out", type=Path, default=Path("graph.json"))
+    _add_log(parser)
+
+
+def _add_log(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--log",
+        type=Path,
+        default=Path(os.environ.get("PIPEOPS_LOG") or "pipeops.log.jsonl"),
+        help="record of what was given to whom (default: $PIPEOPS_LOG, or here). Not to be published",
+    )
 
 
 def _pair(text: str) -> tuple[str, str]:
@@ -156,6 +168,16 @@ def _collect(args: argparse.Namespace) -> int:
     write_traces(args.out.with_suffix(""), runs_shown, late, args.platform, now, args.audience)
     access = {"given": reads.given(full), **reads.collect(args.queries, full, project, _accounts(args))}
     write_access(args.out.with_suffix(""), access, args.platform, now, args.audience)
+    given = {"platform": args.platform, "audience": args.audience, "file": str(args.out)}
+    withheld = len(above_clearance(full, args.audience))
+    record.add(
+        args.log,
+        "collect",
+        **given,
+        sha256=record.fingerprint(args.out),
+        tables=len(graph.nodes),
+        cut=withheld,
+    )
     by_status = ", ".join(f"{count} {state}" for state, count in sorted(doc["counts"]["by_status"].items()))
     print(f"{args.out}: {doc['counts']['nodes']} nodes, {doc['counts']['edges']} links ({by_status})")
     print(f"{args.out.with_suffix('')}/: {len(runs_shown)} runs")
@@ -180,8 +202,22 @@ def _value(args: argparse.Namespace) -> int:
     trail = values.Trail(project, full, warehouse.connect(url), audience, runs, args.repo)
     found = trail.follow(args.table, args.column, dict(args.row))
     path = write_value(args.out.with_suffix(""), found, platform, now, audience)
+    asked = {k: v for k, v in found["asked"].items() if k in ("table", "column", "through")}
+    record.add(args.log, "value", platform=platform, audience=audience, file=str(path), **asked)
     print(f"{path}: {found['asked'].get('value', 'the row')}, followed through {len(found['steps'])} steps")
     return 0
+
+
+def _log(args: argparse.Namespace) -> int:
+    entries, broken = record.read(args.log)
+    for e in entries:
+        what = (
+            f"{e['table']} {e['column']}" if e["did"] == "value" else f"{e['tables']} tables, {e['cut']} cut"
+        )
+        print(f"{e['at']}  {e['who']}  {e['did']}  {e['platform']} for {e['audience']}: {what}  {e['file']}")
+    if broken:
+        print(f"pipeops: line {broken} of {args.log} was changed, or one before it is gone", file=sys.stderr)
+    return 1 if broken else 0
 
 
 if __name__ == "__main__":

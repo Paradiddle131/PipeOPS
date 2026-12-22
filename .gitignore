@@ -5,3 +5,4 @@ __pycache__/
 node_modules/
 dist/
 /graph*.json
+pipeops.log.jsonl
