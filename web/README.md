@@ -5,7 +5,7 @@ Shows a `graph.json` from the [collector](../collector) as one map of the platfo
     npm ci
     npm run dev
 
-**Your own platform:** put the file in `public/graphs/` and add it to `public/graphs/index.json`, with `"runs": true` if its traces are in the folder next to it. The two larger examples and their runs are invented by `scripts/`.
+**Your own platform:** put the file in `public/graphs/` and add it to `public/graphs/index.json`, with `"runs"`, `"columns"` and `"values"` set to `true` for what is in the folder next to it. The two larger examples and their runs are invented by `scripts/`.
 
 **Where things are**
 

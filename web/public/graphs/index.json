@@ -1,6 +1,6 @@
 [
-  { "id": "pplk8s", "name": "pplk8s", "runs": true },
+  { "id": "pplk8s", "name": "pplk8s", "runs": true, "columns": true, "values": true },
   { "id": "made-up-130", "name": "130 tables", "runs": true },
-  { "id": "corner-shop", "name": "Corner shop" },
+  { "id": "corner-shop", "name": "Corner shop", "columns": true },
   { "id": "made-up-700", "name": "700 tables", "runs": true }
 ]
