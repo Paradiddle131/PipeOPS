@@ -115,6 +115,7 @@ def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
             "data_from": run.get("data_interval_start"),
             "data_to": run.get("data_interval_end"),
             "trigger": {"kind": started_by},
+            "attributes": {"airflow.dag_run.run_id": run["run_id"]},
             "started_by": [
                 keys.airflow_task(
                     keys.airflow_run(e["source_dag_id"], e["source_run_id"]), e["source_task_id"], None, None

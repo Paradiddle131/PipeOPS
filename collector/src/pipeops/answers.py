@@ -3,11 +3,12 @@
 It works on what the audience may see, so nothing it says can give away more than that.
 """
 
+from collections import defaultdict
 from datetime import datetime
 from statistics import median
 from typing import Any
 
-from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root
+from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root, tries
 from .graph import Graph, iso
 from .late import Late, find_late
 from .replay import NEVER, Part, Step
@@ -60,7 +61,9 @@ def _answers(analysis: Analysis, run: Step) -> dict[str, Any]:
         held = dict.fromkeys(at for c in causes for at in analysis.held_up(c))
         out["held_up"] = list(held)
     if run.seconds:
-        out["slow_path"] = [_part(run, *p) for p in folded(analysis.night.slow_path(run))]
+        path = analysis.night.slow_path(run)
+        out["spent"] = spent(path)
+        out["slow_path"] = [_part(run, *p) for p in folded(path)]
         out["changes"] = [_change(run, c) for c in analysis.changes(run)[:MOST_CHANGES]]
     return {k: v for k, v in out.items() if v not in ([], None)}
 
@@ -107,6 +110,38 @@ def sentence(graph: Graph, cause: Cause) -> str:
         column=cause.column,
         missing=cause.missing or "A column",
     )
+
+
+def spent(path: list[Part]) -> list[dict[str, Any]]:
+    """What the time of a run went to, the most first. Together it is the length of the run."""
+    seconds: dict[str, float] = defaultdict(float)
+    for part in path:
+        seconds[use(part)] += part.end - part.start
+    most_first = sorted(seconds.items(), key=lambda x: -x[1])
+    return [{"what": what, "seconds": round(s, 2)} for what, s in most_first if s >= 0.005]
+
+
+def use(part: Part) -> str:
+    """What a stretch of the slow path went to, from the span it belongs to and what that is part of."""
+    outer = around(part.step)
+    kinds = {s.span["kind"] for s in outer}
+    if any(t[0].start <= part.start < (t[-1].start or 0) for s in outer if len(t := tries(s)) > 1):
+        return "retry"
+    if part.why == "queue":
+        return "queue"
+    if part.step.span["kind"] == "wait":
+        return "start" if kinds & {"pod", "command"} else "event"
+    if "test" in kinds:
+        return "test"
+    if kinds & {"model", "seed", "snapshot"}:
+        return "build"
+    if kinds & {"load", "delivery"} or any(s.span.get("writes") for s in outer if s.whole):
+        return "load"
+    if kinds == {"pipeline"}:
+        return "schedule"
+    if part.step.ran:
+        return "start" if part.end <= min(c.start for c in part.step.ran) else "stop"
+    return "start" if part.step.span["kind"] == "pod" else "other"
 
 
 def folded(parts: list[Part]) -> list[tuple[Part, int]]:

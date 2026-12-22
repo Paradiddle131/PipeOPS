@@ -1,0 +1,398 @@
+"""Follow one value back to the rows it was made from, table by table, by running each model's SQL again.
+
+`origins.carry` makes the SQL say which rows a value came from. This asks it for the rows that matter, from
+the value down to the raw tables, and adds the run that filled each table and the version of its code. It runs
+only when someone asks for a value: what it writes holds data, not metadata.
+"""
+
+import json
+import re
+import sys
+from collections import defaultdict
+from collections.abc import Iterable
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from sqlglot.errors import SqlglotError
+
+from . import history, origins
+from .audience import above_clearance
+from .columns import Project
+from .graph import CARRIES, ROWS, ConfigError, Graph, find, parse_time
+from .warehouse import Ask, CannotAsk
+
+Cell = dict[str, Any]
+
+SHOWN = 50  # Rows listed behind one value. The largest parts come first.
+FEWEST = 5
+LONGEST_VALUE = 200
+MOST_TEXT = 20_000_000  # Characters of origins the warehouse may send for one value.
+NOT_A_KEY = ("delete+insert", "insert_overwrite", "microbatch")  # Here unique_key names a group of rows.
+KEEPS_ROWS = ("incremental", "snapshot")  # Rows of an earlier run stay, and nothing says which run it was.
+SNAPSHOT_KEEPS = ("dbt_valid_to", "dbt_scd_id")  # dbt works these out from the versions it saw before.
+PERSONAL = re.compile(
+    r"(^|_)(e?mail|phone|mobile|iban|bsn|ssn|passport|birth|birthday|dob|street|address|ip"
+    r"|(first|last|full|family|contact|customer|person|employee)_?name|surname)(_|$)",
+    re.IGNORECASE,
+)
+LOADED = re.compile(r"load|sync|extract|ingest", re.IGNORECASE)
+NUMBER = re.compile(r"int|numeric|decimal|double|float|real|number", re.IGNORECASE)
+
+
+class Trail:
+    """One walk from a value to its sources. `clearance` is that of the people who will read the result."""
+
+    def __init__(
+        self,
+        project: Project,
+        graph: Graph,
+        ask: Ask,
+        clearance: str,
+        traces: Iterable[dict[str, Any]] = (),
+        repo: Path | None = None,
+    ):
+        self.project, self.graph, self.ask, self.repo = project, graph, ask, repo
+        self.above = above_clearance(graph, clearance)
+        self.parents = graph.parents()
+        self.personal = personal_columns(graph)
+        self.order = {at: i for i, at in enumerate(project.items)}  # Parents first.
+        self.writers = _writers(traces)
+        self.known: dict[str, origins.Table] = {}
+        self.built_at: datetime | None = None  # When the table with the value in question was made.
+        self.cells: dict[tuple[str, str, str], Cell] = {}
+        self.steps: dict[tuple[str, str], dict[str, Any]] = {}
+        self.waiting: dict[tuple[str, str], dict[str, Cell]] = defaultdict(dict)
+
+    def follow(self, reference: str, column: str, where: dict[str, str]) -> dict[str, Any]:
+        at, through = self.table(reference, column)
+        self.start(at, column, where)
+        while self.waiting:  # The table built last goes first, so all values that need a row are known.
+            step = max(self.waiting, key=lambda s: self.order.get(s[0], -1))
+            self.explain(*step, self.waiting.pop(step))
+        first = next(iter(self.cells.values()))
+        asked = {"table": at, "column": column, "row": first["row"], "value": first.get("value")}
+        return {
+            "id": uuid4().hex[:16],  # Not made from the row, which could give a hidden name away.
+            "asked": {k: v for k, v in (asked | {"through": through}).items() if v is not None},
+            "steps": list(self.steps.values()),
+        }
+
+    def table(self, reference: str, column: str) -> tuple[str, str | None]:
+        """The table a value is in. A dashboard or a file shows the values of the table it is made from."""
+        at, through = find(reference, set(self.graph.nodes), "pipeops value"), None
+        if at not in self.project.items:
+            through = at
+            made_from = [t for t in self.parents[at] if column in (*self.project.columns.get(t, []), ROWS)]
+            if len(made_from) != 1:
+                found = ", ".join(sorted(made_from)) or "none"
+                raise ConfigError(f"{at} is not a table, so name the one with {column}. It reads: {found}")
+            [at] = made_from
+        if {at, through} & self.above:
+            raise ConfigError(f"{reference} is above the clearance of those who will read this")
+        if column not in (*self.project.columns.get(at, []), ROWS):
+            raise ConfigError(f"{at} has no column {column}")
+        return at, through
+
+    def start(self, at: str, column: str, where: dict[str, str]) -> None:
+        if unknown := where.keys() - set(self.project.columns[at]):
+            raise ConfigError(f"{at} has no column {', '.join(sorted(unknown))}")
+        dialect = self.project.dialect
+        about = self.about(at)
+        name = self.project.items[at]["relation_name"]
+        tests = [f"cast(t.{origins.quoted(k, dialect)} as text) = {_text(v)}" for k, v in where.items()]
+        labels = [self.json(f"t.{origins.quoted(n, dialect)}") for n in about.label]
+        value = "'null'" if column == ROWS else self.json(f"t.{origins.quoted(column, dialect)}")
+        found = self.ask(
+            f"select {origins.fingerprint('t', about.identity, dialect)}, {', '.join([value, *labels])} "
+            f"from {name} as t where {' and '.join(tests) or 'true'} limit 2"
+        )
+        if len(found) != 1:
+            many = "more than one row" if found else "no row"
+            raise ConfigError(f"{many} of {at} fits. Its rows are told apart by {', '.join(about.identity)}")
+        key, value, *labels = found[0]
+        self.cell(at, column, key, _read(value), [_read(x) for x in labels])
+
+    def json(self, value: str) -> str:
+        return f"coalesce({origins.JSON[self.project.dialect].format(value)}, 'null')"
+
+    # What tells the rows of a table apart, and what to call them.
+
+    def key(self, at: str) -> list[str]:
+        if (item := self.project.items.get(at)) is None:
+            return []
+        config = item.get("config") or {}
+        unique = None if config.get("incremental_strategy") in NOT_A_KEY else config.get("unique_key")
+        found = item.get("primary_key") or unique or self.project.unique.get(item["unique_id"]) or []
+        names = [n.lower() for n in ([found] if isinstance(found, str) else found)]
+        if item["resource_type"] == "snapshot":
+            names.append("dbt_valid_from")
+        return names if set(names) <= set(self.project.columns.get(at, [])) else []
+
+    def about(self, at: str) -> origins.Table:
+        if at not in self.known:
+            self.known[at] = self.describe(at)
+        return self.known[at]
+
+    def describe(self, at: str) -> origins.Table:
+        columns = self.project.columns.get(at)
+        if not columns:
+            raise origins.CannotFollow(f"nobody reports the columns of {at}")
+        built, label = self.project.built.get(at, columns), self.key(at)
+        if not label:  # What the tables made from it tell their rows apart by, else the first column alone.
+            used = {e for e in self.graph.column_edges if e[0] == at and e[4] in CARRIES}
+            label = sorted({e[1] for e in used if e[3] in self.key(e[2])} - {ROWS})
+            label = label or [n for n in columns if not n.startswith("_")][:1]
+        loader = [n for n in columns if n.startswith("_")] if self.is_raw(at) else []
+        shown = [n for n in dict.fromkeys([*label, *loader]) if (at, n) not in self.personal]
+        return origins.Table(self.key(at) or [n for n in columns if n in built], shown)
+
+    def is_raw(self, at: str) -> bool:
+        return at not in self.project.items or self.project.items[at]["resource_type"] == "source"
+
+    # One table at a time.
+
+    def cell(self, at: str, column: str, key: str, value: Any, labels: list[Any]) -> Cell:
+        """The value of one column in one row, listed once however often it is used."""
+        if found := self.cells.get((at, column, key)):
+            return found
+        row = dict(zip(self.about(at).label, map(_shown, labels), strict=True))
+        loaded = {k: v for k, v in row.items() if k.startswith("_")} if self.is_raw(at) else {}
+        cell: Cell = {"id": len(self.cells), "row": {k: v for k, v in row.items() if k not in loaded}}
+        if column != ROWS and (at, column) not in self.personal:
+            cell["value"] = _shown(value)
+        if loaded := {k: v for k, v in loaded.items() if v is not None}:
+            cell["loaded"] = loaded
+            cell |= self.arrival(at, loaded)
+        if (at, column) not in self.steps:
+            self.steps[at, column] = {"table": at, "column": column, "cells": []} | self.made_by(at)
+            if (at, column) in self.personal:
+                self.steps[at, column]["personal"] = True
+        self.steps[at, column]["cells"].append(cell)
+        self.cells[at, column, key] = self.waiting[at, column][key] = cell
+        cell |= {"_value": value, "_row": dict(zip(self.about(at).label, labels, strict=True))}
+        return cell
+
+    def explain(self, at: str, column: str, cells: dict[str, Cell]) -> None:
+        """Find what each of these values was made from, one table further up."""
+        step = self.steps[at, column]
+        values = {key: cell.pop("_value") for key, cell in cells.items()}
+        named = {key: cell.pop("_row") for key, cell in cells.items()}
+        item = self.project.items.get(at)
+        if item is None or item["resource_type"] in ("source", "seed"):
+            step["ends"] = "source"
+            return
+        into = {e[0] for e in self.graph.column_edges if e[2] == at} | set(self.parents.get(at, []))
+        if into & self.above:
+            step["restricted"] = True
+            return
+        if item["resource_type"] == "snapshot" and column in SNAPSHOT_KEEPS:
+            step["ends"] = "unreadable"
+            return
+        waiting, reason = dict(cells), None
+        for sql in self.project.versions(at):  # An older run may have written a row that is still there.
+            if not waiting:
+                break
+            try:
+                query, tables = origins.carry(sql, self.project, column, at, self.about)
+                if set(tables) - self.graph.nodes.keys() or set(tables) & self.above:
+                    step["restricted"] = True  # Not in dbt's files, so nobody said who may see it.
+                    return
+                rows = self.ask(self.for_rows(at, column, query, {k: named[k] for k in waiting}))
+                if missed := {k: {} for k in waiting.keys() - {row[0] for row in rows}}:
+                    rows += self.ask(self.for_rows(at, column, query, missed))
+            except (origins.CannotFollow, SqlglotError, ValueError, CannotAsk) as error:
+                reason = "failed" if isinstance(error, CannotAsk) else "unreadable"
+                print(f"pipeops: {at}.{column}: {error}", file=sys.stderr)
+                continue
+            fewer = max(FEWEST, SHOWN // max(1, len(cells)))
+            for key, value, size, found in rows:
+                if cell := waiting.pop(key, None):
+                    self.compare(cell, values[key], _read(value), (at, column) in self.personal)
+                    if size and found is None:
+                        cell["too_many"] = True
+                    else:
+                        self.connect(cell, _read(value), _read(found), tables, fewer)
+        if reason and len(waiting) == len(cells):
+            step["ends"] = reason
+        elif not self.project.versions(at):
+            step["ends"] = "no_sql"
+        else:
+            for cell in waiting.values():
+                cell["check"] = "gone"
+
+    def for_rows(self, at: str, column: str, query: str, rows: dict[str, dict[str, Any]]) -> str:
+        """The rows with these fingerprints, as the SQL makes them now, in the types of the stored table.
+
+        Naming the values of the key as well lets the warehouse skip all other rows before it adds them up.
+        """
+        dialect, types = self.project.dialect, self.project.types.get(at, {})
+        identity = self.about(at).identity
+        typed = []
+        for name in dict.fromkeys([*identity, *([] if column == ROWS else [column])]):
+            quoted = origins.quoted(name, dialect)
+            typed.append(f"cast({quoted} as {types[name]}) as {quoted}" if name in types else quoted)
+        value = "'null'" if column == ROWS else self.json(f"t.{origins.quoted(column, dialect)}")
+        key = origins.fingerprint("t", identity, dialect)
+        only = [
+            f"{self.json(f'made.{origins.quoted(name, dialect)}')} in ({', '.join(sorted(wanted))})"
+            for name in self.key(at)
+            if all(name in row for row in rows.values())
+            and (wanted := {_text(_written(row[name])) for row in rows.values()})
+        ]
+        return f"""
+            with made as ({query}),
+            typed as (select {", ".join(typed)}, _from from made where {" and ".join(only) or "true"}),
+            found as (select {key} as _key, {value} as _value, _from from typed as t)
+            select _key, _value, length(_from), case when length(_from) <= {MOST_TEXT} then _from end
+            from found where _key in ({", ".join(map(_text, rows))})"""
+
+    def compare(self, cell: Cell, stored: Any, now: Any, personal: bool) -> None:
+        """Does the SQL still give what is stored? If not, its sources or its code changed since."""
+        same = stored == now or _close(stored, now)
+        cell["check"] = "same" if same else "different"
+        if not same and not personal:
+            cell["now"] = _shown(now)
+
+    def connect(self, cell: Cell, value: Any, tree: Any, tables: list[str], shown: int) -> None:
+        found: dict[tuple[str, str, str], dict[str, Any]] = {}
+        for origin, part in origins.flatten(tree):
+            place = (tables[int(origin["t"])], origin["c"], origin["k"])
+            entry = found.setdefault(place, {"origin": origin, "parts": []})
+            entry["parts"].append(part)
+        parts = {place: _sum(entry["parts"]) for place, entry in found.items()}
+        adds_up = found and None not in parts.values() and _close(sum(parts.values()), value)
+        if adds_up:
+            found = dict(sorted(found.items(), key=lambda f: -abs(parts[f[0]])))
+        else:
+            parts = {}
+        links = []
+        for place, entry in list(found.items())[:shown]:
+            origin, hidden = entry["origin"], place[:2] in self.personal
+            link = {"cell": self.cell(*place, origin["v"], origin["l"])["id"]}
+            if place in parts and len(parts) > 1 and not hidden:
+                link["part"] = str(parts[place])
+            if len(entry["parts"]) > 1:
+                link["times"] = len(entry["parts"])
+            links.append(link)
+        cell["from"] = links
+        if rest := list(found)[shown:]:
+            cell["more"] = {"cells": len(rest)}
+            if parts and not any(place[:2] in self.personal for place in rest):
+                cell["more"]["part"] = str(sum(parts[place] for place in rest))
+
+    # The run and the code behind a table.
+
+    def made_by(self, at: str) -> dict[str, Any]:
+        item, out = self.project.items.get(at) or {}, {}
+        stored = (item.get("config") or {}).get("materialized")
+        writers = self.writers.get(at, [])
+        if writers and (stored in ("table", "seed") or (stored in KEEPS_ROWS and len(writers) == 1)):
+            out["run"] = {k: writers[-1][k] for k in ("trace", "span")}
+            if not self.steps:
+                self.built_at = writers[-1]["start"]
+        if self.repo and item.get("raw_code"):
+            code = history.version(self.repo, item["original_file_path"], item["raw_code"])
+            newer = code and writers and "at" in code and parse_time(code["at"]) > writers[-1]["end"]
+            out["code"] = None if newer else code  # The table was built before this version was there.
+        return {k: v for k, v in out.items() if v}
+
+    def arrival(self, at: str, loaded: dict[str, str]) -> dict[str, Any]:
+        """The load that brought a raw row: its run's name is in the row, or the time it was loaded."""
+        out: dict[str, Any] = {}
+        writers = self.writers.get(at, [])
+        times = [time for name, text in loaded.items() if LOADED.search(name) and (time := _time(text))]
+        found = [w for w in writers if w["name"] in loaded.values()]
+        found = found or [w for w in writers if any(w["start"] <= time <= w["end"] for time in times)]
+        if len({w["trace"] for w in found}) == 1:
+            out["run"] = {k: found[-1][k] for k in ("trace", "span")}
+            times = times or [found[-1]["end"]]
+        if self.built_at and times and max(times) > self.built_at:
+            out["late"] = True
+        return out
+
+
+def personal_columns(graph: Graph) -> set[tuple[str, str]]:
+    """Columns marked `pii` or named like it, those they were copied from, and all that are made from them."""
+    marked = {
+        (at, c["name"])
+        for at, n in graph.nodes.items()
+        for c in n["columns"]
+        if c.get("pii") or PERSONAL.search(c["name"])
+    }
+    types = {(at, c["name"]): c.get("type", "") for at, n in graph.nodes.items() for c in n["columns"]}
+    up, down = defaultdict(set), defaultdict(set)
+    for source, name, to, column, how in graph.column_edges:
+        if how in ("identity", "transformation"):
+            up[to, column].add((source, name))
+        counts = how == "aggregation" and NUMBER.search(types.get((to, column), ""))
+        if how in ("identity", "transformation") or (how == "aggregation" and not counts):
+            down[source, name].add((to, column))
+    single = {place: found for place, found in up.items() if len(found) == 1}
+    return _reach(_reach(marked, single), down)
+
+
+def _reach(start: set[tuple[str, str]], links: dict[tuple[str, str], set[tuple[str, str]]]) -> set:
+    found, stack = set(start), list(start)
+    while stack:
+        fresh = links.get(stack.pop(), set()) - found
+        found |= fresh
+        stack += fresh
+    return found
+
+
+def _writers(traces: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Every good run of the step that writes a table, the last one at the end."""
+    found = defaultdict(list)
+    for trace in traces:
+        name = (trace["spans"][0].get("attributes") or {}).get("airflow.dag_run.run_id")
+        for span in trace["spans"]:
+            if span["status"] == "ok" and span.get("start") and span.get("end"):
+                run = {"trace": trace["summary"]["id"], "span": span["id"], "name": name}
+                run |= {k: parse_time(span[k]) for k in ("start", "end")}
+                for at in span.get("writes", []):
+                    found[at].append(run)
+    return {at: sorted(spans, key=lambda s: s["end"]) for at, spans in found.items()}
+
+
+def _read(text: str | None) -> Any:
+    return json.loads(text, parse_float=Decimal, parse_int=Decimal) if text else None
+
+
+def _written(value: Any) -> str:
+    return str(value) if isinstance(value, Decimal) else json.dumps(value, ensure_ascii=False)
+
+
+def _shown(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = value if isinstance(value, str) else json.dumps(value, default=str, ensure_ascii=False)
+    if isinstance(value, Decimal):
+        text = f"{value:f}"
+    return text if len(text) <= LONGEST_VALUE else text[:LONGEST_VALUE] + "…"
+
+
+def _text(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _time(value: str) -> datetime | None:
+    try:
+        found = parse_time(value)
+    except ValueError:
+        return None
+    return found if found.tzinfo else None
+
+
+def _sum(parts: list[Any]) -> Decimal | None:
+    return sum(parts, Decimal(0)) if all(isinstance(p, Decimal) for p in parts) else None
+
+
+def _close(one: Any, other: Any) -> bool:
+    """The same number, give or take the last digit of the shorter one."""
+    if not (isinstance(one, Decimal) and isinstance(other, Decimal)):
+        return False
+    digits = min(-one.as_tuple().exponent, -other.as_tuple().exponent, 9)
+    return abs(one - other) <= Decimal(5).scaleb(-max(digits, 0) - 1)
