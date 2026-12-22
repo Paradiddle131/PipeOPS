@@ -15,10 +15,9 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-Beside it are each column's origin and every run: why it failed, what took long, what will be
-late. `collector/src/pipeops/*.schema.json` describe the files.
+Beside it are each column's origin and every run. `collector/src/pipeops/*.schema.json` describe the files.
 
-For your project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
+For your project, point `--dbt` at its `target` folder. `manifest.json` is enough.
 
 ## Follow one number
 
@@ -26,8 +25,8 @@ For your project, point `--dbt` at its `target` folder. Only `manifest.json` is 
 pipeops value ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
 ```
 
-With the options of `collect`, this finds its source rows, their loads and, with `--repo`, the
-commits behind it. Only this command reads data, never writing personal values.
+With `collect`'s options, this finds its source rows, loads and, with `--repo`, commits.
+Only this command reads data, never writing personal values.
 
 ## What it reads
 
@@ -37,8 +36,9 @@ commits behind it. Only this command reads data, never writing personal values.
 | OpenLineage events | loads from source systems, file deliveries |
 | Airflow's API | every try and wait: `pipeops airflow <url>`, then `--airflow` |
 | OpenTelemetry (`--otel`) | requests, queries, dbt's steps: exported files |
-| Kubernetes (`--pods`) | why a pod waited or died: `kubectl get pods -w -o json`, then `events` |
-| Query logs (`--queries`) | who read which columns: Postgres's jsonlog, BigQuery's `JOBS` |
+| Kubernetes (`--pods`) | why pods waited or died: `kubectl get pods -w -o json`, then `events` |
+| Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog, BigQuery's `JOBS` |
+| Lists of files (`--files`) | which deliveries arrived: JSON from `gcloud`, `aws` or `rclone` |
 | [DataHub](https://docs.datahub.com/integrations) (`--datahub`) | Superset, Tableau, Fivetran: `datahub ingest` with a `file` sink |
 | Power BI (`--powerbi`) | pages and measures: `.pbix`, `.pbit`, `.pbip` folders |
 | `pipeops.yml` | what no tool reports |

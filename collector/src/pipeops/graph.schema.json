@@ -249,6 +249,17 @@
             "type": "string",
             "format": "date-time"
           },
+          "files": {
+            "type": "object",
+            "description": "What a listing of the bucket shows for this delivery, whatever its run reported",
+            "properties": {
+              "count": {"type": "integer", "minimum": 0},
+              "last_at": {"type": "string", "format": "date-time"},
+              "last_bytes": {"type": "integer", "minimum": 0}
+            },
+            "required": ["count"],
+            "additionalProperties": false
+          },
           "stand_in": {
             "type": "string",
             "description": "Present when this is not the real thing: one sentence that says what is used instead"
@@ -400,7 +411,8 @@
                 "yaml",
                 "datahub",
                 "powerbi",
-                "queries"
+                "queries",
+                "files"
               ]
             }
           }

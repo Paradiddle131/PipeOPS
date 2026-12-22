@@ -18,7 +18,7 @@ from sqlglot import exp, parse_one
 from sqlglot.errors import SqlglotError
 
 from .columns import Project, Query, table_of
-from .graph import CARRIES, NUMBER, ROWS, Graph, parse_time, table_address
+from .graph import CARRIES, NUMBER, ROWS, Graph, parse_time, table_address, uri_address
 from .values import personal_columns
 
 LOGGED = re.compile(r"^(?:duration: [\d.]+ ms +)?(?:statement|execute [^:]*): ", re.DOTALL)
@@ -26,6 +26,9 @@ COMMENT = re.compile(r"^\s*(?:/\*.*?\*/|--[^\n]*\n)\s*", re.DOTALL)
 CURSOR = re.compile(r"^\s*declare\s.*?\scursor\s.*?for\s+", re.IGNORECASE | re.DOTALL)
 COPY = re.compile(r"^\s*copy\s+(?:\((?P<query>.*)\)|(?P<table>[^\s(]+)\s*(?:\((?P<columns>[^)]*)\))?)\s+to\s",
                   re.IGNORECASE | re.DOTALL)  # fmt: skip
+EXPORT = re.compile(r"^\s*export\s+data\b(?P<how>.*?)\bas\s+(?P<query>\(?\s*(?:select|with)\b.*)$",
+                    re.IGNORECASE | re.DOTALL)  # fmt: skip
+URI = re.compile(r"\buri\s*=\s*r?(['\"])(.+?)\1", re.IGNORECASE)
 READS = re.compile(r"^\s*\(*\s*(?:select|with|create|insert|merge)\b", re.IGNORECASE)
 # dbt's own queries, and the rows Metabase samples from every table to learn what is in it.
 MACHINERY = re.compile(r'"app": "dbt"|^-- Metabase [^\n]*\bcontext: table-rows-sample\b')
@@ -51,6 +54,7 @@ class Shown:
     tables: dict[str, set[str]] = field(default_factory=dict)
     into: str | None = None
     exported: bool = False
+    file: str | None = None  # Where BigQuery wrote it.
 
 
 @dataclass
@@ -71,8 +75,10 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
     """The readers of every table. `own` are the accounts pipelines use."""
     reader = _Reader(graph, project)
     found: dict[tuple[str, str], Read] = {}
-    unclear, times = 0, []
+    unclear, times, delivered = 0, [], []
     for asked in sorted(_asked(files), key=lambda a: a.at):
+        if not asked.refused and EXPORT.search(asked.sql) and (shown := reader.shown(asked)) and shown.file:
+            delivered.append({"file": shown.file, "tables": sorted(shown.tables), "at": asked.at})
         if asked.who in own or MACHINERY.search(asked.sql):
             continue
         times.append(asked.at)
@@ -95,7 +101,7 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
     personal = personal_columns(graph)
     reads = [_told(who, at, read, personal) for (who, at), read in sorted(found.items())]
     span = {"since": times[0], "until": times[-1]} if times else {}
-    return {**span, "reads": reads, "unclear": unclear}
+    return {**span, "reads": reads, "unclear": unclear, "delivered": delivered}
 
 
 def given(graph: Graph) -> list[dict[str, Any]]:
@@ -213,7 +219,10 @@ class _Reader:
         sql = asked.sql
         while comment := COMMENT.match(sql):
             sql = sql[comment.end() :]
-        sql, exported = CURSOR.sub("", sql).strip().rstrip(";"), False
+        sql, exported, file = CURSOR.sub("", sql).strip().rstrip(";"), False, None
+        if export := EXPORT.match(sql):
+            exported, sql, uri = True, export["query"], URI.search(export["how"])
+            file = uri_address(uri[2]) if uri else None
         if copy := COPY.match(sql):
             exported = True
             sql = copy["query"] or f"select {copy['columns'] or '*'} from {copy['table']}"
@@ -231,7 +240,7 @@ class _Reader:
             tree = tree.unnest() if isinstance(tree, exp.Subquery) else tree
             if not isinstance(tree, exp.Query):
                 return Shown()
-        shown = Shown(into=into, exported=exported)
+        shown = Shown(into=into, exported=exported, file=file)
         here = {cte.alias.lower() for cte in tree.find_all(exp.CTE)}
         for table in tree.find_all(exp.Table):
             if (table.db or table.name.lower() not in here) and (at := self._at(table, asked.database)):
