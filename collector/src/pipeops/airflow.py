@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from .files import documents
 from .graph import uri_address
 from .openlineage import Job
 
@@ -25,8 +26,7 @@ STATES = {
 
 def collect(files: list[Path]) -> list[Job]:
     jobs = []
-    for file in files:
-        saved = json.loads(file.read_text())
+    for saved in documents(files):
         needs: dict[tuple[str, str], list[str]] = {}
         for dag, tasks in saved["tasks"].items():
             for task in tasks:
