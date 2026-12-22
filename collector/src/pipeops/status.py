@@ -9,6 +9,7 @@ from croniter import croniter
 from .config import Config
 from .graph import SENSITIVITY, Graph, parse_time
 from .openlineage import Job
+from .text import without_values
 from .traces import airflow_key
 
 WORST = ("failed", "blocked", "stale")
@@ -110,7 +111,7 @@ def _due(node: dict[str, Any], config: Config, now: datetime) -> datetime:
 
 
 def _short(message: str | None) -> str | None:
-    return re.sub(r"\s+", " ", message or "").strip()[:200] or None
+    return re.sub(r"\s+", " ", without_values(message or "")).strip()[:200] or None
 
 
 def _set_sensitivity(node: dict[str, Any], above: list[dict[str, Any]], config: Config) -> None:
