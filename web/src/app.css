@@ -243,9 +243,29 @@ main,
 .pill.unknown {
   color: var(--ink-2);
 }
+.pill .red {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--failed);
+}
 .pill[aria-pressed='true'] {
   background: var(--ink);
   color: var(--ground);
+}
+.pick {
+  position: relative;
+  color: var(--ink-2);
+}
+.pick svg {
+  position: absolute;
+  top: 14px;
+  right: 11px;
+  pointer-events: none;
+}
+.pick .pill {
+  padding-right: 34px;
+  color: var(--ink);
 }
 select.pill {
   appearance: none;
@@ -309,7 +329,7 @@ select.pill {
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--panel);
-  max-height: calc(100% - 160px);
+  max-height: calc(100% - 152px);
   overflow-y: auto;
 }
 /* an edge to drag */
@@ -375,6 +395,14 @@ select.pill {
 }
 .emblem {
   display: grid;
+}
+.emblem.step {
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1.5px solid var(--dry);
+  border-radius: 12px;
+  color: var(--ink-2);
 }
 .head {
   display: grid;
@@ -810,6 +838,7 @@ select.pill {
 .which {
   display: grid;
   flex: none;
+  min-width: 176px;
   max-width: 300px;
   padding-right: 10px;
   text-align: start;
@@ -884,6 +913,7 @@ select.pill {
 
 /* the map of a run above its time */
 .half {
+  isolation: isolate;
   position: absolute;
   inset-inline: 0;
 }
@@ -934,11 +964,29 @@ select.pill {
   gap: 14px;
   align-items: center;
 }
-.pipeline h2 {
+.unfold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  border-radius: 10px;
+  text-align: start;
+}
+.unfold b {
   font-size: 17px;
   font-weight: 600;
   line-height: 1.15;
   overflow-wrap: anywhere;
+}
+.unfold svg {
+  flex: none;
+  color: var(--ink-2);
+}
+.unfold[aria-expanded='true'] svg {
+  rotate: 90deg;
+}
+.unfold:hover svg {
+  color: var(--ink);
 }
 .pipeline > div {
   display: grid;
@@ -1027,6 +1075,8 @@ select.pill {
   background: var(--line);
 }
 .reason {
+  min-height: 24px;
+  text-align: start;
   font-size: 15px;
   font-weight: 500;
   color: var(--failed-text);

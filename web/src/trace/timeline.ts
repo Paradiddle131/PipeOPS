@@ -1,7 +1,7 @@
 import { NAME, READABLE, SLIM, type Box, type Picture, type Screen } from '../canvas/layout.ts';
 import { connect } from '../graph/load.ts';
 import type { Link, Status, Tile, View } from '../graph/types.ts';
-import type { Period, Span, State, Trace } from './types.ts';
+import type { Period, Run, Span, State, Trace } from './types.ts';
 
 /** One run laid along time: every table is a bar, as long as it took, and each task a frame around its tables. */
 export interface Bar {
@@ -117,12 +117,17 @@ export const triesOf = (span: Span): Span[] =>
   span.children.filter((c) => c.kind === 'attempt' && c.start !== undefined);
 const long = (s: Span) => (s.start === undefined ? 0 : s.end! - s.start);
 
+export interface Line {
+  folds: Period[];
+  /** Milliseconds, with what is folded drawn shorter. */
+  length: number;
+  /** How far along a moment is, and which moment is that far along. */
+  at: (ms: number) => number;
+  back: (far: number) => number;
+}
+
 /** What stays of a time line once long periods without work are drawn shorter. */
-function fold(
-  run: Period,
-  busy: Period[],
-  share: number,
-): { folds: Period[]; length: number; at: (ms: number) => number } {
+function fold(run: Period, busy: Period[], share: number): Line {
   const [from, to] = [run.start!, run.end!];
   const gaps: Period[] = [];
   let done = from;
@@ -139,8 +144,22 @@ function fold(
       const inside = Math.max(0, Math.min(ms, end!) - start!);
       return left - inside * (1 - short / (end! - start!));
     }, ms - from);
-  return { folds, length: Math.max(1, at(to)), at };
+  const back = (far: number) => {
+    const inside = folds.find(({ start, end }) => at(start!) <= far && far < at(end!));
+    if (inside) return inside.start! + ((far - at(inside.start!)) / short) * (inside.end! - inside.start!);
+    const before = folds.filter(({ end }) => at(end!) <= far);
+    return before.reduce((ms, { start, end }) => ms + end! - start! - short, from + far);
+  };
+  return { folds, length: Math.max(1, at(to)), at, back };
 }
+
+/** A whole run as one small picture, where long waiting takes little room. */
+export const lineOf = (run: Run) =>
+  fold(
+    run,
+    [...run.visits.values(), ...run.steps.filter((s) => !s.waits)].filter((p) => p.start !== undefined),
+    0.07,
+  );
 
 const TESTS = new Set(['test', 'unit_test']);
 const testsIn = (span: Span): Span[] =>

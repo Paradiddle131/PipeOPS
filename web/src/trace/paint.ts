@@ -384,7 +384,8 @@ function fold(pen: Pen, scene: Scene, { trace, bars }: TimePicture, t: Tile, box
   paintWall(
     pen,
     pieces,
-    { from: start, to: end },
+    { folds: [], at: (ms) => ms - start },
+    end - start,
     x(end, stretch) - x(start, stretch),
     SLIM - 12,
     scene.stageOf,

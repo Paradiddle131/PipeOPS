@@ -1,11 +1,12 @@
 import { ChartGantt, ChevronLeft, ChevronRight, Clock, Map as MapIcon, Rows2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { As } from '../address.ts';
 import type { Stage } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import type { Cause, Run, Spent } from './types.ts';
 import { SpentBar } from './Spent.tsx';
+import { lineOf } from './timeline.ts';
 import { Wall } from './Wall.tsx';
 import { about, clock, day, missing, origin, SURE, took, when } from './words.ts';
 
@@ -13,6 +14,8 @@ interface Props {
   run: Run;
   /** Why it failed or cannot go on, how long it usually takes and what its time went to. These arrive with its steps. */
   causes: Cause[];
+  /** The selected table, whose own failure is named first. */
+  table: string | null;
   usual?: number;
   spent: Spent[];
   /** Runs of the same pipeline, newest first. */
@@ -46,6 +49,7 @@ export function Strip(props: Props) {
   const {
     run,
     causes,
+    table,
     usual,
     spent,
     others,
@@ -66,16 +70,18 @@ export function Strip(props: Props) {
   const failed = run.status === 'failed';
   const Failed = STATUS_ICON.failed;
   const length = run.end - run.start;
+  const line = useMemo(() => lineOf(run), [run]);
   const point = (e: React.PointerEvent) => {
     const { left, width } = e.currentTarget.getBoundingClientRect();
-    onHead(run.start + Math.max(0, Math.min(1, (e.clientX - left) / width)) * length);
+    onHead(line.back(Math.max(0, Math.min(1, (e.clientX - left) / width)) * line.length));
   };
+  const own = table ? causes.findIndex((c) => c.node === table) : -1;
   const step = (e: React.KeyboardEvent) => {
     const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (!way) return;
     e.preventDefault();
     e.stopPropagation();
-    const next = (head ?? (way > 0 ? run.start : run.end)) + (way * length) / 40;
+    const next = line.back(line.at(head ?? (way > 0 ? run.start : run.end)) + (way * line.length) / 40);
     onHead(next >= run.end ? null : Math.max(run.start, next));
   };
   return (
@@ -90,7 +96,7 @@ export function Strip(props: Props) {
           </Hint>
         </div>
       )}
-      {run.cause && <Why key={run.id} first={run.cause} {...{ causes, failed, onCause }} />}
+      {run.cause && <Why key={run.id} first={run.cause} start={own} {...{ causes, failed, onCause }} />}
       <Hint side="top" tip={older ? `The ${one} before: ${about(older)}` : `No earlier ${one} is known`}>
         <button
           className="step"
@@ -144,7 +150,7 @@ export function Strip(props: Props) {
         onDoubleClick={() => onHead(null)}
       >
         <Wall run={run} stageOf={stageOf} head={head} />
-        {head !== null && <i style={{ left: `${((head - run.start) / length) * 100}%` }} />}
+        {head !== null && <i style={{ left: `${(line.at(head) / line.length) * 100}%` }} />}
       </div>
       <Hint side="top" tip={newer ? `The ${one} after: ${about(newer)}` : `This is the newest ${one}`}>
         <button
@@ -178,22 +184,26 @@ export function Strip(props: Props) {
 /** Why the run failed, one cause at a time. */
 function Why({
   first,
+  start,
   causes,
   failed,
   onCause,
 }: {
   first: Pick<Cause, 'text' | 'sure'>;
+  /** The one of the selected table, or -1. */
+  start: number;
   causes: Cause[];
   /** Otherwise it is what a run that is still going waits for. */
   failed: boolean;
   onCause: (cause: Cause) => void;
 }) {
-  const [at, setAt] = useState(0);
+  const [{ at, from }, setAt] = useState({ at: Math.max(0, start), from: start });
+  if (from !== start) setAt({ at: start < 0 ? at : start, from: start });
   const cause = causes[at];
   const Waiting = STATUS_ICON.blocked;
   const { text, sure } = cause ?? first;
   const show = (next: number) => {
-    setAt(next);
+    setAt({ at: next, from: start });
     onCause(causes[next]);
   };
   return (

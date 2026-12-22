@@ -113,7 +113,7 @@ test('hovering says more about tiles, names and buttons', async ({ page }) => {
   await page.getByRole('button', { name: 'Finance' }).hover();
   await expect(tip).toContainText('waiting on a failure');
   await page.getByRole('button', { name: 'Fit everything' }).hover();
-  await expect(tip).toContainText('Fit the whole map');
+  await expect(tip).toContainText('Fit all of it');
 });
 
 for (const [device, size] of Object.entries({ desktop: { width: 1440, height: 860 }, phone: PHONE.viewport }))
@@ -370,6 +370,16 @@ test('a stand-in says what is not real about it', async ({ page }) => {
   await open(page, '#graph=pplk8s&table=system:shop');
   await page.getByText('Stand-in').hover();
   await expect(page.locator('.tip')).toContainText('No shop exists.');
+});
+
+test('a state someone asked for is forgotten on another platform', async ({ page }) => {
+  await page.goto('/#graph=made-up-700');
+  await page.getByRole('button', { name: /Failed$/ }).click();
+  const dimmed = () => page.evaluate(() => !!window.lineage?.scene.hits);
+  await expect.poll(dimmed).toBe(true);
+  await page.getByRole('combobox', { name: 'Platform' }).selectOption('corner-shop');
+  await expect.poll(async () => (await look(page)).count).toBeLessThan(50);
+  expect(await dimmed()).toBe(false);
 });
 
 test('a layer drags wider, and two presses fit its names', async ({ page }) => {

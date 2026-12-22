@@ -1,4 +1,4 @@
-import { Clock, FlaskConical, History, Lock, Route, X } from 'lucide-react';
+import { ChartGantt, Clock, FlaskConical, History, Lock, Route, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { HUE } from '../canvas/look.ts';
 import { Columns } from '../columns/Panels.tsx';
@@ -52,6 +52,8 @@ interface TableProps {
   onPast: () => void;
   /** Shows what keeps it from coming in time. */
   onHold: (late: LateFile) => void;
+  /** Back to the open run, which this card hides on a phone. */
+  onShowRun: (() => void) | null;
   onFollow: () => void;
   onStep: (key: string) => void;
   onClose: () => void;
@@ -148,8 +150,14 @@ export function TableCard(props: TableProps) {
           </div>
         )
       )}
-      {(came || late) && (
+      {(came || late || props.onShowRun) && (
         <div className="times">
+          {props.onShowRun && (
+            <button onClick={props.onShowRun}>
+              <ChartGantt size={16} />
+              {run!.name}
+            </button>
+          )}
           {late && (
             <Hint
               side="top"
