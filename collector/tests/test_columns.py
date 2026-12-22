@@ -134,8 +134,20 @@ def test_a_catalog_older_than_the_sql_still_leads_to_the_new_column(tmp_path):
     assert origins(shop, "a", "amount") == {"orders.amount": "identity"}
 
 
+def test_the_sql_that_ran_last_counts_and_not_the_one_that_failed(tmp_path):
+    project(tmp_path, ("total", None))
+    files = []
+    for day, status, column in [(3, "error", "id"), (2, "success", "tax"), (1, "success", "amount")]:
+        ran = {"unique_id": "model.shop.total", "status": status}
+        ran["compiled_code"] = f"select sum({column}) as total from db.raw.orders"
+        files.append(tmp_path / f"{day}.json")
+        doc = {"metadata": {"generated_at": f"2026-12-0{day}T00:00:00Z"}, "results": [ran]}
+        files[-1].write_text(json.dumps(doc))
+    assert origins(Project(tmp_path, files), "total", "total") == {"orders.tax": "aggregation"}
+
+
 @pytest.mark.parametrize(
-    "sql", ["select * from db.raw.unheard_of", "select from where", "select x from (select 1)"]
+    "sql", [None, "select * from db.raw.unheard_of", "select from where", "select x from (select 1)"]
 )
 def test_what_cannot_be_followed_is_not_known(tmp_path, sql):
     shop = project(tmp_path, ("odd", sql))

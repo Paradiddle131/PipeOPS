@@ -30,14 +30,20 @@ def build(
     tables = dbt.collect(target, runs, config)
     observed = openlineage.collect(events, set(tables.nodes))
     graph = merge(tables, observed, config)
-    for at, reason in columns.follow(graph, columns.Project(target)).items():
-        print(f"pipeops: cannot follow the columns of {at}: {reason}", file=sys.stderr)
+    _tell(columns.follow(graph, columns.Project(target, runs)))
     ran = jobs.connect(observed.jobs + airflow.collect(records), graph, config)
     reported = otel.collect(spans)
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
     status.apply(graph, ran, config, now)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
     return graph, traces.collect(ran, target, runs, set(graph.nodes), reported, started)
+
+
+def _tell(unread: dict[str, str]) -> None:
+    for reason in dict.fromkeys(unread.values()):
+        tables = [at for at, why in unread.items() if why == reason]
+        more = f" and {len(tables) - 3} more" if len(tables) > 3 else ""
+        print(f"pipeops: no columns for {', '.join(tables[:3])}{more}: {reason}", file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:

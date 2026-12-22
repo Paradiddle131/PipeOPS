@@ -21,6 +21,12 @@ def _meta(item: dict[str, Any]) -> dict[str, Any]:
     return {**(item.get("meta") or {}), **((item.get("config") or {}).get("meta") or {})}
 
 
+def in_order(run_files: list[Path]) -> list[dict[str, Any]]:
+    """Run results, the oldest first."""
+    documents = [json.loads(f.read_text()) for f in run_files]
+    return sorted(documents, key=lambda d: parse_time(d["metadata"]["generated_at"]))
+
+
 class Runs:
     """The latest result of every model and test, over any number of run_results.json files."""
 
@@ -28,8 +34,7 @@ class Runs:
         self.last: dict[str, dict] = {}
         self.last_success: dict[str, dict] = {}
         self.history: dict[str, list[dict]] = defaultdict(list)
-        documents = [json.loads(f.read_text()) for f in files]
-        for doc in sorted(documents, key=lambda d: parse_time(d["metadata"]["generated_at"])):
+        for doc in in_order(files):
             for result in doc["results"]:
                 self._add(result, doc["metadata"]["generated_at"])
 

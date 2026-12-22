@@ -28,13 +28,14 @@ LONGEST_FORMULA = 400
 
 
 class Project:
-    """The compiled SQL of a dbt project, and the columns of every table in it."""
+    """The SQL behind every table of a dbt project, as it last ran, and the columns of every table."""
 
-    def __init__(self, target: Path):
+    def __init__(self, target: Path, runs: list[Path] = ()):
         manifest = json.loads((target / "manifest.json").read_text())
         catalog = json.loads(path.read_text()) if (path := target / "catalog.json").exists() else {}
         described = {**catalog.get("nodes", {}), **catalog.get("sources", {})}
         self.dialect: str = manifest["metadata"].get("adapter_type") or ""
+        self.ran = {node: sql for doc in dbt.in_order(runs) for node, sql in _compiled(doc)}
         self.items: dict[str, dict[str, Any]] = {}
         self.columns: dict[str, list[str]] = {}
         self.ephemeral: dict[str, str] = {}
@@ -51,11 +52,18 @@ class Project:
 
     def sql(self, at: str) -> str | None:
         item = self.items.get(at, {})
-        sql = (item.get("compiled_code") or "").strip().rstrip(";")
+        sql = self.ran.get(item.get("unique_id")) or item.get("compiled_code") or ""
+        sql = sql.strip().rstrip(";")
         stamp = (item.get("config") or {}).get("updated_at")
         if sql and item["resource_type"] == "snapshot" and stamp:
             return SNAPSHOT.format(sql=sql, stamp=stamp)
         return sql or None
+
+
+def _compiled(doc: dict[str, Any]) -> Iterator[tuple[str, str]]:
+    for result in doc["results"]:
+        if result["status"] == "success" and result.get("compiled_code"):
+            yield result["unique_id"], result["compiled_code"]
 
 
 def _parents_first(items: dict[str, dict[str, Any]]) -> Iterator[dict[str, Any]]:
@@ -77,12 +85,12 @@ def follow(graph: Graph, project: Project) -> dict[str, str]:
     """Add the column links and formulas of every table dbt builds. Returns why it could not for some."""
     found: dict[str, set[ColumnEdge]] = {}
     failed: dict[str, str] = {}
-    for at in project.items:
-        sql, node = project.sql(at), graph.nodes.get(at)
-        if not sql or node is None:
+    for at, item in project.items.items():
+        node = graph.nodes.get(at)
+        if node is None or item["resource_type"] in ("source", "seed"):
             continue
         try:
-            query = Query(sql, project, at)
+            query = Query(project.sql(at), project, at)
             links = {(*o, at, ROWS, how) for o, how in query.rows().items()}
             for i, name in enumerate(query.names):
                 if not name.startswith("_"):  # What a loader adds.
@@ -144,7 +152,9 @@ def table_of(table: exp.Table) -> str:
 class Query:
     """Walks the scopes sqlglot found. A scope is one SELECT; its sources are tables or other scopes."""
 
-    def __init__(self, sql: str, project: Project, at: str):
+    def __init__(self, sql: str | None, project: Project, at: str):
+        if not sql:
+            raise ValueError("dbt saved no compiled SQL for it")
         self.dialect, self.ephemeral = project.dialect, project.ephemeral
         self.scope = open_query(sql, project.dialect, project.columns, at)
         self.names = [s.alias_or_name.lower() for s in self.scope.expression.selects]
