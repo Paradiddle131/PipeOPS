@@ -32,6 +32,7 @@ SAID = {  # With the table where it began, and without one.
         "{step} waits for {table}, which has not come",
         "{step} waits for something that has not come",
     ),
+    "stopped": ("{step} was stopped by hand",) * 2,
     "unknown": ("{step} failed",) * 2,
 }
 TESTS = {  # What dbt's own tests say, by the start of their names, when the column is known.
@@ -112,6 +113,8 @@ def sentence(graph: Graph, cause: Cause) -> str:
         said = "The pod of {step} was stopped before it was done"
     elif cause.missing and not cause.column:  # A whole table.
         said = "{missing} does not exist"
+    if cause.by_hand and cause.kind != "stopped":
+        said = f"Stopped by hand. Before that, {said}"
     failures = span.get("failures")
     return said.format(
         table=node["name"] if node else span["name"],

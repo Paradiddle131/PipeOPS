@@ -1,6 +1,6 @@
-import { ArrowLeft, ChartGantt, Maximize, Search } from 'lucide-react';
+import { ArrowLeft, ChartGantt, ChevronsUpDown, Maximize, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { usePlace } from './address.ts';
+import { usePlace, type As } from './address.ts';
 import type { Painter } from './canvas/Painter.ts';
 import { rowsFor, slotsFor, type Screen } from './canvas/layout.ts';
 import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
@@ -13,6 +13,7 @@ import { readGraph } from './graph/load.ts';
 import {
   STAGE_LABEL,
   STATUS_LABEL,
+  STATUSES,
   type GraphFile,
   type Status,
   type Tile,
@@ -30,8 +31,11 @@ import {
 } from './graph/views.ts';
 import { TableCard } from './panels/Cards.tsx';
 import { Finder } from './panels/Finder.tsx';
+import { Grip, useKept } from './panels/Grip.tsx';
 import { Health } from './panels/Health.tsx';
 import { Hint } from './panels/Hint.tsx';
+import { STATUS_ICON } from './panels/icons.ts';
+import { Pull } from './panels/Pull.tsx';
 import { Steps } from './panels/Steps.tsx';
 import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, Tie } from './trace/Both.tsx';
@@ -80,6 +84,8 @@ const TOP = { alone: 100, below: 40 };
 const partRoom = ({ width, height }: Screen) => ({ width: width - 48, height: Math.max(80, height - 116) });
 /** Screens lower than this have no room for two halves. */
 const TALL = 600;
+/** How wide the card is until someone drags it. */
+const CARD = 306;
 
 async function readJson<T>(path: string): Promise<T> {
   const answer = await fetch(path);
@@ -94,7 +100,7 @@ export function App() {
   const [sources, setSources] = useState<Source[]>([]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Set<Status>>(new Set());
+  const [asking, setFilter] = useState<Set<Status>>(new Set());
   const [finding, setFinding] = useState(false);
   const [opened, setOpened] = useState({ scope: '', cells: NONE, turned: null as string | null });
   const [fitted, setFitted] = useState(0);
@@ -133,8 +139,8 @@ export function App() {
   const { runs, late, ready } = single;
   // the runs know what will come late, and a map that opens before them would change under someone's eyes
   const all = useMemo(
-    () => (loaded && loaded.id === wanted && known && ready ? readGraph(loaded.file, late) : undefined),
-    [loaded, wanted, known, ready, late],
+    () => (loaded && loaded.id === wanted && known && ready ? readGraph(loaded.file, late, runs) : undefined),
+    [loaded, wanted, known, ready, late, runs],
   );
   const { asked, columns, number } = useColumns(source, place.column, place.value);
   const followed = number ? keyOf(number.asked.table, number.asked.column) : columns && place.column;
@@ -158,7 +164,7 @@ export function App() {
   const low = (wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0);
   const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
   const [along, both] = [as !== 'map', as === 'both'];
-  const [share, setShare] = useState(EVEN);
+  const [share, setShare] = useKept('map share', EVEN);
   const [halves, setHalves] = useState<{ map: Painter | null; time: Painter | null }>({
     map: null,
     time: null,
@@ -171,6 +177,38 @@ export function App() {
   const openedIn = along ? run!.id : scope;
   const { cells, turned } = opened.scope === openedIn ? opened : { cells: NONE, turned: null };
 
+  const onMap = useMemo((): OnMap | null => {
+    if (!run) return null;
+    const slow = trace ? [...run.visits.values()].filter((v) => trace.slow.has(v.span)) : [];
+    // dragged back to before it happened, nothing has failed yet
+    const known = (c: Cause) => head === null || (trace!.byId.get(c.span)?.end ?? 0) <= head;
+    const causes = run.status === 'failed' ? (trace?.causes ?? []).filter(known) : [];
+    const origin = new Set(causes.flatMap((c) => c.node ?? []));
+    return {
+      run,
+      head,
+      origin,
+      held: trace?.held ?? NOTHING,
+      behind: trace?.behind ?? NONE_BEHIND,
+      slow: new Set(slow.map((v) => v.node)),
+    };
+  }, [run, trace, head]);
+  const counted = useMemo(() => {
+    if (!all) return [];
+    if (!onMap) return all.tiles.filter((t) => !inDomain || t.domain === domain);
+    const ran = all.tiles.map((t) => ({ ...t, ...markOf(onMap, t) }));
+    return ran.filter((t) => !t.absent);
+  }, [all, inDomain, domain, onMap]);
+  // a state only dims the rest while its button is there to press again
+  const pressed = (!follow || along) && !column ? STATUSES.filter((s) => asking.has(s)) : [];
+  const states = pressed.filter((s) => counted.some((t) => t.status === s)).join();
+  const filter = useMemo(() => new Set(states ? (states.split(',') as Status[]) : []), [states]);
+
+  /** Pipelines whose last run failed. */
+  const red = useMemo(() => {
+    const last = new Map([...runs].reverse().map((r) => [r.name, r]));
+    return [...last.values()].filter((r) => r.status === 'failed').map((r) => r.name);
+  }, [runs]);
   const domains = useMemo(() => new Set(all?.tiles.map((t) => t.domain)).size, [all]);
   const slots =
     follow || inDomain || column
@@ -186,8 +224,9 @@ export function App() {
     };
   }, [all, scope, cells, filter, slots, columns, number]);
   const plain = useMemo(() => build && build(null), [build]);
-  // a table found by name may be folded away, and then takes the last place in its group
-  const lost = !column && table && plain && !plain.byKey.has(table) && all!.byKey.has(table) ? table : null;
+  // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
+  const away = (key: string) => !!plain && !plain.byKey.has(key) && all!.byKey.has(key);
+  const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
   const map = useMemo(() => (lost ? build!(lost) : plain), [build, plain, lost]);
   const timed = useMemo(
     () =>
@@ -201,19 +240,6 @@ export function App() {
         : null,
     [along, both, both && share, trace, all, wide, high, low, cells],
   );
-  const onMap = useMemo((): OnMap | null => {
-    if (!run) return null;
-    const slow = trace ? [...run.visits.values()].filter((v) => trace.slow.has(v.span)) : [];
-    const origin = new Set(run.status === 'failed' ? trace?.causes.flatMap((c) => c.node ?? []) : []);
-    return {
-      run,
-      head,
-      origin,
-      held: trace?.held ?? NOTHING,
-      behind: trace?.behind ?? NONE_BEHIND,
-      slow: new Set(slow.map((v) => v.node)),
-    };
-  }, [run, trace, head]);
   const pinned = both && table && !timed!.view.byKey.has(table) ? table : null;
   const part = useMemo(() => {
     if (!both) return null;
@@ -233,12 +259,6 @@ export function App() {
   const below = useChosen(both ? timed!.view : null, chosen);
   const picked = main.picked ?? below.picked;
   const card = main.card ?? below.card;
-  const counted = useMemo(() => {
-    if (!all) return [];
-    if (!onMap) return all.tiles.filter((t) => !inDomain || t.domain === domain);
-    const ran = all.tiles.map((t) => ({ ...t, ...markOf(onMap, t) }));
-    return ran.filter((t) => !t.absent);
-  }, [all, inDomain, domain, onMap]);
   const steps = useMemo(() => {
     const sizes = (way: 'in' | 'out') => {
       const found: number[] = [];
@@ -269,7 +289,7 @@ export function App() {
   const showCause = ({ node, span }: Cause) => {
     if (node && all!.byKey.has(node)) {
       const there = as === 'both' || (as === 'time' && timed!.view.byKey.has(node));
-      return go({ table: node, as: there ? as : 'map' }, true);
+      return go({ table: node, as: there ? as : roomy ? 'both' : 'map' }, true);
     }
     let step = trace!.byId.get(span);
     while (step?.parent && step.parent !== trace!.root) step = step.parent;
@@ -292,6 +312,9 @@ export function App() {
       if (key) return go({ table: key });
     }
   }, [sought, timed, trace]);
+  /** A step that writes no table is not on the map. */
+  const showAs = (as: As, deeper = false) =>
+    go({ as, table: as === 'map' && card && !all!.byKey.has(card.key) ? null : table }, deeper);
   const pick = (key: string | null) => go({ table: key }, !!key && follow);
   const open = (t: Tile) => {
     if (t.more) {
@@ -317,9 +340,14 @@ export function App() {
         e.preventDefault();
         setFinding(true);
       } else if (e.key === 'Escape') {
-        if (place.runs || ((follow || !picked) && !(run && !timed && !follow))) back();
-        else if (!picked) go({ run: null });
-        else pick(null);
+        // one thing less each time, and never back into something that was closed
+        if (place.runs) go({ runs: false });
+        else if (follow && !timed) go({ follow: false });
+        else if (picked) pick(null);
+        else if (run) go({ run: null, as: 'map' });
+        else if (column) go({ column: null, value: null });
+        else if (inDomain) go({ domain: null });
+        else setFilter(new Set());
       } else if (e.key === 'Enter' && onMap && picked) open(picked);
       else if (e.key.startsWith('Arrow') && onMap) {
         e.preventDefault();
@@ -341,15 +369,18 @@ export function App() {
     return () => seen.disconnect();
   }, []);
   const covered = card && !wide ? cardHigh + 16 : 0;
+  const [cardWide, setCardWide] = useKept('card', CARD);
+  const [deep, setDeep] = useState(false);
+  const beside = card ? cardWide + 30 : 24;
   const holds = useMemo(() => holdsOf(counted.filter((t) => filter.has(t.status))), [counted, filter]);
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
     const bottom = run || column ? low : 76;
-    if (both) return { top: TOP.alone, right: card ? 336 : 24, bottom: 16, left: 24 };
+    if (both) return { top: TOP.alone, right: beside, bottom: 16, left: 24 };
     if (timed)
       return {
         top: TOP.alone,
-        right: wide && card ? 336 : wide ? 24 : 8,
+        right: wide ? beside : 8,
         bottom: covered || bottom,
         left: wide ? 24 : 8,
       };
@@ -357,24 +388,34 @@ export function App() {
       return { top: follow || column ? 100 : lanes ? 122 : 88, right: 6, bottom: covered || low, left: 6 };
     return {
       top: follow ? 76 : lanes && tall ? 136 : 100,
-      right: card ? 336 : 24,
+      right: beside,
       bottom,
       left: lanes && !tall ? 134 : 24,
     };
-  }, [wide, tall, follow, !!card, covered, view?.kind, !!run, both, low]);
-  const insetBelow = useMemo(
-    () => ({ top: TOP.below, right: card ? 336 : 24, bottom: low, left: 24 }),
-    [!!card, low],
-  );
+  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low]);
+  const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
 
+  const Failed = STATUS_ICON.failed;
+  const fit = !place.runs && (
+    <Hint tip="Fit all of it on the screen">
+      <button className="pill square" aria-label="Fit everything" onClick={() => setFitted((n) => n + 1)}>
+        <Maximize size={18} />
+      </button>
+    </Hint>
+  );
   if (problem) return <p className="notice">{problem}</p>;
   return (
     <main>
       {view ? (
         <>
-          <div className="half" style={{ top: 0, bottom: both ? `${(1 - share) * 100}%` : 0 }}>
+          <div
+            className="half"
+            inert={place.runs}
+            style={{ top: 0, bottom: both ? `${(1 - share) * 100}%` : 0 }}
+          >
             <LineageCanvas
               key={loaded!.id}
+              name={loaded!.id}
               {...{ view, all: all!, turned, inset, fitted }}
               {...{ lit: main.lit, hits: main.hits, selected: main.picked?.index ?? null }}
               scope={both ? `${run!.id} alone` : scope}
@@ -397,6 +438,7 @@ export function App() {
                   {...{ all: all!, turned, fitted, pointed }}
                   {...{ lit: below.lit, hits: below.hits, selected: below.picked?.index ?? null }}
                   scope={run!.id}
+                  name={loaded!.id}
                   time={timed!.picture}
                   run={onMap}
                   inset={insetBelow}
@@ -409,8 +451,17 @@ export function App() {
                 />
               </div>
               <Tie {...halves} table={pointed ?? card?.key ?? null} />
-              <Divider share={share} onShare={setShare} />
             </>
+          )}
+          {trace && roomy && !follow && (
+            <Divider
+              {...{ as, share }}
+              end={high - low + 6}
+              onShare={(way, share) => {
+                setShare(share);
+                if (way !== as) showAs(way);
+              }}
+            />
           )}
         </>
       ) : (
@@ -425,7 +476,7 @@ export function App() {
       {place.runs && runs.length > 0 && (
         <Runs
           {...{ runs, stageOf }}
-          slots={wide ? 8 : 3}
+          slots={wide ? Math.max(3, Math.min(8, Math.floor((innerWidth - 238) / 124))) : 3}
           onRun={(id) => go({ runs: false, run: id, as: 'time' }, true)}
         />
       )}
@@ -452,6 +503,7 @@ export function App() {
           <Health tiles={counted} chosen={filter} onChange={setFilter} />
         )}
         <span className="gap" />
+        {wide && fit}
         <Hint tip="Find a table by name, domain, layer or state (/)">
           <button className="pill square" aria-label="Find a table" onClick={() => setFinding(true)}>
             <Search size={19} />
@@ -459,7 +511,16 @@ export function App() {
         </Hint>
       </div>
       {card && all && (
-        <aside className="card" aria-label="Selected" key={card.key} ref={sized}>
+        <aside
+          className={deep ? 'card deep' : 'card'}
+          aria-label="Selected"
+          key={card.key}
+          ref={sized}
+          style={wide ? { width: cardWide } : undefined}
+        >
+          {!wide && (
+            <Pull open={deep} onOpen={setDeep} onClose={() => (follow && !timed ? back() : pick(null))} />
+          )}
           {card.part ? (
             <PartCard
               tile={card}
@@ -480,6 +541,7 @@ export function App() {
           ) : (
             <TableCard
               {...{ runs, run, trace }}
+              room={(wide ? cardWide : innerWidth - 16) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
               onPast={() => go({ run: pastId(card.key), as: roomy ? 'both' : 'time', table: null }, true)}
               tile={all.tiles[all.byKey.get(card.key)!]}
@@ -498,16 +560,32 @@ export function App() {
               }
               onNumber={(id) => go({ value: id, column: null, table: null }, true)}
               onHold={showHold}
+              onShowRun={run && !wide ? () => pick(null) : null}
               onStep={(key) => (follow ? go({ table: key, follow: true }, true) : pick(key))}
               onClose={follow && !timed ? back : () => pick(null)}
             />
           )}
         </aside>
       )}
+      {card && all && wide && (
+        <Grip
+          name="Width of the card"
+          tip="Drag wider to see what is before and after it"
+          axis="x"
+          className="edge"
+          at={cardWide}
+          range={[260, Math.min(680, innerWidth * 0.6)]}
+          scale={() => -1}
+          style={{ right: cardWide, height: cardHigh }}
+          onTo={setCardWide}
+          onReset={() => setCardWide(CARD)}
+        />
+      )}
       {run && (wide || !card) && (
         <Strip
           {...{ run, as, tall: roomy, head, stageOf }}
           causes={trace?.causes ?? []}
+          table={card?.key ?? null}
           usual={trace?.usual}
           spent={trace?.spent ?? []}
           onCause={showCause}
@@ -515,10 +593,7 @@ export function App() {
           others={run.past ? versions(all!, runs, run.past.node) : runs.filter((r) => r.name === run.name)}
           onHead={(at) => setMoment({ run: run.id, at })}
           onRun={(id) => go({ run: id })}
-          onAs={(next) =>
-            // a step that writes no table is not on the map
-            go({ as: next, table: next === 'map' && card && !all!.byKey.has(card.key) ? null : table }, true)
-          }
+          onAs={(next) => showAs(next, true)}
           onClose={() => go({ run: null, as: 'map' })}
         />
       )}
@@ -547,41 +622,52 @@ export function App() {
               tip={all ? `${plural(all.tiles.length, 'table')}. Press to open another platform` : ''}
               side="top"
             >
-              <select
-                className="pill"
-                aria-label="Platform"
-                value={wanted}
-                onChange={(e) =>
-                  go({ graph: e.target.value, domain: null, table: null, follow: false, runs: false }, true)
-                }
-              >
-                {sources.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+              <span className="pick">
+                <select
+                  className="pill"
+                  aria-label="Platform"
+                  value={wanted}
+                  onChange={(e) => {
+                    setFilter(new Set());
+                    go(
+                      { graph: e.target.value, domain: null, table: null, follow: false, runs: false },
+                      true,
+                    );
+                  }}
+                >
+                  {sources.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronsUpDown size={16} />
+              </span>
             </Hint>
           )}
           {runs.length > 0 && !place.runs && (
-            <Hint tip={`${plural(runs.length, 'run')}. Press to see them all`} side="top">
+            <Hint
+              tip={
+                <>
+                  <b>{plural(runs.length, 'run')}</b>
+                  {red.length > 0 && <span>The last run of {red.join(', ')} failed</span>}
+                </>
+              }
+              side="top"
+            >
               <button className="pill" onClick={() => go({ runs: true, table: null }, true)}>
                 <ChartGantt size={18} />
                 Runs
+                {red.length > 0 && (
+                  <span className="red">
+                    <Failed size={16} />
+                    {red.length}
+                  </span>
+                )}
               </button>
             </Hint>
           )}
-          {!place.runs && (
-            <Hint tip="Fit the whole map on the screen" side="top">
-              <button
-                className="pill square"
-                aria-label="Fit everything"
-                onClick={() => setFitted((n) => n + 1)}
-              >
-                <Maximize size={18} />
-              </button>
-            </Hint>
-          )}
+          {!wide && fit}
         </div>
       )}
       {all && (

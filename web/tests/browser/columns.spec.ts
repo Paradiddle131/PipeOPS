@@ -8,7 +8,6 @@ const tiles = (page: Page) =>
     return {
       kind: view.kind,
       keys: view.tiles.map((t) => t.key),
-      late: view.tiles.filter((t) => t.part?.late).length,
       selected: selected === null ? null : view.tiles[selected].key,
     };
   });
@@ -49,12 +48,13 @@ test('from a number on a dashboard to the rows that came too late for it, and to
 }) => {
   await open(page, `&table=${DASHBOARD}`);
   await page.locator('.card').getByRole('button', { name: '10,599.03' }).click();
-  await expect.poll(() => tiles(page)).toMatchObject({ kind: 'path', late: 3 });
-  await page.getByRole('button', { name: /[56] rows of partner_returns came too late/ }).click();
+  await expect.poll(() => tiles(page)).toMatchObject({ kind: 'path' });
+  await page.getByRole('button', { name: /5 rows of partner_returns came too late/ }).click();
   await expect
     .poll(() => tiles(page))
     .toMatchObject({ selected: 'warehouse.ds_source.partner_returns|amount' });
-  expect(await page.locator('.cells li.late').count()).toBeGreaterThan(4);
+  await expect(page.locator('.cells li.late')).toHaveCount(5);
+  await expect(page.locator('.cells li').filter({ hasText: 'Loaded again since' })).toHaveText(/144\.03/);
   await page.getByRole('button', { name: 'Open its run' }).click();
   await expect(page.getByRole('region', { name: 'Open run' })).toContainText('returns_file_arrival');
   await page.goBack();
@@ -73,7 +73,7 @@ test('from a table to one of its columns, on to another, and back to the map', a
   await page.mouse.click(x, y);
   await page.locator('.card').getByRole('button', { name: 'Follow' }).click();
   await expect(page.getByRole('region', { name: 'Open column' })).toContainText('gld_daily_sales');
-  await page.keyboard.press('Escape');
+  await page.goBack();
   await expect(page.getByRole('region', { name: 'Open column' })).toContainText('exp_net_sales_daily');
   await page.getByRole('button', { name: 'Close' }).last().click();
   await expect.poll(async () => (await tiles(page)).kind).toBe('lanes');

@@ -5,7 +5,19 @@ const look = (page: Page) =>
   page.evaluate(() => {
     const { view, camera, selected, stretch, head, run } = window.lineage!.scene;
     const name = selected === null ? null : view.tiles[selected].name;
-    return { kind: view.kind, count: view.tiles.length, run: run?.run.name, name, stretch, head, ...camera };
+    // a camera that went and came back is off by less than anyone can see
+    const [x, y] = [Math.round(camera.x * 1000) / 1000, Math.round(camera.y * 1000) / 1000];
+    return {
+      ...camera,
+      x,
+      y,
+      kind: view.kind,
+      count: view.tiles.length,
+      run: run?.run.name,
+      name,
+      stretch,
+      head,
+    };
   });
 /** Where the first tile is that failed, or that has this key. */
 const spot = (page: Page, key?: string) =>
@@ -141,7 +153,7 @@ test('a press on the reason goes to the table where it began', async ({ page }) 
 
 test('all runs at a glance, and into one of them', async ({ page }) => {
   await open(page, '#graph=made-up-130');
-  await page.getByRole('button', { name: 'Runs', exact: true }).click();
+  await page.getByRole('button', { name: /^Runs/ }).click();
   const runs = page.getByRole('region', { name: 'Runs' });
   const count = await runs.locator('.run').count();
   await runs
@@ -207,9 +219,9 @@ test.describe('map and time together', () => {
     const [{ height }] = await halves(page);
     const divider = page.getByRole('separator', { name: 'Room for the map' });
     const { x, y, width } = (await divider.boundingBox())!;
-    await page.mouse.move(x + width / 2, y + 5);
+    await page.mouse.move(x + width / 2, y + 12);
     await page.mouse.down();
-    await page.mouse.move(x + width / 2, y - 45, { steps: 5 });
+    await page.mouse.move(x + width / 2, y - 38, { steps: 5 });
     await page.mouse.up();
     await expect.poll(async () => (await halves(page))[0].height).toBeCloseTo(height - 50, 0);
     await divider.press('ArrowDown');
@@ -221,9 +233,76 @@ test.describe('map and time together', () => {
   });
 });
 
+test('the strip of a run pulls up into its time, and all the way is time alone', async ({ page }) => {
+  await openRun(page, 'made-up-130');
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+  const divider = page.getByRole('separator', { name: 'Room for the map' });
+  const pull = async (to: number) => {
+    const { x, y, width, height } = (await divider.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, to, { steps: 8 });
+    await page.mouse.up();
+  };
+  const count = () => page.evaluate(() => window.lineage!.panes.size);
+  await pull(400);
+  await expect.poll(count).toBe(2);
+  await pull(20);
+  await expect.poll(count).toBe(1);
+  await expect.poll(async () => (await look(page)).kind).toBe('time');
+  await pull(790);
+  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+});
+
+test('a row of runs opens for large pictures, and folds again', async ({ page }) => {
+  await open(page, '#graph=made-up-130&runs=1');
+  const pictures = page.locator('.pipeline').first().locator('.run:not(.rest)');
+  const wide = async () => (await pictures.first().boundingBox())!.width;
+  const [before, count] = [await wide(), await pictures.count()];
+  const name = page.locator('.unfold').first();
+  await name.click();
+  expect(await wide()).toBeGreaterThan(before * 1.5);
+  expect(await pictures.count()).toBeGreaterThan(count);
+  await name.click();
+  expect(await wide()).toBeCloseTo(before, 0);
+});
+
+test('Escape closes one thing at a time, and opens nothing again', async ({ page }) => {
+  await open(page, '#graph=made-up-130&domain=Marketing');
+  const { x, y } = await spot(page);
+  await page.mouse.click(x, y);
+  await page.locator('.card .runs button').last().click();
+  await expect(page.getByRole('region', { name: 'Open run' })).toBeVisible();
+  await page.getByRole('button', { name: 'Time', exact: true }).click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  const there = () =>
+    page.evaluate(() => {
+      const q = new URLSearchParams(location.hash.slice(1));
+      return ['table', 'run', 'time', 'domain'].filter((k) => q.has(k)).join(' ');
+    });
+  expect(await there()).toBe('table run domain');
+  for (const left of ['run domain', 'domain', '', '']) {
+    await page.keyboard.press('Escape');
+    await expect.poll(there).toBe(left);
+  }
+});
+
+test('the canvas fills the screen after map and time together', async ({ page }) => {
+  const id = await openRun(page, 'made-up-130');
+  await open(page, `#graph=made-up-130&run=${id}&both=1`);
+  await page.getByRole('button', { name: 'Time', exact: true }).click();
+  const shape = () =>
+    page.locator('.stage canvas').evaluate((c: HTMLCanvasElement) => {
+      const { width, height } = c.getBoundingClientRect();
+      return c.width / c.height - width / height;
+    });
+  await expect.poll(shape).toBeCloseTo(0, 1);
+});
+
 test('a platform without runs has no way in', async ({ page }) => {
   await open(page, '#graph=corner-shop');
-  await expect(page.getByRole('button', { name: 'Runs', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Runs/ })).toHaveCount(0);
 });
 
 test.describe('on a phone', () => {
@@ -271,14 +350,16 @@ test('what comes late says when, and leads to what holds it up', async ({ page }
   await expect(holds).toContainText('dbt_build of supply_daily waited 28 min to start');
   await expect(holds).toContainText('11 tables');
   await page.evaluate(() => (location.hash += '&table=supply.output.suppliers'));
-  await expect(page.locator('.card')).toContainText(/Usually there at \d\d:\d\d, now expected at \d\d:\d\d/);
-  await page.locator('.card .past').first().click();
+  const due = page.getByRole('button', { name: /^Usually there at \d\d:\d\d, now expected at \d\d:\d\d/ });
+  await due.hover();
+  await expect(page.locator('.tip')).toContainText('dbt_build of supply_daily waited 28 min to start');
+  await due.click();
   await expect(page.getByRole('region', { name: 'Open run' })).toContainText('supply_daily');
   await page.goBack();
-  await expect(page.locator('.card')).toContainText('dbt_build of supply_daily waited 28 min to start');
+  await expect(due).toBeVisible();
 });
 
-test('a run that mostly waits says so, and shows where its time went', async ({ page }) => {
+test('the name of a run shows where its time went', async ({ page }) => {
   await page.goto('/#graph=pplk8s&runs=1');
   // its loads had one place between them
   await page
@@ -286,7 +367,6 @@ test('a run that mostly waits says so, and shows where its time went', async ({ 
     .last()
     .click();
   const name = page.getByRole('region', { name: 'Open run' }).locator('.which');
-  await expect(name).toContainText(/only \d+ s on tables/);
   await name.hover();
   await expect(page.locator('.spent')).toContainText('Waiting for a free place');
 });

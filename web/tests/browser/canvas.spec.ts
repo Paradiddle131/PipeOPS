@@ -113,7 +113,7 @@ test('hovering says more about tiles, names and buttons', async ({ page }) => {
   await page.getByRole('button', { name: 'Finance' }).hover();
   await expect(tip).toContainText('waiting on a failure');
   await page.getByRole('button', { name: 'Fit everything' }).hover();
-  await expect(tip).toContainText('Fit the whole map');
+  await expect(tip).toContainText('Fit all of it');
 });
 
 for (const [device, size] of Object.entries({ desktop: { width: 1440, height: 860 }, phone: PHONE.viewport }))
@@ -368,5 +368,90 @@ for (const width of [320, 390, 768, 1024, 1440])
 
 test('a stand-in says what is not real about it', async ({ page }) => {
   await open(page, '#graph=pplk8s&table=system:shop');
-  await expect(page.getByText('No shop exists.', { exact: false })).toBeVisible();
+  await page.getByText('Stand-in').hover();
+  await expect(page.locator('.tip')).toContainText('No shop exists.');
+});
+
+test('a state someone asked for is forgotten on another platform', async ({ page }) => {
+  await page.goto('/#graph=made-up-700');
+  await page.getByRole('button', { name: /Failed$/ }).click();
+  const dimmed = () => page.evaluate(() => !!window.lineage?.scene.hits);
+  await expect.poll(dimmed).toBe(true);
+  await page.getByRole('combobox', { name: 'Platform' }).selectOption('corner-shop');
+  await expect.poll(async () => (await look(page)).count).toBeLessThan(50);
+  expect(await dimmed()).toBe(false);
+});
+
+test('a layer drags wider, and two presses fit its names', async ({ page }) => {
+  await page.goto('/#graph=pplk8s');
+  await page.waitForFunction(() => window.lineage);
+  const box = (name: string) =>
+    page.evaluate((name) => {
+      const { view, boxes, camera } = window.lineage!.scene;
+      const { x, width } = boxes[view.tiles.find((t) => t.name === name)!.index];
+      return { left: (x - width / 2) * camera.zoom + camera.x, width: width * camera.zoom };
+    }, name);
+  const [layer, before, after] = ['brz_synthetic_orders', 'synthetic_orders', 'slv_orders'];
+  const was = { layer: await box(layer), before: await box(before), after: await box(after) };
+  const edge = page.getByRole('separator', { name: 'Width of Bronze' });
+  const { x, y, width, height } = (await edge.boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 + 60, y + height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await box(layer)).width).toBeCloseTo(was.layer.width + 60, 0);
+  expect((await box(layer)).left).toBeCloseTo(was.layer.left, 0);
+  expect((await box(before)).left).toBeCloseTo(was.before.left, 0);
+  expect((await box(after)).left).toBeCloseTo(was.after.left + 60, 0);
+  await page.reload();
+  await page.waitForFunction(() => window.lineage);
+  await expect.poll(async () => (await box(layer)).width).toBeCloseTo(was.layer.width + 60, 0);
+  await edge.dblclick();
+  await expect.poll(async () => (await box(layer)).width).toBeLessThan(was.layer.width + 40);
+});
+
+test('a wider card shows what is before and after, and stays that wide', async ({ page }) => {
+  await page.goto('/#graph=pplk8s&table=warehouse.silver.orders');
+  const card = page.locator('.card');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button', { name: 'brz_synthetic_orders' })).toHaveCount(0);
+  const edge = page.getByRole('separator', { name: 'Width of the card' });
+  const { x, y, width, height } = (await edge.boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 - 200, y + height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeCloseTo(506, 0);
+  await page.reload();
+  await card.getByRole('button', { name: 'brz_synthetic_orders' }).click();
+  await expect(card).toContainText('brz_synthetic_orders');
+  await edge.dblclick();
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeCloseTo(306, 0);
+});
+
+test.describe('a card on a phone', () => {
+  test.use({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+
+  test('is pulled up for more, and down until it is gone', async ({ page }) => {
+    await page.goto('/#graph=pplk8s&table=warehouse.silver.orders');
+    const more = page.locator('.card .beside');
+    await expect(page.locator('.card')).toBeVisible();
+    await expect(more).toBeHidden();
+    const pull = async (by: number) => {
+      const { x, y, width, height } = (await page.locator('.pull').boundingBox())!;
+      await page.mouse.move(x + width / 2, y + height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x + width / 2, y + height / 2 + by, { steps: 4 });
+      await page.mouse.up();
+    };
+    await pull(-80);
+    await expect(more).toBeVisible();
+    await pull(80);
+    await expect(more).toBeHidden();
+    await page.locator('.pull').click();
+    await expect(more).toBeVisible();
+    await page.locator('.pull').click();
+    await pull(80);
+    await expect(page.locator('.card')).toHaveCount(0);
+  });
 });

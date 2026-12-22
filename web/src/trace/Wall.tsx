@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Stage } from '../graph/types.ts';
 import type { Run } from './types.ts';
+import { lineOf } from './timeline.ts';
 import { paintWall } from './wall.ts';
 
 interface Props {
@@ -27,8 +28,9 @@ export function Wall({ run, stageOf, head = null, span }: Props) {
     Object.assign(canvas.current!, { width: width * density, height: height * density });
     const pen = canvas.current!.getContext('2d')!;
     pen.scale(density, density);
-    const period = { from: run.start, to: run.start + (span ?? run.end - run.start) };
-    paintWall(pen, [...run.visits.values()], period, width, height, stageOf, head, run.steps);
+    const line = lineOf(run);
+    const visits = [...run.visits.values()];
+    paintWall(pen, visits, line, span ?? line.length, width, height, stageOf, head, run.steps);
   }, [size, run, head, span, stageOf]);
   return <canvas ref={canvas} aria-hidden="true" />;
 }

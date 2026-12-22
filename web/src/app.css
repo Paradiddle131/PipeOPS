@@ -95,7 +95,8 @@ main,
   pointer-events: none;
 }
 .lanes,
-.stages {
+.stages,
+.edges {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -242,9 +243,29 @@ main,
 .pill.unknown {
   color: var(--ink-2);
 }
+.pill .red {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--failed);
+}
 .pill[aria-pressed='true'] {
   background: var(--ink);
   color: var(--ground);
+}
+.pick {
+  position: relative;
+  color: var(--ink-2);
+}
+.pick svg {
+  position: absolute;
+  top: 14px;
+  right: 11px;
+  pointer-events: none;
+}
+.pick .pill {
+  padding-right: 34px;
+  color: var(--ink);
 }
 select.pill {
   appearance: none;
@@ -308,6 +329,80 @@ select.pill {
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--panel);
+  max-height: calc(100% - 152px);
+  overflow-y: auto;
+}
+/* an edge to drag */
+.grip {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.grip::after {
+  content: '';
+  grid-area: 1 / 1;
+  border-radius: 4px;
+  background: var(--dry);
+}
+.grip:hover::after,
+.grip:focus-visible::after {
+  background: var(--ink-2);
+}
+.grip.x {
+  width: 24px;
+  cursor: col-resize;
+}
+.grip.x::after {
+  width: 5px;
+  height: 44px;
+}
+.grip.y {
+  height: 24px;
+  margin-top: -12px;
+  cursor: row-resize;
+}
+.grip.y::after {
+  width: 54px;
+  height: 7px;
+}
+/* the right edge of a layer, beside its name */
+.edges .grip {
+  height: 28px;
+  pointer-events: auto;
+}
+.edges .grip::after {
+  width: 4px;
+  height: 18px;
+}
+.edge {
+  top: calc(66px + var(--safe-top));
+}
+.pull {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  margin: -12px 0 -8px;
+  touch-action: none;
+}
+.pull::after {
+  content: '';
+  width: 54px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--dry);
+}
+.emblem {
+  display: grid;
+}
+.emblem.step {
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1.5px solid var(--dry);
+  border-radius: 12px;
+  color: var(--ink-2);
 }
 .head {
   display: grid;
@@ -363,31 +458,40 @@ select.pill {
 }
 .beside {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 8px;
+}
+.beside > svg {
+  flex: none;
+  margin-top: 6px;
 }
 .beside > div {
   flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-}
-.beside > div:last-child {
-  justify-content: flex-end;
-}
-.beside .more {
-  min-width: 44px;
-  min-height: 34px;
-  border: 1px solid var(--line);
-  place-items: center;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 .beside button {
   display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 4px;
   border-radius: 10px;
+  font-size: 15px;
+  text-align: start;
 }
-.beside em,
+.beside button span {
+  overflow-wrap: anywhere;
+}
+.beside button:hover {
+  background: var(--line);
+}
+.beside .more {
+  display: block;
+  color: var(--ink-2);
+}
 .facts {
   font-size: 15px;
   font-weight: 500;
@@ -450,48 +554,45 @@ select.pill {
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
-/* where its data comes from, and a way there */
-.past {
-  display: flex;
-  gap: 8px;
-  margin: -4px -8px;
-  padding: 6px 8px;
-  border-radius: 10px;
-  color: var(--ink-2);
-  font-size: 15px;
-  font-weight: 500;
-  text-align: start;
-}
-.past svg {
-  flex: none;
-  margin-top: 2px;
-}
-.past small {
+.cells small {
   display: block;
+  font-size: 13px;
   color: var(--ink);
-  font-size: 15px;
 }
-.past:hover {
-  background: var(--line);
-  color: var(--ink);
+/* when it is due, and how new its data is */
+.times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.times button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.times button:hover {
+  border-color: var(--ink-2);
+}
+.times s,
+.times .past {
+  color: var(--ink-2);
 }
 .act {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 14px;
-  color: var(--ink-2);
-}
-.act a {
-  color: var(--ink);
-}
-.act b {
-  font-size: 17px;
-  color: var(--ink);
 }
 .main {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   min-height: 44px;
   padding: 0 18px;
@@ -499,6 +600,16 @@ select.pill {
   background: var(--ink);
   color: var(--ground);
   font-size: 16px;
+}
+.main b {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.main b:first-child {
+  text-align: start;
+}
+.main b:last-child {
+  text-align: end;
 }
 
 .veil {
@@ -600,6 +711,10 @@ select.pill {
     gap: 10px;
     width: auto;
     padding: 14px;
+  }
+  /* folded until someone pulls it up */
+  .card:not(.deep) :is(.beside, .columns, .work, .cells) {
+    display: none;
   }
   .runs {
     height: 30px;
@@ -723,6 +838,7 @@ select.pill {
 .which {
   display: grid;
   flex: none;
+  min-width: 176px;
   max-width: 300px;
   padding-right: 10px;
   text-align: start;
@@ -797,18 +913,12 @@ select.pill {
 
 /* the map of a run above its time */
 .half {
+  isolation: isolate;
   position: absolute;
   inset-inline: 0;
 }
 .divider {
-  position: absolute;
   inset-inline: 0;
-  display: grid;
-  place-items: center;
-  height: 24px;
-  margin-top: -12px;
-  cursor: row-resize;
-  touch-action: none;
 }
 .divider::before {
   content: '';
@@ -817,17 +927,12 @@ select.pill {
   height: 1px;
   background: var(--line);
 }
-.divider::after {
-  content: '';
-  grid-area: 1 / 1;
-  width: 54px;
-  height: 7px;
-  border-radius: 4px;
-  background: var(--dry);
+/* one half has all of the screen, and the other can be pulled out */
+.divider.end {
+  inset-inline: calc(50% - 40px);
 }
-.divider:hover::after,
-.divider:focus-visible::after {
-  background: var(--ink-2);
+.divider.end::before {
+  display: none;
 }
 .tie {
   position: absolute;
@@ -859,11 +964,29 @@ select.pill {
   gap: 14px;
   align-items: center;
 }
-.pipeline h2 {
+.unfold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  border-radius: 10px;
+  text-align: start;
+}
+.unfold b {
   font-size: 17px;
   font-weight: 600;
   line-height: 1.15;
   overflow-wrap: anywhere;
+}
+.unfold svg {
+  flex: none;
+  color: var(--ink-2);
+}
+.unfold[aria-expanded='true'] svg {
+  rotate: 90deg;
+}
+.unfold:hover svg {
+  color: var(--ink);
 }
 .pipeline > div {
   display: grid;
@@ -952,6 +1075,8 @@ select.pill {
   background: var(--line);
 }
 .reason {
+  min-height: 24px;
+  text-align: start;
   font-size: 15px;
   font-weight: 500;
   color: var(--failed-text);

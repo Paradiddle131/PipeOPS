@@ -12,6 +12,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -29,6 +30,8 @@ Cell = dict[str, Any]
 SHOWN = 50  # Rows listed behind one value. The largest parts come first.
 FEWEST = 5
 LONGEST_VALUE = 200
+MOST_TRIED = 12  # Late rows to try every mix of. Among more, one would fit by chance.
+UNKNOWN = Decimal("NaN")  # Anything worked out with it is not known either.
 MOST_TEXT = 20_000_000  # Characters of origins the warehouse may send for one value.
 NOT_A_KEY = ("delete+insert", "insert_overwrite", "microbatch")  # Here unique_key names a group of rows.
 KEEPS_ROWS = ("incremental", "snapshot")  # Rows of an earlier run stay, and nothing says which run it was.
@@ -62,16 +65,20 @@ class Trail:
         self.writers = _writers(traces)
         self.known: dict[str, origins.Table] = {}
         self.built_at: datetime | None = None  # When the table with the value in question was made.
+        self.missing = Decimal(0)  # What the value in question would gain if all were built again now.
+        self.scale: dict[int, Decimal] = defaultdict(Decimal)  # What it gains with one more of this cell.
+        self.late: list[tuple[Cell, Decimal]] = []  # Rows loaded since, and what each of them adds to it.
         self.cells: dict[tuple[str, str, str], Cell] = {}
         self.steps: dict[tuple[str, str], dict[str, Any]] = {}
         self.waiting: dict[tuple[str, str], dict[str, Cell]] = defaultdict(dict)
 
     def follow(self, reference: str, column: str, where: dict[str, str]) -> dict[str, Any]:
         at, through = self.table(reference, column)
-        self.start(at, column, where)
+        value = self.start(at, column, where)
         while self.waiting:  # The table built last goes first, so all values that need a row are known.
             step = max(self.waiting, key=lambda s: self.order.get(s[0], -1))
             self.explain(*step, self.waiting.pop(step))
+        self.settle(value)
         first = next(iter(self.cells.values()))
         asked = {"table": at, "column": column, "row": first["row"], "value": first.get("value")}
         return {
@@ -96,7 +103,7 @@ class Trail:
             raise ConfigError(f"{at} has no column {column}")
         return at, through
 
-    def start(self, at: str, column: str, where: dict[str, str]) -> None:
+    def start(self, at: str, column: str, where: dict[str, str]) -> Any:
         if unknown := where.keys() - set(self.project.columns[at]):
             raise ConfigError(f"{at} has no column {', '.join(sorted(unknown))}")
         dialect = self.project.dialect
@@ -113,7 +120,8 @@ class Trail:
             many = "more than one row" if found else "no row"
             raise ConfigError(f"{many} of {at} fits. Its rows are told apart by {', '.join(about.identity)}")
         key, value, *labels = found[0]
-        self.cell(at, column, key, _read(value), [_read(x) for x in labels])
+        self.scale[self.cell(at, column, key, _read(value), [_read(x) for x in labels])["id"]] = Decimal(1)
+        return _read(value)
 
     def json(self, value: str) -> str:
         return f"coalesce({origins.JSON[self.project.dialect].format(value)}, 'null')"
@@ -183,6 +191,9 @@ class Trail:
         item = self.project.items.get(at)
         if item is None or item["resource_type"] in ("source", "seed"):
             step["ends"] = "source"
+            for key, cell in cells.items():
+                if "late" in cell:
+                    self.late.append((cell, self.scale[cell["id"]] * _amount(column, values[key])))
             return
         into = {e[0] for e in self.graph.column_edges if e[2] == at} | set(self.parents.get(at, []))
         if into & self.above:
@@ -214,7 +225,7 @@ class Trail:
                     if size and found is None:
                         cell["too_many"] = True
                     else:
-                        self.connect(cell, _read(value), _read(found), tables, fewer)
+                        self.connect(cell, column, _read(value), _read(found), tables, fewer)
         if reason and len(waiting) == len(cells):
             step["ends"] = reason
         elif not self.project.versions(at):
@@ -253,10 +264,12 @@ class Trail:
         """Does the SQL still give what is stored? If not, its sources or its code changed since."""
         same = stored == now or _close(stored, now)
         cell["check"] = "same" if same else "different"
-        if not same and not personal:
-            cell["now"] = _shown(now)
+        if not same:
+            self.missing += self.scale[cell["id"]] * (_amount("", now) - _amount("", stored))
+            if not personal:
+                cell["now"] = _shown(now)
 
-    def connect(self, cell: Cell, value: Any, tree: Any, tables: list[str], shown: int) -> None:
+    def connect(self, cell: Cell, column: str, value: Any, tree: Any, tables: list[str], shown: int) -> None:
         found: dict[tuple[str, str, str], dict[str, Any]] = {}
         for origin, part in origins.flatten(tree):
             place = (tables[int(origin["t"])], origin["c"], origin["k"])
@@ -272,6 +285,10 @@ class Trail:
         for place, entry in list(found.items())[:shown]:
             origin, hidden = entry["origin"], place[:2] in self.personal
             link = {"cell": self.cell(*place, origin["v"], origin["l"])["id"]}
+            adds = parts.get(place, _amount(column, value) if len(found) == 1 else UNKNOWN)
+            self.scale[link["cell"]] += (
+                self.scale[cell["id"]] * adds / (_amount(place[1], origin["v"]) or UNKNOWN)
+            )
             if place in parts and len(parts) > 1 and not hidden:
                 link["part"] = str(parts[place])
             if len(entry["parts"]) > 1:
@@ -282,6 +299,28 @@ class Trail:
             cell["more"] = {"cells": len(rest)}
             if parts and not any(place[:2] in self.personal for place in rest):
                 cell["more"]["part"] = str(sum(parts[place] for place in rest))
+
+    def settle(self, value: Any) -> None:
+        """Which of the rows loaded after the value was built are missing from it?
+
+        A file that is loaded again brings back rows the value already had, and nothing in a row tells. The
+        sums do: together, the missing rows add exactly what the value would gain if it were built now.
+        """
+        adds, rows = [added for _, added in self.late], range(len(self.late))
+        if sum(adds, self.missing).is_nan():
+            return
+        near = Decimal(5).scaleb(-_digits(value) - 1) if isinstance(value, Decimal) else 0
+
+        def fits(mix: Iterable[int]) -> bool:
+            return abs(sum(adds[i] for i in mix) - self.missing) <= near
+
+        found = [mix for mix in ((), tuple(rows)) if fits(mix)][:1]
+        if not found and len(rows) <= MOST_TRIED:
+            found = [mix for size in rows[1:] for mix in combinations(rows, size) if fits(mix)]
+        if len(found) == 1:
+            for i, (cell, _) in enumerate(self.late):
+                del cell["late"]
+                cell["late" if i in found[0] else "again"] = True
 
     # The run and the code behind a table.
 
@@ -310,7 +349,7 @@ class Trail:
             out["run"] = {k: found[-1][k] for k in ("trace", "span")}
             times = times or [found[-1]["end"]]
         if self.built_at and times and max(times) > self.built_at:
-            out["late"] = True
+            out["late"] = "maybe"
         return out
 
 
@@ -390,9 +429,18 @@ def _sum(parts: list[Any]) -> Decimal | None:
     return sum(parts, Decimal(0)) if all(isinstance(p, Decimal) for p in parts) else None
 
 
+def _amount(column: str, value: Any) -> Decimal:
+    if column == ROWS:
+        return Decimal(1)
+    return value if isinstance(value, Decimal) else UNKNOWN
+
+
+def _digits(number: Decimal) -> int:
+    return max(0, min(-number.as_tuple().exponent, 9))
+
+
 def _close(one: Any, other: Any) -> bool:
     """The same number, give or take the last digit of the shorter one."""
     if not (isinstance(one, Decimal) and isinstance(other, Decimal)):
         return False
-    digits = min(-one.as_tuple().exponent, -other.as_tuple().exponent, 9)
-    return abs(one - other) <= Decimal(5).scaleb(-max(digits, 0) - 1)
+    return abs(one - other) <= Decimal(5).scaleb(-min(_digits(one), _digits(other)) - 1)

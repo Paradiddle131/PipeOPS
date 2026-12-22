@@ -1,5 +1,5 @@
 import { ribbonWidth } from '../design/shapes';
-import type { LateFile } from '../trace/types.ts';
+import type { LateFile, Run as Traced } from '../trace/types.ts';
 import type { GraphFile, GraphNode, Link, Run, Tile, View } from './types.ts';
 
 const RUN_STATE: Record<string, Run['state']> = {
@@ -19,7 +19,7 @@ export const tidy = (domain: string) => {
 /** It will not come until someone does something. */
 const stuck = (late: LateFile) => !late.expected && !late.earliest;
 
-function toTile(n: GraphNode, index: number, late?: LateFile): Tile {
+function toTile(n: GraphNode, index: number, late?: LateFile, runs?: Run[]): Tile {
   return {
     index,
     key: n.id,
@@ -33,9 +33,10 @@ function toTile(n: GraphNode, index: number, late?: LateFile): Tile {
     guarded: !!n.restricted || GUARDED.has(n.sensitivity) || GUARDED.has(n.sensitivity_inherited),
     tests: n.tests_run ?? 0,
     failedTests: n.tests_failed ?? 0,
-    runs: (n.history ?? [])
-      .slice(-14)
-      .map((h) => ({ at: h.at, size: h.duration_s ?? 0, state: RUN_STATE[h.state] ?? 'ok' })),
+    runs: (
+      runs ??
+      (n.history ?? []).map((h) => ({ at: h.at, size: h.duration_s ?? 0, state: RUN_STATE[h.state] ?? 'ok' }))
+    ).slice(-14),
     seen: false,
     guest: false,
     fed: 0,
@@ -60,9 +61,22 @@ export function connect(kind: View['kind'], tiles: Tile[], links: Link[]): View 
 
 export const stopsFlow = (t: Tile) => t.status === 'failed' || t.status === 'blocked';
 
+/** What the known runs did to each table, oldest first. */
+function historyOf(runs: Traced[]) {
+  const history = new Map<string, Run[]>();
+  for (const { visits } of [...runs].reverse())
+    for (const { node, status, start, end } of visits.values()) {
+      if (start === undefined) continue;
+      const run = { at: new Date(start).toISOString(), size: ((end ?? start) - start) / 1000 };
+      history.set(node, [...(history.get(node) ?? []), { ...run, state: RUN_STATE[status] ?? 'ok' }]);
+    }
+  return history;
+}
+
 /** graph.json to one tile per table. What will probably come late counts as late already. */
-export function readGraph(file: GraphFile, late = new Map<string, LateFile>()): View {
-  const tiles = file.nodes.map((n, i) => toTile(n, i, late.get(n.id)));
+export function readGraph(file: GraphFile, late = new Map<string, LateFile>(), runs: Traced[] = []): View {
+  const history = historyOf(runs);
+  const tiles = file.nodes.map((n, i) => toTile(n, i, late.get(n.id), history.get(n.id)));
   const at = new Map(tiles.map((t) => [t.key, t.index]));
   const links: Link[] = [];
   for (const e of file.edges) {

@@ -16,6 +16,7 @@ from .replay import NEARBY, NEVER, Night, Part, Replay, Step
 
 # The first pattern that fits a message names the kind of failure.
 MESSAGES = {
+    "stopped": r"state was manually set to",
     "permission": r"permission denied|access denied|not authorized|unauthorized|forbidden|\b40[13]\b",
     "schema": r"(column|relation) .* does not exist|unrecognized name|not found: table|no such column"
     r"|unknown column|invalid identifier",
@@ -51,6 +52,7 @@ class Cause:
     missing: str | None = None  # the column or table a message says is not there
     column: str | None = None  # that holds the bad data
     changed: bool = False  # whether its code did
+    by_hand: bool = False  # whether somebody stopped it, whatever else was wrong
     said: Step | None = None  # the span inside the step whose message explains it
     quote: str = ""
 
@@ -218,8 +220,12 @@ class Analysis:
             own = set(_tables(piece))
             if not self._above(own) & (broken - own):
                 cause = self._cause(piece, *_message(leaves, piece))
-                if cause.kind == "unknown" and not early:
+                if cause.kind in ("unknown", "stopped") and not early:
                     cause = self._told_earlier(piece) or cause
+                if any(
+                    re.search(MESSAGES["stopped"], s.span.get("status_reason", "")) for s in around(piece)
+                ):
+                    cause = replace(cause, by_hand=True)
                 found.setdefault((cause.kind, cause.node or cause.step), cause)
         for step in inside(run) if run.span["status"] == "running" else []:
             if self._overdue(step):
@@ -232,7 +238,7 @@ class Analysis:
         task = step.parent if step.span["kind"] == "attempt" else step
         for attempt in reversed(tries(task)[:-1]):
             for cause in self.causes(attempt)[:1]:
-                if cause.kind != "unknown":
+                if cause.kind not in ("unknown", "stopped"):
                     return replace(cause, sure="guess" if cause.sure == "guess" else "likely")
         return None
 
@@ -259,11 +265,11 @@ class Analysis:
         def cause(sure: str, node: str | None = None, **more: Any) -> Cause:
             return Cause(step, kind, sure, node, said=said, quote=line, **more)
 
-        if step.waits and (kind == "unknown" or kind == "unreachable" and said is step):
-            return self._never_came(step) or cause("guess")
+        if step.waits and (kind in ("unknown", "stopped") or kind == "unreachable" and said is step):
+            return self._never_came(step) or cause("known" if kind == "stopped" else "guess")
 
         own = _tables(step)[0] if len(_tables(step)) == 1 else None
-        if kind in ("lost", "killed"):
+        if kind in ("lost", "killed", "stopped"):
             return cause("known", own)
         if step.span["kind"] in MOVES and own and self._is_raw(own):
             return cause("guess" if kind == "unknown" else "known", own)

@@ -1,4 +1,5 @@
-import { X } from 'lucide-react';
+import { ChartGantt, Hourglass, X } from 'lucide-react';
+import { useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
 import type { Box } from '../canvas/layout.ts';
 import type { Status, Tile } from '../graph/types.ts';
@@ -11,12 +12,15 @@ export function Visits({
   node,
   hue,
   runs,
+  most,
   open,
   onRun,
 }: {
   node: string;
   hue: string;
   runs: Run[];
+  /** How many fit. */
+  most: number;
   open: string | null;
   onRun: (id: string) => void;
 }) {
@@ -24,7 +28,7 @@ export function Visits({
     const visit = run.visits.get(node);
     return visit ? [[run, visit]] : [];
   });
-  const last = seen.slice(0, 10).reverse();
+  const last = seen.slice(0, most).reverse();
   const size = (v: Visit) => (v.end ?? 0) - (v.start ?? 0);
   const slowest = Math.max(1, ...last.map(([, v]) => size(v)));
   return (
@@ -41,7 +45,6 @@ export function Visits({
                 This table {RAN[visit.status]}
                 {visit.start !== undefined && ` in ${took(size(visit))}`}
               </span>
-              <small>{run.id === open ? 'This run is open' : 'Press to open this run'}</small>
             </>
           }
         >
@@ -78,14 +81,7 @@ export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: st
   const tests = trace.tests.get(node) ?? [];
   const broken = [main, ...tests, ...main.children].find((s) => s.status === 'failed' && s.reason);
   const reason = broken && reasonOf(trace, broken);
-  if (main.start === undefined)
-    return (
-      <p className="facts">
-        {main.status === 'skipped'
-          ? 'Not needed in this run.'
-          : 'Did not start, because something before it failed.'}
-      </p>
-    );
+  if (main.start === undefined) return null;
   const tries = main.children.filter((s) => s.kind === 'attempt');
   const parts = [...(tries.length ? tries : [main]), ...tests].filter((s) => s.start !== undefined);
   const from = Math.min(main.queued ?? main.start, main.start);
@@ -135,13 +131,21 @@ export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: st
           </div>
         ))}
       </div>
-      {reason && <p className="reason">{reason}</p>}
-      <p className="facts">
-        {took(main.end! - main.start)}
-        {waited > 500 && `, after waiting ${took(waited)}`}
-        {tests.length > 0 && `, ${plural(tests.length, 'test')}`}
-      </p>
+      {reason && <Reason text={reason} />}
     </>
+  );
+}
+
+const BRIEFLY = 90;
+/** Why it failed. What a program says at length is cut short until someone presses it. */
+function Reason({ text }: { text: string }) {
+  const [whole, setWhole] = useState(false);
+  if (text.length < BRIEFLY * 1.3) return <p className="reason">{text}</p>;
+  const short = `${text.slice(0, BRIEFLY).replace(/\s+\S*$/, '')}…`;
+  return (
+    <button className="reason" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+      {whole ? text : short}
+    </button>
   );
 }
 
@@ -157,19 +161,22 @@ export function StepCard({ trace, id, onClose }: { trace: Trace; id: string; onC
   return (
     <>
       <div className="head">
+        <span className="emblem step">
+          {span.kind === 'wait' ? <Hourglass size={26} /> : <ChartGantt size={26} />}
+        </span>
         <div>
           <h2>{span.name}</h2>
           <p className={span.status}>
             {span.start === undefined
-              ? RAN[span.status]
-              : `${RAN[span.status]} in ${took(span.end! - span.start)}`}
+              ? sentence(RAN[span.status])
+              : `${sentence(RAN[span.status])} in ${took(span.end! - span.start)}`}
           </p>
         </div>
         <button className="close" onClick={onClose} aria-label="Close">
           <X size={20} />
         </button>
       </div>
-      {reason && <p className="reason">{reason}</p>}
+      {reason && <Reason text={reason} />}
       {odd.map((text) => (
         <p className="facts" key={text}>
           {text}

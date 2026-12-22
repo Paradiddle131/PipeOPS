@@ -1,6 +1,6 @@
 import * as look from '../canvas/look.ts';
 import type { Stage } from '../graph/types.ts';
-import { stack, type Piece } from './timeline.ts';
+import { stack, type Line, type Piece } from './timeline.ts';
 import type { Step } from './types.ts';
 
 type Pen = CanvasRenderingContext2D;
@@ -9,14 +9,20 @@ type Pen = CanvasRenderingContext2D;
 export function paintWall(
   pen: Pen,
   visits: Piece[],
-  { from, to }: { from: number; to: number },
+  line: Pick<Line, 'folds' | 'at'>,
+  /** Milliseconds from side to side. */
+  span: number,
   width: number,
   height: number,
   stageOf: (node: string) => Stage | undefined,
   head: number | null = null,
   steps: Step[] = [],
 ) {
-  const x = (ms: number) => ((ms - from) / Math.max(1, to - from)) * width;
+  const x = (ms: number) => (line.at(ms) / Math.max(1, span)) * width;
+  for (const { start, end } of line.folds) {
+    pen.fillStyle = look.hatch(pen, look.DRY);
+    pen.fillRect(x(start!), height * 0.35, x(end!) - x(start!) - 1, height * 0.3);
+  }
   paintSteps(pen, visits, steps, x, height, head);
   const { rows, at } = stack(visits);
   const row = Math.min(height / rows, height / 3);
@@ -52,9 +58,10 @@ function paintSteps(
   for (const [s, r] of at as [Step, number][]) {
     const told = failed.some((v) => v.start! >= s.start! && v.end! <= s.end!);
     pen.globalAlpha = head !== null && s.start! > head ? 0.3 : 1;
+    const red = s.status === 'failed' && !told;
     pen.fillStyle = s.waits
-      ? look.hatch(pen, look.DRY)
-      : s.status === 'failed' && !told
+      ? look.hatch(pen, red ? look.FAILED : look.DRY)
+      : red
         ? look.FAILED
         : look.mix(look.GROUND, look.DRY, 0.6);
     pen.fillRect(x(s.start!), top + r * row, Math.max(1.5, x(s.end!) - x(s.start!) - 1), row - 1);

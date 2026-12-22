@@ -4,9 +4,10 @@ import type { View } from '../graph/types.ts';
 import { markOf, type OnMap } from '../trace/paint.ts';
 import type { Frame, TimePicture } from '../trace/timeline.ts';
 import { TaskTip, WorkTip } from '../trace/Work.tsx';
+import { useKept } from '../panels/Grip.tsx';
 import { BlockTip, TileTip } from '../panels/Tips.tsx';
 import { Labels } from './Labels.tsx';
-import { layout, type Block, type Box, type Screen } from './layout.ts';
+import { layout, type Block, type Box, type Screen, type Widths } from './layout.ts';
 import type { Scene } from './paint.ts';
 import { indexOf, Painter, type Inset } from './Painter.ts';
 
@@ -19,6 +20,8 @@ interface Props {
   all: View;
   /** The camera shows everything again when this changes. */
   scope: string;
+  /** The platform, which keeps its own widths. */
+  name: string;
   selected: number | null;
   /** Tiles on the selected path. */
   lit: Set<number> | null;
@@ -52,14 +55,15 @@ export const mapRoom = ({ width, height }: Screen): Screen => ({
 
 /** Pan, pinch and zoom come from d3-zoom, and the picture is painted. */
 export function LineageCanvas(props: Props) {
-  const { view, time, run, all, scope, selected, lit, hits, turned, inset, fitted, onPick, onOpen } = props;
+  const { view, time, run, all, scope, name, selected, lit, hits, turned, inset, fitted, onPick, onOpen } =
+    props;
   const { room = mapRoom, pointed: other = null, onPoint, onPainter } = props;
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [painter, setPainter] = useState<Painter | null>(null);
   const [screen, setScreen] = useState<{ width: number; height: number } | null>(null);
   const [tip, setTip] = useState<number | Block | Frame | null>(null);
-  const lastTap = useRef({ index: -1, at: 0 });
+  const lastTap = useRef({ key: '', at: 0, x: 0, y: 0 });
   const press = useRef({ timer: 0, x: 0, y: 0, held: false });
   const pointer = useRef({ x: 0, y: 0 });
   const returnTo = useRef<Scene['camera'] | null>(null);
@@ -83,31 +87,39 @@ export function LineageCanvas(props: Props) {
   }, []);
 
   const wide = screen && screen.width >= screen.height;
-  const picture = useMemo(() => screen && (time ?? layout(view, room(screen))), [view, time, screen]);
+  const [widths, setWidths] = useKept<Widths>(`layers of ${name}`, {});
+  const picture = useMemo(
+    () => screen && (time ?? layout(view, room(screen), widths)),
+    [view, time, screen, widths],
+  );
+  const drawn = useRef(widths);
 
   useEffect(() => {
     if (!picture || !screen || !painter) return;
     setTip(null);
     const now = `${scope}|${screen.width}|${screen.height}`;
     const same = shown.current === now;
+    const dragged = same && drawn.current !== widths;
+    drawn.current = widths;
     if (shown.current && !same && !time) cameras.current.set(shown.current, painter.camera);
     painter.show(view, picture, screen, {
-      steady: same ? (turned ?? view.tiles[0]?.cell) : undefined,
+      steady: same && !dragged ? (turned ?? view.tiles[0]?.cell) : undefined,
+      still: dragged,
       inset,
     });
-    if (time) return;
+    if (time || dragged) return;
     shown.current = now;
     if (!same) {
       returnTo.current = null;
       const before = cameras.current.get(now);
       if (before) painter.fly(before, 0);
-      else painter.fit(inset, true);
+      else painter.fit(inset, true, view.kind === 'follow' ? (selected ?? undefined) : undefined);
     } else if (turned)
       painter.frame(
         view.tiles.filter((t) => t.cell === turned).map((t) => t.index),
         inset,
       );
-  }, [picture, painter]);
+  }, [picture, screen, painter]);
 
   useEffect(() =>
     painter?.update({
@@ -122,7 +134,8 @@ export function LineageCanvas(props: Props) {
     }),
   );
 
-  const covered = wide ? 0 : inset.bottom;
+  // the card is beside the map or below it, and can be given more room there
+  const covered = `${inset.right} ${inset.bottom}`;
   // a tap frames the lit path in the space that is left, and letting go returns to where you were
   useEffect(() => {
     if (!picture || !painter || view.kind === 'follow' || time) return;
@@ -134,7 +147,7 @@ export function LineageCanvas(props: Props) {
       painter.fly(returnTo.current);
       returnTo.current = null;
     }
-  }, [selected === null ? null : view.tiles[selected].key, covered, !picture, painter]);
+  }, [selected === null ? null : view.tiles[selected].key, covered, screen, !picture, painter]);
   useEffect(() => {
     if (picture && painter && time) painter.uncover(selected, inset);
   }, [selected === null ? null : view.tiles[selected].key, covered, !picture, !time, painter]);
@@ -156,6 +169,12 @@ export function LineageCanvas(props: Props) {
       returnTo.current = null;
     }
   }, [run?.run.id, !time, !picture, painter]);
+  // a state asked for shows at least one of its tables
+  useEffect(() => {
+    if (!hits?.size || !painter || selected !== null || time) return;
+    const list = [...hits];
+    if (!list.some((i) => painter.sees(i, inset))) painter.frame(list, inset, list[0]);
+  }, [hits && [...hits].map((i) => view.tiles[i].key).join(), painter]);
   useEffect(() => {
     setTip(null);
     if (fitted) painter!.fit(inset, false);
@@ -172,14 +191,17 @@ export function LineageCanvas(props: Props) {
       setTip(null);
       return painter!.enter(block, inset);
     }
-    const index = painter!.tileAt(e.clientX, e.clientY);
+    const now = performance.now();
+    const { key, x, y, at } = lastTap.current;
+    // the first press may have moved the map, and the second is still meant for the same table
+    const again = key && now - at < 380 && Math.hypot(e.clientX - x, e.clientY - y) < 12;
+    const index = again ? (view.byKey.get(key) ?? null) : painter!.tileAt(e.clientX, e.clientY);
     if (index === null || !view.tiles[index].more) setTip(null);
     const task = index === null && selected === null && painter!.frameAt(e.clientX, e.clientY);
     if (task) return painter!.stretchTo(task.span!.start!, task.span!.end!);
-    const now = performance.now();
-    const twice = index !== null && index === lastTap.current.index && now - lastTap.current.at < 380;
-    lastTap.current = { index: index ?? -1, at: now };
-    if (index !== null && (twice || view.tiles[index].more)) onOpen(index);
+    const first = !again && index !== null && !view.tiles[index].more;
+    lastTap.current = { key: first ? view.tiles[index].key : '', at: now, x: e.clientX, y: e.clientY };
+    if (index !== null && (again || view.tiles[index].more)) onOpen(index);
     else onPick(index === selected && view.kind !== 'follow' ? null : index);
   }
   function down(e: React.PointerEvent) {
@@ -245,6 +267,7 @@ export function LineageCanvas(props: Props) {
           low={!wide && selected !== null ? inset.bottom : 0}
           onDomain={props.onDomain}
           onStage={props.onStage}
+          onWidth={(stage, width) => setWidths({ ...widths, [stage]: width })}
         />
       )}
       {pointed && painter && !time && !pointed.part && (

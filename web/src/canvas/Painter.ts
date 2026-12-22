@@ -96,14 +96,14 @@ export class Painter {
 
   /**
    * Puts a new picture on screen, where every table travels from its old place to the new one. With `steady`, the
-   * first table of that cell stays put on screen and the rest makes room around it. A run along time starts at the
-   * `inset`, and the map comes back where it was.
+   * first table of that cell stays put on screen and the rest makes room around it. When `still`, nothing travels.
+   * A run along time starts at the `inset`, and the map comes back where it was.
    */
   show(
     view: View,
     picture: Picture,
     screen: { width: number; height: number },
-    { steady, inset }: { steady?: string; inset: Inset },
+    { steady, still, inset }: { steady?: string; still?: boolean; inset: Inset },
   ) {
     this.room = inset;
     this.zoom.scaleExtent(view.kind === 'time' ? [1, MOST] : [0.02, 3]);
@@ -142,7 +142,7 @@ export class Painter {
         } else from.set(t.index, { ...box, x: box.x + shift.x, y: box.y + shift.y });
       }
     }
-    this.morph = from.size && !calm ? { from, start: performance.now() } : null;
+    this.morph = from.size && !calm && !still ? { from, start: performance.now() } : null;
     this.scene = {
       view,
       picture,
@@ -242,9 +242,9 @@ export class Painter {
 
   /**
    * The whole picture, in the space that is left. When `readable`, never so small that names cannot be read: then the
-   * picture starts at its beginning and runs on past the edge.
+   * picture starts at its beginning and runs on past the edge, unless that hides the `main` one.
    */
-  fit(inset: Inset, readable: boolean) {
+  fit(inset: Inset, readable: boolean, main?: number) {
     if (this.scene!.view.kind === 'time') return this.fly({ x: inset.left, y: inset.top, zoom: 1 });
     const { picture, width, height } = this.scene!;
     const all = extent(picture.boxes);
@@ -264,8 +264,14 @@ export class Painter {
       free.height / all.height,
     );
     const zoom = readable ? Math.max(whole, READABLE / NAME) : whole;
-    const x = inset.left + Math.max(0, free.width - all.width * zoom) / 2 - all.x * zoom;
-    const y = inset.top + Math.max(0, free.height - all.height * zoom) / 2 - all.y * zoom;
+    let x = inset.left + Math.max(0, free.width - all.width * zoom) / 2 - all.x * zoom;
+    let y = inset.top + Math.max(0, free.height - all.height * zoom) / 2 - all.y * zoom;
+    if (main !== undefined) {
+      const box = picture.boxes[main];
+      const [right, bottom] = [box.x + box.width / 2, box.y + box.height / 2];
+      x -= Math.max(0, right * zoom + x + 12 - width + inset.right);
+      y -= Math.max(0, bottom * zoom + y + 12 - height + inset.bottom);
+    }
     this.fly({ x, y, zoom }, this.morph || !readable ? TURN : 0);
   }
 
@@ -284,9 +290,15 @@ export class Painter {
     const least = Math.min(camera.zoom, READABLE / NAME);
     const zoom = Math.max(least, Math.min(camera.zoom, free.width / area.width, free.height / area.height));
     if (main !== undefined) {
+      // when not all of it fits, then the main one, and after it as much as there is room for
       const centre = extent([picture.boxes[main]]);
-      if (area.width * zoom > free.width) [area.x, area.width] = [centre.x, centre.width];
-      if (area.height * zoom > free.height) [area.y, area.height] = [centre.y, centre.height];
+      const from = (start: number, size: number, own: number, ownSize: number, room: number) => {
+        if (size * zoom <= room) return [start, size];
+        const rest = Math.min(start + size - own, room / zoom);
+        return [own, Math.max(ownSize, rest)];
+      };
+      [area.x, area.width] = from(area.x, area.width, centre.x, centre.width, free.width);
+      [area.y, area.height] = from(area.y, area.height, centre.y, centre.height, free.height);
     }
     const middle = { x: (width / 2 - camera.x) / camera.zoom, y: (height / 2 - camera.y) / camera.zoom };
     const slide = (start: number, size: number, low: number, room: number) =>
@@ -307,8 +319,15 @@ export class Painter {
     const [x, y] = [box.x * camera.zoom + camera.x, box.y * camera.zoom + camera.y];
     const half = (box.width * camera.zoom) / 2 + 8;
     const over = Math.max(0, y - (height - inset.bottom - 60));
-    const aside = Math.max(0, x + half - width) - Math.max(0, half - x);
+    const aside = Math.max(0, x + half - width + inset.right) - Math.max(0, half - x);
     if (over || aside) this.fly({ ...camera, x: camera.x - aside, y: camera.y - over });
+  }
+
+  /** Whether the middle of a tile is in the free part of the screen. */
+  sees(index: number, inset: Inset) {
+    const { width, height } = this.scene!;
+    const { x, y } = this.placeOf(this.boxOf(index));
+    return x > inset.left && x < width - inset.right && y > inset.top && y < height - inset.bottom;
   }
 
   tileAt(clientX: number, clientY: number): number | null {

@@ -196,7 +196,7 @@
         "trace": { "$ref": "#/$defs/trace_id", "description": "Missing when it is in the same trace" },
         "node": { "$ref": "#/$defs/node", "description": "Where it began, often further upstream than what failed" },
         "kind": {
-          "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "image", "killed", "lost", "missing", "unknown"]
+          "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "image", "killed", "lost", "missing", "stopped", "unknown"]
         },
         "sure": { "$ref": "#/$defs/sure" },
         "text": { "type": "string" },
