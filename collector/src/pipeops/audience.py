@@ -13,7 +13,7 @@ from .traces import summarise
 
 CONFIDENTIAL_FIELDS = (
     "id", "name", "kind", "stage", "layer", "domain", "owner", "sensitivity", "sensitivity_inherited",
-    "status", "upstream_status", "last_run_at", "knowledge", "little_known",
+    "status", "upstream_status", "last_run_at", "knowledge", "little_known", "stand_in",
 )  # fmt: skip
 CONFIDENTIAL_SPAN_FIELDS = (
     "id", "parent", "name", "step", "kind", "tool", "worker", "status", "queued_at", "start", "end", "reads",

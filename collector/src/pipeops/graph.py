@@ -6,6 +6,11 @@ from typing import Any
 
 SENSITIVITY = {"public": 0, "internal": 1, "confidential": 2, "secret": 3}
 
+
+class ConfigError(Exception):
+    """pipeops.yml says something that cannot be right."""
+
+
 ColumnEdge = tuple[str, str, str, str]  # from table, from column, to table, to column
 
 
@@ -41,3 +46,18 @@ def uri_address(uri: str) -> str:
 
 def parse_time(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def find(reference: str, known: set[str], wanted_by: str) -> str:
+    """The id behind a reference in pipeops.yml. `ds:schema.table` names a table without its database."""
+    at = reference if reference in known else uri_address(reference)
+    if reference.startswith("ds:"):
+        at = table_address(*reference[3:].split("."))
+        matches = [k for k in known if k == at or k.split(".", 1)[-1] == at]
+        if len(matches) > 1:
+            found = ", ".join(sorted(matches))
+            raise ConfigError(f"{wanted_by}: {reference} matches several tables: {found}")
+        at = matches[0] if matches else at
+    if at not in known:
+        raise ConfigError(f"{wanted_by}: nothing in the platform is called {reference}")
+    return at

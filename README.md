@@ -3,7 +3,7 @@
 One map of an entire data platform: source systems, raw tables, dbt models, dashboards and the files
 you send to others.
 
-PipeOPS does not run anything. Airflow, dbt and your BI tool keep their jobs. It reads what they already
+PipeOPS runs nothing. Airflow, dbt and your BI tool keep their jobs. It reads what they already
 report and joins it into one lineage graph. The [canvas](web/README.md) draws it.
 
 ## Try the collector
@@ -31,12 +31,11 @@ For your own project, point `--dbt` at its `target` folder. Only `manifest.json`
 | OpenLineage events | what runs outside dbt: loads from source systems, file deliveries, links between columns |
 | `pipeops.yml` | what no tool reports, such as where a file goes after delivery |
 
-Tables are matched on their address, `database.schema.table`. Each table and link records which sources
-reported it in `seen_by`.
+Tables are matched on their address, `database.schema.table`. `seen_by` records who reported each one.
 
 ## pipeops.yml
 
-Every part is optional.
+All optional. [pplk8s](examples/pplk8s/pipeops.yml) also uses `jobs`, for tasks that report no tables, and `stand_ins`.
 
 ```yaml
 stages: {landing: raw, reporting: mart} # your folder names, mapped to a stage
@@ -46,7 +45,7 @@ late_after_hours: 26                    # for tables without a schedule
 
 systems:
   - {id: crm, name: CRM, kind: saas, owner: Sales, address: "postgres://crm:5432"} # joins OpenLineage events
-  - {id: till, name: Shop till, feeds: [ds:raw.till_export]}                       # or name the tables it feeds
+  - {id: till, name: Shop till, feeds: [ds:raw.till_export]}
 consumers:
   - {id: agency, name: Mailing agency, reads: [exposure.corner_shop.file_mailing_list]}
 ```
@@ -66,8 +65,7 @@ Without `--audience`, the file contains everything. Do not publish that one.
 
 ## Layout
 
-- `collector/` is the Python package. `src/pipeops/graph.schema.json` and `traces.schema.json` describe the
-  files it writes.
-- `examples/` holds made-up platforms to try it on.
+- `collector/` is the Python package. `src/pipeops/*.schema.json` describe the files it writes.
+- `examples/` holds a made-up shop and a lab with real runs.
 
 Apache 2.0 licensed.

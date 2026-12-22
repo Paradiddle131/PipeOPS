@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Collect what run.sh left behind into one graph.
+# Usage: collect.sh <folder for the results> <graph.json>
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+out=$(cd "$1" && pwd)
+graph=$(realpath "$2")
+kept=http://localhost:4480/storage/v1/b/dbt-results/o
+
+mkdir -p "$out/runs" "$out/dbt" && chmod 777 "$out/dbt"
+curl -sf "$kept" | python3 -c 'import json, sys; [print(o["name"]) for o in json.load(sys.stdin)["items"]]' |
+  grep run_results.json | while read -r name; do
+  curl -sf -o "$out/runs/${name//\//.}" "$kept/${name//\//%2F}?alt=media"
+done
+# The catalog and the freshness of the sources, as the warehouse is now. Freshness exits 1 when a source is late.
+docker run --rm --network pplk8s -v "$out/dbt:/out" --entrypoint sh localhost:5001/dbt-kept:pipeops -c '
+  dbt --quiet docs generate; dbt --quiet source freshness; cp target/manifest.json target/catalog.json target/sources.json /out/'
+
+cd "$here/../../collector"
+uv run pipeops collect --platform pplk8s --dbt "$out/dbt" --runs "$out"/runs/*.json \
+  --events "$out/openlineage.ndjson" --config "$here/pipeops.yml" --out "$graph"

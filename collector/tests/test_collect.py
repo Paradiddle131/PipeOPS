@@ -3,10 +3,12 @@ import json
 import pytest
 from conftest import EXAMPLE
 
-from pipeops import openlineage
+from pipeops import dbt, openlineage
 from pipeops.cli import main
 from pipeops.config import Config, ConfigError
-from pipeops.merge import collect_config
+from pipeops.graph import Graph
+from pipeops.merge import collect_config, merge
+from pipeops.openlineage import Events
 
 
 def test_one_table_reported_by_two_tools_is_one_node(shop):
@@ -76,3 +78,10 @@ def test_dbt_files_alone_are_enough(tmp_path):
     out = tmp_path / "graph.json"
     assert main(["collect", "--dbt", str(EXAMPLE / "dbt"), "--out", str(out)]) == 0
     assert json.loads(out.read_text())["counts"]["nodes"] > 10
+
+
+def test_a_stand_in_says_so_on_what_dbt_declared(shop):
+    exposure = next(n for n in shop.nodes.values() if n["kind"] == "dashboard")
+    config = Config(stand_ins={exposure["dbt_id"]: "No dashboard exists."})
+    graph = merge(dbt.collect(EXAMPLE / "dbt", [], config), Events(Graph(), []), config)
+    assert graph.nodes[exposure["id"]]["stand_in"] == "No dashboard exists."

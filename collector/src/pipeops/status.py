@@ -31,13 +31,20 @@ def flow_order(graph: Graph) -> list[str]:
 
 def apply(graph: Graph, jobs: list[Job], config: Config, now: datetime) -> None:
     # dbt reports its own results better than its OpenLineage wrapper does, so only other jobs count here.
-    wrote = {o: job for job in jobs if job.integration != "DBT" for o in job.outputs}
+    wrote: dict[str, list[Job]] = {}
+    for job in jobs:
+        if job.integration != "DBT":
+            for at in job.outputs:
+                wrote.setdefault(at, []).append(job)
     parents = graph.parents()
     for at in flow_order(graph):
         node = graph.nodes[at]
         above = [graph.nodes[p] for p in parents[at]]
-        _set_status(node, wrote.get(at), {p.get("status") for p in above}, config, now)
-        node["job"] = next((j for p in parents[at] if (j := graph.edges[p, at].get("job"))), None)
+        writers = wrote.get(at, [])
+        _set_status(node, writers[-1] if writers else None, {p.get("status") for p in above}, config, now)
+        node["history"] = node.get("history") or [_run(job) for job in writers if job.end] or None
+        named = (graph.edges[p, at].get("job") for p in parents[at])
+        node["job"] = next(filter(None, named), writers[-1].root if writers else None)
         node["knowledge"] = node.get("knowledge") or ("full" if node.get("description") else "partial")
         node["little_known"] = node["knowledge"] == "unknown"
         states = {s for p in above for s in (p.get("status"), p.get("upstream_status"))}
@@ -53,18 +60,20 @@ def _set_status(
     if not success and job and job.state == "COMPLETE":
         success = {"at": job.end}
     output = node["stage"] == "output"
+    # A failed dbt task does not mean every table in it failed: dbt says which. Unless dbt never got there.
+    unreported = job and not (run and job.start and parse_time(run["at"]) >= parse_time(job.start))
 
     status, reason = "unknown", None
     if run.get("state") in ("error", "fail"):
         status, reason = "failed", _short(run.get("message"))
     elif node.get("tests_failed"):
         status, reason = "failed", f"{node['tests_failed']} of {node['tests_run']} tests failed"
-    elif job and job.state == "FAIL":
+    elif unreported and job.state == "FAIL":
         status, reason = "failed", _short(job.error) or f"{job.name} failed"
-    elif run.get("state") == "skipped":
+    elif run.get("state") == "skipped" or (unreported and job.state == "BLOCKED"):
         status, reason = "blocked", "waiting on a failure upstream"
     elif freshness.get("state") in ("warn", "error"):
-        status, reason = "stale", f"last loaded {freshness['loaded_at']}"
+        status, reason = "stale", f"last loaded {freshness.get('loaded_at') or 'never'}"
     elif success and parse_time(success["at"]) < _due(node, config, now):
         status, reason = "stale", f"last built {success['at']}"
     elif output and above & {"failed", "blocked"}:
@@ -76,10 +85,18 @@ def _set_status(
 
     node["status"], node["status_reason"] = status, reason
     node["last_run_at"] = run.get("at") or (job.end if job else None) or freshness.get("loaded_at")
-    node["duration_s"] = run.get("duration_s")
+    node["duration_s"] = run.get("duration_s") or (_run(job).get("duration_s") if job and not run else None)
     rows = (success or {}).get("rows")
     if isinstance(rows, int) and rows > 0:  # Some adapters say -1, or 0 for a view.
         node["rows"] = rows
+
+
+def _run(job: Job) -> dict[str, Any]:
+    states = {"COMPLETE": "success", "FAIL": "error", "BLOCKED": "skipped"}
+    run: dict[str, Any] = {"at": job.end, "state": states.get(job.state or "", "unknown")}
+    if job.start and job.end:
+        run["duration_s"] = round((parse_time(job.end) - parse_time(job.start)).total_seconds(), 2)
+    return run
 
 
 def _due(node: dict[str, Any], config: Config, now: datetime) -> datetime:

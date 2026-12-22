@@ -142,7 +142,10 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
         }
         if key in freshness:
             result = freshness[key]
-            node["freshness"] = {"state": result["status"], "loaded_at": result.get("max_loaded_at")}
+            loaded = result.get("max_loaded_at")
+            if loaded and loaded.startswith("0001-"):  # dbt's date for a table without rows
+                loaded = None
+            node["freshness"] = {"state": result["status"], "loaded_at": loaded}
         if source:
             documented = any(c.get("description") for c in node["columns"])
             node["knowledge"] = "unknown" if not node["description"] else "full" if documented else "partial"
