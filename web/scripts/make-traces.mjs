@@ -2,6 +2,8 @@
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const DAY = 24 * 60 * MINUTE;
+/** How long the build that is late waited for its container. */
+const WAITED = 28 * MINUTE;
 const TASKS = { extract: ['raw'], dbt_build: ['staging', 'intermediate', 'mart'], deliver: ['output'] };
 const KIND = { raw: 'load', output: 'delivery' };
 /** What the tool says, and what a collector makes of it. */
@@ -45,6 +47,8 @@ export function makeTraces(graph) {
     graph.nodes.filter((n) => n.stage !== 'source'),
     (n) => (large ? 'nightly_build' : `${n.domain}_daily`),
   );
+  // the pipeline that starts last is still going, as its build got no room on the cluster for a while
+  const going = large ? undefined : [...pipelines.keys()].at(-1);
   const head = {
     schema_version: '1',
     platform: graph.platform,
@@ -66,10 +70,13 @@ export function makeTraces(graph) {
           usual: randomFrom(name),
           odd: randomFrom(`odd ${name} ${back}`),
           newest: !back,
+          ...(!back && name === going && { now }),
         }),
       };
     }),
   );
+  const { late } = traces.find((t) => t.late) ?? {};
+  for (const t of traces) delete t.late;
   for (const { summary, analysis } of traces) {
     const seconds = traces
       .filter((t) => t.summary.name === summary.name && t.summary.start < summary.start)
@@ -79,10 +86,10 @@ export function makeTraces(graph) {
     else Object.assign(analysis, { usual_s: seconds[seconds.length >> 1], past_runs: seconds.length });
   }
   const list = traces.map((t) => t.summary).sort((a, b) => b.start.localeCompare(a.start));
-  return { list: { ...head, traces: list }, traces };
+  return { list: { ...head, traces: list, late }, traces };
 }
 
-function simulate({ name, nodes, graph, start, random, usual, odd, newest }) {
+function simulate({ name, nodes, graph, start, random, usual, odd, newest, now: cut }) {
   const spans = [];
   const [causes, changes] = [[], []];
   const because = new Map(); // what each span had to wait for the longest
@@ -110,9 +117,11 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest }) {
   for (const [task, stages] of Object.entries(TASKS)) {
     const own = new Map(nodes.filter((n) => stages.includes(n.stage)).map((n) => [n.id, n]));
     if (!own.size) continue;
-    const began = now + (3 + random() * 9) * SECOND;
+    const held = cut && task === 'dbt_build' ? WAITED : 0;
+    const began = now + (3 + random() * 9) * SECOND + held;
     const top = add(root, task, 'task', { tool: 'airflow', queued_at: now, start: began });
     if (previous) top.after = [{ span: previous.id, why: 'order' }];
+    if (held) changes.push({ span: top.id, what: 'queue', usual: 8, now: (began - now) / SECOND });
     because.set(top, last(spans.filter((s) => because.has(s) && s.kind !== 'task')));
     let pod = began + (5 + random() * 12) * SECOND;
     add(top, 'start container', 'wait', { tool: 'kubernetes', start: began, end: pod });
@@ -224,6 +233,9 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest }) {
     if (!because.get(at)) at = spans.find((s) => s.id === at.parent) ?? at;
   }
   if (spans.some((s) => s.status === 'failed' && s.kind === 'task')) root.status = 'failed';
+  const id = hex(random, 32);
+  const late = cut && stopAt(cut, { id, name }, spans, by);
+  const done = (p) => !cut || p.start < cut;
   for (const s of spans) for (const key of ['queued_at', 'start', 'end']) if (s[key]) s[key] = iso(s[key]);
   const tables = [...by].map(([node, { id, status, start, end, rows }]) => ({
     node,
@@ -234,7 +246,7 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest }) {
     rows,
   }));
   const summary = {
-    id: hex(random, 32),
+    id,
     name,
     status: root.status,
     start: root.start,
@@ -251,11 +263,37 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest }) {
   const held = new Set(causes.map((c) => spans.find((s) => s.id === c.span).writes[0]));
   for (const id of held) for (const e of graph.edges) if (e.from === id) held.add(e.to);
   const analysis = {
-    changes,
-    slow_path: slow.map((p) => ({ span: p.span, start: iso(p.start), end: iso(p.end) })),
+    changes: changes.filter((c) => c.what === 'queue' || spans.find((s) => s.id === c.span).end),
+    slow_path: slow.filter(done).map((p) => ({ span: p.span, start: iso(p.start), end: iso(p.end) })),
     ...(causes.length && { causes, held_up: [...held].slice(causes.length) }),
   };
-  return { summary, spans, analysis };
+  return { summary, spans, analysis, ...(late && { late }) };
+}
+
+/** Forgets what a run will do after `now`, and says when the tables it still has to write will come. */
+function stopAt(now, { id, name }, spans, by) {
+  const build = spans.find((s) => s.name === 'dbt_build');
+  const late = [...by]
+    .filter(([, s]) => s.end > now)
+    .sort(([, a], [, b]) => a.end - b.end)
+    .map(([node, { end }]) => ({
+      node,
+      usual: iso(end - WAITED),
+      expected: iso(end),
+      earliest: iso(end - 0.1 * (end - now)),
+      latest: iso(end + 0.4 * (end - now)),
+      trace: id,
+      span: build.id,
+      sure: 'known',
+      text: `dbt_build of ${name} waited ${Math.round(WAITED / MINUTE)} min to start`,
+    }));
+  for (const s of spans) {
+    if (s.start > now)
+      Object.assign(s, { status: 'queued', start: undefined, end: undefined, rows: undefined });
+    else if (s.end > now) Object.assign(s, { status: 'running', end: undefined, rows: undefined });
+    if (s.queued_at > now) s.queued_at = undefined;
+  }
+  return late;
 }
 const iso = (at) => (typeof at === 'number' ? new Date(at).toISOString() : at);
 const last = (list) => list.reduce((a, b) => (b.end > (a?.end ?? 0) ? b : a), undefined);

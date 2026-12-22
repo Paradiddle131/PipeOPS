@@ -2,6 +2,7 @@ import { FlaskConical, Lock } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
+import { lateness, SURE } from '../trace/words.ts';
 import { ago } from './ago.ts';
 import { STATUS_ICON } from './icons.ts';
 
@@ -48,7 +49,17 @@ export function TableFacts({ tile }: { tile: Tile }) {
         {tests > 0 &&
           (failedTests ? `, ${failedTests} of ${plural(tests, 'test')}` : `, ${plural(tests, 'test')}`)}
       </State>
-      {node?.status_reason && <span>{node.status_reason}</span>}
+      {tile.late ? (
+        <>
+          <span>{lateness(tile.late)}</span>
+          <span>
+            {SURE[tile.late.sure]}
+            {tile.late.text}
+          </span>
+        </>
+      ) : (
+        node?.status_reason && <span>{node.status_reason}</span>
+      )}
       <span>
         Reads from {tile.fed.toLocaleString('en')}, read by {tile.feeds.toLocaleString('en')}
       </span>

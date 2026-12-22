@@ -1,4 +1,4 @@
-import { FlaskConical, History, Lock, Route, X } from 'lucide-react';
+import { Clock, FlaskConical, History, Lock, Route, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { HUE } from '../canvas/look.ts';
 import { Columns } from '../columns/Panels.tsx';
@@ -6,8 +6,8 @@ import type { Asked } from '../columns/types.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
 import { pastOf } from '../trace/past.ts';
-import type { Run, Trace } from '../trace/types.ts';
-import { missing, origin } from '../trace/words.ts';
+import type { LateFile, Run, Trace } from '../trace/types.ts';
+import { lateness, missing, origin, SURE } from '../trace/words.ts';
 import { Visits, Work } from '../trace/Work.tsx';
 import { ago } from './ago.ts';
 import { Hint } from './Hint.tsx';
@@ -48,13 +48,15 @@ interface TableProps {
   onNumber: (id: string) => void;
   /** Shows the runs that led to what is in the table. */
   onPast: () => void;
+  /** Shows what keeps it from coming in time. */
+  onHold: (late: LateFile) => void;
   onFollow: () => void;
   onStep: (key: string) => void;
   onClose: () => void;
 }
 
 export function TableCard(props: TableProps) {
-  const { tile, all, following, runs, run, trace, onRun, onPast, onFollow, onStep, onClose } = props;
+  const { tile, all, following, runs, run, trace, onRun, onPast, onHold, onFollow, onStep, onClose } = props;
   const visit = run?.visits.get(tile.key);
   const status = visit && visit.status in STATUS_LABEL ? (visit.status as Status) : tile.status;
   const Icon = STATUS_ICON[status];
@@ -117,6 +119,20 @@ export function TableCard(props: TableProps) {
             ))}
           </div>
         )
+      )}
+      {!run && tile.late && (
+        <Hint side="top" tip={tile.late.trace ? 'Press to go to it in its run' : lateness(tile.late)}>
+          <button className="past" onClick={() => onHold(tile.late!)}>
+            <Clock size={16} />
+            <span>
+              {lateness(tile.late)}
+              <small>
+                {SURE[tile.late.sure]}
+                {tile.late.text}
+              </small>
+            </span>
+          </button>
+        </Hint>
       )}
       {past && run?.past?.node !== tile.key && (
         <Hint side="top" tip="Press to see how its data got here">

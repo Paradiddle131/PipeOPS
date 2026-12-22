@@ -1,4 +1,14 @@
-import type { Change, ListFile, Run, Span, SpanFile, SummaryFile, Trace, TraceFile } from './types.ts';
+import type {
+  Change,
+  LateFile,
+  ListFile,
+  Run,
+  Span,
+  SpanFile,
+  SummaryFile,
+  Trace,
+  TraceFile,
+} from './types.ts';
 
 const ms = (at?: string) => (at ? Date.parse(at) : undefined);
 
@@ -31,6 +41,10 @@ export const readRuns = (file: ListFile): Run[] => {
   const made = Date.parse(file.generated_at);
   return file.traces.map((t) => toRun(t, made)).sort((a, b) => b.start - a.start);
 };
+
+/** The late tables of traces.json by their id, the first one due in front. */
+export const readLate = (file: ListFile) =>
+  new Map((file.late ?? []).map((l): [string, LateFile] => [l.node, l]));
 
 /** traces/<id>.json, with every span joined to its parent. */
 export function readTrace(file: TraceFile): Trace {

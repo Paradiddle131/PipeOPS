@@ -345,7 +345,7 @@ select.pill {
 .runs {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
+  gap: 3px;
   height: 52px;
 }
 .runs i {
@@ -668,6 +668,9 @@ select.pill {
 .why.late svg {
   flex: none;
 }
+.holds {
+  bottom: calc(74px + var(--safe-bottom));
+}
 .way .which {
   padding-left: 8px;
 }
@@ -966,5 +969,8 @@ select.pill {
   .pipeline {
     grid-template-columns: 1fr;
     gap: 6px;
+  }
+  .holds {
+    bottom: calc(84px + var(--safe-bottom));
   }
 }

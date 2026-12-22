@@ -263,3 +263,18 @@ test('a table says how new its data is, and opens the runs it came through', asy
   await expect.poll(async () => (await look(page)).name).toBe('exp_net_sales_daily');
   await expect(strip).toBeHidden();
 });
+
+test('what comes late says when, and leads to what holds it up', async ({ page }) => {
+  await page.goto('/#graph=made-up-130');
+  await page.waitForFunction(() => window.lineage);
+  await page.locator('.health .stale').click();
+  const holds = page.getByRole('region', { name: 'What holds them up' });
+  await expect(holds).toContainText('dbt_build of supply_daily waited 28 min to start');
+  await expect(holds).toContainText('11 tables');
+  await page.evaluate(() => (location.hash += '&table=supply.output.suppliers'));
+  await expect(page.locator('.card')).toContainText(/Usually there at \d\d:\d\d, now expected at \d\d:\d\d/);
+  await page.locator('.card .past').first().click();
+  await expect(page.getByRole('region', { name: 'Open run' })).toContainText('supply_daily');
+  await page.goBack();
+  await expect(page.locator('.card')).toContainText('dbt_build of supply_daily waited 28 min to start');
+});

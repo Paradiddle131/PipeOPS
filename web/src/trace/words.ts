@@ -1,4 +1,4 @@
-import type { Cause, Change, Past, Run, State } from './types.ts';
+import type { Cause, Change, LateFile, Past, Run, State } from './types.ts';
 
 /** 0.4 s, 48 s, 12 min 5 s, 3 h 20 min. */
 export function took(ms: number): string {
@@ -20,6 +20,12 @@ const DAY = new Intl.DateTimeFormat('en-GB', {
 const CLOCK = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 export const day = (ms: number) => DAY.format(ms).replace(',', '');
 export const clock = (ms: number) => CLOCK.format(ms);
+
+const HOUR = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+/** 02:19, which is enough for something that is due within a day. */
+export const hour = (at: string) => HOUR.format(Date.parse(at));
+export const lateness = ({ usual, expected, earliest }: LateFile) =>
+  `Usually there at ${hour(usual)}, ${expected ? `now expected at ${hour(expected)}` : earliest ? `not before ${hour(earliest)}` : 'and will not come by itself'}`;
 
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 /** When it ran, or for which day, as many runs for different days can start at once. */

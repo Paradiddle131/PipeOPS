@@ -21,6 +21,21 @@ export interface SummaryFile {
 export interface ListFile {
   generated_at: string;
   traces: SummaryFile[];
+  late?: LateFile[];
+}
+/** Something that will probably not be there at its usual time. */
+export interface LateFile {
+  node: string;
+  usual: string;
+  /** Missing when it will not come until someone does something. */
+  expected?: string;
+  earliest?: string;
+  latest?: string;
+  /** The run and the step that hold it up, if that run started. */
+  trace?: string;
+  span?: string;
+  sure: Cause['sure'];
+  text: string;
 }
 export interface LinkFile {
   trace?: string;

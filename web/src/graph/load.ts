@@ -1,4 +1,5 @@
 import { ribbonWidth } from '../design/shapes';
+import type { LateFile } from '../trace/types.ts';
 import type { GraphFile, GraphNode, Link, Run, Tile, View } from './types.ts';
 
 const RUN_STATE: Record<string, Run['state']> = {
@@ -15,7 +16,10 @@ export const tidy = (domain: string) => {
   return words[0].toUpperCase() + words.slice(1);
 };
 
-function toTile(n: GraphNode, index: number): Tile {
+/** It will not come until someone does something. */
+const stuck = (late: LateFile) => !late.expected && !late.earliest;
+
+function toTile(n: GraphNode, index: number, late?: LateFile): Tile {
   return {
     index,
     key: n.id,
@@ -24,7 +28,8 @@ function toTile(n: GraphNode, index: number): Tile {
     kind: n.kind,
     stage: n.stage,
     domain: n.domain ? tidy(n.domain) : 'Other',
-    status: n.status,
+    status:
+      late && !['failed', 'blocked'].includes(n.status) ? (stuck(late) ? 'blocked' : 'stale') : n.status,
     guarded: !!n.restricted || GUARDED.has(n.sensitivity) || GUARDED.has(n.sensitivity_inherited),
     tests: n.tests_run ?? 0,
     failedTests: n.tests_failed ?? 0,
@@ -40,6 +45,7 @@ function toTile(n: GraphNode, index: number): Tile {
     in: [],
     out: [],
     node: n,
+    late,
   };
 }
 
@@ -54,9 +60,9 @@ export function connect(kind: View['kind'], tiles: Tile[], links: Link[]): View 
 
 export const stopsFlow = (t: Tile) => t.status === 'failed' || t.status === 'blocked';
 
-/** graph.json to one tile per table. */
-export function readGraph(file: GraphFile): View {
-  const tiles = file.nodes.map(toTile);
+/** graph.json to one tile per table. What will probably come late counts as late already. */
+export function readGraph(file: GraphFile, late = new Map<string, LateFile>()): View {
+  const tiles = file.nodes.map((n, i) => toTile(n, i, late.get(n.id)));
   const at = new Map(tiles.map((t) => [t.key, t.index]));
   const links: Link[] = [];
   for (const e of file.edges) {
