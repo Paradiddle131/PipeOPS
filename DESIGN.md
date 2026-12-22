@@ -35,8 +35,8 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 `npm run tokens` in `design/` turns the tokens into CSS. Outlines and stage names are in `web/src/design/shapes.ts`.
 
 ## Holds for any look
-- The graph fills the screen, on a phone too. No page header, no list in its place, no text panel before a tap.
-- Nothing moves on its own. Motion only answers a tap, a hover or a zoom.
+- The graph fills the screen, on a phone too. No page header, no list, no text panel before a tap.
+- Nothing glows or moves on its own. Motion only answers a tap, a hover or a zoom.
 - Hovering or focusing anything pressable shows one more line about it. A tap does the same on a phone.
 - Show state with shape, fill or width before adding a word, and never with colour alone.
 - Every table on screen carries its name, at least 11px high. A long one is cut in the middle, full on hover.
