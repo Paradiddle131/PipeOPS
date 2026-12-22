@@ -13,7 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from . import dbt
+from . import dbt, keys
 from .graph import parse_time
 from .openlineage import Job
 
@@ -28,8 +28,6 @@ STATUS = {
 STARTED_BY = {"scheduled": "schedule", "asset_triggered": "data", "backfill": "backfill"}
 DBT_NODES = ("model.", "seed.", "snapshot.", "test.")
 TESTS = "+tests"
-START_UP = "dbt starts up"
-ATTEMPT = "#"
 SMALL, QUICK = {"query": "queries", "operation": "operations"}, 1.0  # What _fold puts together.
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
@@ -44,9 +42,14 @@ def collect(
     observed, built = from_jobs(jobs), from_dbt(target, run_files)
     for key in [k for k in observed if k.endswith(TESTS) and k.split("/")[0] in built]:
         del observed[key]  # dbt's own file lists every test.
-    spans = _gather_attempts(merge(*reported, observed, built))
+    spans = merge(*reported, observed, built)
+    _drop_echoes(spans)
+    _move_into_pods(spans)
+    spans = _gather_attempts(spans)
     _adopt(spans)
-    for span in spans.values():
+    for key, span in spans.items():
+        span["id"] = span.get("id") or _short_id(key)
+        span["status_reason"] = _short(span.get("status_reason"))
         for side in ("reads", "writes", "checks"):
             span[side] = [at for at in span.get(side, []) if at in known]
     traces = _trees(spans)
@@ -56,18 +59,18 @@ def collect(
 
 def from_jobs(jobs: list[Job]) -> Spans:
     """What OpenLineage and Airflow's own records say. Both know a task by its run, its name and its try."""
-    keys = {job.run_id: _airflow_key(job) or _dbt_key(job) or job.run_id for job in jobs}
+    names = {job.run_id: _airflow_key(job) or _dbt_key(job) or job.run_id for job in jobs}
     by_source: dict[str, Spans] = defaultdict(dict)
     for job in jobs:
-        key = keys[job.run_id]
-        span = _job_span(job, key, keys)
+        key = names[job.run_id]
+        span = _job_span(job, key, names)
         if span["kind"] == "query" and span["status"] == "ok" and not (job.inputs or job.outputs):
             continue  # Airflow reports a query it could not read as an empty one.
         by_source[job.source][key] = span
     return merge(*by_source.values())
 
 
-def _job_span(job: Job, key: str, keys: dict[str, str]) -> Span:
+def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
     facets = job.facets
     about = _airflow_facet(job)
     task, run, instance = (about.get(k) or {} for k in ("task", "dagRun", "taskInstance"))
@@ -81,7 +84,7 @@ def _job_span(job: Job, key: str, keys: dict[str, str]) -> Span:
         "key": key,
         "id": job.run_id.replace("-", "")[-16:] if reported else _short_id(key),
         "trace": job.run_id.replace("-", "") if reported else None,
-        "parent": keys.get(parent, parent),
+        "parent": names.get(parent, parent),
         "name": f"{task['task_id']}{label}" if task else name,
         "kind": {"dag": "pipeline", "job": "command"}.get(kind, kind),
         "tool": (job.integration or "").lower() or None,
@@ -109,7 +112,9 @@ def _job_span(job: Job, key: str, keys: dict[str, str]) -> Span:
             "data_to": run.get("data_interval_end"),
             "trigger": {"kind": started_by},
             "started_by": [
-                f"airflow:{e['source_dag_id']}/{e['source_run_id']}/{e['source_task_id']}"
+                keys.airflow_task(
+                    keys.airflow_run(e["source_dag_id"], e["source_run_id"]), e["source_task_id"], None, None
+                )
                 for e in run.get("asset_events", [])
                 if e.get("source_dag_id")
             ],
@@ -132,15 +137,13 @@ def _airflow_key(job: Job) -> str | None:
     about = _airflow_facet(job)
     if not about:
         return None
-    run = about["dagRun"]
-    key = f"airflow:{run['dag_id']}/{run['run_id'].replace('/', '%2F')}"
+    key = keys.airflow_run(about["dagRun"]["dag_id"], about["dagRun"]["run_id"])
     if "task" not in about:
         return key
     instance = about.get("taskInstance") or {}
-    index = instance.get("map_index")
-    mapped = f"[{index}]" if index is not None and index >= 0 else ""
-    attempt = f"{ATTEMPT}{instance['try_number']}" if instance.get("try_number") else ""
-    return f"{key}/{about['task']['task_id']}{mapped}{attempt}"
+    return keys.airflow_task(
+        key, about["task"]["task_id"], instance.get("map_index"), instance.get("try_number")
+    )
 
 
 def _dbt_key(job: Job) -> str | None:
@@ -150,7 +153,7 @@ def _dbt_key(job: Job) -> str | None:
     node = (job.facets.get("dbt_node") or {}).get("unique_id")
     if _bundles_tests(job):
         node += TESTS
-    return f"dbt:{invocation}/{node}" if node else f"dbt:{invocation}"
+    return keys.dbt(invocation, node)
 
 
 def _bundles_tests(job: Job) -> bool:
@@ -172,7 +175,7 @@ def _gather_attempts(spans: Spans) -> Spans:
     """A task tried once is one span. One tried more often gets a span of its own, with its tries inside."""
     tries = defaultdict(list)
     for key, span in spans.items():
-        task, _, number = key.partition(ATTEMPT)
+        task, _, number = key.partition(keys.ATTEMPT)
         if number:
             tries[task].append((int(number), span))
     moved = {}
@@ -214,7 +217,7 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
     for file in run_files:
         doc = json.loads(file.read_text())
         about = doc["metadata"]
-        command = f"dbt:{about['invocation_id']}"
+        command = keys.dbt(about["invocation_id"])
         ran = {r["unique_id"] for r in doc["results"]}
         gates = _test_gates(ran, needs) if (doc.get("args") or {}).get("which") == "build" else {}
         for result in doc["results"]:
@@ -243,9 +246,9 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
             "seen_by": ["dbt"],
         }
         if start and first:  # Reading the project can take longer than building the tables.
-            key = f"{command}/{START_UP}"
+            key = keys.dbt_start(about["invocation_id"])
             spans[key] = {
-                "key": key, "id": _short_id(key), "parent": command, "name": START_UP, "kind": "wait",
+                "key": key, "id": _short_id(key), "parent": command, "name": keys.START_UP, "kind": "wait",
                 "tool": "dbt", "status": "ok", "start": start, "end": first, "seen_by": ["dbt"],
             }  # fmt: skip
     return spans
@@ -315,14 +318,41 @@ def merge(*reported: Spans) -> Spans:
             if known is None:
                 out[key] = span
                 continue
-            if span["status"] in ("running", "unknown") and known["status"] != span["status"]:
+            again = known.get("end") and _seconds(span.get("start")) > _seconds(known["end"])
+            if span["status"] in ("running", "unknown") and not again:
                 span = {**span, "status": known["status"]}  # Reported before the other saw it end.
+            if span.get("queued_at") and known.get("queued_at"):
+                # Airflow forgets when a task was queued if it waits twice. A run is queued after it was due.
+                pick = max if span["kind"] == "pipeline" else min
+                span = {**span, "queued_at": pick(span["queued_at"], known["queued_at"], key=_seconds)}
             kept = {k: known[k] for k in ("id", "trace", "parent") if known.get(k)}
             seen = known["seen_by"] + [s for s in span["seen_by"] if s not in known["seen_by"]]
             out[key] = (
                 known | {k: v for k, v in span.items() if v not in (None, [])} | kept | {"seen_by": seen}
             )
     return out
+
+
+def _drop_echoes(spans: Spans) -> None:
+    """Leave out what one source tells again, and worse: a task's queries, and a mapped task as a whole."""
+    timed = {s.get("parent") for s in spans.values() if s["kind"] == "query" and "otel" in s["seen_by"]}
+    copied = {found[0] for key in spans if (found := re.match(r"airflow:.+(?=\[\d+\]#\d+$)", key))}
+    for key, span in list(spans.items()):
+        echo = span["kind"] == "query" and span["seen_by"] == ["openlineage"] and span.get("parent") in timed
+        if echo or (key in copied and span["status"] == "blocked"):
+            del spans[key]
+
+
+def _short(reason: str | None) -> str | None:
+    return reason and reason.split("\nremote_pod:")[0][:500]  # Airflow adds the whole description of a pod.
+
+
+def _move_into_pods(spans: Spans) -> None:
+    """What ran in a pod belongs in it, also when it was killed before it could say who started it."""
+    for span in spans.values():
+        pod, above = None if span["kind"] == "pod" else span.get("pod"), spans.get(span.get("parent"), {})
+        if span["tool"] != "airflow" and pod and above.get("pod") != pod and keys.pod(pod) in spans:
+            span["parent"] = keys.pod(pod)
 
 
 def _adopt(spans: Spans) -> None:
@@ -367,6 +397,10 @@ def _trees(spans: Spans) -> list[tuple[Span, list[Span]]]:
                 span["start"] = span["end"] = None  # dbt-ol gives a skipped test the time of its report.
             if root.get("end") and span["status"] == "running":
                 span["status"] = "unknown"
+        began = [s for s in members[1:] if s["parent"] == root["key"] and s.get("start")]
+        if first := min(began, key=lambda s: _seconds(s["start"]), default=None):
+            if _seconds(first["start"]) < _seconds(root.get("start")):  # The run was cleared and ran again.
+                root |= {"start": first["start"], "queued_at": first.get("queued_at")}
         below = defaultdict(set)
         for span in reversed(members):  # A table is written by the innermost step that names it.
             span["writes"] = [at for at in span["writes"] if at not in below[span["key"]]]

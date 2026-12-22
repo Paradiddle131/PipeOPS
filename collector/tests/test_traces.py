@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from conftest import EXAMPLE
 
-from pipeops import airflow, openlineage, traces
+from pipeops import airflow, keys, openlineage, traces
 from pipeops.audience import traces_for_audience
 from pipeops.cli import main
 
@@ -81,7 +81,7 @@ def test_work_reported_by_two_tools_is_one_span(run):
 
 
 def test_dbts_start_up_is_a_step_of_its_own(run):
-    (start_up,) = [s for s in run["spans"] if s["name"] == traces.START_UP]
+    (start_up,) = [s for s in run["spans"] if s["name"] == keys.START_UP]
     assert start_up["kind"] == "wait"
     assert start_up["end"] == min(s["start"] for s in run["spans"] if s["kind"] == "model" and s.get("start"))
 

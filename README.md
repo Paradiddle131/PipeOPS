@@ -3,8 +3,8 @@
 One map of an entire data platform: source systems, raw tables, dbt models, dashboards and files
 sent to others.
 
-PipeOPS runs nothing. It joins what Airflow, dbt and your BI tool already report into one graph, which the
-[canvas](web/README.md) draws.
+PipeOPS runs nothing. It joins what your tools already report into one graph, which the [canvas](web/README.md)
+draws.
 
 ## Try the collector
 
@@ -17,8 +17,7 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-It also writes what ran: `graph/traces.json` lists the runs and `graph/traces/` holds each one step by step,
-with the likely cause of a failure, what it holds up and what made it slow.
+It also writes what ran: `graph/traces.json` lists the runs and `graph/traces/` holds each one step by step.
 
 For your own project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
 `catalog.json`, `sources.json` and `run_results.json` add column types, freshness and results.
@@ -30,6 +29,8 @@ For your own project, point `--dbt` at its `target` folder. Only `manifest.json`
 | dbt files | models, tests, columns, results, owners, dashboards declared as exposures |
 | OpenLineage events | what runs outside dbt: loads from source systems, file deliveries, links between columns |
 | Airflow's API | every task and try, and how long it waited: `pipeops airflow <url>`, then `--airflow` |
+| OpenTelemetry (`--otel`) | requests, queries and the steps of dbt, from the collector's file exporter |
+| Kubernetes (`--pods`) | what a pod waited for and why it died: `kubectl get pods,events -w -o json` |
 | `pipeops.yml` | what no tool reports, such as where a file goes after delivery |
 
 Tables are matched on their address, `database.schema.table`. `seen_by` records who reported each one.
@@ -64,9 +65,6 @@ Label a model with `meta: {sensitivity: secret}` in dbt. The levels are `public`
 
 Without it, the file contains everything. Do not publish that.
 
-## Layout
-
-- `collector/` is the Python package. `src/pipeops/*.schema.json` describe its files.
-- `examples/` holds a made-up shop and a lab with real runs.
+`collector/src/pipeops/*.schema.json` describe the files it writes.
 
 Apache 2.0 licensed.
