@@ -1,7 +1,6 @@
 # PipeOPS
 
-One map of an entire data platform: source systems, raw tables, dbt models, dashboards and files
-sent to others.
+One map of an entire data platform: source systems, raw tables, dbt models, dashboards and delivered files.
 
 It joins what your tools report into one graph for the [canvas](web/README.md).
 
@@ -16,7 +15,7 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-Beside it are what each column is made of and every run: why it failed, what took long, what will be
+Beside it are each column's origin and every run: why it failed, what took long, what will be
 late. `collector/src/pipeops/*.schema.json` describe the files.
 
 For your project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
@@ -27,8 +26,8 @@ For your project, point `--dbt` at its `target` folder. Only `manifest.json` is 
 pipeops value ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
 ```
 
-With the options of `collect`, this finds the source rows of a number, their loads and, with `--repo`, the
-commits behind it. Only this command reads data, and never writes personal values.
+With the options of `collect`, this finds its source rows, their loads and, with `--repo`, the
+commits behind it. Only this command reads data, never writing personal values.
 
 ## What it reads
 
