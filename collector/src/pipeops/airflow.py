@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from .files import documents
-from .graph import uri_address
+from .graph import parse_time, uri_address
 from .openlineage import Job
 
 STATES = {
@@ -185,13 +185,12 @@ class Api:
             seen += len(page)
 
 
-def fetch(url: str, since: str, known: dict[str, Any] | None = None) -> dict[str, Any]:
+def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str, Any]:
     """Every run that changed since then, with its tasks and all their tries.
 
     `known` is what an earlier call returned. Then only what changed after it is asked for. The rest stays,
     also when Airflow has cleaned it up in the meantime.
     """
-    api = Api(url)
     known = known or {"dag_runs": [], "task_instances": [], "tasks": {}}
     changed = {"updated_at_gte": known.get("asked_at") or since, "order_by": "id"}
     asked_at = (api.now() - LATE_WRITES).isoformat()
@@ -223,6 +222,18 @@ def fetch(url: str, since: str, known: dict[str, Any] | None = None) -> dict[str
         "task_instances": [r for copies in records.values() for tries in copies.values() for r in tries],
         "tasks": tasks,
     }
+
+
+def recent(saved: dict[str, Any], since: datetime) -> dict[str, Any]:
+    """Without the runs that ended before then, except the last one of each pipeline."""
+    last = {r["dag_id"]: r["dag_run_id"] for r in saved["dag_runs"] if r.get("end_date")}
+    runs = [
+        r for r in saved["dag_runs"]
+        if not r.get("end_date") or parse_time(r["end_date"]) >= since or last[r["dag_id"]] == r["dag_run_id"]
+    ]  # fmt: skip
+    ids = {(r["dag_id"], r["dag_run_id"]) for r in runs}
+    tasks = [t for t in saved["task_instances"] if (t["dag_id"], t["dag_run_id"]) in ids]
+    return {**saved, "dag_runs": runs, "task_instances": tasks}
 
 
 def _task(record: dict[str, Any]) -> tuple[str, ...]:

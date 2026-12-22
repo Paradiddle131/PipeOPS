@@ -6,3 +6,4 @@ node_modules/
 dist/
 /graph*.json
 pipeops.log.jsonl
+.pipeops/
