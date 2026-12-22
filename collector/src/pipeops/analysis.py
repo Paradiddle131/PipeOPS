@@ -164,7 +164,7 @@ def _piece(step: Step) -> Step:
     return next(iter(known + [s for s in outer if s.span["kind"] == "task"]), step)
 
 
-def _tables(step: Step) -> list[str]:
+def tables(step: Step) -> list[str]:
     return step.span.get("writes") or step.span.get("checks") or []
 
 
@@ -214,10 +214,10 @@ class Analysis:
             got_over_it = piece.span["status"] == "ok" and not (early and piece is run.parent)
             if not got_over_it:
                 pieces[piece].append(step)
-        broken = {at for piece in pieces for at in _tables(piece)}
+        broken = {at for piece in pieces for at in tables(piece)}
         found: dict[tuple, Cause] = {}
         for piece, leaves in pieces.items():
-            own = set(_tables(piece))
+            own = set(tables(piece))
             if not self._above(own) & (broken - own):
                 cause = self._cause(piece, *_message(leaves, piece))
                 if cause.kind in ("unknown", "stopped") and not early:
@@ -268,7 +268,7 @@ class Analysis:
         if step.waits and (kind in ("unknown", "stopped") or kind == "unreachable" and said is step):
             return self._never_came(step) or cause("known" if kind == "stopped" else "guess")
 
-        own = _tables(step)[0] if len(_tables(step)) == 1 else None
+        own = tables(step)[0] if len(tables(step)) == 1 else None
         if kind in ("lost", "killed", "stopped"):
             return cause("known", own)
         if step.span["kind"] in MOVES and own and self._is_raw(own):
@@ -323,9 +323,11 @@ class Analysis:
         return next((s for s in reversed(self.night.writers[at]) if s.start <= until), None)
 
     def _code_differs(self, step: Step) -> bool:
-        """Whether no try of this run had the code that all of the last runs had."""
+        """Whether no try of this run had the code that all of the last good runs had."""
         tonight = {_code(s) for s in self.night.named[step.name] if s.trace == step.trace}
-        past = {c for s in self.history.before(step)[:5] if (c := _code(s))}
+        before = self.history.before(step)
+        good = [s for s in before if root(s).span["status"] == "ok"] or before
+        past = {c for s in good[:5] if (c := _code(s))}
         return len(past) == 1 and None not in tonight and not tonight & past
 
     def _column(self, step: Step, text: str, own: str) -> str | None:
@@ -473,7 +475,7 @@ class Analysis:
         began = _began(run)
         again = [s.start for s in self.history.steps[run.name] if s.start > began]
         until = min(again, default=float("inf"))
-        failing = _tables(failed) or ([cause.node] if cause.node else [])
+        failing = tables(failed) or ([cause.node] if cause.node else [])
         waiting = [at for s in self._stopped_with(failed) for at in s.span.get("writes", [])]
         found = dict.fromkeys(at for at in waiting if not self.written(at, began, until))
         queue = failing + list(found)

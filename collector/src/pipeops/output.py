@@ -76,8 +76,8 @@ def write_traces(
 ) -> None:
     """The list of runs in traces.json and each run in its own file, so a page loads only what it shows.
 
-    `found` is what they say together: `late` and `gaps`. Of all runs written before, only those in `stay`
-    stay. An earlier audience may have seen more.
+    `found` is what they say together: `problems`, `late` and `gaps`. Of all runs written before, only those
+    in `stay` stay. An earlier audience may have seen more.
     """
     head = _head(platform, now, audience)
     summaries, stay = [t["summary"] for t in traces], set(stay)
