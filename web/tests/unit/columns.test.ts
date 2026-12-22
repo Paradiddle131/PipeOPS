@@ -101,9 +101,7 @@ test('rows that came too late for a number carry nothing into it', () => {
     const from = view.tiles[l.from];
     if (from.part) expect(l.share).toBe(from.part.late ? 0 : 1);
   }
-  expect(doubt(number, (t) => t.split('.').pop()!)!.text).toBe(
-    '6 rows of partner_returns came too late for it, now it would be 8,738.19',
-  );
+  expect(doubt(number, (t) => t.split('.').pop()!)!.text).toBe('6 rows of partner_returns came too late');
 });
 
 test('numbers get groups of three, and other values stay as they are', () => {

@@ -1,6 +1,6 @@
 import { ArrowLeft, ChartGantt, Maximize, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { usePlace } from './address.ts';
+import { usePlace, type As } from './address.ts';
 import type { Painter } from './canvas/Painter.ts';
 import { rowsFor, slotsFor, type Screen } from './canvas/layout.ts';
 import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
@@ -30,8 +30,10 @@ import {
 } from './graph/views.ts';
 import { TableCard } from './panels/Cards.tsx';
 import { Finder } from './panels/Finder.tsx';
+import { Grip, useKept } from './panels/Grip.tsx';
 import { Health } from './panels/Health.tsx';
 import { Hint } from './panels/Hint.tsx';
+import { Pull } from './panels/Pull.tsx';
 import { Steps } from './panels/Steps.tsx';
 import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, Tie } from './trace/Both.tsx';
@@ -80,6 +82,8 @@ const TOP = { alone: 100, below: 40 };
 const partRoom = ({ width, height }: Screen) => ({ width: width - 48, height: Math.max(80, height - 116) });
 /** Screens lower than this have no room for two halves. */
 const TALL = 600;
+/** How wide the card is until someone drags it. */
+const CARD = 306;
 
 async function readJson<T>(path: string): Promise<T> {
   const answer = await fetch(path);
@@ -292,6 +296,9 @@ export function App() {
       if (key) return go({ table: key });
     }
   }, [sought, timed, trace]);
+  /** A step that writes no table is not on the map. */
+  const showAs = (as: As, deeper = false) =>
+    go({ as, table: as === 'map' && card && !all!.byKey.has(card.key) ? null : table }, deeper);
   const pick = (key: string | null) => go({ table: key }, !!key && follow);
   const open = (t: Tile) => {
     if (t.more) {
@@ -341,15 +348,18 @@ export function App() {
     return () => seen.disconnect();
   }, []);
   const covered = card && !wide ? cardHigh + 16 : 0;
+  const [cardWide, setCardWide] = useKept('card', CARD);
+  const [deep, setDeep] = useState(false);
+  const beside = card ? cardWide + 30 : 24;
   const holds = useMemo(() => holdsOf(counted.filter((t) => filter.has(t.status))), [counted, filter]);
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
     const bottom = run || column ? low : 76;
-    if (both) return { top: TOP.alone, right: card ? 336 : 24, bottom: 16, left: 24 };
+    if (both) return { top: TOP.alone, right: beside, bottom: 16, left: 24 };
     if (timed)
       return {
         top: TOP.alone,
-        right: wide && card ? 336 : wide ? 24 : 8,
+        right: wide ? beside : 8,
         bottom: covered || bottom,
         left: wide ? 24 : 8,
       };
@@ -357,15 +367,12 @@ export function App() {
       return { top: follow || column ? 100 : lanes ? 122 : 88, right: 6, bottom: covered || low, left: 6 };
     return {
       top: follow ? 76 : lanes && tall ? 136 : 100,
-      right: card ? 336 : 24,
+      right: beside,
       bottom,
       left: lanes && !tall ? 134 : 24,
     };
-  }, [wide, tall, follow, !!card, covered, view?.kind, !!run, both, low]);
-  const insetBelow = useMemo(
-    () => ({ top: TOP.below, right: card ? 336 : 24, bottom: low, left: 24 }),
-    [!!card, low],
-  );
+  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low]);
+  const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
 
   if (problem) return <p className="notice">{problem}</p>;
   return (
@@ -409,8 +416,17 @@ export function App() {
                 />
               </div>
               <Tie {...halves} table={pointed ?? card?.key ?? null} />
-              <Divider share={share} onShare={setShare} />
             </>
+          )}
+          {trace && roomy && !follow && (
+            <Divider
+              {...{ as, share }}
+              end={high - low + 6}
+              onShare={(way, share) => {
+                setShare(share);
+                if (way !== as) showAs(way);
+              }}
+            />
           )}
         </>
       ) : (
@@ -459,7 +475,16 @@ export function App() {
         </Hint>
       </div>
       {card && all && (
-        <aside className="card" aria-label="Selected" key={card.key} ref={sized}>
+        <aside
+          className={deep ? 'card deep' : 'card'}
+          aria-label="Selected"
+          key={card.key}
+          ref={sized}
+          style={wide ? { width: cardWide } : undefined}
+        >
+          {!wide && (
+            <Pull open={deep} onOpen={setDeep} onClose={() => (follow && !timed ? back() : pick(null))} />
+          )}
           {card.part ? (
             <PartCard
               tile={card}
@@ -480,6 +505,7 @@ export function App() {
           ) : (
             <TableCard
               {...{ runs, run, trace }}
+              room={(wide ? cardWide : innerWidth - 16) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
               onPast={() => go({ run: pastId(card.key), as: roomy ? 'both' : 'time', table: null }, true)}
               tile={all.tiles[all.byKey.get(card.key)!]}
@@ -504,6 +530,19 @@ export function App() {
           )}
         </aside>
       )}
+      {card && all && wide && (
+        <Grip
+          name="Width of the card"
+          tip="Drag wider to see what is before and after it"
+          axis="x"
+          className="edge"
+          at={innerWidth - 12 - cardWide}
+          range={[innerWidth - 12 - Math.min(680, innerWidth * 0.6), innerWidth - 12 - 260]}
+          style={{ right: cardWide, height: cardHigh }}
+          onTo={(px) => setCardWide(innerWidth - 12 - px)}
+          onReset={() => setCardWide(CARD)}
+        />
+      )}
       {run && (wide || !card) && (
         <Strip
           {...{ run, as, tall: roomy, head, stageOf }}
@@ -515,10 +554,7 @@ export function App() {
           others={run.past ? versions(all!, runs, run.past.node) : runs.filter((r) => r.name === run.name)}
           onHead={(at) => setMoment({ run: run.id, at })}
           onRun={(id) => go({ run: id })}
-          onAs={(next) =>
-            // a step that writes no table is not on the map
-            go({ as: next, table: next === 'map' && card && !all!.byKey.has(card.key) ? null : table }, true)
-          }
+          onAs={(next) => showAs(next, true)}
           onClose={() => go({ run: null, as: 'map' })}
         />
       )}

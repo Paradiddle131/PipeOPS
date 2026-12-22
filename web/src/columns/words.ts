@@ -45,10 +45,9 @@ export function doubt({ steps }: ValueFile, nameOf: (table: string) => string) {
   const [root] = steps[0].cells;
   const late = steps.find((s) => s.cells.some((c) => c.late));
   if (root.check !== 'different' && !late) return null;
-  const now = root.check === 'different' ? `, now it would be ${neat(root.now)}` : '';
-  if (!late) return { text: `Its sources or its SQL changed since${now}`, step: steps[0] };
+  if (!late) return { text: 'Its sources or its SQL changed since', step: steps[0] };
   const rows = plural(late.cells.filter((c) => c.late).length, 'row');
-  return { text: `${rows} of ${nameOf(late.table)} came too late for it${now}`, step: late };
+  return { text: `${rows} of ${nameOf(late.table)} came too late`, step: late };
 }
 
 /** How many columns are before and after it, in how many tables. */

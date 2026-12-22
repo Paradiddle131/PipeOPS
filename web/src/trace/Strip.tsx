@@ -7,7 +7,7 @@ import { STATUS_ICON } from '../panels/icons.ts';
 import type { Cause, Run, Spent } from './types.ts';
 import { SpentBar } from './Spent.tsx';
 import { Wall } from './Wall.tsx';
-import { about, clock, day, littleWork, missing, origin, SURE, took, when } from './words.ts';
+import { about, clock, day, missing, origin, SURE, took, when } from './words.ts';
 
 interface Props {
   run: Run;
@@ -66,7 +66,6 @@ export function Strip(props: Props) {
   const failed = run.status === 'failed';
   const Failed = STATUS_ICON.failed;
   const length = run.end - run.start;
-  const odd = usual !== undefined && Math.abs(Math.log(length / usual)) > 0.25;
   const point = (e: React.PointerEvent) => {
     const { left, width } = e.currentTarget.getBoundingClientRect();
     onHead(run.start + Math.max(0, Math.min(1, (e.clientX - left) / width)) * length);
@@ -123,7 +122,7 @@ export function Strip(props: Props) {
               ? clock(head)
               : run.past
                 ? `As of ${day(run.past.asOf)}`
-                : `${when(run)}, ${took(length)}${odd ? `, usually ${took(usual!)}` : littleWork(spent)}`}
+                : `${when(run)}, ${took(length)}`}
           </span>
         </button>
       </Hint>

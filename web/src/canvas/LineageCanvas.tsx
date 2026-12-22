@@ -122,7 +122,8 @@ export function LineageCanvas(props: Props) {
     }),
   );
 
-  const covered = wide ? 0 : inset.bottom;
+  // the card is beside the map or below it, and can be given more room there
+  const covered = wide ? inset.right : inset.bottom;
   // a tap frames the lit path in the space that is left, and letting go returns to where you were
   useEffect(() => {
     if (!picture || !painter || view.kind === 'follow' || time) return;

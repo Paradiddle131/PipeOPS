@@ -208,9 +208,9 @@ test.describe('map and time together', () => {
     const [{ height }] = await halves(page);
     const divider = page.getByRole('separator', { name: 'Room for the map' });
     const { x, y, width } = (await divider.boundingBox())!;
-    await page.mouse.move(x + width / 2, y + 5);
+    await page.mouse.move(x + width / 2, y + 12);
     await page.mouse.down();
-    await page.mouse.move(x + width / 2, y - 45, { steps: 5 });
+    await page.mouse.move(x + width / 2, y - 38, { steps: 5 });
     await page.mouse.up();
     await expect.poll(async () => (await halves(page))[0].height).toBeCloseTo(height - 50, 0);
     await divider.press('ArrowDown');
@@ -220,6 +220,28 @@ test.describe('map and time together', () => {
     await settle(page);
     expect(await look(page)).toMatchObject({ x: before.x, y: before.y, zoom: before.zoom });
   });
+});
+
+test('the strip of a run pulls up into its time, and all the way is time alone', async ({ page }) => {
+  await openRun(page, 'made-up-130');
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+  const divider = page.getByRole('separator', { name: 'Room for the map' });
+  const pull = async (to: number) => {
+    const { x, y, width, height } = (await divider.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, to, { steps: 8 });
+    await page.mouse.up();
+  };
+  const count = () => page.evaluate(() => window.lineage!.panes.size);
+  await pull(400);
+  await expect.poll(count).toBe(2);
+  await pull(20);
+  await expect.poll(count).toBe(1);
+  await expect.poll(async () => (await look(page)).kind).toBe('time');
+  await pull(790);
+  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
 });
 
 test('a platform without runs has no way in', async ({ page }) => {
@@ -272,18 +294,19 @@ test('what comes late says when, and leads to what holds it up', async ({ page }
   await expect(holds).toContainText('dbt_build of supply_daily waited 28 min to start');
   await expect(holds).toContainText('11 tables');
   await page.evaluate(() => (location.hash += '&table=supply.output.suppliers'));
-  await expect(page.locator('.card')).toContainText(/Usually there at \d\d:\d\d, now expected at \d\d:\d\d/);
-  await page.locator('.card .past').first().click();
+  const due = page.getByRole('button', { name: /^Usually there at \d\d:\d\d, now expected at \d\d:\d\d/ });
+  await due.hover();
+  await expect(page.locator('.tip')).toContainText('dbt_build of supply_daily waited 28 min to start');
+  await due.click();
   await expect(page.getByRole('region', { name: 'Open run' })).toContainText('supply_daily');
   await page.goBack();
-  await expect(page.locator('.card')).toContainText('dbt_build of supply_daily waited 28 min to start');
+  await expect(due).toBeVisible();
 });
 
-test('a run that mostly waits says so, and shows where its time went', async ({ page }) => {
+test('the name of a run shows where its time went', async ({ page }) => {
   await page.goto('/#graph=pplk8s&runs=1');
   await page.locator('.run').nth(5).click();
   const name = page.getByRole('region', { name: 'Open run' }).locator('.which');
-  await expect(name).toContainText(/only \d+ s on tables/);
   await name.hover();
   await expect(page.locator('.spent')).toContainText('Waiting for a free place');
 });
