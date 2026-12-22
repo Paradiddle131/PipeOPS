@@ -1,5 +1,6 @@
 """The graph every collector returns and the merge combines."""
 
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -43,13 +44,23 @@ class Graph:
         return found
 
 
+DATE = re.compile(r"([-_=]?)(?<!\d)20\d\d([-_]?)(?:0[1-9]|1[0-2])\2(?:0[1-9]|[12]\d|3[01])(?!\d)")
+
+
 def table_address(*parts: str | None) -> str:
     """The id of a table: database.schema.table, the same in every tool."""
     return ".".join(p.strip('"`').lower() for p in parts if p)
 
 
 def uri_address(uri: str) -> str:
-    return uri.rstrip("/").lower()
+    """One address for a file that is written again every day under a new date."""
+    return DATE.sub(r"\1<date>", uri.rstrip("/").lower())
+
+
+def file_name(path: str) -> str:
+    """The last part of a path without its date, or the folder's name when the date is all there is."""
+    *folders, last = DATE.sub("", path.rstrip("/")).split("/")
+    return last if not folders or re.match(r"[^.]", last) else f"{folders[-1]}{last}"
 
 
 def parse_time(value: str) -> datetime:

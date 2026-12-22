@@ -33,8 +33,9 @@ def build(
     for at, reason in columns.follow(graph, columns.Project(target)).items():
         print(f"pipeops: cannot follow the columns of {at}: {reason}", file=sys.stderr)
     ran = jobs.connect(observed.jobs + airflow.collect(records), graph, config)
-    status.apply(graph, ran, config, now)
     reported = otel.collect(spans)
+    traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
+    status.apply(graph, ran, config, now)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
     return graph, traces.collect(ran, target, runs, set(graph.nodes), reported, started)
 

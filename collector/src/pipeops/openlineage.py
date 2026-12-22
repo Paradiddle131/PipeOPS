@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .graph import Graph, table_address, uri_address
+from .graph import Graph, file_name, table_address, uri_address
 
 
 @dataclass
@@ -71,7 +71,7 @@ def collect(files: list[Path], known_tables: set[str]) -> Events:
 
     def dataset(item: dict[str, Any]) -> str:
         at = address(item)
-        name = item["name"].split("/")[-1]
+        name = file_name(item["name"])
         if name == item["name"] and name.count(".") == 2:  # database.schema.table
             name = name.split(".")[-1]
         node = graph.nodes.setdefault(at, {"id": at, "name": name, "columns": [], "seen_by": ["openlineage"]})
