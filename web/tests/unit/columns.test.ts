@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { columnPath, keyOf, valuePath } from '../../src/columns/path.ts';
-import type { ColumnsFile, ValueFile } from '../../src/columns/types.ts';
+import type { Cell, ColumnsFile, ValueFile } from '../../src/columns/types.ts';
 import { doubt, neat } from '../../src/columns/words.ts';
 import type { View } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
@@ -104,6 +104,23 @@ test('rows that came too late for a number carry nothing into it', () => {
   expect(doubt(number, (t) => t.split('.').pop()!)!.text).toBe(
     '6 rows of partner_returns came too late for it, now it would be 8,738.19',
   );
+});
+
+test('rows loaded since only count as too late when the number says so', () => {
+  const [now, name] = ['5', () => 'returns'];
+  const file = (...late: Cell['late'][]): ValueFile => {
+    const rows = late.map((l, i): Cell => ({ id: i + 1, row: {}, ...(l ? { late: l } : { again: true }) }));
+    const root: Cell = { id: 0, row: {}, value: '9', check: 'different', now };
+    const steps = [[root], rows].map((cells) => ({ table: 't', column: 'c', cells }));
+    return { id: 'x', asked: { table: 't', column: 'c', row: {} }, steps };
+  };
+  expect(doubt(file(true, true, undefined), name)!.text).toBe(
+    '2 rows of returns came too late for it, now it would be 5',
+  );
+  expect(doubt(file('maybe', 'maybe'), name)!.text).toBe(
+    '2 rows of returns may have come too late for it, now it would be 5',
+  );
+  expect(doubt(file(undefined), name)!.text).toBe('Its sources or its SQL changed since, now it would be 5');
 });
 
 test('numbers get groups of three, and other values stay as they are', () => {
