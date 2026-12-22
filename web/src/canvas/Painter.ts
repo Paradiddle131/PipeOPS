@@ -34,8 +34,6 @@ export class Painter {
   private listeners = new Set<(scene: Scene) => void>();
   private morph: { from: Map<number, Box>; start: number } | null = null;
   private dirty = true;
-  private shot: { camera: Scene['camera']; at: number } | null = null;
-  private lastMove = 0;
   private frameId = 0;
 
   constructor(stage: HTMLElement, canvas: HTMLCanvasElement) {
@@ -48,7 +46,6 @@ export class Painter {
       .on('zoom', (e: D3ZoomEvent<HTMLElement, unknown>) => {
         if (!this.scene) return;
         this.scene.camera = { x: e.transform.x, y: e.transform.y, zoom: e.transform.k };
-        this.lastMove = performance.now();
         this.dirty = true;
       });
     select(stage).call(this.zoom).on('dblclick.zoom', null);
@@ -216,7 +213,8 @@ export class Painter {
       this.dirty = true;
     }
     if (!this.dirty) return;
-    this.paint(scene, now);
+    this.dirty = false;
+    paint(canvas.getContext('2d')!, scene);
     for (const listener of this.listeners) listener(scene);
   };
 
@@ -237,24 +235,5 @@ export class Painter {
     if (t < 1) return;
     scene.boxes = scene.picture.boxes;
     this.morph = null;
-  }
-
-  /** While a large map moves, the last picture slides along and is painted again only now and then. */
-  private paint(scene: Scene, now: number) {
-    const links = scene.view.links.length;
-    const heavy = links > 150 && !this.morph;
-    const pause = links > 900 ? 420 : 160;
-    const settling = now - this.lastMove < (links > 900 ? 220 : 110);
-    if (heavy && settling && this.shot && now - this.shot.at < pause) {
-      const k = scene.camera.zoom / this.shot.camera.zoom;
-      const x = scene.camera.x - this.shot.camera.x * k;
-      const y = scene.camera.y - this.shot.camera.y * k;
-      this.canvas.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
-      return;
-    }
-    paint(this.canvas.getContext('2d')!, scene);
-    this.canvas.style.transform = '';
-    this.shot = { camera: scene.camera, at: now };
-    this.dirty = false;
   }
 }
