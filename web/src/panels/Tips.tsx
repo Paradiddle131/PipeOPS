@@ -53,6 +53,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
         Reads from {tile.fed.toLocaleString('en')}, read by {tile.feeds.toLocaleString('en')}
       </span>
       {facts.length > 0 && <span>{facts.join(', ')}</span>}
+      {node?.domain_guessed && <span>{tile.domain}, but that is a guess</span>}
       {tile.guarded && (
         <span className="state">
           <Lock size={14} />

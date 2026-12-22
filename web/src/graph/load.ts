@@ -15,41 +15,14 @@ export const tidy = (domain: string) => {
   return words[0].toUpperCase() + words.slice(1);
 };
 
-/** Tables nobody gave a domain take the one most of their neighbours have. */
-function domains({ nodes, edges }: GraphFile): Map<string, string> {
-  const known = new Map<string, string>();
-  for (const n of nodes) if (n.domain && n.domain !== 'unassigned') known.set(n.id, tidy(n.domain));
-  const near = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
-  for (const e of edges) {
-    near.get(e.from)?.push(e.to);
-    near.get(e.to)?.push(e.from);
-  }
-  for (let round = 0; round < 6; round++) {
-    const found = new Map<string, string>();
-    for (const n of nodes) {
-      if (known.has(n.id)) continue;
-      const votes = new Map<string, number>();
-      for (const id of near.get(n.id)!) {
-        const d = known.get(id);
-        if (d) votes.set(d, (votes.get(d) ?? 0) + 1);
-      }
-      const best = [...votes].sort((a, b) => b[1] - a[1])[0];
-      if (best) found.set(n.id, best[0]);
-    }
-    if (!found.size) break;
-    for (const [id, d] of found) known.set(id, d);
-  }
-  return new Map(nodes.map((n) => [n.id, known.get(n.id) ?? 'Other']));
-}
-
-function toTile(n: GraphNode, index: number, domain: string): Tile {
+function toTile(n: GraphNode, index: number): Tile {
   return {
     index,
     key: n.id,
     name: n.name,
     kind: n.kind,
     stage: n.stage,
-    domain,
+    domain: n.domain ? tidy(n.domain) : 'Other',
     status: n.status,
     guarded: !!n.restricted || GUARDED.has(n.sensitivity) || GUARDED.has(n.sensitivity_inherited),
     tests: n.tests_run ?? 0,
@@ -82,8 +55,7 @@ export const stopsFlow = (t: Tile) => t.status === 'failed' || t.status === 'blo
 
 /** graph.json to one tile per table. */
 export function readGraph(file: GraphFile): View {
-  const domain = domains(file);
-  const tiles = file.nodes.map((n, i) => toTile(n, i, domain.get(n.id)!));
+  const tiles = file.nodes.map(toTile);
   const at = new Map(tiles.map((t) => [t.key, t.index]));
   const links: Link[] = [];
   for (const e of file.edges) {

@@ -17,6 +17,8 @@ export interface GraphNode {
   kind: string;
   stage: Stage;
   domain?: string;
+  /** Nobody set the domain; it is the one most of its neighbours have. */
+  domain_guessed?: true;
   owner?: string;
   description?: string;
   status: Status;

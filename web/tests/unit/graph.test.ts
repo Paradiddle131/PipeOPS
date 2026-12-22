@@ -17,8 +17,8 @@ const shop = () =>
   );
 const keys = (view: { tiles: { key: string }[] }) => view.tiles.map((t) => t.key).sort();
 
-test('a table without a domain takes the one of its neighbours', () => {
-  expect(shop().tiles[0].domain).toBe('Sales');
+test('a table without a domain goes under Other', () => {
+  expect(shop().tiles[0].domain).toBe('Other');
 });
 
 test('links to tables the file does not contain are left out', () => {
