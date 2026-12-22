@@ -6,7 +6,7 @@ It works on what the audience may see, so nothing it says can give away more tha
 from statistics import median
 from typing import Any
 
-from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, root
+from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root
 from .graph import Graph, iso
 from .replay import Part, Step
 
@@ -15,17 +15,17 @@ MOST_PARTS = 12
 MOST_CHANGES = 8
 QUOTE = 300
 
-SAID = {
-    "unreachable": "{table} could not be loaded: its source did not answer",
-    "permission": "No permission to read {table}",
-    "schema": "{column} is gone from {table}, or has a new name",
-    "data": "{table} has {rows} that a test refuses",
-    "code": "The code of {table} changed, and now it fails",
-    "contract": "{table} no longer has the columns it promises",
-    "killed": "The worker was stopped in the middle of {step}",
-    "lost": "The connection to the database dropped during {step}",
-    "missing": "{step} waited for something that never came",
-    "unknown": "{step} failed",
+SAID = {  # With the table where it began, and without one.
+    "unreachable": ("{table} could not be loaded: its source did not answer", "{step} got no answer"),
+    "permission": ("No permission to read {table}", "{step} was refused access"),
+    "schema": ("{missing} is gone from {table}, or has a new name", "{missing} does not exist"),
+    "data": ("{table} has {rows} that a test refuses", "{step} stopped on bad data"),
+    "code": ("The code of {table} does not work", "The code of {step} does not work"),
+    "contract": ("{table} no longer has the columns it promises", "{step} broke a contract"),
+    "killed": ("The worker was stopped in the middle of {step}",) * 2,
+    "lost": ("The connection to the database dropped during {step}",) * 2,
+    "missing": ("{step} waited for {table}, which never came", "{step} waited for something that never came"),
+    "unknown": ("{step} failed",) * 2,
 }
 TESTS = {  # What dbt's own tests say, by the start of their names, when the column is known.
     "not_null": "{table} has {rows} without {column}",
@@ -76,26 +76,31 @@ def _where(run: Step, step: Step) -> dict[str, str]:
 
 
 def _cause(analysis: Analysis, run: Step, cause: Cause) -> dict[str, Any]:
-    step, span = cause.step, cause.step.span
-    where = {"span": span["id"]} | ({"trace": step.trace} if step.trace != run.trace else {})
-    quote = " ".join(span.get("status_reason", "").split())[:QUOTE]
+    said = cause.said or cause.step
+    where = {"span": said.span["id"]} | ({"trace": said.trace} if said.trace != run.trace else {})
     return {
-        **where, "kind": cause.kind, "sure": cause.sure, "text": _sentence(analysis.graph, cause),
-        **({"node": cause.node} if cause.node else {}), **({"quote": quote} if quote else {}),
+        **where, "kind": cause.kind, "sure": cause.sure, "text": sentence(analysis.graph, cause),
+        **({"node": cause.node} if cause.node else {}),
+        **({"quote": cause.quote[:QUOTE]} if cause.quote else {}),
     }  # fmt: skip
 
 
-def _sentence(graph: Graph, cause: Cause) -> str:
-    span = cause.step.span
-    said = SAID[cause.kind]
-    if cause.column and cause.kind == "data":
+def sentence(graph: Graph, cause: Cause) -> str:
+    span, node = cause.step.span, graph.nodes.get(cause.node or "")
+    said = SAID[cause.kind][0 if node else 1]
+    if cause.changed:
+        said = "The code of {table} changed, and now it fails"
+    elif cause.column and cause.kind == "data":
         said = next((text for test, text in TESTS.items() if span["name"].startswith(test)), said)
+    elif cause.missing and not cause.column:  # A whole table.
+        said = "{missing} does not exist"
     failures = span.get("failures")
     return said.format(
-        table=graph.nodes.get(cause.node or "", {}).get("name") or span["name"],
-        step=(cause.step.parent.span if span["kind"] == "attempt" else span)["name"],
+        table=node["name"] if node else span["name"],
+        step=span["name"],
         rows=f"{failures} row{'s' if failures != 1 else ''}" if failures else "rows",
-        column=cause.column or "A column",
+        column=cause.column,
+        missing=cause.missing or "A column",
     )
 
 
@@ -140,16 +145,9 @@ def _one(group: list[Part]) -> tuple[Part, int]:
     if len(group) == 1:
         return group[0], 1
     steps = list(dict.fromkeys(p.step for p in group if not p.why))
-    above = [_above(s) for s in steps or [group[0].step]]
+    above = [around(s) for s in steps or [group[0].step]]
     common = next(s for s in above[0] if all(s in a for a in above))
     return Part(common, group[0].start, group[-1].end), len(steps)
-
-
-def _above(step: Step) -> list[Step]:
-    out = [step]
-    while out[-1].parent:
-        out.append(out[-1].parent)
-    return out
 
 
 def _part(run: Step, part: Part, steps: int) -> dict[str, Any]:
@@ -161,6 +159,8 @@ def _part(run: Step, part: Part, steps: int) -> dict[str, Any]:
 
 def _change(run: Step, change: Change) -> dict[str, Any]:
     numbers = {"usual": change.usual, "now": change.now, "added_s": change.added or None}
-    return {**_where(run, change.step), "what": change.what} | {
-        k: round(v, 2) for k, v in numbers.items() if v is not None
-    }
+    return {
+        **_where(run, change.step), "what": change.what,
+        **{k: round(v, 2) for k, v in numbers.items() if v is not None},
+        **({"quote": change.quote[:QUOTE]} if change.quote else {}),
+    }  # fmt: skip
