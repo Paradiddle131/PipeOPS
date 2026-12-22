@@ -1,0 +1,107 @@
+import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
+
+export type { Stage, Status };
+
+/** The parts of graph.json that the canvas reads. The full contract is collector/src/pipeops/graph.schema.json. */
+export interface GraphFile {
+  schema_version: '1';
+  platform: string;
+  generated_at: string;
+  nodes: GraphNode[];
+  edges: { from: string; to: string; restricted?: true }[];
+}
+
+export interface GraphNode {
+  id: string;
+  name: string;
+  kind: string;
+  stage: Stage;
+  domain?: string;
+  owner?: string;
+  description?: string;
+  status: Status;
+  status_reason?: string;
+  last_run_at?: string;
+  rows?: number;
+  history?: { at: string; state: string; duration_s?: number }[];
+  tests_run?: number;
+  tests_failed?: number;
+  sensitivity: string;
+  sensitivity_inherited: string;
+  restricted?: true;
+}
+
+export const STAGES = NAMED_STAGES.map(([stage]) => stage);
+export const STAGE_LABEL = Object.fromEntries(NAMED_STAGES) as Record<Stage, string>;
+
+/** Worst first. */
+export const STATUSES: Status[] = ['failed', 'blocked', 'stale', 'ok', 'unknown'];
+export const STATUS_LABEL = Object.fromEntries(
+  STATUSES.map((s) => [s, STATUS_WORD[s][0].toUpperCase() + STATUS_WORD[s].slice(1)]),
+) as Record<Status, string>;
+
+export interface Run {
+  at: string;
+  /** Seconds. */
+  size: number;
+  state: 'ok' | 'failed' | 'skipped';
+}
+
+/** One thing on the canvas: a table, or the "+23" that stands for the tables of its cell that are not shown. */
+export interface Tile {
+  index: number;
+  /** Stays the same between views, so a table can be followed from one picture to the next. */
+  key: string;
+  name: string;
+  kind: string;
+  stage: Stage;
+  domain: string;
+  status: Status;
+  /** Confidential or secret, by its own label or by what it is built from. */
+  guarded: boolean;
+  tests: number;
+  failedTests: number;
+  runs: Run[];
+  /** Nobody checks this source, but something loaded from it successfully. */
+  seen: boolean;
+  /** Belongs to another domain and is shown because it feeds this one. */
+  guest: boolean;
+  /** How many tables it reads from and how many read from it, shown or not. */
+  fed: number;
+  feeds: number;
+  /** Tables in the same cell stay together, and all cells of a column share a place along the flow. */
+  cell: string;
+  column: number;
+  in: number[];
+  out: number[];
+  node?: GraphNode;
+  more?: More;
+}
+
+export interface More {
+  /** Tables it stands for. Once everything is shown there are none left, and it folds the cell again. */
+  keys: string[];
+  statuses: Map<Status, number>;
+}
+
+export interface Link {
+  index: number;
+  from: number;
+  to: number;
+  /** Ribbon width on the canvas before it is squeezed onto a tile's edge. */
+  width: number;
+  /** Links between tables that it stands for. */
+  count: number;
+  /** Part of them that still carries fresh data, 0 to 1. */
+  share: number;
+  /** The path runs through something this audience may not know about. */
+  restricted: boolean;
+}
+
+export interface View {
+  /** Every domain in its own lane, one set of tables by stage, or the steps around one table. */
+  kind: 'lanes' | 'tables' | 'follow';
+  tiles: Tile[];
+  links: Link[];
+  byKey: Map<string, number>;
+}

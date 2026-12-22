@@ -1,0 +1,248 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const PHONE = { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true };
+
+/** What is painted, because tiles are not elements in the page. */
+const look = (page: Page) =>
+  page.evaluate(() => {
+    const { view, picture, camera, selected } = window.lineage!.scene;
+    return {
+      kind: view.kind,
+      count: view.tiles.length,
+      vertical: picture.vertical,
+      selected: selected === null ? null : view.tiles[selected].name,
+      ...camera,
+    };
+  });
+const spot = (page: Page, which: 'failed' | 'more' | 'any' = 'failed') =>
+  page.evaluate((which) => {
+    const { view, boxes, camera } = window.lineage!.scene;
+    const t = view.tiles.find((t) => which === 'any' || (which === 'more' ? t.more : t.status === 'failed'))!;
+    const b = boxes[t.index];
+    return { key: t.key, x: b.x * camera.zoom + camera.x, y: b.y * camera.zoom + camera.y };
+  }, which);
+/** Waits until the camera has stopped moving. */
+async function settle(page: Page) {
+  await expect
+    .poll(async () => {
+      const a = await look(page);
+      await page.waitForTimeout(150);
+      const b = await look(page);
+      return a.x === b.x && a.y === b.y && a.zoom === b.zoom && a.kind === b.kind;
+    })
+    .toBe(true);
+}
+async function open(page: Page, hash = '') {
+  await page.goto(`/${hash}`);
+  await page.waitForFunction(() => window.lineage);
+  await settle(page);
+}
+
+let problems: string[];
+test.beforeEach(({ page }) => {
+  problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+test('from the platform to a domain to one table, and back out again', async ({ page }) => {
+  await open(page);
+  expect((await look(page)).kind).toBe('lanes');
+  await page.getByRole('button', { name: 'Finance' }).click();
+  await expect.poll(async () => (await look(page)).kind).toBe('tables');
+  await settle(page);
+
+  const table = await spot(page);
+  await page.mouse.click(table.x, table.y);
+  await page.getByRole('button', { name: 'Follow' }).click();
+  await expect.poll(async () => (await look(page)).kind).toBe('follow');
+  const few = (await look(page)).count;
+  await page.getByRole('button', { name: 'Fewer steps after' }).click();
+  await expect.poll(async () => (await look(page)).count).toBeLessThan(few);
+
+  await page.goBack();
+  await expect.poll(async () => (await look(page)).kind).toBe('tables');
+  await page.goBack();
+  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+});
+
+test('a double click follows a table, and Escape climbs out', async ({ page }) => {
+  await open(page);
+  const { x, y } = await spot(page);
+  await page.mouse.dblclick(x, y);
+  await expect.poll(async () => (await look(page)).kind).toBe('follow');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+});
+
+test('a "+20" tile opens in place, and folds again', async ({ page }) => {
+  await open(page, '#graph=made-up-700');
+  const before = await look(page);
+  const more = await spot(page, 'more');
+  await page.mouse.click(more.x, more.y);
+  await expect.poll(async () => (await look(page)).count).toBeGreaterThan(before.count);
+  expect((await look(page)).kind).toBe('lanes');
+  await settle(page);
+  const less = await spot(page, 'more');
+  expect(less.key).toBe(more.key);
+  await page.mouse.click(less.x, less.y);
+  await expect.poll(async () => (await look(page)).count).toBe(before.count);
+});
+
+test('a stage name opens every group of that stage', async ({ page }) => {
+  await open(page, '#graph=made-up-700');
+  const before = (await look(page)).count;
+  await page.getByRole('button', { name: 'Silver' }).click();
+  await expect.poll(async () => (await look(page)).count).toBeGreaterThan(before + 50);
+});
+
+test('hovering says more about tiles, names and buttons', async ({ page }) => {
+  await open(page, '#graph=made-up-700');
+  const tip = page.locator('.tip');
+  const { x, y } = await spot(page);
+  await page.mouse.move(x, y);
+  await expect(tip).toContainText('Reads from');
+  await page.getByRole('button', { name: /Failed$/ }).hover();
+  await expect(tip).toContainText('Press to show only these');
+  await page.getByRole('button', { name: 'Finance' }).hover();
+  await expect(tip).toContainText('waiting on a failure');
+  await page.getByRole('button', { name: 'Fit everything' }).hover();
+  await expect(tip).toContainText('Fit the whole map');
+});
+
+test('nothing moves on its own', async ({ page }) => {
+  await open(page);
+  const picture = () => page.locator('.stage canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  const before = await picture();
+  await page.waitForTimeout(700);
+  expect(await picture()).toBe(before);
+});
+
+test('letting go of a table returns the camera to where it was', async ({ page }) => {
+  await open(page, '#graph=corner-shop');
+  const before = await look(page);
+  const { x, y } = await spot(page, 'any');
+  await page.mouse.click(x, y);
+  await expect.poll(async () => (await look(page)).selected).not.toBeNull();
+  await settle(page);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await settle(page);
+  const after = await look(page);
+  expect(after.x).toBeCloseTo(before.x, 0);
+  expect(after.zoom).toBeCloseTo(before.zoom, 2);
+});
+
+test('the map can be walked with the keyboard alone', async ({ page }) => {
+  await open(page, '#graph=corner-shop');
+  await page.locator('.stage').focus();
+  await page.keyboard.press('ArrowRight');
+  const first = (await look(page)).selected;
+  expect(first).not.toBeNull();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await look(page)).selected).not.toBe(first);
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await look(page)).kind).toBe('follow');
+});
+
+test('search finds a table by part of its name and opens where it lives', async ({ page }) => {
+  await open(page, '#graph=made-up-700');
+  await page.keyboard.press('/');
+  await page.getByRole('textbox', { name: 'Find a table' }).fill('stg shipments');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await look(page)).selected).toMatch(/^stg_supply__shipments/);
+});
+
+test('an address opens the same view again', async ({ page }) => {
+  await open(page, '#graph=corner-shop&table=analytics&follow=1');
+  expect((await look(page)).kind).toBe('tables'); // an unknown table falls back to the whole platform
+  await open(page, '#graph=made-up-700&domain=Supply');
+  expect((await look(page)).kind).toBe('tables');
+});
+
+test('the state filter counts what it shows', async ({ page }) => {
+  await open(page, '#graph=made-up-130');
+  const failed = page.getByRole('button', { name: /Failed$/ });
+  await failed.click();
+  await expect(failed).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => window.lineage!.scene.hits!.size)).toBeGreaterThan(0);
+});
+
+test('a platform that cannot be read says so', async ({ page }) => {
+  await page.goto('/#graph=nothing-here');
+  await expect(page.getByText('could not be read')).toBeVisible();
+  problems = [];
+});
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('a long press says more without selecting', async ({ page }) => {
+    await open(page);
+    const cdp = await page.context().newCDPSession(page);
+    const hold = async ({ x, y }: { x: number; y: number }) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await page.waitForTimeout(600);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await hold(await spot(page));
+    await expect(page.locator('.tip')).toContainText('Failed');
+    expect((await look(page)).selected).toBeNull();
+
+    const pill = page.getByRole('button', { name: /Failed$/ });
+    const at = (await pill.boundingBox())!;
+    await hold({ x: at.x + 20, y: at.y + 20 });
+    await expect(page.locator('.tip')).toContainText('Press to show only these');
+    await expect(pill).toHaveAttribute('aria-pressed', 'false');
+    await pill.tap();
+    await expect(pill).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('opens as a graph that flows down, and a tap keeps the zoom', async ({ page }) => {
+    await open(page);
+    const before = await look(page);
+    expect(before.vertical).toBe(true);
+    const { x, y } = await spot(page);
+    await page.touchscreen.tap(x, y);
+    await expect(page.locator('.card')).toBeVisible();
+    await settle(page);
+    expect((await look(page)).zoom).toBeCloseTo(before.zoom, 5);
+    const tile = await spot(page);
+    const card = await page.locator('.card').boundingBox();
+    expect(tile.y).toBeLessThan(card!.y);
+  });
+
+  test('pinch zooms and a drag pans', async ({ page }) => {
+    await open(page);
+    const before = await look(page);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+    await touch('touchStart', [
+      [150, 300],
+      [240, 300],
+    ]);
+    for (let k = 1; k < 9; k++)
+      await touch('touchMove', [
+        [150 - k * 6, 300],
+        [240 + k * 6, 300],
+      ]);
+    await touch('touchEnd', []);
+    const zoomed = await look(page);
+    expect(zoomed.zoom).toBeGreaterThan(before.zoom * 1.3);
+    await touch('touchStart', [[200, 300]]);
+    for (let k = 1; k < 9; k++) await touch('touchMove', [[200 - k * 9, 300]]);
+    await touch('touchEnd', []);
+    expect((await look(page)).x).toBeLessThan(zoomed.x - 30);
+  });
+});
+
+for (const width of [320, 390, 768, 1024, 1440])
+  test(`nothing runs off the side at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await open(page, '#graph=made-up-700');
+    const outside = await page
+      .locator('.top button:visible, .dock > *:visible')
+      .evaluateAll((all) => all.filter((e) => e.getBoundingClientRect().right > innerWidth).length);
+    expect(outside).toBe(0);
+  });
