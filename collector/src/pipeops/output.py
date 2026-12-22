@@ -14,7 +14,7 @@ from .graph import SENSITIVITY, Graph
 from .values import personal_columns
 
 SCHEMA_VERSION = "1"
-INTERNAL_FIELDS = ("run", "last_success", "address", "source_name")
+INTERNAL_FIELDS = ("run", "last_success", "address", "source_name", "listed_at")
 
 
 class ContractError(Exception):

@@ -248,6 +248,20 @@ main,
   background: var(--ink);
   color: var(--ground);
 }
+.pill.silent {
+  border-color: var(--ink);
+}
+.heard {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  justify-content: space-between;
+}
+.heard em {
+  flex-basis: 100%;
+  color: var(--failed);
+  font-style: normal;
+}
 .pick {
   position: relative;
   color: var(--ink-2);
@@ -993,6 +1007,12 @@ select.pill {
     inset-inline: 8px;
     gap: 6px;
   }
+  .pill.silent {
+    flex: none;
+    width: 44px;
+    padding: 0;
+  }
+  .pill.silent span,
   .wide-only,
   .health:has(.failed, .blocked, .stale) :is(.ok, .unknown) {
     display: none;

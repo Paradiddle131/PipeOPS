@@ -3,12 +3,14 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 
 interface Props {
   tip: ReactNode;
+  /** There is nothing to press for, so a press tells more as well. */
+  tells?: boolean;
   side?: 'top' | 'right' | 'bottom' | 'left';
   children: ReactElement<Record<string, unknown>>;
 }
 
 /** Says more about a control: on hover, on focus, and on a long press by touch, which then does not count as a press. */
-export function Hint({ tip, side = 'bottom', children }: Props) {
+export function Hint({ tip, tells, side = 'bottom', children }: Props) {
   const [open, setOpen] = useState(false);
   const held = useRef(false);
   const timer = useRef(0);
@@ -55,7 +57,10 @@ export function Hint({ tip, side = 'bottom', children }: Props) {
         onPointerLeave={stop}
         onContextMenu={(e: React.MouseEvent) => e.preventDefault()}
         onClickCapture={(e: React.MouseEvent) => {
-          if (!held.current) return;
+          if (!held.current) {
+            if (tells) setOpen((held.current = true));
+            return;
+          }
           e.preventDefault();
           e.stopPropagation();
         }}

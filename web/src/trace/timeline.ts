@@ -165,6 +165,12 @@ const TESTS = new Set(['test', 'unit_test']);
 const testsIn = (span: Span): Span[] =>
   span.children.flatMap((c) => (TESTS.has(c.kind) && c.start !== undefined ? [c] : testsIn(c)));
 
+/** Room for what a run that is going will still do, so that its picture is not drawn anew every few seconds. */
+function ahead(start: number, now: number) {
+  const step = 1000 * 2 ** Math.max(3, Math.ceil(Math.log2((now - start) / 8000)));
+  return start + Math.ceil((now - start) / step) * step;
+}
+
 export function timeline(
   trace: Trace,
   all: View,
@@ -172,7 +178,8 @@ export function timeline(
   opened: ReadonlyMap<string, number>,
 ): { view: View; picture: TimePicture } {
   const { run, byId } = trace;
-  const until = [...byId.values()].reduce((last, s) => Math.max(last, s.end ?? 0), run.end);
+  const last = [...byId.values()].reduce((last, s) => Math.max(last, s.end ?? 0), run.end);
+  const until = run.status === 'running' ? ahead(run.start, last) : last;
 
   /** When something that never started would have: once what it waited for was over. */
   const known = new Map<Span, number>();
@@ -264,7 +271,11 @@ export function timeline(
 
   const started = trace.root.children.filter((s) => !waits(s) && s.start !== undefined);
   const worked = started.flatMap((s) => (triesOf(s).length ? triesOf(s) : [s]));
-  const line = fold({ start: run.start, end: until }, worked, Math.max(0.1, FOLDED / screen.width));
+  const line = fold(
+    { start: run.start, end: until },
+    [...worked, { start: last, end: until }],
+    Math.max(0.1, FOLDED / screen.width),
+  );
   const wideAt = (zoom: number) => screen.width / zoom;
   /** How far into the picture a moment is, 0 to 1. */
   const along = (ms: number) => line.at(ms) / line.length;

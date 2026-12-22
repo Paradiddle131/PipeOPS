@@ -17,6 +17,8 @@ export interface Room {
   first?: ReadonlySet<Status>;
   /** What comes first instead of trouble. */
   order?: Order;
+  /** The order of an earlier picture of the same tables. They stay in it, so that nobody loses their place. */
+  before?: View['order'];
   /** Always shown. */
   pinned?: readonly string[];
   /** These come before all others, because the other half of the screen shows them too. */
@@ -133,7 +135,7 @@ export function fold(
   keep: Iterable<number>,
   /** Its cell, and how many of that cell are shown until someone asks for more, when that is less than usual. */
   place: (t: Tile) => [cell: string, column: number, most?: number],
-  { slots, opened, first, order, pinned, ahead }: Room,
+  { slots, opened, first, order, before, pinned, ahead }: Room,
   guests = new Set<number>(),
 ): View {
   const cells = new Map<string, { column: number; most: number; list: Tile[] }>();
@@ -150,6 +152,7 @@ export function fold(
     return at < 0 ? URGENT.length : at;
   };
 
+  const kept = new Map<string, string[]>();
   const tiles: Tile[] = [];
   const at = new Map<number, number>();
   for (const [cell, { column, most, list }] of cells) {
@@ -161,8 +164,27 @@ export function fold(
         b.feeds - a.feeds ||
         a.index - b.index,
     );
+    const was = before?.get(cell);
+    if (was) {
+      const place = new Map(was.map((key, i) => [key, i]));
+      const placeOf = (t: Tile) => place.get(t.key) ?? was.length;
+      list.sort((a, b) => placeOf(a) - placeOf(b));
+    }
     const times = opened.get(cell) ?? 0;
     const room = !times ? most : list.length <= AT_ONCE ? list.length : slots * (1 + 3 * times);
+    if (was && list.length > room) {
+      // trouble that is new comes out of the fold, in the last place without any
+      for (let i = room - 1; i < list.length; i++) {
+        if (urgency(list[i]) >= URGENT.length) continue;
+        const to = list.findLastIndex((t, at) => at < room - 1 && urgency(t) >= URGENT.length);
+        if (to < 0) break;
+        [list[to], list[i]] = [list[i], list[to]];
+      }
+    }
+    kept.set(
+      cell,
+      list.map((t) => t.key),
+    );
     const shown = list.length > room ? list.slice(0, room - 1) : list;
     const hidden = list.slice(shown.length);
     for (const key of pinned ?? []) {
@@ -200,7 +222,7 @@ export function fold(
     known.share = known.flowing / known.count;
     known.restricted &&= l.restricted;
   }
-  return { ...connect(kind, tiles, [...links.values()]), sorted: !!order, lanes: all.lanes };
+  return { ...connect(kind, tiles, [...links.values()]), sorted: !!order, order: kept, lanes: all.lanes };
 }
 
 function moreTile(index: number, cell: string, column: number, like: Tile, hidden: Tile[]): Tile {

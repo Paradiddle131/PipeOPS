@@ -1,0 +1,102 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { GraphFile } from '../../src/graph/types.ts';
+import type { Heard } from '../../src/live/useLive.ts';
+
+const ID = 'made-up-700';
+const scene = (page: Page) =>
+  page.evaluate(() => {
+    const { view, camera, selected, boxes } = window.lineage!.scene;
+    const at = Object.fromEntries(
+      view.tiles.map((t) => [
+        t.key,
+        [boxes[t.index].x * camera.zoom + camera.x, boxes[t.index].y * camera.zoom + camera.y].map(
+          Math.round,
+        ),
+      ]),
+    );
+    const failed = view.tiles.filter((t) => t.status === 'failed' && !t.more).map((t) => t.key);
+    return { at, zoom: camera.zoom, failed, selected: selected === null ? null : view.tiles[selected].key };
+  });
+
+/** A platform that somebody follows, and a way to let something happen there. */
+async function follow(page: Page) {
+  const file: GraphFile = await (await page.request.get(`/graphs/${ID}.json`)).json();
+  let version = 1;
+  let sources: Heard[] = [{ name: 'Airflow', heard: new Date().toISOString() }];
+  await page.route('**/graphs/index.json', (r) =>
+    r.fulfill({ json: [{ id: ID, name: 'Shop', live: true }] }),
+  );
+  await page.route(`**/graphs/${ID}.json*`, (r) => r.fulfill({ json: file }));
+  await page.route(`**/graphs/${ID}/live.json`, (r) => {
+    const at = new Date().toISOString();
+    return r.fulfill({ json: { at, until: at, every: 5, files: { graph: `v${version}` }, sources } });
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => window.lineage);
+  await page.waitForTimeout(700);
+  return {
+    file,
+    news: () => version++,
+    say: (next: Heard[]) => (sources = next),
+  };
+}
+
+test('a table that fails turns red and nothing else moves', async ({ page }) => {
+  const platform = await follow(page);
+  await page.mouse.move(700, 400);
+  await page.mouse.wheel(0, -500);
+  await page.waitForTimeout(500);
+  const before = await scene(page);
+  // one on the screen, and one that is folded away
+  const shown = platform.file.nodes.find((n) => n.status === 'ok' && before.at[n.id])!;
+  const folded = platform.file.nodes.find((n) => n.status === 'ok' && !before.at[n.id])!;
+  shown.status = folded.status = 'failed';
+  platform.news();
+  await expect.poll(async () => (await scene(page)).failed).toContain(shown.id);
+  const after = await scene(page);
+  expect(after.failed).toContain(folded.id);
+  const moved = Object.keys(before.at).filter((k) => `${after.at[k] ?? before.at[k]}` !== `${before.at[k]}`);
+  expect(moved).toEqual([]);
+});
+
+test('new tables make room for themselves around what someone looks at', async ({ page }) => {
+  const platform = await follow(page);
+  const [x, y] = [720, 360];
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -500);
+  await page.waitForTimeout(500);
+  const before = await scene(page);
+  const { width, height } = page.viewportSize()!;
+  const far = ([a, b]: number[]) => Math.hypot(a - width / 2, b - height / 2);
+  const middle = Object.keys(before.at).sort((a, b) => far(before.at[a]) - far(before.at[b]))[0];
+  const like = platform.file.nodes[0];
+  for (let i = 0; i < 3; i++)
+    platform.file.nodes.unshift({ ...like, id: `new${i}`, name: `new${i}`, domain: 'aa' });
+  platform.news();
+  await expect.poll(async () => Object.keys((await scene(page)).at)).toContain('new1');
+  const after = await scene(page);
+  expect(after.zoom).toBe(before.zoom);
+  expect(after.at[middle]).toEqual(before.at[middle]);
+});
+
+test('a source that goes silent says so and since when', async ({ page }) => {
+  const platform = await follow(page);
+  await expect(page.getByRole('button', { name: 'Follows the platform' })).toBeVisible();
+  platform.say([{ name: 'Airflow', heard: '2026-01-02T03:04:00Z', problem: 'Airflow does not answer' }]);
+  const silent = page.getByRole('button', { name: /^Airflow silent since .*\d\d:\d\d$/ });
+  await silent.click();
+  await expect(page.getByText('Airflow does not answer')).toBeVisible();
+  platform.say([{ name: 'Airflow' }]);
+  await expect(page.getByRole('button', { name: 'Follows the platform' })).toBeVisible();
+});
+
+test('the page notices by itself that nobody writes news any more', async ({ page }) => {
+  await page.clock.install();
+  await follow(page);
+  await page.route('**/live.json', (r) => r.abort());
+  for (let i = 0; i < 14; i++) {
+    await page.clock.runFor(2100);
+    await page.waitForTimeout(30);
+  }
+  await expect(page.getByRole('button', { name: /^PipeOPS silent since/ })).toBeVisible();
+});

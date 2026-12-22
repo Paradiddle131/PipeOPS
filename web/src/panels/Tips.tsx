@@ -51,7 +51,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
   const { node, tests, failedTests, status } = tile;
   const facts = [
     node?.rows !== undefined && `${short.format(node.rows)} rows`,
-    node?.last_run_at && `ran ${ago(node.last_run_at, Date.now())}`,
+    tile.busy ? 'being written now' : node?.last_run_at && `ran ${ago(node.last_run_at, Date.now())}`,
   ].filter(Boolean);
   return (
     <>

@@ -74,6 +74,13 @@ export default {
     'closed-to': { path: '#graph=made-up-130&only=-closed:internal' },
     'shows-more': { low: true, path: '#graph=made-up-130&only=known:shows+more+than+its+label', act: async (page) => { await page.evaluate(() => { location.hash += '&table=' + encodeURIComponent(window.lineage.scene.view.tiles[0].key) }); await page.locator('.card').waitFor() } },
     'lost-link': { path: '#graph=corner-shop&table=~gone' },
+    silent: { low: true, path: '#graph=corner-shop', act: async (page) => {
+      const [at, heard] = [new Date().toISOString(), '2026-01-02T03:04:00Z']
+      await page.route('**/graphs/index.json', (r) => r.fulfill({ json: [{ id: 'corner-shop', name: 'Corner shop', live: true }] }))
+      await page.route('**/live.json', (r) => r.fulfill({ json: { at, until: heard, every: 5, files: {}, sources: [{ name: 'Airflow', heard, problem: 'Airflow does not answer' }] } }))
+      await page.reload()
+      await page.getByRole('button', { name: /^Airflow silent/ }).click()
+    } },
     narrowed: { path: '#graph=made-up-700&only=owner:Sales+team&only=-stage:raw' },
     runs: { path: '#graph=made-up-700&runs=1' },
     'runs-open': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.unfold').nth(1).click() },

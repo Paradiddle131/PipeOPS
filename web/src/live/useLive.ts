@@ -1,0 +1,106 @@
+import { useEffect, useRef, useState } from 'react';
+
+/** What `pipeops live` writes every few seconds. */
+export interface LiveFile {
+  at: string;
+  /** The last moment all of it is known for. It stays behind when Airflow is silent. */
+  until: string;
+  /** Seconds between two looks. */
+  every: number;
+  /** Changes with what a file says. */
+  files: Partial<Record<'graph' | 'traces' | 'columns' | 'values' | 'access', string>>;
+  sources: Heard[];
+}
+export interface Heard {
+  name: string;
+  heard?: string;
+  problem?: string;
+}
+export interface Live {
+  files: LiveFile['files'];
+  until: number;
+  /** What no longer says anything, the first one to notice in front. */
+  silent: Heard[];
+}
+
+const LOOK = 2000;
+/** Times change every few seconds, and the picture of a run that is going does not have to. */
+const TICK = 15_000;
+
+async function read(path: string, version?: string) {
+  const answer = await fetch(version ? `${path}?v=${version}` : path);
+  if (!answer.ok) throw new Error(`${path} could not be read.`);
+  return answer.json();
+}
+
+/** Calls back with a file now, and in a live graph also tries again until it can be read. */
+export function load<T>(path: string, version: string | undefined, done: (file: T | null) => void) {
+  let timer = 0;
+  let current = true;
+  const ask = () =>
+    read(path, version).then(
+      (file) => current && done(file),
+      () => {
+        if (!current) return;
+        if (version) timer = window.setTimeout(ask, LOOK);
+        else done(null);
+      },
+    );
+  void ask();
+  return () => {
+    current = false;
+    clearTimeout(timer);
+  };
+}
+
+/** Follows a graph that somebody's `pipeops live` keeps up to date. Null for one that is a picture of one moment. */
+export function useLive(graph: string | undefined) {
+  const [live, setLive] = useState<(Live & { graph: string }) | null>(null);
+  /** What was said last. It changes with every look, so it is only there to be asked. */
+  const last = useRef<LiveFile | null>(null);
+  useEffect(() => {
+    if (!graph) return;
+    let timer = 0;
+    let said = '';
+    let same = 0;
+    let stopped = false;
+    last.current = null;
+    async function look() {
+      clearTimeout(timer);
+      const next: LiveFile | null = await fetch(`./graphs/${encodeURIComponent(graph!)}/live.json`, {
+        cache: 'no-cache',
+      })
+        .then((answer) => (answer.ok ? answer.json() : null))
+        .catch(() => null);
+      if (stopped) return;
+      same = next && next.at !== last.current?.at ? 0 : same + LOOK;
+      last.current = next ?? last.current;
+      if (last.current) {
+        const { files, sources, at, every } = last.current;
+        const silent = sources.filter((s) => s.problem);
+        // clocks of two machines can differ, so this counts looks that brought nothing
+        if (same > Math.max(20_000, every * 4000))
+          silent.unshift({ name: 'PipeOPS', heard: at, problem: 'Nothing here is kept up to date' });
+        const until = Date.parse(last.current.until);
+        const now = JSON.stringify([files, silent.map((s) => [s.name, s.problem])]);
+        const changed = now !== said;
+        said = now;
+        setLive((was) =>
+          was && !changed && was.graph === graph && Math.abs(until - was.until) < TICK
+            ? was
+            : { graph: graph!, files, silent, until },
+        );
+      }
+      if (!document.hidden) timer = window.setTimeout(look, LOOK);
+    }
+    const back = () => void (document.hidden || look());
+    document.addEventListener('visibilitychange', back);
+    void look();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [graph]);
+  return { live: live && live.graph === graph ? live : null, last };
+}

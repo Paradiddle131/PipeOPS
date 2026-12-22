@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { domainView, followView, pathThrough, platformView, reach, tilesOf } from '../../src/graph/views.ts';
-import type { Tile } from '../../src/graph/types.ts';
+import type { Tile, View } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
 
 const shop = () =>
@@ -137,4 +137,24 @@ test('a name on the map leaves out what its place already says, unless two would
     [],
   );
   expect(platformView(sources, room(10)).tiles.map((t) => t.label)).toEqual(['teams', 'payroll']);
+});
+
+test('news keeps every table in its place, and brings new trouble out of the fold', () => {
+  const tables = (failed: string[]) =>
+    graph(
+      ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({
+        id,
+        stage: 'mart' as const,
+        status: failed.includes(id) ? ('failed' as const) : ('ok' as const),
+      })),
+      [],
+    );
+  const shown = (view: View) => view.tiles.filter((t) => !t.more).map((t) => t.key);
+  const first = platformView(tables([]), room(4));
+  expect(shown(first)).toEqual(['a', 'b', 'c']);
+  const next = platformView(tables(['b', 'e']), room(4, { before: first.order }));
+  expect(shown(next)).toEqual(['a', 'b', 'e']);
+  // and it stays when it is well again
+  const last = platformView(tables([]), room(4, { before: next.order }));
+  expect(shown(last)).toEqual(['a', 'b', 'e']);
 });

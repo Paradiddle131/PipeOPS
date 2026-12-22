@@ -118,7 +118,7 @@ def test_a_silent_airflow_makes_what_is_due_again_unknown_and_nothing_late():
     assert daily["status"] == "stale"  # It was late before Airflow went silent.
 
 
-def test_airflow_is_silent_after_some_misses_or_when_its_scheduler_stopped(tmp_path, monkeypatch):
+def test_airflow_is_silent_after_a_while_or_when_its_scheduler_stopped(tmp_path, monkeypatch):
     beat = {"scheduler": {"latest_scheduler_heartbeat": NOW.isoformat()}}
     monkeypatch.setattr(airflow.Api, "_sign_in", lambda api: None)
     monkeypatch.setattr(airflow.Api, "now", lambda api: NOW)
@@ -127,21 +127,21 @@ def test_airflow_is_silent_after_some_misses_or_when_its_scheduler_stopped(tmp_p
     monkeypatch.setattr(airflow, "fetch", lambda *_: empty)
     source = live.AirflowSource("http://airflow", tmp_path, 14)
     source.ask()
-    assert not source.silent
+    assert not source.problem
 
     def refuse(*_, **__):
         raise ConnectionError("refused")
 
     monkeypatch.setattr(airflow, "fetch", refuse)
     source.ask()
-    assert not source.silent  # Once is a hiccup.
-    source.ask(), source.ask()
-    assert (source.silent, source.heard) == (True, NOW)
+    assert not source.problem  # Once is a hiccup.
+    source.answered -= live.SILENT + 1
+    assert (source.problem, source.heard) == ("Airflow does not answer", NOW)
 
     monkeypatch.setattr(airflow, "fetch", lambda *_: empty)
     beat["scheduler"]["latest_scheduler_heartbeat"] = (NOW - timedelta(minutes=5)).isoformat()
     source.ask()
-    assert (source.silent, source.heard) == (True, NOW - timedelta(minutes=5))
+    assert (source.problem, source.heard) == ("Airflow's scheduler has stopped", NOW - timedelta(minutes=5))
 
 
 def test_a_tool_that_misses_runs_it_used_to_know_is_quiet():

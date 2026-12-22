@@ -29,16 +29,21 @@ class File:
     size: int
 
 
+def path_of(listing: str) -> Path:
+    return Path(listing if Path(listing).exists() else listing.rpartition("=")[2])
+
+
 def read(listing: str) -> list[File]:
     """`listing.json` or, for a listing that does not say of which place it is, `sftp://agency=listing.json`."""
-    place, _, path = ("", "", listing) if Path(listing).exists() else listing.rpartition("=")
-    said = json.loads(Path(path).read_text())
+    path = path_of(listing)
+    place = listing.removesuffix(str(path)).removesuffix("=")
+    said = json.loads(path.read_text())
     if isinstance(said, dict):
         said = said.get("items") or said.get("Contents") or []
     return [file for entry in said if (file := _file(entry, place.rstrip("/"), path))]
 
 
-def _file(entry: dict[str, Any], place: str, path: str) -> File | None:
+def _file(entry: dict[str, Any], place: str, path: Path) -> File | None:
     entry = entry | (entry.get("metadata") or {} if entry.get("type") == "cloud_object" else {})
     name = entry.get("name") or entry.get("Key") or entry.get("Path")
     at = next((entry[k] for k in ("updated", "update_time", "LastModified", "ModTime") if entry.get(k)), None)
@@ -65,6 +70,7 @@ def add(graph: Graph, listings: list[str]) -> None:
     delivered_to = {_bucket(at) for at, node in known.items() if node["stage"] == "output"}
     for place in places - {_bucket(at) for at in known}:
         print(f"pipeops: nothing on the map writes to {place} or reads from it", file=sys.stderr)
+    listed = min(path_of(listing).stat().st_mtime for listing in listings)
     there, strange = defaultdict(list), defaultdict(list)
     for file in found:
         at = uri_address(file.uri)
@@ -74,7 +80,7 @@ def add(graph: Graph, listings: list[str]) -> None:
             strange[UNIQUE.sub("*", at)].append(file)
     for at in known:
         if there[at] or graph.nodes[at]["stage"] == "output":
-            graph.nodes[at]["files"] = _told(there[at])
+            graph.nodes[at] |= {"files": _told(there[at]), "listed_at": listed}
     for at, files in _in_few(strange).items():
         graph.nodes[at] = {
             "id": at, "name": file_name(at.replace("<date>", "")),
@@ -122,6 +128,8 @@ def verdict(node: dict[str, Any], written: str | None) -> tuple[str, str] | None
     """What the files say against a run that reported success at `written`."""
     if not (files := node.get("files")):
         return None
+    if written and node.get("listed_at", 0) < parse_time(written).timestamp():
+        written = None  # The listing was made before that run ended, so it can't say anything about it.
     if not files["count"]:
         return ("unknown", "the last run went well, but no file is there now") if written else None
     if not files["last_bytes"]:

@@ -19,6 +19,8 @@ interface Props {
   /** The run on show, and a moment in it. */
   run: OnMap | null;
   all: View;
+  /** Every table as last reported. When only this changed there is news, and nothing may move for it. */
+  news: View;
   /** The camera shows everything again when this changes. */
   scope: string;
   /** The platform, which keeps its own widths. */
@@ -58,8 +60,23 @@ export const mapRoom = ({ width, height }: Screen): Screen => ({
 
 /** Pan, pinch and zoom come from d3-zoom, and the picture is painted. */
 export function LineageCanvas(props: Props) {
-  const { view, time, run, all, scope, name, selected, lit, hits, turned, inset, fitted, onPick, onOpen } =
-    props;
+  const {
+    view,
+    time,
+    run,
+    all,
+    news,
+    scope,
+    name,
+    selected,
+    lit,
+    hits,
+    turned,
+    inset,
+    fitted,
+    onPick,
+    onOpen,
+  } = props;
   const { room = mapRoom, pointed: other = null, onPoint, onPainter } = props;
   /** Everything that moves the map when dragged: the stage, and the names over it. */
   const map = useRef<HTMLDivElement>(null);
@@ -103,18 +120,24 @@ export function LineageCanvas(props: Props) {
     [view, time, screen, widths],
   );
   const drawn = useRef(widths);
+  const before = useRef({ news, view });
+  const fresh = before.current.news !== news;
 
   useEffect(() => {
     if (!picture || !screen || !painter) return;
-    setTip(null);
+    const { view: old } = before.current;
+    setTip((on) =>
+      !fresh ? null : typeof on === 'number' ? (indexOf(view, old.tiles[on]?.key) ?? null) : on,
+    );
     const now = `${scope}|${screen.width}|${screen.height}`;
     const same = shown.current === now;
     const dragged = same && drawn.current !== widths;
     drawn.current = widths;
     if (shown.current && !same && !time) cameras.current.set(shown.current, painter.camera);
     painter.show(view, picture, screen, {
-      steady: same && !dragged ? (turned ?? view.tiles[0]?.cell) : undefined,
-      still: dragged,
+      steady: same && !dragged && !fresh ? (turned ?? view.tiles[0]?.cell) : undefined,
+      anchored: same && fresh,
+      still: dragged || fresh,
       inset,
     });
     if (dragged && !Object.keys(widths).length) painter.fit(inset, false);
@@ -125,7 +148,7 @@ export function LineageCanvas(props: Props) {
       const before = cameras.current.get(now);
       if (before) painter.fly(before, 0);
       else painter.fit(inset, true, view.centre);
-    } else {
+    } else if (!fresh) {
       const cell = view.tiles.filter((t) => t.cell === turned).map((t) => t.index);
       if (cell.length) painter.frame(cell, inset);
     }
@@ -194,7 +217,7 @@ export function LineageCanvas(props: Props) {
   }, [run?.run.id, !time, !picture, painter]);
   // a state asked for shows at least one of its tables
   useEffect(() => {
-    if (!hits?.size || !picture || !painter || selected !== null || time) return;
+    if (!hits?.size || !picture || !painter || selected !== null || time || fresh) return;
     const list = [...hits];
     if (!list.some((i) => painter.sees(i, inset))) painter.frame(list, inset, list[0]);
   }, [hits && [...hits].map((i) => view.tiles[i].key).join(), !picture, painter]);
@@ -207,6 +230,8 @@ export function LineageCanvas(props: Props) {
     if (twice) setWidths({});
     else painter!.fit(inset, false);
   }, [fitted]);
+
+  useEffect(() => void (before.current = { news, view }));
 
   const under = (e: React.MouseEvent) =>
     painter!.blockAt(e.clientX, e.clientY) ??

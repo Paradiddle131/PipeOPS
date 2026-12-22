@@ -38,11 +38,27 @@ function toRun(file: SummaryFile, made: number): Run {
   };
 }
 
-/** traces.json, newest run first. */
-export const readRuns = (file: ListFile): Run[] => {
-  const made = Date.parse(file.generated_at);
-  return file.traces.map((t) => toRun(t, made)).sort((a, b) => b.start - a.start);
-};
+type Known = Map<string, { said: string; run: Run }>;
+
+/**
+ * traces.json, newest run first. `made` is until when a run that is going is known to go on. Of the runs that are
+ * `known`, those that ended stay the same object for as long as the file says the same about them.
+ */
+export function readRuns(
+  file: ListFile,
+  made = Date.parse(file.generated_at),
+  known: Known = new Map(),
+): Run[] {
+  const runs = file.traces.map((t) => {
+    const said = JSON.stringify(t);
+    const before = known.get(t.id);
+    if (before?.said === said && t.end) return before.run;
+    const run = toRun(t, made);
+    known.set(t.id, { said, run });
+    return run;
+  });
+  return runs.sort((a, b) => b.start - a.start);
+}
 
 /** The late tables of traces.json by their id, the first one due in front. */
 export const readLate = (file: ListFile) =>
@@ -68,8 +84,7 @@ export function readGaps(file: ListFile): Gaps {
 }
 
 /** traces/<id>.json, with every span joined to its parent. */
-export function readTrace(file: TraceFile): Trace {
-  const made = Date.parse(file.generated_at);
+export function readTrace(file: TraceFile, made = Date.parse(file.generated_at)): Trace {
   const toSpan = (s: SpanFile): Span => {
     const start = ms(s.start);
     return {
