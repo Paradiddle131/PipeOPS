@@ -160,6 +160,19 @@ def test_airflow_noticing_too_late_that_a_worker_is_gone_is_a_lost_worker():
         assert (cause["kind"], cause["sure"]) == ({"known": "killed", "guess": "unknown"}[sure], sure)
 
 
+def test_a_run_that_somebody_stopped_says_so_and_what_was_wrong_before():
+    wait = span(2, "wait for the file", 0, 5, kind="wait", status="failed")
+    wait["status_reason"] = "TaskInstance's state was manually set to `failed`."
+    ask = span(3, "ask files.example", 1, 2, parent=2, kind="operation", status="failed")
+    ask["status_reason"] = "Max retries exceeded"
+    for spans, text in (
+        ([wait], "wait for the file was stopped by hand"),
+        ([wait, ask], "Stopped by hand. Before that, wait for the file got no answer"),
+    ):
+        (cause,) = last(night(0, [dict(s) for s in spans], 5, status="failed"))["causes"]
+        assert (cause["text"], cause["sure"]) == (text, "known")
+
+
 def test_a_run_that_keeps_trying_says_what_stands_in_its_way():
     wait = span(2, "wait for the file", 0, 5, kind="wait", status="queued")
     ask = span(3, "ask files.example", 1, 2, parent=2, kind="operation", status="failed")
