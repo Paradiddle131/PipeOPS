@@ -76,7 +76,7 @@ test('a stage is as wide as its names need, and a width someone chose moves only
     ],
     ['a>a_much_longer_name_than_a', 'a_much_longer_name_than_a>b'],
   );
-  const view = { ...g, kind: 'lanes' as const };
+  const view = { ...g, kind: 'lanes' as const, tiles: g.tiles.map((t) => ({ ...t, cell: t.stage })) };
   const boxes = (chosen = {}) => {
     const all = layout(view, SCREENS.desktop, chosen).boxes;
     return ['a', 'a_much_longer_name_than_a', 'b'].map((id) => all[view.byKey.get(id)!]);
