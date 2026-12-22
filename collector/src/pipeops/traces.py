@@ -62,7 +62,7 @@ def collect(
 
 def from_jobs(jobs: list[Job]) -> Spans:
     """What OpenLineage and Airflow's own records say. Both know a task by its run, its name and its try."""
-    names = {job.run_id: _airflow_key(job) or _dbt_key(job) or job.run_id for job in jobs}
+    names = {job.run_id: airflow_key(job) or _dbt_key(job) or job.run_id for job in jobs}
     by_source: dict[str, Spans] = defaultdict(dict)
     for job in jobs:
         key = names[job.run_id]
@@ -138,7 +138,7 @@ def _airflow_facet(job: Job) -> dict[str, Any]:
     return next((f for f in found if "dagRun" in f), {})
 
 
-def _airflow_key(job: Job) -> str | None:
+def airflow_key(job: Job) -> str | None:
     about = _airflow_facet(job)
     if not about:
         return None
@@ -360,7 +360,8 @@ def _move_into_pods(spans: Spans) -> None:
     """What ran in a pod belongs in it, also when it was killed before it could say who started it."""
     for span in spans.values():
         pod, above = None if span["kind"] == "pod" else span.get("pod"), spans.get(span.get("parent"), {})
-        if span["tool"] != "airflow" and pod and above.get("pod") != pod and keys.pod(pod) in spans:
+        inside = above.get("pod") == pod and above.get("tool") != "airflow"  # Tasks carry the name too.
+        if span["tool"] != "airflow" and pod and not inside and keys.pod(pod) in spans:
             span["parent"] = keys.pod(pod)
 
 

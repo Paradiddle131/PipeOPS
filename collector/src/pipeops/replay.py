@@ -48,10 +48,21 @@ class Step:
     @cached_property
     def whole(self) -> bool:
         """Its parts are not worth telling apart, such as the queries of a model or the pod of a task."""
-        return self.span["kind"] not in ("pipeline", "wait") and all(
-            c.whole and c.span["kind"] != "task" and not c.span.get("writes") and not c.span.get("checks")
-            for c in self.children
+        return (
+            not self.waits
+            and self.span["kind"] != "pipeline"
+            and all(
+                c.whole and c.span["kind"] != "task" and not c.span.get("writes") and not c.span.get("checks")
+                for c in self.children
+            )
         )
+
+    @cached_property
+    def waits(self) -> bool:
+        """For data, a file or another run. Starting a pod or a tool is work, though it looks like waiting."""
+        beside = [self.parent, *self.parent.children] if self.parent else []
+        tool = any(s.span["kind"] in ("pod", "command") for s in beside)
+        return self.span["kind"] == "wait" and (bool(self.elsewhere) or not tool)
 
     @property
     def seconds(self) -> float | None:
@@ -99,6 +110,8 @@ class Night:
         for trace in traces:
             at = trace["summary"]["id"]
             for span in trace["spans"]:
+                if span.get("folded"):  # From the first of many to the last, whatever else went on between.
+                    continue
                 parent = self.steps.get((at, span.get("parent", "")))
                 times = (_time(span.get(k)) for k in ("start", "end", "queued_at"))
                 step = self.steps[at, span["id"]] = Step(at, span, parent, *times)
@@ -125,8 +138,8 @@ class Night:
         for step in self.steps.values():
             others = [s.end for s in step.elsewhere if s.end is not None]
             if step.seconds is not None and others:
-                known = max(others) if step.span["kind"] != "wait" else max(step.start, *others)
-                step.noticed = max(0.0, (step.end if step.span["kind"] == "wait" else step.start) - known)
+                known = max(others) if not step.waits else max(step.start, *others)
+                step.noticed = max(0.0, (step.end if step.waits else step.start) - known)
         self.released: dict[Step, list[Step]] = defaultdict(list)  # what waited for a step
         self.writers: dict[str, list[Step]] = defaultdict(list)  # of a table, in the order they started
         for step in self.steps.values():
@@ -150,7 +163,7 @@ class Night:
 def _through(step: Step, until: float, since: float, parts: list[Part]) -> None:
     """From the end of one step back to its start, always to whatever was holding it up."""
     since, until = max(since, step.start), min(until, step.end)
-    if step.span["kind"] == "wait":
+    if step.waits:
         ended = [s for s in step.elsewhere if s.end is not None and since < s.end <= until + NEARBY]
         if ended:
             other = max(ended, key=lambda s: s.end)
@@ -258,7 +271,7 @@ class Replay:
             end = known[1]
             if end == NEVER and given is None and step.ran:
                 self._parts(step, step.ran)  # Some of its parts may have got through.
-        elif step.span["kind"] == "wait" and (others := [s for s in step.elsewhere if s.end is not None]):
+        elif step.waits and (others := [s for s in step.elsewhere if s.end is not None]):
             end = max(start, *(self.finish(s) for s in others)) + step.noticed
         elif given is None and (ran := step.ran):
             end = self._parts(step, ran) + step.end - max(s.end for s in ran)

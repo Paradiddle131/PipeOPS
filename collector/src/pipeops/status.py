@@ -9,6 +9,7 @@ from croniter import croniter
 from .config import Config
 from .graph import SENSITIVITY, Graph, parse_time
 from .openlineage import Job
+from .traces import airflow_key
 
 WORST = ("failed", "blocked", "stale")
 
@@ -31,16 +32,19 @@ def flow_order(graph: Graph) -> list[str]:
 
 def apply(graph: Graph, jobs: list[Job], config: Config, now: datetime) -> None:
     # dbt reports its own results better than its OpenLineage wrapper does, so only other jobs count here.
-    wrote: dict[str, list[Job]] = {}
+    wrote: dict[str, dict[str, Job]] = {}
     for job in jobs:
         if job.integration != "DBT":
             for at in job.outputs:
-                wrote.setdefault(at, []).append(job)
+                same = wrote.setdefault(at, {})
+                key = airflow_key(job) or job.run_id  # Airflow and OpenLineage may both report one task.
+                if job.end or key not in same:
+                    same[key] = job
     parents = graph.parents()
     for at in flow_order(graph):
         node = graph.nodes[at]
         above = [graph.nodes[p] for p in parents[at]]
-        writers = wrote.get(at, [])
+        writers = list(wrote.get(at, {}).values())
         _set_status(node, writers[-1] if writers else None, {p.get("status") for p in above}, config, now)
         node["history"] = node.get("history") or [_run(job) for job in writers if job.end] or None
         named = (graph.edges[p, at].get("job") for p in parents[at])

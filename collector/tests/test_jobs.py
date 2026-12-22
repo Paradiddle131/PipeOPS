@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 from conftest import NOW, make_graph
@@ -60,6 +61,16 @@ def test_a_mapped_task_fills_the_table_its_label_names(tmp_path):
     assert (orders["status"], orders["job"], orders["duration_s"]) == ("ok", "sales_elt", 60)
     assert [run["state"] for run in orders["history"]] == ["success"]
     assert graph.nodes["db.landing.shop_customers"]["status"] == "unknown"
+
+
+def test_a_run_that_airflow_and_openlineage_both_report_counts_once(tmp_path):
+    graph, seen = platform(
+        tmp_path, airflow("COMPLETE", "sales_elt.extract", "15:01", label="shop.orders", run="r1")
+    )
+    about = {"dagRun": {"dag_id": "sales_elt", "run_id": "monday"}, "task": {"task_id": "extract"}}
+    seen[0].facets["airflow"] = {**about, "taskInstance": {"map_index": 0, "try_number": 1}}
+    status.apply(graph, [*seen, replace(seen[0], run_id="r2", source="airflow")], RULES, NOW)
+    assert len(graph.nodes["db.landing.shop_orders"]["history"]) == 1
 
 
 def test_a_task_that_builds_with_dbt_reaches_only_its_own_models(tmp_path):

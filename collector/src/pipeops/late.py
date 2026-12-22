@@ -198,7 +198,7 @@ class Tonight:
 
     def _waits(self, p: Pipeline) -> list[tuple[Step, Step]]:
         """What the pattern waited for in other pipelines, as a whole or in one of its steps."""
-        holding = [s for s in inside(p.pattern) if s is p.pattern or s.span["kind"] == "wait"]
+        holding = [s for s in inside(p.pattern) if s is p.pattern or s.waits]
         return [(s, other) for s in holding for other in s.elsewhere]
 
     def _meant(self, p: Pipeline, other: Step, source: Pipeline) -> bool:
@@ -273,7 +273,7 @@ class Tonight:
         """When every step ends. With `told`, the whole night again from these facts and nothing else."""
 
         def seconds(step: Step) -> float | None:
-            if step.elsewhere or not (step.whole or step.span["kind"] == "wait"):
+            if step.elsewhere or not (step.whole or step.waits):
                 return None
             past = self.past[step.name]
             if told is not None and ("took", step.name) in told:
@@ -384,7 +384,7 @@ class Tonight:
                     usual["waited", step.name] = Usual()(self.past[step.name], LAG)
         for step, end in ends.items():
             known = self.seen.get(step.name)
-            if known and known[1] != NEVER and (step.whole or step.span["kind"] == "wait"):
+            if known and known[1] != NEVER and (step.whole or step.waits):
                 facts["took", step.name] = end - known[0]
                 usual["took", step.name] = Usual()(self.past[step.name], SECONDS)
         return facts, usual
