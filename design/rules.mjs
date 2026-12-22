@@ -1,7 +1,7 @@
 // The design rules a machine can judge, measured on the rendered page. Runs inside the browser.
 // Each finding: { rule, where, why }. `parts` says which selector is the canvas, a control, and so on.
 // `colors` are CSS colours; names starting with -- are read from the page.
-export function measure({ colors, families, minText, maxRows, words, parts, graphFirst, scene, painted }) {
+export function measure({ colors, families, minText, maxRows, words, parts, graphFirst, scene, painted, dimmed }) {
   const found = []
   const add = (rule, el, why) => found.push({ rule, where: name(el), why })
   const name = (el) => {
@@ -92,6 +92,14 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
   names.forEach((a, i) => { for (const b of names.slice(i + 1)) if (over(a, b, 2)) found.push({ rule: 'names-overlap', where: paintedName(a), why: `runs into "${b.text}"` }) })
   const main = document.querySelector('main')
   if (main && main.innerText.trim().length < 20) add('empty-state-missing', main, 'say what is missing and what to do next')
+
+  for (const c of document.querySelectorAll(`${parts.canvas} canvas`)) if (c.clientHeight && Math.abs(c.width / c.clientWidth - c.height / c.clientHeight) > 0.02) add('picture-stretched', c, `${c.width}x${c.height} pixels shown at ${c.clientWidth}x${c.clientHeight}, so presses land elsewhere`)
+  if (dimmed && ![...document.querySelectorAll(parts.filter)].some(seen)) add('dimmed-without-reason', document.querySelector(parts.canvas), 'a filter dims tiles and no pressed control says so')
+  for (const el of [...document.querySelectorAll(parts.panels)].filter(seen)) {
+    const r = el.getBoundingClientRect()
+    if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) add('panel-cut-off', el, `reaches from ${Math.round(r.top)} to ${Math.round(r.bottom)} in a window ${innerHeight}px high`)
+    for (const t of tiles.filter((t) => t.chosen)) if (over(t, r, 8)) found.push({ rule: 'chosen-tile-covered', where: `tile "${t.name}"`, why: `under ${name(el)}` })
+  }
 
   // The opening view is a graph, not a page of text. The names on tiles don't count. Limits were set by measuring looks the owner rejected and kept.
   if (graphFirst) {

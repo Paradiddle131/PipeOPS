@@ -11,6 +11,15 @@ const spot = (page, status) => page.evaluate((status) => {
   return [x * camera.zoom + camera.x + rect.left, y * camera.zoom + camera.y + rect.top]
 }, status)
 
+/** Opens the first failed table by its address, because on a small screen it can be out of view. */
+const openFailed = async (page, rest = '') => {
+  await page.evaluate((rest) => {
+    const { view } = window.lineage.scene
+    location.hash = `graph=made-up-700&table=${encodeURIComponent(view.tiles.find((t) => t.status === 'failed' && !t.more).key)}${rest}`
+  }, rest)
+  await page.locator('.card').waitFor()
+}
+
 /** The newest run in which something failed. */
 const failedRun = async (page, time = '') => {
   const id = await page.evaluate(async () => (await (await fetch('graphs/made-up-700/traces.json')).json()).traces.find((t) => t.status === 'failed').id)
@@ -27,19 +36,22 @@ export default {
   },
   ready: (page) => page.waitForFunction(() => window.lineage),
   painted() {
-    const scene = [...window.lineage.panes].flatMap(([stage, { view, boxes, camera }]) => {
+    const panes = [...window.lineage.panes]
+    const scene = panes.flatMap(([stage, { view, boxes, camera, selected }]) => {
       const rect = stage.getBoundingClientRect()
       return boxes.map((b, i) => {
         const x = b.x * camera.zoom + camera.x + rect.left, y = b.y * camera.zoom + camera.y + rect.top, wide = (b.width * camera.zoom) / 2, high = (b.height * camera.zoom) / 2
-        return { name: view.tiles[i].name, left: x - wide, right: x + wide, top: y - high, bottom: y + high }
+        return { name: view.tiles[i].name, chosen: i === selected, left: x - wide, right: x + wide, top: y - high, bottom: y + high }
       })
     })
-    return { scene, painted: [...document.querySelectorAll('.stage canvas')].flatMap((c) => window.painted.get(c) ?? []) }
+    return { scene, dimmed: panes.some(([, { hits }]) => hits), painted: [...document.querySelectorAll('.stage canvas')].flatMap((c) => window.painted.get(c) ?? []) }
   },
   settle: 700,
   sizes: [[390, 780], [768, 1024], [1440, 860], [2560, 1300]],
+  // A phone on its side, for the states that ask for it.
+  low: [780, 390],
   avoid: ['Error', 'Errored', 'Skipped', 'Outdated'],
-  parts: { canvas: '.stage', primary: '.main', control: '.top .pill', titles: '.lanes button, .stages button', floats: '.tip, [role=dialog]' },
+  parts: { canvas: '.stage', primary: '.main', control: '.top .pill', titles: '.lanes button, .stages button', floats: '.tip, [role=dialog]', panels: '.card, .strip', filter: '.health [aria-pressed=true]' },
   states: {
     small: { path: '#graph=corner-shop', opening: true },
     real: { path: '#graph=pplk8s', opening: true },
@@ -48,25 +60,28 @@ export default {
     domain: { path: '#graph=made-up-700&domain=Sales', opening: true },
     'tile-hover': { path: '#graph=made-up-700', act: async (page) => page.mouse.move(...await spot(page, 'failed')) },
     'chip-hover': { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: /Failed$/ }).hover() },
-    chosen: { path: '#graph=made-up-700', act: async (page) => page.mouse.click(...await spot(page, 'failed')) },
-    follow: { path: '#graph=made-up-700', act: async (page) => page.mouse.dblclick(...await spot(page, 'failed')) },
+    chosen: { low: true, path: '#graph=made-up-700', act: (page) => openFailed(page) },
+    'filter-follow': { path: '#graph=made-up-700', act: async (page) => { await page.locator('.health .failed').click(); await openFailed(page, '&follow=1') } },
+    'filter-switch': { path: '#graph=made-up-700', act: async (page) => { await page.locator('.health .failed').click(); await page.locator('select').selectOption('corner-shop') } },
+    follow: { low: true, path: '#graph=made-up-700', act: (page) => openFailed(page, '&follow=1') },
     find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('orders') } },
     runs: { path: '#graph=made-up-700&runs=1' },
     'run-on-map': { path: '#graph=made-up-700', act: (page) => failedRun(page) },
     'run-along-time': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&time=1') },
     'run-real': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.run').nth(5).click() },
     cause: { path: '#graph=pplk8s&runs=1', act: async (page) => { await page.locator('.run.failed').first().click(); await page.waitForTimeout(300); await page.locator('.why button').first().click() } },
-    'data-card': { path: '#graph=pplk8s&table=warehouse.exposed.net_sales_daily' },
+    'data-card': { low: true, path: '#graph=pplk8s&table=warehouse.exposed.net_sales_daily' },
     'data-behind': { path: '#graph=pplk8s&run=of:warehouse.exposed.net_sales_daily&both=1' },
     spent: { path: '#graph=pplk8s&runs=1', act: async (page) => { await page.getByRole('button', { name: /^marketing_elt, / }).last().click(); await page.waitForTimeout(500); await page.locator('.strip .which').hover() } },
     late: { path: '#graph=made-up-130', act: (page) => page.locator('.health .stale').click() },
-    'late-card': { path: '#graph=made-up-130&table=supply.output.suppliers' },
+    'late-card': { low: true, path: '#graph=made-up-130&table=supply.output.suppliers' },
     'run-going': { path: '#graph=made-up-130&table=supply.output.suppliers', act: async (page) => { await page.locator('.card .past').first().click(); await page.waitForTimeout(500) } },
     column: { path: '#graph=pplk8s&column=warehouse.gold.daily_sales|revenue_eur' },
     'column-mixed': { path: '#graph=pplk8s&column=warehouse.ds_source.synthetic_applications|stage_ts' },
     number: { path: '#graph=pplk8s&value=eaf065a98c924341' },
     'number-late': { path: '#graph=pplk8s&value=eaf065a98c924341', act: (page) => page.locator('.why button').click() },
     'run-both-ways': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&both=1') },
+    'both-then-time': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&both=1'); await page.waitForTimeout(500); await page.getByRole('button', { name: 'Time', exact: true }).click() } },
     'both-hover': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&both=1'); await page.waitForTimeout(500); await page.mouse.move(...await spot(page, 'failed')) } },
     'bar-hover': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&time=1'); await page.waitForTimeout(500); await page.mouse.move(...await spot(page, 'failed')) } },
     'bar-chosen': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&time=1'); await page.waitForTimeout(500); await page.mouse.click(...await spot(page, 'failed')) } },
