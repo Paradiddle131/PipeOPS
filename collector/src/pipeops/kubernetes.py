@@ -1,8 +1,8 @@
 """Read Kubernetes' account of the pods Airflow's tasks started: waiting, pulling an image, running, dying.
 
-Takes what kubectl prints, in one file or several:
-`kubectl get pods -A -l dag_id -w --output-watch-events -o json` and the same for `events`. Watch them, because
-Kubernetes forgets a deleted pod at once and an event after an hour.
+Takes what kubectl prints, in one file or several: `kubectl get pods -A -l dag_id -w -o json` and
+`kubectl get events -A -w -o json`. Watch them, because Kubernetes forgets a deleted pod at once and an event
+after an hour.
 """
 
 import hashlib
@@ -86,7 +86,8 @@ def _pod(pod: dict[str, Any], events: dict[str, dict[str, Any]], task: str) -> d
         "start": created, "end": ended.get("finishedAt") or (deleted if status == "failed" else None),
         "attributes": {
             "k8s.pod.name": about["name"], "k8s.namespace.name": about["namespace"],
-            "k8s.node.name": pod["spec"].get("nodeName"), "container.image.name": pod["spec"]["containers"][0]["image"],
+            "k8s.node.name": pod["spec"].get("nodeName"),
+            "container.image.name": pod["spec"]["containers"][0]["image"],
         },
     }}  # fmt: skip
 

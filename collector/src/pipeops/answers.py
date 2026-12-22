@@ -1,0 +1,166 @@
+"""Write what the analysis found into each run's file: short sentences, and the spans they are about.
+
+It works on what the audience may see, so nothing it says can give away more than that.
+"""
+
+from statistics import median
+from typing import Any
+
+from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, root
+from .graph import Graph, iso
+from .replay import Part, Step
+
+SMALL = 0.03  # Parts of the slow path below this share of the run are folded together.
+MOST_PARTS = 12
+MOST_CHANGES = 8
+QUOTE = 300
+
+SAID = {
+    "unreachable": "{table} could not be loaded: its source did not answer",
+    "permission": "No permission to read {table}",
+    "schema": "{column} is gone from {table}, or has a new name",
+    "data": "{table} has {rows} that a test refuses",
+    "code": "The code of {table} changed, and now it fails",
+    "contract": "{table} no longer has the columns it promises",
+    "killed": "The worker was stopped in the middle of {step}",
+    "lost": "The connection to the database dropped during {step}",
+    "missing": "{step} waited for something that never came",
+    "unknown": "{step} failed",
+}
+TESTS = {  # What dbt's own tests say, by the start of their names, when the column is known.
+    "not_null": "{table} has {rows} without {column}",
+    "unique": "{table} has more than one row with the same {column}",
+    "accepted_values": "{table} has a new kind of {column}",
+    "relationships": "{table} has {rows} whose {column} points at nothing",
+}
+
+
+def add_answers(traces: list[dict[str, Any]], graph: Graph) -> None:
+    """Put `analysis` in every run."""
+    analysis = Analysis(traces, graph)
+    for trace in traces:
+        run = analysis.night.roots[trace["summary"]["id"]]
+        if answers := _answers(analysis, run):
+            trace["analysis"] = answers
+
+
+def _answers(analysis: Analysis, run: Step) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    past = analysis.history.before(run)
+    if len(past) >= ENOUGH_RUNS:
+        out |= {"usual_s": round(median(p.seconds for p in past), 2), "past_runs": len(past)}
+    if run.span["status"] in ("failed", "blocked"):
+        causes = analysis.causes(run)
+        out["causes"] = [_cause(analysis, run, c) for c in causes]
+        held = dict.fromkeys(at for c in causes for at in analysis.held_up(c))
+        out["held_up"] = list(held)
+    if run.seconds:
+        out["slow_path"] = [_part(run, *p) for p in folded(analysis.night.slow_path(run))]
+        out["changes"] = [_change(run, c) for c in analysis.changes(run)[:MOST_CHANGES]]
+    return {k: v for k, v in out.items() if v not in ([], None)}
+
+
+def shown(step: Step) -> Step:
+    """The span people know: the one that writes the table, not one of its tries or queries."""
+    at = step
+    while at.parent and not at.span.get("writes"):
+        at = at.parent
+    if at.span.get("writes"):
+        step = at
+    return step.parent if step.span["kind"] == "attempt" else step
+
+
+def _where(run: Step, step: Step) -> dict[str, str]:
+    step = shown(step)
+    return {"span": step.span["id"]} | ({"trace": step.trace} if step.trace != run.trace else {})
+
+
+def _cause(analysis: Analysis, run: Step, cause: Cause) -> dict[str, Any]:
+    step, span = cause.step, cause.step.span
+    where = {"span": span["id"]} | ({"trace": step.trace} if step.trace != run.trace else {})
+    quote = " ".join(span.get("status_reason", "").split())[:QUOTE]
+    return {
+        **where, "kind": cause.kind, "sure": cause.sure, "text": _sentence(analysis.graph, cause),
+        **({"node": cause.node} if cause.node else {}), **({"quote": quote} if quote else {}),
+    }  # fmt: skip
+
+
+def _sentence(graph: Graph, cause: Cause) -> str:
+    span = cause.step.span
+    said = SAID[cause.kind]
+    if cause.column and cause.kind == "data":
+        said = next((text for test, text in TESTS.items() if span["name"].startswith(test)), said)
+    failures = span.get("failures")
+    return said.format(
+        table=graph.nodes.get(cause.node or "", {}).get("name") or span["name"],
+        step=(cause.step.parent.span if span["kind"] == "attempt" else span)["name"],
+        rows=f"{failures} row{'s' if failures != 1 else ''}" if failures else "rows",
+        column=cause.column or "A column",
+    )
+
+
+def folded(parts: list[Part]) -> list[tuple[Part, int]]:
+    """At most a dozen parts, each with how many steps it stands for. Together they still add up."""
+    groups = [[Part(shown(p.step), p.start, p.end, p.why)] for p in parts]
+    total = sum(p.end - p.start for p in parts)
+
+    def length(group: list[Part]) -> float:
+        return group[-1].end - group[0].start
+
+    def alike(a: list[Part], b: list[Part], small: float) -> bool:
+        if a[-1].step is b[0].step and a[-1].why == b[0].why and len(a) == len(b) == 1:
+            return True
+        return length(a) < small and length(b) < small and root(a[0].step) is root(b[0].step)
+
+    small = 0.0
+    while True:
+        out: list[list[Part]] = []
+        for group in groups:
+            if out and alike(out[-1], group, small):
+                if small == 0.0:
+                    out[-1][-1].end = group[-1].end
+                else:
+                    out[-1] = out[-1] + group
+            else:
+                out.append(group)
+        groups = out
+        if small >= SMALL * total and len(groups) <= MOST_PARTS or small > total:
+            break
+        small = max(SMALL * total, small * 1.5)
+    out = []
+    for part, steps in map(_one, groups):
+        if out and steps > 1 and out[-1][1] > 1 and out[-1][0].step is part.step:
+            out[-1] = Part(part.step, out[-1][0].start, part.end), out[-1][1] + steps
+        else:
+            out.append((part, steps))
+    return out
+
+
+def _one(group: list[Part]) -> tuple[Part, int]:
+    if len(group) == 1:
+        return group[0], 1
+    steps = list(dict.fromkeys(p.step for p in group if not p.why))
+    above = [_above(s) for s in steps or [group[0].step]]
+    common = next(s for s in above[0] if all(s in a for a in above))
+    return Part(common, group[0].start, group[-1].end), len(steps)
+
+
+def _above(step: Step) -> list[Step]:
+    out = [step]
+    while out[-1].parent:
+        out.append(out[-1].parent)
+    return out
+
+
+def _part(run: Step, part: Part, steps: int) -> dict[str, Any]:
+    return {
+        **_where(run, part.step), "start": iso(part.start), "end": iso(part.end),
+        **({"why": part.why} if part.why else {}), **({"steps": steps} if steps > 1 else {}),
+    }  # fmt: skip
+
+
+def _change(run: Step, change: Change) -> dict[str, Any]:
+    numbers = {"usual": change.usual, "now": change.now, "added_s": change.added or None}
+    return {**_where(run, change.step), "what": change.what} | {
+        k: round(v, 2) for k, v in numbers.items() if v is not None
+    }

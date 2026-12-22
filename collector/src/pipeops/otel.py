@@ -195,7 +195,8 @@ def _describe(span: Raw) -> Span:
         shown = {"db.query.text": text} if name != sql.HOUSEKEEPING and len(text) <= SHORT_SQL else {}
         tool = span.about.get("db.system.name") or span.about.get("db.system")
         return _span(span, name, "query", tool) | {"reads": reads, "writes": writes, "attributes": shown}
-    out = _span(span, span.name, "operation", span.resource.get("service.name"))
+    service, route = span.resource.get("service.name"), span.about.get("http.route")
+    out = _span(span, f"{service} {route}" if route else span.name, "operation", service)
     if "process.command_args" in span.about:
         out["kind"] = "command"
     if url := span.about.get("url.full") or span.about.get("http.url"):
@@ -224,7 +225,8 @@ def _airflow(span: Raw) -> Span:
         started_by = span.about.get("airflow.dag_run.run_type")
         begun = span.about.get("airflow.dag_run.start_date")
         return out | {
-            "queued_at": out["start"], "start": _iso(datetime.fromisoformat(begun)) if begun else out["start"],
+            "queued_at": out["start"],
+            "start": _iso(datetime.fromisoformat(begun)) if begun else out["start"],
             "trigger": {"kind": STARTED_BY.get(started_by, started_by or "unknown")},
         }  # fmt: skip
     if span.name.startswith("trigger."):  # The task gave its slot back and waits elsewhere.
@@ -259,7 +261,7 @@ def _call(span: Raw, url: Any) -> Span:
         if method in ("POST", "PUT"):
             return {"name": f"upload to {bucket}", "tool": "gcs", "bytes": sent, "writes": [bucket]}
         return {"name": f"download from {bucket}", "tool": "gcs", "bytes": got, "reads": [bucket]}
-    return {"name": f"{method} {url.hostname}", "bytes": sent if method in ("POST", "PUT") else got}
+    return {"name": f"ask {url.hostname}", "bytes": sent if method in ("POST", "PUT") else got}
 
 
 def _together(known: Span, more: Span) -> Span:
@@ -273,7 +275,7 @@ def _together(known: Span, more: Span) -> Span:
 
 
 def _tidy(spans: Spans) -> None:
-    """Give a service's request what its queries moved, and make one span of a row of similar queries."""
+    """Give a service's request what its queries moved, and a test its only query."""
     below = defaultdict(list)
     for span in spans.values():
         below[span["parent"]].append(span)
@@ -287,17 +289,6 @@ def _tidy(spans: Spans) -> None:
             if above["kind"] == "test" and len(children) == 1 and queries:
                 above["attributes"] |= queries[0]["attributes"]
                 del spans[queries[0]["key"]]
-                continue
-        last: Span | None = None
-        for span in sorted(children, key=lambda s: s["start"] or ""):
-            alike = last and all(span[k] == last[k] for k in ("kind", "name", "status"))
-            if alike and span["kind"] == "query" and span["status"] == "ok":
-                calls = last["attributes"].get("pipeops.calls", 1) + 1
-                last["end"] = max(last["end"], span["end"])
-                last["attributes"] = {"pipeops.calls": calls}
-                del spans[span["key"]]
-            else:
-                last = span
 
 
 def _sum_up(request: Span, children: list[Span], queries: list[Span]) -> None:

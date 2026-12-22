@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from conftest import EXAMPLE
 
-from pipeops import airflow, openlineage, traces
+from pipeops import airflow, keys, openlineage, traces
 from pipeops.audience import traces_for_audience
 from pipeops.cli import main
 
@@ -78,6 +78,12 @@ def test_work_reported_by_two_tools_is_one_span(run):
     assert model["seen_by"] == ["openlineage", "dbt"]
     assert model["reads"] == ["platform_small.raw.orders"]
     assert model["writes"] == ["platform_small.staging.stg_orders"]
+
+
+def test_dbts_start_up_is_a_step_of_its_own(run):
+    (start_up,) = [s for s in run["spans"] if s["name"] == keys.START_UP]
+    assert start_up["kind"] == "wait"
+    assert start_up["end"] == min(s["start"] for s in run["spans"] if s["kind"] == "model" and s.get("start"))
 
 
 def test_a_model_waits_for_the_tests_of_what_it_reads(run):
@@ -196,3 +202,38 @@ def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to():
     around, later = task("around", 30, 40), task("later", 50, 55)
     assert roots(around, later) == ["dbt", "dbt"]
     assert roots(around, task("beside", 31, 41)) == ["dbt", "dbt", "dbt build"]
+
+
+def test_many_quick_queries_show_as_one():
+    task = {
+        "key": "t",
+        "id": "t",
+        "trace": "x",
+        "parent": None,
+        "name": "extract",
+        "kind": "task",
+        "tool": "airflow",
+    }
+    task |= {
+        "status": "ok",
+        "start": "2026-12-22T00:00:00Z",
+        "end": "2026-12-22T00:01:00Z",
+        "seen_by": ["otel"],
+    }
+    task |= {"writes": [], "after": []}
+    query = task | {"parent": "t", "name": "SELECT", "kind": "query", "tool": "postgres"}
+    times = [(1, 1), (2, 2), (3, 3), (4, 9)]
+    queries = [
+        query
+        | {
+            "key": f"q{a}",
+            "id": f"q{a}",
+            "start": f"2026-12-22T00:00:0{a}Z",
+            "end": f"2026-12-22T00:00:0{b}Z",
+        }
+        for a, b in times
+    ]
+    ((root, members),) = traces._trees({s["key"]: s for s in [task, *queries]})
+    _, quick, slow = traces._trace(root, members)["spans"]
+    assert (quick["name"], quick["folded"], quick["end"]) == ("3 quick queries", 3, "2026-12-22T00:00:03Z")
+    assert slow["name"] == "SELECT"

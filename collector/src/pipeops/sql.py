@@ -54,6 +54,4 @@ def describe(statement: str, database: str | None = None) -> tuple[str, list[str
     real = [at for at in reads if not any(c in at.split(".") for c in CATALOGS)]
     if verb in ("select", "with") and real:
         return f"select from {short(real[0])}", real, []
-    if verb == "explain":
-        return verb, real, []
-    return HOUSEKEEPING, [], []
+    return "explain" if verb == "explain" else HOUSEKEEPING, [], []
