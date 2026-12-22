@@ -3,7 +3,7 @@
 One map of an entire data platform: source systems, raw tables, dbt models, dashboards and files
 sent to others.
 
-It joins what your tools already report into one graph, which the [canvas](web/README.md) draws.
+It joins what your tools report into one graph for the [canvas](web/README.md).
 
 ## Try it
 
@@ -39,6 +39,7 @@ commits behind it. Only this command reads data, and never writes personal value
 | Airflow's API | every task and try, and how long it waited: `pipeops airflow <url>`, then `--airflow` |
 | OpenTelemetry (`--otel`) | requests, queries and dbt's steps, from the collector's file exporter |
 | Kubernetes (`--pods`) | why a pod waited or died: `kubectl get pods -w -o json`, then `events` |
+| Query logs (`--queries`) | who read which columns: Postgres's jsonlog, BigQuery's `JOBS` |
 | `pipeops.yml` | what no tool reports, such as where a file goes after delivery |
 
 ## pipeops.yml
@@ -47,9 +48,10 @@ All optional. [pplk8s](examples/pplk8s/pipeops.yml) also uses `jobs` and `stand_
 
 ```yaml
 stages: {landing: raw, reporting: mart} # your folder names, mapped to a stage
-domains: {models/silver/sales: sales}   # domain for every model in a folder
-unlabelled: confidential                # how to treat a table nobody labelled
-late_after_hours: 26                    # for tables without a schedule
+domains: {models/silver/sales: sales}   # by folder
+unlabelled: confidential                # tables nobody labelled
+late_after_hours: 26                    # without a schedule
+accounts: [loader]                      # pipelines, not readers
 
 systems:
   - {id: crm, name: CRM, kind: saas, owner: Sales, address: "postgres://crm:5432"} # joins OpenLineage events
@@ -66,10 +68,10 @@ Label a model with `meta: {sensitivity: secret}` in dbt. The levels are `public`
 
 `--audience internal` writes a graph for people without clearance:
 
-- Confidential tables keep their name, owner and state, and lose their contents.
+- Confidential tables keep their name, owner and state, not their contents.
 - Secret tables disappear, and so do their names in other text. A path through them stays, marked
   `restricted`.
 
-Without it, the file contains everything. Do not publish that.
+Without it, the files hold everything, also who read what. Never publish that.
 
 Apache 2.0 licensed.

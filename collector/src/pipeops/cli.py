@@ -18,6 +18,7 @@ from . import (
     labels,
     openlineage,
     otel,
+    reads,
     status,
     traces,
     values,
@@ -28,7 +29,7 @@ from .audience import for_audience, traces_for_audience
 from .config import Config
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
 from .merge import merge
-from .output import document, dump, keep_values, write_columns, write_traces, write_value
+from .output import document, dump, keep_values, write_access, write_columns, write_traces, write_value
 from .warehouse import CannotAsk
 
 
@@ -77,6 +78,13 @@ def main(argv: list[str] | None = None) -> int:
         choices=list(SENSITIVITY),
         default="secret",
         help="strictest level the readers may see; anything stricter is cut (default: secret, cuts nothing)",
+    )
+    collect.add_argument(
+        "--queries",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="queries people ran: Postgres jsonlog, BigQuery JOBS",
     )
     collect.add_argument("--now", type=parse_time, help="judge lateness at this time (default: now)")
     value = commands.add_parser("value", help="follow one value back to its source rows, for one graph")
@@ -135,7 +143,7 @@ def _build(args: argparse.Namespace, now: datetime) -> tuple[Graph, list[dict[st
 
 def _collect(args: argparse.Namespace) -> int:
     now = args.now or datetime.now(UTC)
-    full, runs_seen, _ = _build(args, now)
+    full, runs_seen, project = _build(args, now)
     graph = for_audience(full, args.audience)
     domains.infer(graph)
     doc = document(graph, args.platform, now, args.audience)
@@ -146,6 +154,8 @@ def _collect(args: argparse.Namespace) -> int:
     runs_shown = traces_for_audience(runs_seen, full, args.audience)
     late = add_answers(runs_shown, graph, now)
     write_traces(args.out.with_suffix(""), runs_shown, late, args.platform, now, args.audience)
+    access = {"given": reads.given(full), **reads.collect(args.queries, full, project, _accounts(args))}
+    write_access(args.out.with_suffix(""), access, args.platform, now, args.audience)
     by_status = ", ".join(f"{count} {state}" for state, count in sorted(doc["counts"]["by_status"].items()))
     print(f"{args.out}: {doc['counts']['nodes']} nodes, {doc['counts']['edges']} links ({by_status})")
     print(f"{args.out.with_suffix('')}/: {len(runs_shown)} runs")
@@ -153,6 +163,10 @@ def _collect(args: argparse.Namespace) -> int:
         more = f" and {len(loose) - 5} more" if len(loose) > 5 else ""
         print(f"Show more than their label says: {', '.join(loose[:5])}{more}")
     return 0
+
+
+def _accounts(args: argparse.Namespace) -> list[str]:
+    return Config.load(args.config).accounts
 
 
 def _value(args: argparse.Namespace) -> int:

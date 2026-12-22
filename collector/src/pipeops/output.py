@@ -76,6 +76,15 @@ def write_traces(
         path.write_text(dump({**head, **trace}, "traces"))
 
 
+def write_access(folder: Path, access: dict[str, Any], platform: str, now: datetime, audience: str) -> None:
+    """Who read what, in access.json. It names colleagues, so it is only for those who may see everything."""
+    path = folder / "access.json"
+    if audience == max(SENSITIVITY, key=SENSITIVITY.__getitem__):
+        path.write_text(dump({**_head(platform, now, audience), **access}, "access"))
+    else:
+        path.unlink(missing_ok=True)  # From an earlier collect, for others.
+
+
 def write_value(folder: Path, found: dict[str, Any], platform: str, now: datetime, audience: str) -> Path:
     """One followed value in its own file, and in the list of them, newest first."""
     head = _head(platform, now, audience)
