@@ -1,16 +1,25 @@
 import { ArrowLeft, ChartGantt, Maximize, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePlace } from './address.ts';
-import { slotsFor } from './canvas/layout.ts';
+import type { Painter } from './canvas/Painter.ts';
+import { rowsFor, slotsFor, type Screen } from './canvas/layout.ts';
 import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
 import { readGraph } from './graph/load.ts';
-import { STAGE_LABEL, STATUS_LABEL, type GraphFile, type Status, type View } from './graph/types.ts';
+import {
+  STAGE_LABEL,
+  STATUS_LABEL,
+  type GraphFile,
+  type Status,
+  type Tile,
+  type View,
+} from './graph/types.ts';
 import {
   domainView,
   followView,
   pathThrough,
   platformView,
   reach,
+  runView,
   tilesOf,
   type Room,
 } from './graph/views.ts';
@@ -20,6 +29,7 @@ import { Health } from './panels/Health.tsx';
 import { Hint } from './panels/Hint.tsx';
 import { Steps } from './panels/Steps.tsx';
 import { plural } from './panels/Tips.tsx';
+import { Divider, EVEN, Tie } from './trace/Both.tsx';
 import { markOf, type OnMap } from './trace/paint.ts';
 import { Runs } from './trace/Runs.tsx';
 import { Strip } from './trace/Strip.tsx';
@@ -33,6 +43,13 @@ interface Source {
   /** Its runs are in a folder next to it. */
   runs?: true;
 }
+interface Chosen {
+  all: View | undefined;
+  table: string | null;
+  follow: boolean;
+  filter: ReadonlySet<Status>;
+  onMap: OnMap | null;
+}
 interface Loaded {
   id: string;
   all: View;
@@ -40,13 +57,18 @@ interface Loaded {
 /** Tables shown per stage of one domain before the rest folds away. */
 const SLOTS = { wide: 10, phone: 6 };
 const NONE: ReadonlyMap<string, number> = new Map();
+const NOTHING: ReadonlySet<string> = new Set();
 const isWide = () => innerWidth >= 760;
 const isTall = () => innerHeight > innerWidth;
-/** What the controls leave for a run along time. */
-const timeRoom = (wide: boolean, high: number) => ({
+/** What the controls leave for a run along time, and for the map of its tables when that is above it. */
+const timeRoom = (wide: boolean, high: number, top: number) => ({
   width: innerWidth - (wide ? 48 : 16),
-  height: high - 100 - (wide ? 92 : 132),
+  height: high - top - (wide ? 92 : 132),
 });
+const TOP = { alone: 100, below: 40 };
+const partRoom = ({ width, height }: Screen) => ({ width: width - 48, height: Math.max(80, height - 116) });
+/** Screens lower than this have no room for two halves. */
+const TALL = 600;
 
 async function readJson<T>(path: string): Promise<T> {
   const answer = await fetch(path);
@@ -99,7 +121,15 @@ export function App() {
   const { runs, run, trace } = useRuns(sources.find((s) => s.id === wanted)?.runs && wanted, place.run);
   const [moment, setMoment] = useState<{ run: string; at: number | null }>({ run: '', at: null });
   const head = moment.run === run?.id ? moment.at : null;
-  const along = place.along && !!trace && !!all;
+  const roomy = wide && high >= TALL;
+  const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
+  const [along, both] = [as !== 'map', as === 'both'];
+  const [share, setShare] = useState(EVEN);
+  const [halves, setHalves] = useState<{ map: Painter | null; time: Painter | null }>({
+    map: null,
+    time: null,
+  });
+  const [pointed, setPointed] = useState<string | null>(null);
   const scope = [wanted, follow ? `${table} ${before} ${after}` : inDomain ? domain : '', wide].join('|');
   const openedIn = along ? run!.id : scope;
   const { cells, turned } = opened.scope === openedIn ? opened : { cells: NONE, turned: null };
@@ -122,34 +152,39 @@ export function App() {
   const lost = table && plain && !plain.byKey.has(table) && all!.byKey.has(table) ? table : null;
   const map = useMemo(() => (lost ? build!(lost) : plain), [build, plain, lost]);
   const timed = useMemo(
-    () => (along ? timeline(trace, all, timeRoom(wide, high), cells) : null),
-    [along, trace, all, wide, high, cells],
+    () =>
+      along
+        ? timeline(
+            trace!,
+            all!,
+            both ? timeRoom(wide, high * (1 - share), TOP.below) : timeRoom(wide, high, TOP.alone),
+            cells,
+          )
+        : null,
+    [along, both, both && share, trace, all, wide, high, cells],
   );
-  const view = timed?.view ?? map;
   const onMap = useMemo((): OnMap | null => {
     if (!run) return null;
     const slow = trace ? [...run.visits.values()].filter((v) => trace.slow.has(v.span)) : [];
     return { run, head, slow: new Set(slow.map((v) => v.node)) };
   }, [run, trace, head]);
+  const pinned = both && table && !timed!.view.byKey.has(table) ? table : null;
+  const part = useMemo(() => {
+    if (!both) return null;
+    const whole = { run: run!, head: null, slow: NOTHING };
+    const tiles = all!.tiles.map((t) => ({ ...t, status: markOf(whole, t).status }));
+    const slots = rowsFor(partRoom({ width: innerWidth, height: high * share }));
+    const ahead = new Set(timed!.view.tiles.map((t) => t.key));
+    return runView({ ...all!, tiles }, run!.visits, { slots, opened: cells, first: filter, pinned, ahead });
+  }, [timed, both, run, cells, filter, pinned]);
+  const view = part ?? timed?.view ?? map;
   const stageOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.stage, [all]);
 
-  const selected = (table && view?.byKey.get(table)) ?? null;
-  const picked = view && selected !== null && selected !== '' ? view.tiles[selected] : null;
-  const card = picked && !picked.more ? picked : null;
-  const lit = useMemo(() => {
-    if (!card || (follow && !timed)) return null;
-    if (!timed) return tilesOf(view!, pathThrough(all!, card.key));
-    return new Set([...reach(view!, card.index, 'in').keys(), ...reach(view!, card.index, 'out').keys()]);
-  }, [view, card?.key, follow]);
-  const hits = useMemo(() => {
-    if (!view || !filter.size) return null;
-    const passes = view.tiles.filter((t) => {
-      const mark = onMap && !timed ? markOf(onMap, t) : null;
-      if (mark) return !mark.absent && filter.has(mark.status);
-      return t.more ? [...filter].some((s) => t.more!.statuses.has(s)) : filter.has(t.status);
-    });
-    return new Set(passes.map((t) => t.index));
-  }, [view, filter, onMap]);
+  const chosen = { all, table, follow, filter, onMap };
+  const main = useChosen(view, chosen);
+  const below = useChosen(both ? timed!.view : null, chosen);
+  const picked = main.picked ?? below.picked;
+  const card = main.card ?? below.card;
   const counted = useMemo(() => {
     if (!all) return [];
     if (!onMap) return all.tiles.filter((t) => !inDomain || t.domain === domain);
@@ -175,7 +210,7 @@ export function App() {
     setOpened({ scope: openedIn, cells: next, turned: names.length === 1 ? names[0] : null });
   };
   const turnStage = (column: number) => {
-    const folded = view!.tiles.filter((t) => t.more && t.column === column);
+    const folded = (part ?? view!).tiles.filter((t) => t.more && t.column === column);
     const left = folded.filter((t) => t.more!.keys.length);
     turn(
       (left.length ? left : folded).map((t) => t.cell),
@@ -183,11 +218,10 @@ export function App() {
     );
   };
   const pick = (key: string | null) => go({ table: key }, !!key && follow);
-  const open = (index: number) => {
-    const t = view!.tiles[index];
+  const open = (t: Tile) => {
     if (t.more) {
       turn([t.cell], !t.more.keys.length);
-      if (t.index === selected) go({ table: t.more.keys[0] ?? null });
+      if (t.key === table) go({ table: t.more.keys[0] ?? null });
     } else if (timed) pick(t.key);
     else if (!(follow && t.key === table)) go({ table: t.key, follow: true, before: 2, after: 2 }, true);
   };
@@ -209,13 +243,13 @@ export function App() {
         if (place.runs || ((follow || !picked) && !(run && !timed && !follow))) back();
         else if (!picked) go({ run: null });
         else pick(null);
-      } else if (e.key === 'Enter' && onMap && picked) open(picked.index);
+      } else if (e.key === 'Enter' && onMap && picked) open(picked);
       else if (e.key.startsWith('Arrow') && onMap) {
         e.preventDefault();
-        const next = timed
-          ? walkAlong(timed, picked?.index ?? null, e.key)
-          : walk(view, picked?.index ?? null, e.key, innerHeight > innerWidth);
-        if (next !== null) go({ table: view.tiles[next].key });
+        const time = timed && (!both || at.closest('.below')) ? timed : null;
+        const from = (time && both ? below : main).picked?.index ?? null;
+        const next = time ? walkAlong(time, from, e.key) : walk(view, from, e.key, innerHeight > innerWidth);
+        if (next !== null) go({ table: (time?.view ?? view).tiles[next].key });
       }
     };
     addEventListener('keydown', press);
@@ -225,9 +259,10 @@ export function App() {
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
     const low = run ? (wide ? 92 : 132) : 76;
+    if (both) return { top: TOP.alone, right: card ? 336 : 24, bottom: 16, left: 24 };
     if (timed)
       return {
-        top: 100,
+        top: TOP.alone,
         right: wide && card ? 336 : wide ? 24 : 8,
         bottom: !wide && card ? 430 : low,
         left: wide ? 24 : 8,
@@ -239,23 +274,58 @@ export function App() {
       bottom: low,
       left: lanes && !tall ? 134 : 24,
     };
-  }, [wide, tall, follow, !!card, view?.kind, !!run]);
+  }, [wide, tall, follow, !!card, view?.kind, !!run, both]);
+  const insetBelow = useMemo(
+    () => ({ top: TOP.below, right: card ? 336 : 24, bottom: 92, left: 24 }),
+    [!!card],
+  );
 
   if (problem) return <p className="notice">{problem}</p>;
   return (
     <main>
       {view ? (
-        <LineageCanvas
-          key={loaded!.id}
-          {...{ view, all: all!, scope, lit, hits, turned, inset, fitted }}
-          time={timed?.picture ?? null}
-          run={onMap}
-          selected={picked?.index ?? null}
-          onDomain={(d) => go({ domain: d, table: null, follow: false }, true)}
-          onStage={turnStage}
-          onPick={(i) => pick(i === null ? (follow ? table : null) : view.tiles[i].key)}
-          onOpen={open}
-        />
+        <>
+          <div className="half" style={{ top: 0, bottom: both ? `${(1 - share) * 100}%` : 0 }}>
+            <LineageCanvas
+              key={loaded!.id}
+              {...{ view, all: all!, turned, inset, fitted }}
+              {...{ lit: main.lit, hits: main.hits, selected: main.picked?.index ?? null }}
+              scope={both ? `${run!.id} alone` : scope}
+              time={both ? null : (timed?.picture ?? null)}
+              run={onMap}
+              room={both ? partRoom : undefined}
+              onPainter={(map) => setHalves((h) => ({ ...h, map }))}
+              onDomain={(d) => go({ domain: d, table: null, follow: false }, true)}
+              onStage={turnStage}
+              onPick={(i) => pick(i === null ? (follow && !run ? table : null) : view.tiles[i].key)}
+              onOpen={(i) => open(view.tiles[i])}
+              {...(both && { pointed, onPoint: setPointed })}
+            />
+          </div>
+          {both && (
+            <>
+              <div className="half below" style={{ top: `${share * 100}%`, bottom: 0 }}>
+                <LineageCanvas
+                  view={timed!.view}
+                  {...{ all: all!, turned, fitted, pointed }}
+                  {...{ lit: below.lit, hits: below.hits, selected: below.picked?.index ?? null }}
+                  scope={run!.id}
+                  time={timed!.picture}
+                  run={onMap}
+                  inset={insetBelow}
+                  onPainter={(time) => setHalves((h) => ({ ...h, time }))}
+                  onDomain={() => {}}
+                  onStage={() => {}}
+                  onPoint={setPointed}
+                  onPick={(i) => pick(i === null ? null : timed!.view.tiles[i].key)}
+                  onOpen={(i) => open(timed!.view.tiles[i])}
+                />
+              </div>
+              <Tie {...halves} table={pointed ?? card?.key ?? null} />
+              <Divider share={share} onShare={setShare} />
+            </>
+          )}
+        </>
       ) : (
         <p className="notice">Drawing the platform…</p>
       )}
@@ -269,7 +339,7 @@ export function App() {
         <Runs
           {...{ runs, stageOf }}
           slots={wide ? 8 : 3}
-          onRun={(id) => go({ runs: false, run: id, along: true }, true)}
+          onRun={(id) => go({ runs: false, run: id, as: 'time' }, true)}
         />
       )}
       <div className="top">
@@ -312,7 +382,7 @@ export function App() {
               tile={all.tiles[all.byKey.get(card.key)!]}
               all={all}
               following={follow}
-              onFollow={() => open(card.index)}
+              onFollow={() => (timed ? go({ table: card.key, follow: true, as: 'map' }, true) : open(card))}
               onStep={(key) => (follow ? go({ table: key, follow: true }, true) : pick(key))}
               onClose={follow && !timed ? back : () => pick(null)}
             />
@@ -321,17 +391,15 @@ export function App() {
       )}
       {run && (wide || !card) && (
         <Strip
-          {...{ run, along: !!timed, head, stageOf }}
+          {...{ run, as, tall: roomy, head, stageOf }}
           others={runs.filter((r) => r.name === run.name)}
           onHead={(at) => setMoment({ run: run.id, at })}
           onRun={(id) => go({ run: id })}
-          onAlong={(next) =>
-            go(
-              { along: next, ...(next ? {} : { table: card && all!.byKey.has(card.key) ? table : null }) },
-              next,
-            )
+          onAs={(next) =>
+            // a step that writes no table is not on the map
+            go({ as: next, table: next === 'map' && card && !all!.byKey.has(card.key) ? null : table }, true)
           }
-          onClose={() => go({ run: null, along: false })}
+          onClose={() => go({ run: null, as: 'map' })}
         />
       )}
       {!run && (wide || !card) && (
@@ -381,6 +449,32 @@ export function App() {
       {all && <Finder open={finding} onOpenChange={setFinding} all={all} onFind={find} />}
     </main>
   );
+}
+
+/** What someone chose, as it looks in one picture. */
+function useChosen(
+  view: View | null | undefined,
+  { all, table, follow, filter, onMap }: Chosen,
+): { picked: Tile | null; card: Tile | null; lit: Set<number> | null; hits: Set<number> | null } {
+  const index = table ? view?.byKey.get(table) : undefined;
+  const picked = index === undefined ? null : view!.tiles[index];
+  const card = picked && !picked.more ? picked : null;
+  const time = view?.kind === 'time';
+  const lit = useMemo(() => {
+    if (!card || view!.kind === 'follow') return null;
+    if (!time) return tilesOf(view!, pathThrough(all!, card.key));
+    return new Set([...reach(view!, card.index, 'in').keys(), ...reach(view!, card.index, 'out').keys()]);
+  }, [view, card?.key, follow]);
+  const hits = useMemo(() => {
+    if (!view || !filter.size) return null;
+    const passes = view.tiles.filter((t) => {
+      const mark = onMap && !time ? markOf(onMap, t) : null;
+      if (mark) return !mark.absent && filter.has(mark.status);
+      return t.more ? [...filter].some((s) => t.more!.statuses.has(s)) : filter.has(t.status);
+    });
+    return new Set(passes.map((t) => t.index));
+  }, [view, filter, onMap]);
+  return { picked, card, lit, hits };
 }
 
 /** Arrow keys follow the flow: with it, against it, and sideways between tables that share a neighbour. */

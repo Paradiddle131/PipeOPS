@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight, Map as MapIcon, ChartGantt, X } from 'lucide-react';
+import { ChartGantt, ChevronLeft, ChevronRight, Map as MapIcon, Rows2, X } from 'lucide-react';
+import type { As } from '../address.ts';
 import type { Stage } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
@@ -10,17 +11,30 @@ interface Props {
   run: Run;
   /** Runs of the same pipeline, newest first. */
   others: Run[];
-  along: boolean;
+  as: As;
+  /** Whether there is room for the map and time together. */
+  tall: boolean;
   head: number | null;
   stageOf: (node: string) => Stage | undefined;
   onHead: (at: number | null) => void;
   onRun: (id: string) => void;
-  onAlong: (along: boolean) => void;
+  onAs: (as: As) => void;
   onClose: () => void;
 }
 
+const WAYS = [
+  { as: 'map', name: 'Map', tip: 'This run on the map of the platform', Icon: MapIcon },
+  {
+    as: 'both',
+    name: 'Both',
+    tip: 'Only the tables of this run, above the same tables along time',
+    Icon: Rows2,
+  },
+  { as: 'time', name: 'Time', tip: 'This run along time', Icon: ChartGantt },
+] as const;
+
 /** The open run at the lower edge of the screen: a picture of it to drag through, and the runs before and after. */
-export function Strip({ run, others, along, head, stageOf, onHead, onRun, onAlong, onClose }: Props) {
+export function Strip({ run, others, as, tall, head, stageOf, onHead, onRun, onAs, onClose }: Props) {
   const at = others.findIndex((r) => r.id === run.id);
   const [older, newer] = [others[at + 1], others[at - 1]];
   const failed = run.status === 'failed';
@@ -98,12 +112,16 @@ export function Strip({ run, others, along, head, stageOf, onHead, onRun, onAlon
           <ChevronRight size={20} />
         </button>
       </Hint>
-      <Hint side="top" tip={along ? 'Show this run on the map' : 'Lay this run along time'}>
-        <button className="pill" onClick={() => onAlong(!along)}>
-          {along ? <MapIcon size={18} /> : <ChartGantt size={18} />}
-          {along ? 'Map' : 'Time'}
-        </button>
-      </Hint>
+      <div className="ways" role="group" aria-label="Show this run">
+        {WAYS.filter((w) => tall || w.as !== 'both').map(({ as: way, name, tip, Icon }) => (
+          <Hint side="top" tip={tip} key={way}>
+            <button aria-pressed={as === way} aria-label={name} onClick={() => onAs(way)}>
+              <Icon size={18} />
+              <span>{name}</span>
+            </button>
+          </Hint>
+        ))}
+      </div>
       <Hint side="top" tip="Close this run (Esc)">
         <button className="step" aria-label="Close this run" onClick={onClose}>
           <X size={20} />

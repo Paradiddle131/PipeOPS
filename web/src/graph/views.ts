@@ -13,6 +13,8 @@ export interface Room {
   first?: ReadonlySet<Status>;
   /** Always shown. */
   pinned?: string | null;
+  /** These come before all others, because the other half of the screen shows them too. */
+  ahead?: ReadonlySet<string>;
 }
 
 /** Everything reachable from one tile in one direction, with the number of steps to it. */
@@ -37,6 +39,15 @@ export function domainView(all: View, domain: string, room: Room): View {
   const own = all.tiles.filter((t) => t.domain === domain).map((t) => t.index);
   const mine = new Set(own);
   const guests = new Set(own.flatMap((i) => all.tiles[i].in).filter((i) => !mine.has(i)));
+  return fold(all, 'tables', [...own, ...guests], byStage, room, guests);
+}
+
+/** Only the tables of one run, plus, paler, the sources they were loaded from. */
+export function runView(all: View, ran: ReadonlyMap<string, unknown>, room: Room): View {
+  const own = all.tiles.filter((t) => ran.has(t.key)).map((t) => t.index);
+  const mine = new Set(own);
+  const before = own.flatMap((i) => all.tiles[i].in);
+  const guests = new Set(before.filter((i) => !mine.has(i) && all.tiles[i].stage === 'source'));
   return fold(all, 'tables', [...own, ...guests], byStage, room, guests);
 }
 
@@ -110,7 +121,7 @@ function fold(
   kind: View['kind'],
   keep: Iterable<number>,
   place: (t: Tile) => [cell: string, column: number],
-  { slots, opened, first, pinned }: Room,
+  { slots, opened, first, pinned, ahead }: Room,
   guests = new Set<number>(),
 ): View {
   const cells = new Map<string, { column: number; list: Tile[] }>();
@@ -120,7 +131,8 @@ function fold(
     cells.get(cell)!.list.push(all.tiles[i]);
   }
   const urgency = (t: Tile) => {
-    if (first?.has(t.status)) return -1;
+    if (first?.has(t.status)) return -2;
+    if (ahead?.has(t.key)) return -1;
     const at = URGENT.indexOf(t.status);
     return at < 0 ? URGENT.length : at;
   };

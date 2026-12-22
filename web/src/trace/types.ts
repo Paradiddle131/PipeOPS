@@ -40,10 +40,35 @@ export interface SpanFile {
   after?: LinkFile[];
   log?: { url?: string; tail?: string[] };
 }
+/** Why a run failed: the span that did, and the table where it began, often further upstream. */
+export interface Cause {
+  span: string;
+  trace?: string;
+  node?: string;
+  kind: string;
+  sure: 'known' | 'likely' | 'guess';
+  text: string;
+  quote?: string;
+}
+/** Something that was not as usual. Seconds, a count for `rows` and `retry`, a factor for `everything`. */
+export interface Change {
+  span: string;
+  what: 'slower' | 'queue' | 'event' | 'everything' | 'retry' | 'rows' | 'code';
+  usual?: number;
+  now?: number;
+}
 export interface TraceFile {
   generated_at: string;
   summary: SummaryFile;
   spans: SpanFile[];
+  /** Worked out by the collector. */
+  analysis?: {
+    usual_s?: number;
+    causes?: Cause[];
+    held_up?: string[];
+    slow_path?: { span: string; trace?: string }[];
+    changes?: (Change & { trace?: string })[];
+  };
 }
 
 /** Times are milliseconds. Something still running ends when the file was made. */
@@ -96,4 +121,11 @@ export interface Trace {
   tests: Map<string, Span[]>;
   /** Spans that decided how long the run took: speed up any other and it ends at the same time. */
   slow: Set<string>;
+  /** The first failure is in front. */
+  causes: Cause[];
+  /** Tables that keep old data because of it, also those outside this run. */
+  held: Set<string>;
+  changes: Map<string, Change[]>;
+  /** How long this pipeline usually takes, in milliseconds. Missing while too few runs are known. */
+  usual?: number;
 }

@@ -5,9 +5,9 @@ import type { Frame, TimePicture } from '../trace/timeline.ts';
 import { TaskTip, WorkTip } from '../trace/Work.tsx';
 import { BlockTip, TileTip } from '../panels/Tips.tsx';
 import { Labels } from './Labels.tsx';
-import { layout, type Block, type Screen } from './layout.ts';
+import { layout, type Block, type Box, type Screen } from './layout.ts';
 import type { Scene } from './paint.ts';
-import { Painter, type Inset } from './Painter.ts';
+import { indexOf, Painter, type Inset } from './Painter.ts';
 
 interface Props {
   view: View;
@@ -29,6 +29,12 @@ interface Props {
   inset: Inset;
   /** Changes when someone asks to see everything again. */
   fitted: number;
+  /** What the controls leave for the map. */
+  room?: (screen: Screen) => Screen;
+  /** The table someone points at in the other half of the screen, and a way to tell it the same. */
+  pointed?: string | null;
+  onPoint?: (key: string | null) => void;
+  onPainter?: (painter: Painter | null) => void;
   onPick: (index: number | null) => void;
   onOpen: (index: number) => void;
   onDomain: (domain: string) => void;
@@ -46,6 +52,7 @@ export const mapRoom = ({ width, height }: Screen): Screen => ({
 /** Pan, pinch and zoom come from d3-zoom, and the picture is painted. */
 export function LineageCanvas(props: Props) {
   const { view, time, run, all, scope, selected, lit, hits, turned, inset, fitted, onPick, onOpen } = props;
+  const { room = mapRoom, pointed: other = null, onPoint, onPainter } = props;
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [painter, setPainter] = useState<Painter | null>(null);
@@ -56,6 +63,8 @@ export function LineageCanvas(props: Props) {
   const pointer = useRef({ x: 0, y: 0 });
   const returnTo = useRef<Scene['camera'] | null>(null);
   const shown = useRef('');
+  /** Where the camera was in the views left so far, to come back to. */
+  const cameras = useRef(new Map<string, Scene['camera']>());
 
   useLayoutEffect(() => {
     const p = new Painter(stage.current!, canvas.current!);
@@ -64,20 +73,23 @@ export function LineageCanvas(props: Props) {
     );
     observer.observe(stage.current!);
     setPainter(p);
+    onPainter?.(p);
     return () => {
       observer.disconnect();
       p.stop();
+      onPainter?.(null);
     };
   }, []);
 
   const wide = screen && screen.width >= screen.height;
-  const picture = useMemo(() => screen && (time ?? layout(view, mapRoom(screen))), [view, time, screen]);
+  const picture = useMemo(() => screen && (time ?? layout(view, room(screen))), [view, time, screen]);
 
   useEffect(() => {
     if (!picture || !screen || !painter) return;
     setTip(null);
     const now = `${scope}|${screen.width}|${screen.height}`;
     const same = shown.current === now;
+    if (shown.current && !same && !time) cameras.current.set(shown.current, painter.camera);
     painter.show(view, picture, screen, {
       steady: same ? (turned ?? view.tiles[0]?.cell) : undefined,
       inset,
@@ -86,7 +98,9 @@ export function LineageCanvas(props: Props) {
     shown.current = now;
     if (!same) {
       returnTo.current = null;
-      painter.fit(inset, true);
+      const before = cameras.current.get(now);
+      if (before) painter.fly(before, 0);
+      else painter.fit(inset, true);
     } else if (turned)
       painter.frame(
         view.tiles.filter((t) => t.cell === turned).map((t) => t.index),
@@ -101,7 +115,7 @@ export function LineageCanvas(props: Props) {
       hits,
       run,
       head: run?.head ?? null,
-      hovered: typeof tip === 'number' ? tip : null,
+      hovered: typeof tip === 'number' ? tip : other === null ? null : (indexOf(view, other) ?? null),
       stageOf: (node) => all.tiles[all.byKey.get(node)!]?.stage,
     }),
   );
@@ -196,10 +210,13 @@ export function LineageCanvas(props: Props) {
     addEventListener('pointerdown', close, { capture: true, once: true });
     return () => removeEventListener('pointerdown', close, { capture: true });
   }, [tip]);
-  const pointed = typeof tip === 'number' ? view.tiles[tip] : null;
+  const pointed = typeof tip === 'number' ? (view.tiles[tip] ?? null) : null;
+  useEffect(() => onPoint?.(pointed && pointed.key), [pointed?.key]);
   const group = tip !== null && typeof tip === 'object' && 'box' in tip ? tip : null;
   const task = tip !== null && typeof tip === 'object' && 'span' in tip ? tip.span! : null;
-  const place = (index: number) => painter!.placeOf(painter!.boxOf(index));
+  /** In the window, where tips float. */
+  const inWindow = (box: Box) => ({ ...box, y: box.y + painter!.area.top });
+  const place = (index: number) => inWindow(painter!.placeOf(painter!.boxOf(index)));
 
   return (
     <div className="map">
@@ -232,7 +249,12 @@ export function LineageCanvas(props: Props) {
       )}
       {task && <TaskTip key={task.id} span={task} at={{ ...pointer.current, width: 0, height: 10 }} />}
       {group && painter && (
-        <BlockTip key={group.cell} block={group} tiles={all.tiles} at={painter.placeOf(group.box)} />
+        <BlockTip
+          key={group.cell}
+          block={group}
+          tiles={all.tiles}
+          at={inWindow(painter.placeOf(group.box))}
+        />
       )}
     </div>
   );

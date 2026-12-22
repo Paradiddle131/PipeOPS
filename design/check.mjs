@@ -13,25 +13,25 @@ const config = (await import(pathToFileURL(file))).default
 const design = parse(readFileSync(resolve(dirname(file), config.design), 'utf8').split('---')[1])
 const shots = process.argv.includes('--shots') && process.argv[process.argv.indexOf('--shots') + 1]
 if (shots) mkdirSync(shots, { recursive: true })
-// Painted text is not in the page, so keep what the last frame wrote. A frame starts by filling the whole canvas.
+// Painted text is not in the page, so keep what the last frame of each canvas wrote, in window pixels. A frame starts by filling the whole canvas.
 function listen() {
   const pen = CanvasRenderingContext2D.prototype, { fillText, fillRect } = pen
-  window.painted = []
+  window.painted = new Map()
   pen.fillRect = function (x, y, w, h) {
     const m = this.getTransform()
-    if (this.canvas.isConnected && w * m.a >= this.canvas.width && h * m.d >= this.canvas.height) window.painted = []
+    if (this.canvas.isConnected && w * m.a >= this.canvas.width && h * m.d >= this.canvas.height) window.painted.set(this.canvas, [])
     return fillRect.call(this, x, y, w, h)
   }
   pen.fillText = function (text, x, y) {
     if (this.canvas.isConnected) {
-      const m = this.getTransform(), t = this.measureText(text), k = this.canvas.width / this.canvas.clientWidth
+      const m = this.getTransform(), t = this.measureText(text), k = this.canvas.width / this.canvas.clientWidth, on = this.canvas.getBoundingClientRect()
       const at = (px, py) => m.transformPoint({ x: px, y: py }), a = at(x - t.actualBoundingBoxLeft, y - t.actualBoundingBoxAscent), b = at(x + t.actualBoundingBoxRight, y + t.actualBoundingBoxDescent)
-      if (this.globalAlpha > 0.3) window.painted.push({ text, px: Number.parseFloat(this.font.match(/([\d.]+)px/)[1]) * m.a / k, left: a.x / k, top: a.y / k, right: b.x / k, bottom: b.y / k })
+      if (this.globalAlpha > 0.3) window.painted.get(this.canvas)?.push({ text, px: Number.parseFloat(this.font.match(/([\d.]+)px/)[1]) * m.a / k, left: a.x / k + on.left, top: a.y / k + on.top, right: b.x / k + on.left, bottom: b.y / k + on.top })
     }
     return fillText.call(this, text, x, y)
   }
 }
-const picture = (page) => page.evaluate((sel) => document.querySelector(`${sel} canvas`)?.toDataURL(), config.parts.canvas)
+const picture = (page) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} canvas`)].map((c) => c.toDataURL()).join(), config.parts.canvas)
 const cases = config.sizes.flatMap(([w, h]) => Object.keys(config.states).map((state) => ({ w, h, state })))
 
 const server = config.serve ? await config.serve() : null
