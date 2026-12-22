@@ -24,7 +24,7 @@ MESSAGES = {
     "lost": r"server closed the connection|terminating connection|broken pipe"
     r"|connection (reset|already closed|has been closed)",
     "killed": r"sigkill|sigterm|oomkilled|evicted|\b137\b|zombie|heartbeat|deleted before"
-    r"|pod .*(deleted|not found)",
+    r"|pod .*(deleted|not found)|finished with state \w+, but .* is running",
     "data": r"got \d+ results?, configured to fail|invalid input syntax|out of range|overflow|cannot cast"
     r"|division by zero|duplicate key|violates",
     "unreachable": r"tim(ed|e) ?out|connection refused|max retries|\b50[234]\b|could not connect|unreachable"
