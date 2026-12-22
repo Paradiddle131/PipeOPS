@@ -11,7 +11,7 @@ from statistics import median
 from typing import Any
 
 from .graph import CARRIES, Graph
-from .replay import Night, Replay, Step
+from .replay import Night, Part, Replay, Step
 
 # The first pattern that fits a message names the kind of failure.
 MESSAGES = {
@@ -129,10 +129,13 @@ def around(step: Step) -> list[Step]:
     return found
 
 
+def tries(task: Step) -> list[Step]:
+    return sorted((c for c in task.children if c.span["kind"] == "attempt"), key=_began)
+
+
 def tried_again(step: Step) -> bool:
     """An attempt counts only when it was the last one."""
-    tries = [s for s in around(step) if s.span["kind"] == "attempt"]
-    return any(t is not max(t.parent.children, key=_began) for t in tries)
+    return any(s.span["kind"] == "attempt" and s is not tries(s.parent)[-1] for s in around(step))
 
 
 def _piece(step: Step) -> Step:
@@ -324,7 +327,8 @@ class Analysis:
 
     def changes(self, run: Step) -> list[Change]:
         """What was not as usual, the step that cost the run most time in front."""
-        steps = [s for s in inside(run) if s.seconds is not None and s is not run and not s.tried_again]
+        ran = [s for s in inside(run) if s.seconds is not None and s is not run]
+        steps = [s for s in ran if not s.tried_again]
         usual = {s: past for s in steps if len(past := self.history.before(s)) >= ENOUGH_RUNS}
         own = [s for s in usual if s.whole and not s.parent.whole and s.span["status"] == "ok"]
         pace, path, out = self._pace(own, usual), self.night.slow_path(run), []
@@ -349,7 +353,7 @@ class Analysis:
             out.append(Change(run, "everything", 1.0, pace, length - self._again(run, all_usual)))
         worth = max(1.0, 0.03 * run.seconds)
         out = sorted((c for c in out if c.added >= worth), key=lambda c: -c.added)
-        return out + self._retries(steps) + self._different_rows(usual) + self._new_code(steps)
+        return out + self._retries(ran, path) + self._different_rows(usual) + self._new_code(steps)
 
     def _again(self, run: Step, seconds: dict[Step, float]) -> float:
         return Replay(seconds.get).finish(run)
@@ -359,16 +363,15 @@ class Analysis:
         ratios = [s.seconds / m for s in own if (m := median(p.seconds for p in usual[s])) > 0]
         return max(1.0, median(ratios)) if len(ratios) >= 8 else 1.0
 
-    def _retries(self, steps: list[Step]) -> list[Change]:
-        tries = defaultdict(list)
-        for step in steps:
-            if step.span["kind"] == "attempt":
-                tries[step.parent].append(step)
+    def _retries(self, steps: list[Step], path: list[Part]) -> list[Change]:
         out = []
-        for task, tried in tries.items():
-            failed = [s for t in tried for s in inside(t) if s.span["status"] == "failed"]
-            quote = _message(failed, task)[2] if failed else ""
-            out.append(Change(task, "retry", 1, len(tried), max(t.start for t in tried) - task.start, quote))
+        for task in steps:
+            if len(tried := tries(task)) > 1:
+                failed = [s for t in tried for s in inside(t) if s.span["status"] == "failed"]
+                quote = _message(failed, task)[2] if failed else ""
+                lost = [p for p in path if task in around(p.step) and p.start < _began(tried[-1])]
+                added = sum(p.end - p.start for p in lost)
+                out.append(Change(task, "retry", 1, len(tried), added, quote))
         return out
 
     def _different_rows(self, usual: dict[Step, list[Step]]) -> list[Change]:
