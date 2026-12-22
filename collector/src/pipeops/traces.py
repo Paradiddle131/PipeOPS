@@ -325,7 +325,7 @@ def merge(*reported: Spans) -> Spans:
                 out[key] = span
                 continue
             again = known.get("end") and _seconds(span.get("start")) > _seconds(known["end"])
-            if span["status"] in ("running", "unknown") and not again:
+            if span["status"] in ("running", "unknown") and known["status"] != "unknown" and not again:
                 span = {**span, "status": known["status"]}  # Reported before the other saw it end.
             if span.get("queued_at") and known.get("queued_at"):
                 # Airflow forgets when a task was queued if it waits twice. A run is queued after it was due.
