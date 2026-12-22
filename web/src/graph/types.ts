@@ -37,6 +37,9 @@ export interface GraphNode {
   sensitivity: string;
   sensitivity_inherited: string;
   restricted?: true;
+  tags?: string[];
+  /** Columns that show values of a table with a stricter label. */
+  carries?: { table: string; column: string; from: [table: string, column: string]; level: string }[];
   columns?: Column[];
   /** Nobody could tell what its columns are made of. */
   columns_unknown?: true;
@@ -123,6 +126,8 @@ export interface Link {
   share: number;
   /** The path runs through something this audience may not know about. */
   restricted: boolean;
+  /** The path runs through tables that a filter leaves out. */
+  through?: true;
 }
 
 export interface View {

@@ -2,7 +2,9 @@ import { Dialog } from '@base-ui/react/dialog';
 import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { domainIcon } from '../canvas/look.ts';
+import type { Rule } from '../graph/filter.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Tile, type View } from '../graph/types.ts';
+import { Facets } from './Facets.tsx';
 import { Name } from './Tips.tsx';
 import { TileIcon } from './TileIcon.tsx';
 
@@ -14,6 +16,9 @@ interface Props {
   from: RefObject<HTMLElement | null>;
   onOpenChange: (open: boolean) => void;
   all: View;
+  rules: Rule[];
+  /** Shows only the tables that these let through. */
+  onRules: (rules: Rule[]) => void;
   onFind: (key: string) => void;
   /** Null when nobody knows what the columns are made of. */
   onColumn: ((table: string, column: string) => void) | null;
@@ -25,7 +30,7 @@ interface Found {
 }
 
 /** Finds tables by name, domain, layer or state, failures first, and then columns by name. */
-export function Finder({ open, from, onOpenChange, all, onFind, onColumn }: Props) {
+export function Finder({ open, from, onOpenChange, all, rules, onRules, onFind, onColumn }: Props) {
   const what = onColumn ? 'Find a table or a column' : 'Find a table';
   const [words, setWords] = useState('');
   const [at, setAt] = useState(0);
@@ -104,6 +109,16 @@ export function Finder({ open, from, onOpenChange, all, onFind, onColumn }: Prop
               <X size={20} />
             </Dialog.Close>
           </div>
+          {open && (
+            <Facets
+              {...{ all, rules }}
+              words={words.trim()}
+              onRules={(next) => {
+                chosen.current = true;
+                onRules(next);
+              }}
+            />
+          )}
           <ul>
             {found.slice(0, shown).map(({ tile, column }, i) => (
               <li key={`${tile.key}|${column}`}>

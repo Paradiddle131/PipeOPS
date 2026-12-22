@@ -191,10 +191,10 @@ export function LineageCanvas(props: Props) {
   }, [run?.run.id, !time, !picture, painter]);
   // a state asked for shows at least one of its tables
   useEffect(() => {
-    if (!hits?.size || !painter || selected !== null || time) return;
+    if (!hits?.size || !picture || !painter || selected !== null || time) return;
     const list = [...hits];
     if (!list.some((i) => painter.sees(i, inset))) painter.frame(list, inset, list[0]);
-  }, [hits && [...hits].map((i) => view.tiles[i].key).join(), painter]);
+  }, [hits && [...hits].map((i) => view.tiles[i].key).join(), !picture, painter]);
   useEffect(() => {
     setTip(null);
     if (!fitted) return;

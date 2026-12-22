@@ -1,0 +1,128 @@
+import { connect } from './load.ts';
+import { STAGE_LABEL, STATUS_LABEL, type Link, type Tile, type View } from './types.ts';
+
+/** What tables can be told apart by. `text` is any word in the name, `known` what is missing or wrong about it. */
+export const FIELDS = [
+  'status',
+  'domain',
+  'owner',
+  'stage',
+  'kind',
+  'level',
+  'tag',
+  'known',
+  'text',
+] as const;
+export type Field = (typeof FIELDS)[number];
+export interface Rule {
+  field: Field;
+  value: string;
+  /** Everything but this. */
+  not?: true;
+}
+
+const words = (text: string) => text.replace(/[_-]+/g, ' ');
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** The values of one table in one field. */
+export function valuesOf(t: Tile, field: Field): string[] {
+  const n = t.node;
+  if (field === 'status') return [t.status];
+  if (field === 'domain') return [t.domain];
+  if (field === 'stage') return [t.stage];
+  if (field === 'kind') return [t.kind];
+  if (field === 'owner') return n?.owner ? [n.owner] : [];
+  if (field === 'level')
+    return n ? [n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity] : [];
+  if (field === 'tag') return n?.tags ?? [];
+  if (field === 'known')
+    return [
+      n?.carries && 'shows more than its label',
+      n?.stand_in && 'stand-in',
+      !n?.owner && 'no owner',
+      !n?.description && 'no description',
+      t.stage !== 'source' && t.stage !== 'output' && !t.tests && 'no tests',
+    ].filter((v): v is string => !!v);
+  return [];
+}
+
+export function wordFor({ field, value }: Rule): string {
+  if (field === 'status') return STATUS_LABEL[value as Tile['status']] ?? value;
+  if (field === 'stage') return STAGE_LABEL[value as Tile['stage']] ?? value;
+  if (field === 'known') return capital(value);
+  return field === 'text' || field === 'owner' ? value : capital(words(value));
+}
+
+const has = (t: Tile, { field, value }: Rule) =>
+  field === 'text' ? t.name.toLowerCase().includes(value.toLowerCase()) : valuesOf(t, field).includes(value);
+
+/** Values of one field add up; fields and words narrow each other down. */
+export function passes(t: Tile, rules: readonly Rule[]): boolean {
+  if (rules.some((r) => r.not && has(t, r))) return false;
+  const wanted = rules.filter((r) => !r.not);
+  return wanted.every(
+    (r) => has(t, r) || (r.field !== 'text' && wanted.some((o) => o.field === r.field && has(t, o))),
+  );
+}
+
+/** A rule as it is in the address: `owner:Sales team`, `-kind:view`, `:orders` for a word. */
+export const asText = (r: Rule) => `${r.not ? '-' : ''}${r.field === 'text' ? '' : r.field}:${r.value}`;
+export function fromText(text: string): Rule | null {
+  const [, not, field, value] = /^(-?)(\w*):(.+)$/s.exec(text) ?? [];
+  const known = FIELDS.find((f) => f === (field || 'text'));
+  return known && value ? { field: known, value, ...(not && { not: true as const }) } : null;
+}
+
+export interface Choice {
+  rule: Rule;
+  count: number;
+}
+
+/** Every value in a field with its number of tables, the largest first, given what the other fields already ask. */
+export function choices(all: View, rules: readonly Rule[], field: Field): Choice[] {
+  const others = rules.filter((r) => r.field !== field);
+  const counts = new Map<string, number>();
+  for (const t of all.tiles)
+    if (passes(t, others)) for (const v of valuesOf(t, field)) counts.set(v, (counts.get(v) ?? 0) + 1);
+  return [...counts]
+    .map(([value, count]) => ({ rule: { field, value }, count }))
+    .sort((a, b) => b.count - a.count || a.rule.value.localeCompare(b.rule.value));
+}
+
+/** Only the tables that pass. A path through tables that are left out stays, as one link that says so. */
+export function narrow(all: View, rules: readonly Rule[]): View {
+  if (!rules.length) return all;
+  const at = new Map<number, number>();
+  for (const t of all.tiles) if (passes(t, rules)) at.set(t.index, at.size);
+  const out = new Map<number, Link[]>();
+  for (const l of all.links) {
+    const known = out.get(l.from);
+    if (known) known.push(l);
+    else out.set(l.from, [l]);
+  }
+  const links: Link[] = [];
+  for (const [start, from] of at) {
+    const direct = new Set<number>();
+    for (const l of out.get(start) ?? []) {
+      const to = at.get(l.to);
+      if (to === undefined) continue;
+      direct.add(l.to);
+      links.push({ ...l, index: links.length, from, to });
+    }
+    const seen = new Set<number>();
+    const ends = new Map<number, Link>();
+    const stack = (out.get(start) ?? []).filter((l) => !at.has(l.to));
+    while (stack.length) {
+      const l = stack.pop()!;
+      if (seen.has(l.to)) continue;
+      seen.add(l.to);
+      for (const next of out.get(l.to) ?? [])
+        if (!at.has(next.to)) stack.push(next);
+        else if (!direct.has(next.to)) ends.set(next.to, next);
+    }
+    for (const [end, l] of ends)
+      links.push({ ...l, index: links.length, from, to: at.get(end)!, width: 2, count: 1, through: true });
+  }
+  const tiles = [...at].map(([i, index]) => ({ ...all.tiles[i], index, in: [], out: [] }));
+  return connect(all.kind, tiles, links);
+}

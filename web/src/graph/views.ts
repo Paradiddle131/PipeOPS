@@ -2,7 +2,7 @@ import { connect } from './load.ts';
 import { STAGES, type Link, type Status, type Tile, type View } from './types.ts';
 
 /** Up to this many tables, domains get no lanes of their own. */
-export const FEW = 40;
+const FEW = 40;
 
 /** A group of up to this many opens in one press. */
 const AT_ONCE = 36;
@@ -30,10 +30,14 @@ export function reach(view: View, start: number, way: 'in' | 'out', steps = Infi
   return found;
 }
 
+/** Lanes tell nothing apart when there are few tables, or one domain. */
+export const plain = (all: View) =>
+  all.tiles.length <= FEW || all.tiles.every((t) => t.domain === all.tiles[0].domain);
+
 /** The whole platform: one lane per domain, one column per stage. A small one is a single set of tables. */
 export function platformView(all: View, room: Room): View {
   const every = all.tiles.map((t) => t.index);
-  if (all.tiles.length <= FEW) return fold(all, 'tables', every, byStage, room);
+  if (plain(all)) return fold(all, 'tables', every, byStage, room);
   return fold(all, 'lanes', every, (t) => [`${t.domain}|${t.stage}`, STAGES.indexOf(t.stage)], room);
 }
 

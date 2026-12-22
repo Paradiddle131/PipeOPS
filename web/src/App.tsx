@@ -9,6 +9,7 @@ import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
 import { useColumns } from './columns/useColumns.ts';
 import { Way } from './columns/Way.tsx';
 import { doubt, reachOf, rowOf } from './columns/words.ts';
+import { asText, fromText, narrow, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
 import {
   STAGE_LABEL,
@@ -24,6 +25,7 @@ import {
   domainView,
   followView,
   pathThrough,
+  plain as isPlain,
   platformView,
   reach,
   runView,
@@ -37,6 +39,7 @@ import { Health } from './panels/Health.tsx';
 import { Hint } from './panels/Hint.tsx';
 import { STATUS_ICON } from './panels/icons.ts';
 import { Pull, usePull } from './panels/Pull.tsx';
+import { Rules } from './panels/Rules.tsx';
 import { Steps } from './panels/Steps.tsx';
 import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, shareIn, Tie } from './trace/Both.tsx';
@@ -74,6 +77,8 @@ const SLOTS = { wide: 10, phone: 6 };
 const NONE: ReadonlyMap<string, number> = new Map();
 const NOTHING: ReadonlySet<string> = new Set();
 const NONE_BEHIND: ReadonlyMap<string, string> = new Map();
+const NO_RULES: Rule[] = [];
+const isState = (r: Rule) => r.field === 'status' && !r.not;
 const windowSize = () => ({ width: innerWidth, height: innerHeight });
 /** From this width on the card is beside the map. */
 const WIDE = 760;
@@ -82,6 +87,8 @@ const timeRoom = ({ width }: Screen, high: number, top: number, low: number) => 
   width: width - (width >= WIDE ? 48 : 16),
   height: high - top - low,
 });
+/** From this width on the rules for what is on show fit beside the counts. */
+const INLINE = 1200;
 const TOP = { alone: 100, below: 40 };
 const partRoom = ({ width, height }: Screen) => ({ width: width - 48, height: Math.max(80, height - 116) });
 /** Screens lower than this have no room for two halves. */
@@ -104,7 +111,12 @@ export function App() {
   const [sources, setSources] = useState<Source[]>([]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [asking, setFilter] = useState<Set<Status>>(new Set());
+  const asks = place.only.join('\n');
+  const rules = useMemo(() => place.only.flatMap((r) => fromText(r) ?? []), [asks]);
+  const asking = new Set(rules.filter((r) => isState(r)).map((r) => r.value));
+  /** Keeps the rules of the other kind: a state dims the rest of the map, all others take it away. */
+  const setFilter = (states: Set<Status>) =>
+    go({ only: [...rules.filter((r) => !isState(r)).map(asText), ...[...states].map((s) => `status:${s}`)] });
   const [finding, setFinding] = useState(false);
   const finder = useRef<HTMLButtonElement>(null);
   const [opened, setOpened] = useState({ scope: '', cells: NONE, turned: null as string | null });
@@ -170,6 +182,14 @@ export function App() {
   const low = (wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0);
   const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
   const [along, both] = [as !== 'map', as === 'both'];
+  // what is followed, and a run along time, are asked for by name and stay whole
+  const hiding = useMemo(
+    () => (follow || column || along ? NO_RULES : rules.filter((r) => !isState(r))),
+    [rules, follow || !!column || along],
+  );
+  /** The tables that may be on the map. */
+  const base = useMemo(() => all && narrow(all, hiding), [all, hiding]);
+  const under = hiding.length > 0 && size.width < INLINE;
   /** The lower edge of the map without a half below it. */
   const end = high - low + 6;
   const [wished, setShare] = useKept('map share', EVEN);
@@ -184,6 +204,7 @@ export function App() {
     wanted,
     way ?? (follow ? `${centre} ${before} ${after}` : inDomain ? domain : ''),
     wide,
+    ...hiding.map(asText),
   ].join('|');
   const openedIn = along ? run!.id : scope;
   const { cells, turned } = opened.scope === openedIn ? opened : { cells: NONE, turned: null };
@@ -205,11 +226,11 @@ export function App() {
     };
   }, [run, trace, head]);
   const counted = useMemo(() => {
-    if (!all) return [];
-    if (!onMap) return all.tiles.filter((t) => !inDomain || t.domain === domain);
-    const ran = all.tiles.map((t) => ({ ...t, ...markOf(onMap, t) }));
+    if (!base) return [];
+    if (!onMap) return base.tiles.filter((t) => !inDomain || t.domain === domain);
+    const ran = base.tiles.map((t) => ({ ...t, ...markOf(onMap, t) }));
     return ran.filter((t) => !t.absent);
-  }, [all, inDomain, domain, onMap]);
+  }, [base, inDomain, domain, onMap]);
   // a state only dims the rest while its button is there to press again
   const pressed = (!follow || along) && !column ? STATUSES.filter((s) => asking.has(s)) : [];
   const states = pressed.filter((s) => counted.some((t) => t.status === s)).join();
@@ -222,26 +243,28 @@ export function App() {
   }, [runs]);
   const largest = useMemo(() => {
     const sizes = new Map<string, Map<string, number>>();
-    for (const { domain, stage } of all?.tiles ?? []) {
+    for (const { domain, stage } of base?.tiles ?? []) {
       const groups = sizes.get(domain) ?? new Map<string, number>();
       sizes.set(domain, groups.set(stage, (groups.get(stage) ?? 0) + 1));
     }
     return [...sizes.values()].map((groups) => Math.max(...groups.values()));
-  }, [all]);
+  }, [base]);
   const slots =
-    follow || inDomain || column ? SLOTS[wide ? 'wide' : 'phone'] : slotsFor(largest, mapRoom(size));
+    follow || inDomain || column || (hiding.length && base && isPlain(base))
+      ? SLOTS[wide ? 'wide' : 'phone']
+      : slotsFor(largest, mapRoom(size));
   const build = useMemo(() => {
     if (!all) return null;
     return (pinned: string[]) => {
       const room: Room = { slots, opened: cells, first: filter, pinned };
       if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
       if (follow) return followView(all, centre!, before, after, room);
-      return inDomain ? domainView(all, domain!, room) : platformView(all, room);
+      return inDomain ? domainView(base!, domain!, room) : platformView(base!, room);
     };
-  }, [all, scope, cells, filter, slots, columns, number]);
+  }, [all, base, scope, cells, filter, slots, columns, number]);
   const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
-  const away = (key: string) => !!plain && !plain.byKey.has(key) && all!.byKey.has(key);
+  const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
   const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
   const map = useMemo(() => (lost ? build!([lost]) : plain), [build, plain, lost]);
   const timed = useMemo(
@@ -308,8 +331,14 @@ export function App() {
       STAGES[column],
     );
   };
+  /** Whoever asks for a table that is left out wants to see it. */
+  const allow = (key: string) => !base!.byKey.has(key) && { only: [] };
   /** Selects a table, and goes there when it is outside the steps on show. */
-  const select = (key: string) => ({ table: key, ...(follow && !map!.byKey.has(key) && { follow: key }) });
+  const select = (key: string) => ({
+    table: key,
+    ...(follow && !map!.byKey.has(key) && { follow: key }),
+    ...allow(key),
+  });
   /** To the table where a failure began, or to the step that failed when it is not about a table. */
   const showCause = ({ node, span }: Cause) => {
     if (node && all!.byKey.has(node)) {
@@ -325,8 +354,7 @@ export function App() {
   const showHold = (late: LateFile) => {
     if (!runs.some((r) => r.id === late.trace)) return;
     setSought(late);
-    setFilter(new Set());
-    go({ run: late.trace!, as: roomy ? 'both' : 'time', table: null, follow: null }, true);
+    go({ run: late.trace!, as: roomy ? 'both' : 'time', table: null, follow: null, only: [] }, true);
   };
   useEffect(() => {
     if (!sought || !timed || trace?.run.id !== sought.trace) return;
@@ -354,7 +382,15 @@ export function App() {
     setFinding(false);
     const t = all!.tiles[all!.byKey.get(key)!];
     const domain = inDomain ? t.domain : null;
-    go({ table: key, follow: follow ? key : null, domain, column: null, value: null }, true);
+    go({ table: key, follow: follow ? key : null, domain, column: null, value: null, ...allow(key) }, true);
+  };
+  const show = (next: Rule[]) => {
+    setFinding(false);
+    go({
+      only: next.map(asText),
+      table: null,
+      ...((follow || column) && { follow: null, column: null, value: null }),
+    });
   };
 
   useEffect(() => {
@@ -373,7 +409,7 @@ export function App() {
         else if (run) go({ run: null, as: 'map' });
         else if (column) go({ column: null, value: null });
         else if (inDomain) go({ domain: null });
-        else setFilter(new Set());
+        else go({ only: [] });
       } else if (e.key === 'Enter' && onMap && picked) open(picked);
       else if (e.key.startsWith('Arrow') && onMap) {
         e.preventDefault();
@@ -405,6 +441,7 @@ export function App() {
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
     const bottom = run || column ? low : 76;
+    const row = under ? 50 : 0;
     if (both) return { top: TOP.alone, right: beside, bottom: 16, left: 24 };
     if (timed)
       return {
@@ -414,15 +451,20 @@ export function App() {
         left: wide ? 24 : 8,
       };
     if (!wide)
-      return { top: follow || column ? 100 : lanes ? 122 : 88, right: 6, bottom: covered || low, left: 6 };
+      return {
+        top: (follow || column ? 100 : lanes ? 122 : 88) + row,
+        right: 6,
+        bottom: covered || low,
+        left: 6,
+      };
     return {
-      top: follow ? 76 : lanes && tall ? 136 : 100,
+      top: (follow ? 76 : lanes && tall ? 136 : 100) + row,
       right: beside,
       bottom,
       // beside a card the names of domains make room, and only their icons stay
       left: !lanes || tall ? 24 : card ? 46 : 134,
     };
-  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low]);
+  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under]);
   const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
 
   const Failed = STATUS_ICON.failed;
@@ -443,7 +485,9 @@ export function App() {
   if (problem) return <p className="notice">{problem}</p>;
   return (
     <main>
-      {view ? (
+      {view && !view.tiles.length ? (
+        <p className="notice">No table is all of this</p>
+      ) : view ? (
         <>
           <div
             className="half"
@@ -520,7 +564,7 @@ export function App() {
           onRun={(id) => go({ runs: false, run: id, as: 'time' }, true)}
         />
       )}
-      <div className="top">
+      <div className={under ? 'top two' : 'top'}>
         {(follow || inDomain || place.runs || column) && (
           <Hint tip="Back to where you came from (Esc)">
             <button
@@ -546,6 +590,14 @@ export function App() {
             onChange={setFilter}
             at={table}
             onGo={(key) => go(select(key))}
+          />
+        )}
+        {hiding.length > 0 && all && !place.runs && (
+          <Rules
+            rules={hiding}
+            count={base!.tiles.length}
+            of={all.tiles.length}
+            onRules={(next) => show([...next, ...rules.filter(isState)])}
           />
         )}
         <span className="gap" />
@@ -687,8 +739,8 @@ export function App() {
                   aria-label="Platform"
                   value={wanted}
                   onChange={(e) => {
-                    setFilter(new Set());
-                    go({ graph: e.target.value, domain: null, table: null, follow: null, runs: false }, true);
+                    const graph = e.target.value;
+                    go({ graph, domain: null, table: null, follow: null, runs: false, only: [] }, true);
                   }}
                 >
                   {sources.map((s) => (
@@ -731,7 +783,8 @@ export function App() {
           open={finding}
           from={finder}
           onOpenChange={setFinding}
-          all={all}
+          {...{ all, rules }}
+          onRules={show}
           onFind={find}
           onColumn={
             source?.columns
