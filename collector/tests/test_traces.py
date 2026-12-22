@@ -296,3 +296,10 @@ def test_many_quick_queries_show_as_one():
     _, quick, slow = traces._trace(root, members)["spans"]
     assert (quick["name"], quick["folded"], quick["end"]) == ("3 quick queries", 3, "2026-12-22T00:00:03Z")
     assert slow["name"] == "SELECT"
+
+
+def test_an_export_names_the_file_it_delivered():
+    about = {"bucket": "deliveries", "filename": "sales/2026-12-21.csv", "sql": "select 1"}
+    export = {"operator_name": "PostgresToGCSOperator", "state": "success", "rendered_fields": about}
+    assert airflow._delivered(export) == "gs://deliveries/sales/2026-12-21.csv"
+    assert airflow._delivered(export | {"state": "failed"}) is None

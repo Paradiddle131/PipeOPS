@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from .graph import uri_address
 from .openlineage import Job
 
 STATES = {
@@ -62,6 +63,7 @@ def _task_job(record: dict[str, Any], needs: dict[tuple[str, str], list[str]], r
         name=f"{dag}.{task}", root=dag, integration="AIRFLOW", label=record.get("rendered_map_index"),
         start=record.get("start_date", ""), end=record.get("end_date"),
         state=STATES.get(record.get("state"), "QUEUED"), error=record.get("error"),
+        outputs={uri_address(record["delivered"])} if record.get("delivered") else set(),
         facets={
             "jobType": {"jobType": "TASK"},
             "airflow": {
@@ -86,7 +88,7 @@ RUN_FIELDS = (
 TASK_FIELDS = (
     "dag_id", "dag_run_id", "task_id", "map_index", "rendered_map_index", "try_number", "state",
     "operator_name", "scheduled_when", "queued_when", "start_date", "end_date", "pool", "log_url",
-    "log_tail", "error", "pod",
+    "log_tail", "error", "pod", "delivered",
 )  # fmt: skip
 EVENT_FIELDS = ("source_dag_id", "source_run_id", "source_task_id", "source_map_index", "timestamp")
 
@@ -94,6 +96,14 @@ EVENT_FIELDS = ("source_dag_id", "source_run_id", "source_task_id", "source_map_
 def _only(fields: tuple[str, ...], record: dict[str, Any]) -> dict[str, Any]:
     """Leave out the rest: a run's settings and a task's arguments may hold credentials."""
     return {k: record[k] for k in fields if record.get(k) is not None}
+
+
+def _delivered(record: dict[str, Any]) -> str | None:
+    """The file an export wrote. Its name is among the task's arguments, and only the name is kept."""
+    about = record.get("rendered_fields") or {}
+    if record.get("state") == "success" and (record.get("operator_name") or "").endswith("ToGCSOperator"):
+        return f"gs://{about['bucket']}/{about['filename']}" if about.get("filename") else None
+    return None
 
 
 CHATTER = ("py.warnings", "openlineage", "airflow.providers.openlineage", "airflow.dag_processing")
@@ -187,6 +197,7 @@ def fetch(url: str, since: str) -> dict[str, Any]:
                     attempt |= last_words(api.log(where, record["map_index"]))
                 elif attempt is record and "Pod" in (record.get("operator_name") or ""):
                     attempt["pod"] = api.pod(f"{here}/taskInstances/{quote(record['task_id'])}", record)
+                attempt["delivered"] = _delivered(attempt)
                 records.append(_only(TASK_FIELDS, attempt))
         if run.get("run_type") == "asset_triggered":
             events = api.get(f"{here}/upstreamAssetEvents")["asset_events"]

@@ -8,7 +8,7 @@ import re
 from typing import Any
 
 from .config import Config
-from .graph import ConfigError, Graph, find
+from .graph import ConfigError, Graph, file_name, find
 from .openlineage import Job
 
 
@@ -71,4 +71,10 @@ def connect(jobs: list[Job], tables: Graph, config: Config) -> list[Job]:
         for pattern, rule in rules:
             if match := pattern.fullmatch(name):
                 job.outputs |= _filled(rule, match.groupdict(), tables)
+        for at in job.outputs - tables.nodes.keys():
+            if "://" in at:  # A delivery that only Airflow knows.
+                tables.nodes[at] = {
+                    "id": at, "name": file_name(at.replace("<date>", "")), "kind": "dataset", "columns": [],
+                    "stage": "output", "layer": "undeclared", "seen_by": [job.source],
+                }  # fmt: skip
     return jobs
