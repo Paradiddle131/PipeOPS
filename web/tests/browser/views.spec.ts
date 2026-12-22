@@ -58,6 +58,7 @@ test('a view of a secret table is kept, and its name is in no link and on no map
   await expect(page.locator('.views')).toBeVisible();
   await expect(page.locator('.kept')).toHaveCount(0);
   await page.keyboard.press('Escape');
+  await expect(page.locator('.views')).toHaveCount(0);
   await page.keyboard.press('/');
   await page.getByRole('textbox').fill('payroll');
   await expect(page.getByText('Nothing matches')).toBeVisible();
