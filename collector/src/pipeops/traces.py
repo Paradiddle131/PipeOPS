@@ -10,11 +10,14 @@ import json
 import re
 from bisect import bisect_right
 from collections import defaultdict
+from functools import reduce
+from graphlib import CycleError, TopologicalSorter
+from operator import or_
 from pathlib import Path
 from typing import Any
 
 from . import dbt, keys
-from .graph import parse_time
+from .graph import Graph, parse_time
 from .openlineage import Job
 
 Span = dict[str, Any]
@@ -357,6 +360,19 @@ def _move_into_pods(spans: Spans) -> None:
             span["parent"] = keys.pod(pod)
 
 
+def explain_deliveries(graph: Graph, spans: Spans) -> None:
+    """Link a delivery nobody declared to what the task that wrote it read, as its own queries tell."""
+    fed = {target for _, target in graph.edges}
+    lost = {at for at, n in graph.nodes.items() if n.get("layer") == "undeclared" and at not in fed}
+    for span in spans.values():
+        above = span
+        while above and not above.get("writes"):
+            above = spans.get(above.get("parent"))
+        for target in lost.intersection(above["writes"] if above else ()):
+            for source in graph.nodes.keys() & set(span.get("reads", [])):
+                graph.link(source, target, ["otel"])
+
+
 def _adopt(spans: Spans) -> None:
     """Put a dbt command nobody claims under the task that started its pod, else under the one that fits.
 
@@ -447,6 +463,11 @@ def _link(spans: Spans) -> None:
             if source and source is not span:
                 span["after"].append({"key": source["key"], "why": "data", "node": at, "derived": True})
 
+    runs = defaultdict(list)
+    for span in spans.values():
+        runs[span["trace"]].append(span)
+    for members in runs.values():
+        _drop_implied(members)
     for span in spans.values():
         links, seen = [], set()
         for link in sorted(span["after"], key=lambda x: x["why"] != "data"):
@@ -456,6 +477,23 @@ def _link(spans: Spans) -> None:
                 elsewhere = {"trace": other["trace"]} if other["trace"] != span["trace"] else {}
                 links.append({**elsewhere, "span": other["id"], **link})
         span["after"] = links
+
+
+def _drop_implied(spans: list[Span]) -> None:
+    """Airflow links a task to every task it takes a value from, also to those another link already covers."""
+    inside = {s["key"]: s for s in spans}
+    waits = {key: [x["key"] for x in s["after"] if x["key"] in inside] for key, s in inside.items()}
+    try:
+        in_order = list(TopologicalSorter(waits).static_order())
+    except CycleError:
+        return
+    bit = {key: 1 << n for n, key in enumerate(in_order)}
+    behind: dict[str, int] = {}
+    for key in in_order:
+        implied = reduce(or_, (behind[k] for k in waits[key]), 0)
+        behind[key] = reduce(or_, (bit[k] for k in waits[key]), implied)
+        links = inside[key]["after"]
+        inside[key]["after"] = [x for x in links if x["why"] != "order" or not implied & bit.get(x["key"], 0)]
 
 
 def _source(span: Span, writers: list[Span], ends: list[float]) -> Span | None:
