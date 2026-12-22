@@ -13,6 +13,25 @@ const config = (await import(pathToFileURL(file))).default
 const design = parse(readFileSync(resolve(dirname(file), config.design), 'utf8').split('---')[1])
 const shots = process.argv.includes('--shots') && process.argv[process.argv.indexOf('--shots') + 1]
 if (shots) mkdirSync(shots, { recursive: true })
+// Painted text is not in the page, so keep what the last frame wrote. A frame starts by filling the whole canvas.
+function listen() {
+  const pen = CanvasRenderingContext2D.prototype, { fillText, fillRect } = pen
+  window.painted = []
+  pen.fillRect = function (x, y, w, h) {
+    const m = this.getTransform()
+    if (w * m.a >= this.canvas.width && h * m.d >= this.canvas.height) window.painted = []
+    return fillRect.call(this, x, y, w, h)
+  }
+  pen.fillText = function (text, x, y) {
+    if (this.canvas.isConnected) {
+      const m = this.getTransform(), t = this.measureText(text), k = this.canvas.width / this.canvas.clientWidth
+      const at = (px, py) => m.transformPoint({ x: px, y: py }), a = at(x - t.actualBoundingBoxLeft, y - t.actualBoundingBoxAscent), b = at(x + t.actualBoundingBoxRight, y + t.actualBoundingBoxDescent)
+      if (this.globalAlpha > 0.3) window.painted.push({ text, px: Number.parseFloat(this.font.match(/([\d.]+)px/)[1]) * m.a / k, left: a.x / k, top: a.y / k, right: b.x / k, bottom: b.y / k })
+    }
+    return fillText.call(this, text, x, y)
+  }
+}
+const picture = (page) => page.evaluate((sel) => document.querySelector(`${sel} canvas`)?.toDataURL(), config.parts.canvas)
 const cases = config.sizes.flatMap(([w, h]) => Object.keys(config.states).map((state) => ({ w, h, state })))
 
 const server = config.serve ? await config.serve() : null
@@ -28,13 +47,17 @@ async function run(c) {
   const context = await browser.newContext({ viewport: { width: c.w, height: c.h } })
   const page = await context.newPage(); page.setDefaultTimeout(8000)
   page.on('pageerror', (e) => note({ rule: 'page-error', where: 'page', why: e.message }, c))
+  await page.addInitScript(listen)
   try {
     await page.goto(config.url + (state.path ?? ''))
+    await config.ready(page)
     await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(config.settle ?? 400)
     if (state.act) { await state.act(page); await page.waitForTimeout(config.settle ?? 400) }
     for (const [name, where] of await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).map((a) => [a.animationName ?? 'script', a.effect.target?.className?.baseVal ?? a.effect.target?.className]))) note({ rule: 'moves-on-its-own', where, why: `${name} never stops` }, c)
+    const still = await picture(page); await page.waitForTimeout(300)
+    if (await picture(page) !== still) note({ rule: 'moves-on-its-own', where: 'canvas', why: 'the picture changes while nobody touches it' }, c)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    const options = { colors: Object.values(design.colors), families: [...new Set(Object.values(design.typography).map((t) => t.fontFamily))], minText: 11, maxRows: 100, parts: config.parts, graphFirst: state.opening ? 0.85 : 0 }
+    const options = { colors: Object.values(design.colors), families: [...new Set(Object.values(design.typography).map((t) => t.fontFamily))], minText: 11, maxRows: 100, parts: config.parts, graphFirst: state.opening ? 0.85 : 0, ...await page.evaluate(config.painted) }
     const words = config.avoid?.length ? `/\\b(${config.avoid.join('|')})\\b/i` : 'undefined'
     for (const f of await page.evaluate(`(${measure})({ ...${JSON.stringify(options)}, words: ${words} })`)) note(f, c)
     if (shots) await page.screenshot({ path: `${shots}/${c.w}-${c.state}.png` })

@@ -38,6 +38,8 @@ function shape(d: string): Path2D {
   if (!p) paths.set(d, (p = new Path2D(d)));
   return p;
 }
+/** No text gets smaller than this on screen, in pixels. */
+const SMALLEST = 11.2;
 const CROSS = 'M-4.5-4.5 4.5 4.5M4.5-4.5-4.5 4.5';
 const CLOCK = 'M0-6v6l4 3';
 const LOCK = 'M-4.5-1h9v6h-9z M-2.7-1v-2.5a2.7 2.7 0 0 1 5.4 0V-1';
@@ -197,7 +199,7 @@ function tile(pen: Pen, scene: Scene, t: Tile) {
   pen.translate(box.x, box.y);
   pen.scale(scale, scale);
   pen.translate(-42, -42);
-  if (t.more) moreBody(pen, t, body);
+  if (t.more) moreBody(pen, t, body, pixel);
   else tableBody(pen, t, body, onscreen, pixel);
   if (onscreen > 34 && t.tests) testRing(pen, t, body);
   if (onscreen > 26) {
@@ -235,7 +237,7 @@ function icon(pen: Pen, t: Tile, x: number, y: number, scale: number, colour: st
 }
 
 /** "+23" on a hollow stack: more tables that open with a tap. A minus once they are all shown. */
-function moreBody(pen: Pen, t: Tile, body: Path2D) {
+function moreBody(pen: Pen, t: Tile, body: Path2D, pixel: number) {
   const hue = look.HUE[t.stage];
   const count = t.more!.keys.length;
   pen.lineWidth = 2.5;
@@ -248,11 +250,13 @@ function moreBody(pen: Pen, t: Tile, body: Path2D) {
     pen.stroke(body);
     pen.restore();
   }
-  pen.font = `600 ${count > 99 ? 27 : 34}px ${look.FONT}`;
+  pen.font = `600 ${Math.max(count > 99 ? 27 : 34, SMALLEST * pixel)}px ${look.FONT}`;
   pen.textAlign = 'center';
   pen.textBaseline = 'middle';
   pen.fillStyle = look.INK;
-  pen.fillText(count ? `+${count}` : '−', 42, 44);
+  const label = count ? `+${count}` : '−';
+  // on a small tile the number matters more than the plus
+  pen.fillText(pen.measureText(label).width > 76 ? String(count) : label, 42, 44);
 }
 
 function tableBody(pen: Pen, t: Tile, body: Path2D, onscreen: number, pixel: number) {
@@ -345,9 +349,18 @@ function badge(pen: Pen, x: number, y: number, colour: string, mark: string) {
   pen.restore();
 }
 
-/** Names keep a readable size at every zoom. Where two would overlap, the less important one is left out. */
+type Area = [number, number, number, number];
+/** How much two areas share, in square pixels. */
+const shared = (a: Area, b: Area) =>
+  Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
+  Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+
+/**
+ * Names keep a readable size at every zoom. A name goes below its tile. Where rows are packed it goes above if that covers
+ * less. Where two would overlap, the less important one is left out.
+ */
 function names(pen: Pen, scene: Scene, seen: Tile[]) {
-  const { view, boxes, camera, selected, lit } = scene;
+  const { view, boxes, camera, selected, lit, width: wide } = scene;
   const all =
     view.kind === 'follow' || (view.tiles.length <= 40 && view.kind === 'tables') || camera.zoom > 0.72;
   const near = new Set(
@@ -365,23 +378,41 @@ function names(pen: Pen, scene: Scene, seen: Tile[]) {
   );
   pen.textAlign = 'center';
   pen.textBaseline = 'top';
-  const taken: [number, number, number, number][] = [];
+  const taken: Area[] = [];
+  const tiles = seen
+    .filter((t) => isLive(scene, t.index))
+    .map((t): Area => {
+      const { x, y, size } = boxes[t.index];
+      const [left, top, half] = [
+        x * camera.zoom + camera.x,
+        y * camera.zoom + camera.y,
+        (size * camera.zoom) / 2,
+      ];
+      return [left - half, top - half, left + half, top + half];
+    });
   for (const t of wanted) {
     const box = boxes[t.index];
     const size = Math.min(17, Math.max(13, 14 * camera.zoom));
-    const x = box.x * camera.zoom + camera.x;
-    const y = (box.y + box.size * 0.62) * camera.zoom + camera.y + 5;
+    const middle = box.x * camera.zoom + camera.x;
+    const centre = box.y * camera.zoom + camera.y;
+    const reach = box.size * 0.62 * camera.zoom + 5;
     pen.font = `600 ${size}px ${look.FONT}`;
     const room = Math.max(96, 128 * camera.zoom);
     const lines = wrap(pen, t.name, room);
     const width = Math.max(...lines.map((line) => pen.measureText(line).width));
-    const area: [number, number, number, number] = [
-      x - width / 2 - 2,
-      y,
-      x + width / 2 + 2,
-      y + lines.length * size * 1.1,
-    ];
-    if (taken.some((o) => area[0] < o[2] && area[2] > o[0] && area[1] < o[3] && area[3] > o[1])) continue;
+    const high = lines.length * size * 1.1;
+    // a name at the edge of the window moves in as long as its tile is in view
+    const edge = width / 2 + 4;
+    const x = middle > 0 && middle < wide ? Math.max(edge, Math.min(wide - edge, middle)) : middle;
+    const at = (y: number): Area => [x - width / 2 - 2, y, x + width / 2 + 2, y + high];
+    const packed = view.kind === 'lanes' && !lit;
+    const places = [at(centre + reach), ...(packed ? [at(centre - reach - high)] : [])].filter(
+      (area) => !taken.some((o) => shared(area, o)),
+    );
+    if (!places.length) continue;
+    const covered = places.map((area) => tiles.reduce((sum, o) => sum + shared(area, o), 0));
+    const area = places[covered.indexOf(Math.min(...covered))];
+    const y = area[1];
     taken.push(area);
     pen.fillStyle = t.status === 'failed' ? look.FAILED_TEXT : look.INK;
     lines.forEach((line, i) => outlined(pen, line, x, y + i * size * 1.1));

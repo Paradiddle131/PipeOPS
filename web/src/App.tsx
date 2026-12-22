@@ -32,6 +32,7 @@ interface Loaded {
 const SLOTS = { lanes: { wide: 8, phone: 6 }, other: { wide: 10, phone: 6 } };
 const NONE: ReadonlyMap<string, number> = new Map();
 const isWide = () => innerWidth >= 760;
+const isTall = () => innerHeight > innerWidth;
 
 async function readJson<T>(path: string): Promise<T> {
   const answer = await fetch(path);
@@ -51,9 +52,13 @@ export function App() {
   const [opened, setOpened] = useState({ scope: '', cells: NONE, turned: null as string | null });
   const [fitted, setFitted] = useState(0);
   const [wide, setWide] = useState(isWide);
+  const [tall, setTall] = useState(isTall);
 
   useEffect(() => {
-    const measure = () => setWide(isWide());
+    const measure = () => {
+      setWide(isWide());
+      setTall(isTall());
+    };
     addEventListener('resize', measure);
     readJson<Source[]>('./graphs/index.json').then(setSources, (e: Error) => setProblem(e.message));
     return () => removeEventListener('resize', measure);
@@ -175,8 +180,13 @@ export function App() {
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
     if (!wide) return { top: follow ? 74 : lanes ? 122 : 88, right: 6, bottom: card ? 284 : 76, left: 6 };
-    return { top: follow ? 76 : 100, right: card ? 336 : 24, bottom: 76, left: lanes ? 134 : 24 };
-  }, [wide, follow, !!card, view?.kind]);
+    return {
+      top: follow ? 76 : lanes && tall ? 136 : 100,
+      right: card ? 336 : 24,
+      bottom: 76,
+      left: lanes && !tall ? 134 : 24,
+    };
+  }, [wide, tall, follow, !!card, view?.kind]);
 
   if (problem) return <p className="notice">{problem}</p>;
   return (
@@ -203,7 +213,7 @@ export function App() {
       <div className="top">
         {(follow || inDomain) && (
           <Hint tip="Back to where you came from (Esc)">
-            <button className="pill back" onClick={back} aria-label="Back">
+            <button className="pill back" onClick={back} aria-label={follow ? 'Back' : `${domain}, go back`}>
               <ArrowLeft size={18} />
               <span className={follow ? 'wide-only' : ''}>{follow ? 'Back' : domain}</span>
             </button>

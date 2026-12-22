@@ -1,9 +1,6 @@
 export type Stage = 'source' | 'raw' | 'staging' | 'intermediate' | 'mart' | 'output'
 export type Status = 'ok' | 'failed' | 'blocked' | 'stale' | 'unknown'
 
-/** Tiles are this many canvas units wide and high. */
-export const TILE = 84
-
 export const STAGES: [Stage, string][] = [
   ['source', 'Sources'],
   ['raw', 'Raw'],
@@ -21,9 +18,6 @@ export const STATUS_WORD: Record<Status, string> = {
   unknown: 'not known',
 }
 
-/** True when no fresh data leaves the table. */
-export const isDry = (status: Status) => status === 'failed' || status === 'blocked'
-
 const CIRCLE = 'M42 4a38 38 0 1 1 0 76 38 38 0 0 1 0-76z'
 const SQUARE = 'M22 4h40a18 18 0 0 1 18 18v40a18 18 0 0 1-18 18H22A18 18 0 0 1 4 62V22A18 18 0 0 1 22 4z'
 const HEXAGON =
@@ -32,5 +26,5 @@ const HEXAGON =
 /** The outline says what a thing is: circle for a source, square for a table, hexagon for a delivery. */
 export const outline = (stage: Stage) => (stage === 'source' ? CIRCLE : stage === 'output' ? HEXAGON : SQUARE)
 
-/** Grows a drawing around the middle of the tile. */
-export const grow = (by: number) => `translate(42 42) scale(${by}) translate(-42 -42)`
+/** Ribbon width for a table's row count: ten times the rows adds one unit. Unknown counts get a thin ribbon. */
+export const ribbonWidth = (rows?: number) => (rows ? Math.max(2, Math.min(8, Math.log10(Math.max(rows, 10)))) : 2)

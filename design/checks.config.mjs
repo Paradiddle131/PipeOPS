@@ -1,19 +1,45 @@
 // What to open and what each selector means. Add every new view or state here: a state that isn't listed isn't checked.
-import { preview } from 'vite'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
-const port = 4173
+const port = 4174
+const web = new URL('../web/', import.meta.url)
+/** Where a painted tile is on screen. */
+const spot = (page, status) => page.evaluate((status) => {
+  const { view, boxes, camera } = window.lineage.scene
+  const { x, y } = boxes[view.tiles.find((t) => t.status === status && !t.more).index]
+  return [x * camera.zoom + camera.x, y * camera.zoom + camera.y]
+}, status)
+
 export default {
   design: '../DESIGN.md',
   url: `http://localhost:${port}/`,
-  serve: () => preview({ configFile: new URL('vite.config.ts', import.meta.url).pathname, root: new URL('.', import.meta.url).pathname, preview: { port, strictPort: true } }),
-  settle: 250,
+  async serve() {
+    const { preview } = await import(createRequire(web).resolve('vite'))
+    return preview({ root: fileURLToPath(web), preview: { port, strictPort: true } })
+  },
+  ready: (page) => page.waitForFunction(() => window.lineage),
+  painted() {
+    const { view, boxes, camera } = window.lineage.scene, rect = document.querySelector('.stage').getBoundingClientRect()
+    const scene = boxes.map((b, i) => {
+      const x = b.x * camera.zoom + camera.x + rect.left, y = b.y * camera.zoom + camera.y + rect.top, half = (b.size * camera.zoom) / 2
+      return { name: view.tiles[i].name, left: x - half, right: x + half, top: y - half, bottom: y + half }
+    })
+    return { scene, painted: window.painted }
+  },
+  settle: 700,
   sizes: [[390, 780], [768, 1024], [1440, 860], [2560, 1300]],
   avoid: ['Error', 'Errored', 'Skipped', 'Outdated'],
-  parts: { canvas: '[data-canvas]', node: '.tile', button: '.button', primary: '.button:not(.quiet)', control: '.button' },
+  parts: { canvas: '.stage', primary: '.main', control: '.top .pill', titles: '.lanes button, .stages button', floats: '.tip, [role=dialog]' },
   states: {
-    marks: {},
-    flow: { path: '?view=flow', opening: true },
-    'flow-hover': { path: '?view=flow', act: (page) => page.getByRole('button', { name: /^stg_payments/ }).hover() },
-    'flow-lit': { path: '?view=flow', act: (page) => page.getByRole('button', { name: /^stg_payments/ }).click() },
+    small: { path: '#graph=corner-shop', opening: true },
+    large: { path: '#graph=made-up-700', opening: true },
+    'stage-opened': { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Silver' }).click() },
+    domain: { path: '#graph=made-up-700&domain=Sales', opening: true },
+    'tile-hover': { path: '#graph=made-up-700', act: async (page) => page.mouse.move(...await spot(page, 'failed')) },
+    'chip-hover': { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: /Failed$/ }).hover() },
+    chosen: { path: '#graph=made-up-700', act: async (page) => page.mouse.click(...await spot(page, 'failed')) },
+    follow: { path: '#graph=made-up-700', act: async (page) => page.mouse.dblclick(...await spot(page, 'failed')) },
+    find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('orders') } },
   },
 }

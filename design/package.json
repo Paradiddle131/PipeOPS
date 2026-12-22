@@ -3,25 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
     "tokens": "node tokens.mjs",
-    "check": "node tokens.mjs --check && tsc && vite build --logLevel warn && node check.mjs --shots shots"
-  },
-  "dependencies": {
-    "@fontsource/barlow-semi-condensed": "^5.3.1",
-    "lucide-react": "^1.95.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "simple-icons": "^16.41.0"
+    "check": "node tokens.mjs --check && npm --prefix ../web run build && node check.mjs --shots shots"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.63.0",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.4.0",
-    "typescript": "^6.0.3",
-    "vite": "^8.4.5",
     "yaml": "^2.9.1"
   }
 }

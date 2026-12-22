@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: [DESIGN.md, design/**, web/src/design/**, .github/workflows/design.yml]
+    paths: [DESIGN.md, design/**, web/**, .github/workflows/design.yml]
 permissions:
   contents: read
 jobs:
@@ -18,8 +18,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: design/package-lock.json
-      - run: npm ci
+          cache-dependency-path: |
+            design/package-lock.json
+            web/package-lock.json
+      - run: npm ci && npm ci --prefix ../web
       - run: npx playwright install --with-deps chromium
       - run: npm run check
       - uses: actions/upload-artifact@v4
