@@ -65,3 +65,10 @@ test('every count says how many tables a press would leave', () => {
       expect(all.tiles.filter((t) => passes(t, after)).length, asText(rule)).toBe(count);
     }
 });
+
+test('what is withheld from someone does not count as missing', () => {
+  const { tiles } = graph([{ id: 'a', stage: 'mart', restricted: true, owner: 'Ann' }], []);
+  expect(choices(narrow({ kind: 'tables', tiles, links: [], byKey: new Map() }, []), [], 'known')).toEqual(
+    [],
+  );
+});

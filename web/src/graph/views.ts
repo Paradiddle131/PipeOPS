@@ -1,3 +1,4 @@
+import type { Order } from './arrange.ts';
 import { connect } from './load.ts';
 import { STAGES, type Link, type Status, type Tile, type View } from './types.ts';
 
@@ -14,6 +15,8 @@ export interface Room {
   opened: ReadonlyMap<string, number>;
   /** These states come first, because someone filters on them. */
   first?: ReadonlySet<Status>;
+  /** What comes first instead of trouble. */
+  order?: Order;
   /** Always shown. */
   pinned?: readonly string[];
   /** These come before all others, because the other half of the screen shows them too. */
@@ -30,14 +33,14 @@ export function reach(view: View, start: number, way: 'in' | 'out', steps = Infi
   return found;
 }
 
-/** Lanes tell nothing apart when there are few tables, or one domain. */
-export const plain = (all: View) =>
-  all.tiles.length <= FEW || all.tiles.every((t) => t.domain === all.tiles[0].domain);
+/** Lanes tell nothing apart when there is one, or when there are few tables and nobody asked for lanes. */
+export const plain = (all: View, asked = false) =>
+  (!asked && all.tiles.length <= FEW) || all.tiles.every((t) => t.domain === all.tiles[0].domain);
 
 /** The whole platform: one lane per domain, one column per stage. A small one is a single set of tables. */
-export function platformView(all: View, room: Room): View {
+export function platformView(all: View, room: Room, asked = false): View {
   const every = all.tiles.map((t) => t.index);
-  if (plain(all)) return fold(all, 'tables', every, byStage, room);
+  if (plain(all, asked)) return fold(all, 'tables', every, byStage, room);
   return fold(all, 'lanes', every, (t) => [`${t.domain}|${t.stage}`, STAGES.indexOf(t.stage)], room);
 }
 
@@ -130,7 +133,7 @@ export function fold(
   keep: Iterable<number>,
   /** Its cell, and how many of that cell are shown until someone asks for more, when that is less than usual. */
   place: (t: Tile) => [cell: string, column: number, most?: number],
-  { slots, opened, first, pinned, ahead }: Room,
+  { slots, opened, first, order, pinned, ahead }: Room,
   guests = new Set<number>(),
 ): View {
   const cells = new Map<string, { column: number; most: number; list: Tile[] }>();
@@ -142,6 +145,7 @@ export function fold(
   const urgency = (t: Tile) => {
     if (first?.has(t.status)) return -2;
     if (ahead?.has(t.key)) return -1;
+    if (order) return 0;
     const at = URGENT.indexOf(t.status);
     return at < 0 ? URGENT.length : at;
   };
@@ -153,6 +157,7 @@ export function fold(
       (a, b) =>
         Number(guests.has(a.index)) - Number(guests.has(b.index)) ||
         urgency(a) - urgency(b) ||
+        (order ? (order.value(b) ?? -Infinity) - (order.value(a) ?? -Infinity) : 0) ||
         b.feeds - a.feeds ||
         a.index - b.index,
     );
@@ -170,7 +175,9 @@ export function fold(
       at.set(t.index, tiles.length);
       const guest = guests.has(t.index);
       const label = kind === 'follow' || kind === 'path' ? t.name : short.get(t)!;
-      tiles.push({ ...t, label, index: tiles.length, guest, cell, column, in: [], out: [] });
+      const value = order?.value(t);
+      const say = value === undefined ? undefined : order!.say(value);
+      tiles.push({ ...t, label, say, index: tiles.length, guest, cell, column, in: [], out: [] });
     }
     if (list.length <= most) continue;
     for (const t of hidden) at.set(t.index, tiles.length);
@@ -193,7 +200,7 @@ export function fold(
     known.share = known.flowing / known.count;
     known.restricted &&= l.restricted;
   }
-  return connect(kind, tiles, [...links.values()]);
+  return { ...connect(kind, tiles, [...links.values()]), sorted: !!order };
 }
 
 function moreTile(index: number, cell: string, column: number, like: Tile, hidden: Tile[]): Tile {

@@ -609,3 +609,19 @@ test('a filter that nothing passes says so and can be taken away', async ({ page
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.lineage?.scene.view.tiles.length);
 });
+
+test('lanes by owner and the slowest first, kept in the address', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Group and sort' }).click();
+  await page.getByRole('button', { name: 'Owner' }).click();
+  await page.getByRole('button', { name: 'Slowest' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Finance team' })).toBeVisible();
+  const said = () => page.evaluate(() => window.lineage!.scene.view.tiles.filter((t) => t.say).length);
+  expect(await said()).toBeGreaterThan(10);
+  await page.reload();
+  await page.waitForFunction(() => window.lineage);
+  expect(await said()).toBeGreaterThan(10);
+  await page.getByRole('button', { name: 'Finance team' }).click();
+  await expect(page.getByRole('button', { name: 'Only Finance team' })).toBeVisible();
+});
