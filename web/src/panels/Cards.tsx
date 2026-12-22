@@ -1,6 +1,8 @@
 import { FlaskConical, History, Lock, Route, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { HUE } from '../canvas/look.ts';
+import { Columns } from '../columns/Panels.tsx';
+import type { Asked } from '../columns/types.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
 import { pastOf } from '../trace/past.ts';
@@ -39,6 +41,11 @@ interface TableProps {
   run: Run | null;
   trace: Trace | null;
   onRun: (id: string) => void;
+  /** Numbers in it that were followed. */
+  asked: Asked[];
+  /** Null when nobody knows what its columns are made of. */
+  onColumn: ((column: string) => void) | null;
+  onNumber: (id: string) => void;
   /** Shows the runs that led to what is in the table. */
   onPast: () => void;
   onFollow: () => void;
@@ -128,6 +135,9 @@ export function TableCard(props: TableProps) {
         <TileIcon tile={tile} size={22} />
         <Neighbours tiles={tile.out.map((i) => all.tiles[i])} onStep={onStep} />
       </div>
+      {!run && (
+        <Columns {...{ tile, asked: props.asked, onColumn: props.onColumn, onNumber: props.onNumber }} />
+      )}
       {!visit && facts.length > 0 && <p className="facts">{facts.join(', ')}</p>}
       <div className="act">
         {!following && (

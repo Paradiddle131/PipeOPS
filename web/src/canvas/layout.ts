@@ -222,19 +222,21 @@ function untangle(view: View, columns: number[][]): void {
  */
 function columns(view: View, screen: Screen): Picture {
   const vertical = screen.height > screen.width;
-  const follow = view.kind === 'follow';
+  const path = view.kind === 'path';
+  const follow = view.kind === 'follow' || path;
+  const plain = view.high ?? FULL;
   const found: number[][] = [];
   view.tiles.forEach((t) => (found[t.column] ??= []).push(t.index));
   const used = found.filter(Boolean);
   untangle(view, used);
 
-  const least = follow ? 270 : 220;
-  const gutter = vertical ? 104 : 110;
+  const least = path ? view.least! : follow ? 270 : 220;
+  const gutter = vertical ? (path ? 84 : 104) : path ? 84 : 110;
   const between = (used.length - 1) * gutter;
   const longest = Math.max(...used.map((c) => c.length));
-  const options = [FULL, SLIM].flatMap((high) =>
+  const options = [plain, SLIM].flatMap((high) =>
     Array.from({ length: longest }, (_, i) => {
-      const row = high + (high === FULL ? 22 : 8);
+      const row = high + (high === SLIM ? 8 : 22);
       // tall screens fold a stage into so many columns, wide ones into so many rows
       const shape = used.map(({ length: n }) => {
         const wide = vertical ? Math.min(n, i + 1) : Math.ceil(n / (i + 1));
@@ -253,12 +255,17 @@ function columns(view: View, screen: Screen): Picture {
     }),
   );
   const largest = (list: typeof options) => list.reduce((a, b) => (b.zoom > a.zoom * 1.04 ? b : a));
-  const full = largest(options.filter((o) => o.high === FULL));
-  const best = full.zoom * NAME >= READABLE + 1 ? full : largest(options.filter((o) => o.high === SLIM));
+  const full = largest(options.filter((o) => o.high !== SLIM));
+  // one column may run on past the edge of the screen, because it is read from one end to the other
+  const best =
+    full.zoom * NAME >= (path ? 0.7 * READABLE : READABLE + 1)
+      ? full
+      : largest(options.filter((o) => o.high === SLIM));
 
   // what is left of the screen goes into longer names first, and then into longer ribbons
   const { row, high, shape } = best;
-  const [free, tall] = [screen.width / best.zoom, screen.height / best.zoom];
+  const zoom = path ? Math.max(best.zoom, READABLE / NAME) : best.zoom;
+  const [free, tall] = [screen.width / zoom, screen.height / zoom];
   const side = vertical ? Math.max(...shape.map((s) => s.wide)) : total(shape.map((s) => s.wide));
   const plate = clamp((free - (vertical ? 0 : between)) / side - 14, least, follow ? 380 : 330);
   const left = vertical ? tall - total(shape.map((s) => s.high * row)) : free - side * (plate + 14);
@@ -284,17 +291,24 @@ function columns(view: View, screen: Screen): Picture {
     });
   });
   const picture = { vertical, boxes, ports: ports(view.links, boxes, vertical), lanes: [], blocks: [] };
-  if (follow) return { ...picture, regions: [] };
+  if (view.kind === 'follow' || view.mixed) return { ...picture, regions: [] };
   const all = extent(boxes);
-  return {
-    ...picture,
-    regions: used.map((column, c) => {
-      const { stage } = view.tiles[column[0]];
-      return vertical
-        ? { stage, x: all.x - 14, y: starts[c] - 12, width: all.width + 28, height: sizes[c] + 24 }
-        : { stage, x: starts[c] - 18, y: all.y - 20, width: sizes[c] + 36, height: all.height + 40 };
-    }),
-  };
+  const regions: Region[] = [];
+  used.forEach((column, c) => {
+    const { stage } = view.tiles[column[0]];
+    const last = regions[regions.length - 1];
+    // a stage whose tables feed each other has several columns, and one band around them
+    if (last?.stage === stage) {
+      if (vertical) last.height = starts[c] + sizes[c] + 12 - last.y;
+      else last.width = starts[c] + sizes[c] + 18 - last.x;
+    } else
+      regions.push(
+        vertical
+          ? { stage, x: all.x - 14, y: starts[c] - 12, width: all.width + 28, height: sizes[c] + 24 }
+          : { stage, x: starts[c] - 18, y: all.y - 20, width: sizes[c] + 36, height: all.height + 40 },
+      );
+  });
+  return { ...picture, regions };
 }
 
 /** Ribbons share a plate's edge side by side, so none hides another. */

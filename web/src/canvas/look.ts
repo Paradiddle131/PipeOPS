@@ -12,6 +12,7 @@ import {
   siStripe,
   siZendesk,
 } from 'simple-icons';
+import type { How } from '../columns/types.ts';
 import { STAGES, type Stage, type Tile } from '../graph/types.ts';
 
 export { outline, plate } from '../design/shapes';
@@ -97,6 +98,11 @@ const DRAWN = {
   bucket: 'M4 6h16l-2 14H6z M4 6c0-1.5 3.6-2.5 8-2.5S20 4.5 20 6',
   boxes: 'M8 3h8v7H8z M3 13h8v7H3z M13 13h8v7h-8z',
   step: 'M4 12h13 M11.5 6l6 6-6 6',
+  sum: 'M17.5 5.5V4h-11l6.5 8-6.5 8h11v-1.500',
+  calc: 'M16.5 4.500c-3.200-1.200-4.500.6-5 3.500l-1.800 9c-.5 2.600-1.700 3.700-4.200 3 M7 11h8.500',
+  same: 'M5 9.200h14 M5 14.800h14',
+  funnel: 'M4 5h16l-6.200 7.500V20l-3.600-2.200v-5.300z',
+  rows: 'M4 6h16 M4 12h16 M4 18h16',
   wait: 'M7 3h10 M7 21h10 M8 3v4l4 5-4 5v4 M16 3v4l-4 5 4 5v4',
 };
 const BY_KIND: Record<string, keyof typeof DRAWN> = {
@@ -126,7 +132,18 @@ const BY_STAGE: Record<Stage, keyof typeof DRAWN> = {
   output: 'bars',
 };
 
+/** What was done to a column says more there than the kind of its table. */
+const BY_HOW: Partial<Record<How, keyof typeof DRAWN>> = {
+  identity: 'same',
+  transformation: 'calc',
+  aggregation: 'sum',
+};
+
 export function iconOf(t: Tile): Icon {
+  if (t.part?.column === '*') return { path: DRAWN.rows };
+  if (t.part?.steers) return { path: DRAWN.funnel };
+  const made = t.part?.how && BY_HOW[t.part.how];
+  if (made) return { path: DRAWN[made] };
   if (t.stage === 'source' || t.stage === 'output') {
     const found = LOGOS.find(([word]) => word.test(t.name));
     if (found) return found[1];

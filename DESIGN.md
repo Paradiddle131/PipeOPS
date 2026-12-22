@@ -31,7 +31,7 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 ---
 
 ## Overview
-"Holds for any look" stays. The rest may be replaced.
+"Holds for any look" stays. The rest may change.
 `npm run tokens` in `design/` turns the tokens into CSS. Outlines are in `web/src/design/shapes.ts`.
 
 ## Holds for any look
@@ -41,7 +41,7 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 - Show state with shape, fill or width before a word, never with colour alone.
 - Every table on screen carries its name, at least 11px high, cut in the middle, full on hover.
 - Too far to read, a group is one block with its count.
-- Wide screens flow left to right, tall ones down. A long group ends in a "+12" tile that opens the rest.
+- Wide screens flow left to right, tall ones down. A long group ends in a "+12" tile that opens it.
 - Say failed, waiting, late, not known. Not known never looks healthy.
 - A new fact goes on an existing mark first.
 
@@ -57,5 +57,5 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 
 ## Components
 - A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting. A red ring is where a failure began.
-- Thick streams decided how long it took. Zooming stretches time only.
-- Above time, the map holds only its tables.
+- Thick streams decided how long it took. Zooming stretches time only. The map above holds its tables.
+- Following a number: an outlined tile only picks rows, a struck number is outdated.

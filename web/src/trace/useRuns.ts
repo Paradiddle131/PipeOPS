@@ -4,7 +4,7 @@ import type { Run, Trace } from './types.ts';
 
 const NONE: Run[] = [];
 
-async function read(path: string) {
+export async function read(path: string) {
   const answer = await fetch(path);
   if (!answer.ok) throw new Error(`${path} could not be read.`);
   return answer.json();

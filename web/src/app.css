@@ -393,6 +393,63 @@ select.pill {
   font-weight: 500;
   color: var(--ink-2);
 }
+.card code,
+.tip code {
+  display: block;
+  font:
+    500 13px/1.35 ui-monospace,
+    Menlo,
+    monospace;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.columns button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.columns button:hover {
+  border-color: var(--ink-2);
+}
+.columns .number {
+  background: var(--line);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.columns .rest,
+.cells .rest {
+  border-color: transparent;
+  color: var(--ink-2);
+}
+.cells {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.cells li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cells li > span {
+  flex: 1;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
 /* where its data comes from, and a way there */
 .past {
   display: flex;
@@ -424,6 +481,9 @@ select.pill {
   gap: 12px;
   font-size: 14px;
   color: var(--ink-2);
+}
+.act a {
+  color: var(--ink);
 }
 .act b {
   font-size: 17px;
@@ -495,6 +555,11 @@ select.pill {
 }
 .finder li span {
   overflow-wrap: anywhere;
+}
+.finder li small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 14px;
 }
 .finder [aria-current='true'] {
   background: var(--line);
@@ -590,6 +655,21 @@ select.pill {
 }
 .why button:hover {
   color: var(--ink);
+}
+.why.late {
+  padding-left: 14px;
+}
+.why.late button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+}
+.why.late svg {
+  flex: none;
+}
+.way .which {
+  padding-left: 8px;
 }
 .why .rest {
   flex: none;
@@ -868,6 +948,10 @@ select.pill {
   }
   .which span {
     white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .way .gap {
+    display: none;
   }
   .strip .step {
     width: 32px;

@@ -1,3 +1,4 @@
+import type { Part } from '../columns/types.ts';
 import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
 
 export type { Stage, Status };
@@ -35,6 +36,17 @@ export interface GraphNode {
   sensitivity: string;
   sensitivity_inherited: string;
   restricted?: true;
+  columns?: Column[];
+  /** Nobody could tell what its columns are made of. */
+  columns_unknown?: true;
+}
+
+export interface Column {
+  name: string;
+  type?: string;
+  description?: string;
+  /** What its table does to fill it, as SQL. */
+  formula?: string;
 }
 
 export const STAGES = NAMED_STAGES.map(([stage]) => stage);
@@ -84,12 +96,16 @@ export interface Tile {
   out: number[];
   node?: GraphNode;
   more?: More;
+  /** It stands for one column of its table. */
+  part?: Part;
 }
 
 export interface More {
   /** Tables it stands for. Once everything is shown there are none left, and it folds the cell again. */
   keys: string[];
   statuses: Map<Status, number>;
+  /** What they do here, in place of "more". */
+  word?: string;
 }
 
 export interface Link {
@@ -107,9 +123,17 @@ export interface Link {
 }
 
 export interface View {
-  /** Every domain in its own lane, one set of tables by stage, the steps around one table, or one run along time. */
-  kind: 'lanes' | 'tables' | 'follow' | 'time';
+  /**
+   * Every domain in its own lane, one set of tables by stage, the steps around one table, one run along time, or the
+   * way of one column.
+   */
+  kind: 'lanes' | 'tables' | 'follow' | 'time' | 'path';
   tiles: Tile[];
   links: Link[];
   byKey: Map<string, number>;
+  /** Room a plate needs for what is on it, when that is not the usual. */
+  high?: number;
+  least?: number;
+  /** Its columns hold tables of several stages, so they get no bands. */
+  mixed?: boolean;
 }
