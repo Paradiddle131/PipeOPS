@@ -1,0 +1,171 @@
+import { expect, test, type Page } from '@playwright/test';
+import type {} from '../../src/canvas/Painter.ts';
+
+const look = (page: Page) =>
+  page.evaluate(() => {
+    const { view, camera, selected, stretch, head, run } = window.lineage!.scene;
+    const name = selected === null ? null : view.tiles[selected].name;
+    return { kind: view.kind, count: view.tiles.length, run: run?.run.name, name, stretch, head, ...camera };
+  });
+/** Where the first tile is that failed, or that has this key. */
+const spot = (page: Page, key?: string) =>
+  page.evaluate((key) => {
+    const { view, boxes, camera } = window.lineage!.scene;
+    const t =
+      view.tiles.find((t) => (key ? t.key === key : t.status === 'failed' && !t.more)) ?? view.tiles[0];
+    const b = boxes[t.index];
+    return { key: t.key, x: b.x * camera.zoom + camera.x, y: b.y * camera.zoom + camera.y };
+  }, key);
+async function settle(page: Page) {
+  let before = '';
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify([await look(page), await spot(page)]);
+      const still = now === before;
+      before = now;
+      return still;
+    })
+    .toBe(true);
+}
+async function open(page: Page, hash: string) {
+  await page.goto(`/${hash}`);
+  await page.waitForFunction(() => window.lineage);
+  await settle(page);
+}
+/** Opens the newest run of the first failed table, laid along time. */
+async function openRun(page: Page, graph: string) {
+  const list = await (await page.request.get(`/graphs/${graph}/traces.json`)).json();
+  const run = list.traces.find((t: { status: string }) => t.status === 'failed');
+  await open(page, `#graph=${graph}&run=${run.id}&time=1`);
+  return run.id as string;
+}
+
+let problems: string[];
+test.beforeEach(({ page }) => {
+  problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+test('from a table to its run, along time, and back to the same place on the map', async ({ page }) => {
+  await open(page, '#graph=made-up-130');
+  const table = await spot(page);
+  await page.mouse.click(table.x, table.y);
+  await settle(page);
+  const before = await look(page);
+  await page.getByRole('group', { name: 'Runs of this table' }).getByRole('button').last().click();
+  await expect(page.getByRole('region', { name: 'Open run' })).toBeVisible();
+  await settle(page);
+  expect(await look(page)).toMatchObject({ x: before.x, y: before.y, zoom: before.zoom, kind: 'lanes' });
+
+  await page.getByRole('button', { name: 'Time', exact: true }).click();
+  await expect.poll(async () => (await look(page)).kind).toBe('time');
+  await settle(page);
+  expect((await look(page)).name).toContain(before.name!);
+  const bar = await spot(page, table.key);
+  const card = (await page.locator('.card').boundingBox())!;
+  expect(bar.x).toBeLessThan(card.x);
+
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await settle(page);
+  expect(await look(page)).toMatchObject({ x: before.x, y: before.y, zoom: before.zoom, name: before.name });
+});
+
+test('zooming a run stretches time and leaves names and rows alone', async ({ page }) => {
+  await openRun(page, 'made-up-700');
+  const [before, at] = [await look(page), await spot(page)];
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -200);
+  await settle(page);
+  const after = await look(page);
+  expect(after.stretch).toBeGreaterThan(2);
+  expect(after.zoom).toBe(before.zoom);
+  expect((await spot(page)).y).toBe(at.y);
+  await page.mouse.wheel(0, 4000);
+  await settle(page);
+  expect((await look(page)).stretch).toBe(1);
+});
+
+test('a press on the name of a task fills the screen with it, and Escape goes back', async ({ page }) => {
+  await openRun(page, 'made-up-130');
+  const name = await page.evaluate(() => {
+    const { picture, camera } = window.lineage!.scene;
+    const { frames, x } = picture as import('../../src/trace/timeline.ts').TimePicture;
+    const f = frames.find((f) => f.span?.name === 'dbt_build')!;
+    return [x(f.span!.start!, 1) * camera.zoom + camera.x + 20, (f.y + 20) * camera.zoom + camera.y];
+  });
+  await page.mouse.move(name[0], name[1]);
+  await expect(page.locator('.tip')).toContainText('Press its name to zoom in');
+  await page.mouse.click(name[0], name[1]);
+  await settle(page);
+  expect((await look(page)).stretch).toBeGreaterThan(1.1);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await look(page)).run).toBe(undefined);
+});
+
+test('dragging through a run fills the map as it happened, and nothing plays by itself', async ({ page }) => {
+  const id = await openRun(page, 'made-up-130');
+  await open(page, `#graph=made-up-130&run=${id}`);
+  const done = () =>
+    page.evaluate(() => {
+      const { run, head } = window.lineage!.scene;
+      return [...run!.run.visits.values()].filter((v) => v.end! <= (head ?? Infinity)).length;
+    });
+  const all = await done();
+  const wall = page.getByRole('slider', { name: 'Moment in the run' });
+  const { x, y, width } = (await wall.boundingBox())!;
+  await page.mouse.click(x + width / 2, y + 20);
+  await expect.poll(done).toBeLessThan(all);
+  const half = await done();
+  await page.waitForTimeout(500);
+  expect(await done()).toBe(half);
+  await wall.press('ArrowRight');
+  await expect.poll(async () => (await look(page)).head).toBeGreaterThan(0);
+  await page.mouse.dblclick(x + width / 2, y + 20);
+  await expect.poll(async () => (await look(page)).head).toBeNull();
+});
+
+test('all runs at a glance, and into one of them', async ({ page }) => {
+  await open(page, '#graph=made-up-130');
+  await page.getByRole('button', { name: 'Runs', exact: true }).click();
+  const runs = page.getByRole('region', { name: 'Runs' });
+  const count = await runs.locator('.run').count();
+  await runs
+    .getByRole('button', { name: /^\+\d+ more$/ })
+    .first()
+    .click();
+  expect(await runs.locator('.run').count()).toBeGreaterThan(count);
+  await runs.locator('.run.failed').first().click();
+  await expect.poll(async () => (await look(page)).kind).toBe('time');
+  await page.getByRole('button', { name: 'Run before' }).click();
+  await settle(page);
+  expect((await look(page)).kind).toBe('time');
+  await expect(page.getByRole('button', { name: 'Run after' })).toHaveAttribute('aria-disabled', 'false');
+});
+
+test('a platform without runs has no way in', async ({ page }) => {
+  await open(page, '#graph=corner-shop');
+  await expect(page.getByRole('button', { name: 'Runs', exact: true })).toHaveCount(0);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+
+  test('a run along time fits, and a tapped bar stays above its card', async ({ page }) => {
+    await openRun(page, 'made-up-130');
+    const wide = await page.evaluate(() => {
+      const { boxes, camera } = window.lineage!.scene;
+      return Math.max(...boxes.map((b) => (b.x + b.width / 2) * camera.zoom + camera.x));
+    });
+    expect(wide).toBeLessThan(391);
+    const { x, y, key } = await spot(page);
+    await page.touchscreen.tap(x, y);
+    await expect(page.locator('.card')).toBeVisible();
+    await settle(page);
+    const card = (await page.locator('.card').boundingBox())!;
+    expect((await spot(page, key)).y).toBeLessThan(card.y);
+  });
+});

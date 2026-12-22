@@ -1,8 +1,10 @@
 import { Lock, Route, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { HUE } from '../canvas/look.ts';
-import { STATUS_LABEL, type Run, type Tile, type View } from '../graph/types.ts';
+import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
+import type { Run, Trace } from '../trace/types.ts';
+import { Visits, Work } from '../trace/Work.tsx';
 import { ago } from './ago.ts';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
@@ -30,13 +32,21 @@ interface TableProps {
   tile: Tile;
   all: View;
   following: boolean;
+  /** Runs of the platform, and the open one with all its spans. */
+  runs: Run[];
+  run: Run | null;
+  trace: Trace | null;
+  onRun: (id: string) => void;
   onFollow: () => void;
   onStep: (key: string) => void;
   onClose: () => void;
 }
 
-export function TableCard({ tile, all, following, onFollow, onStep, onClose }: TableProps) {
-  const Icon = STATUS_ICON[tile.status];
+export function TableCard(props: TableProps) {
+  const { tile, all, following, runs, run, trace, onRun, onFollow, onStep, onClose } = props;
+  const visit = run?.visits.get(tile.key);
+  const status = visit && visit.status in STATUS_LABEL ? (visit.status as Status) : tile.status;
+  const Icon = STATUS_ICON[status];
   const node = tile.node!;
   const { before, after, delivered } = useMemo(() => {
     const down = [...reach(all, tile.index, 'out').keys()].slice(1);
@@ -48,6 +58,7 @@ export function TableCard({ tile, all, following, onFollow, onStep, onClose }: T
   }, [all, tile]);
   const facts = [node.owner, node.last_run_at && `ran ${ago(node.last_run_at, Date.now())}`].filter(Boolean);
   const tallest = Math.max(0.001, ...tile.runs.map((r) => r.size));
+  const visited = runs.some((r) => r.visits.has(tile.key));
   const failedRuns = tile.runs.filter((r) => r.state === 'failed').length;
   return (
     <>
@@ -57,10 +68,10 @@ export function TableCard({ tile, all, following, onFollow, onStep, onClose }: T
           <h2>
             <Name>{tile.name}</Name>
           </h2>
-          <p className={tile.status}>
+          <p className={status}>
             <Icon size={15} />
-            {STATUS_LABEL[tile.status]}
-            {tile.failedTests > 0 && `, ${tile.failedTests} of ${tile.tests} tests`}
+            {STATUS_LABEL[status]}
+            {!run && tile.failedTests > 0 && `, ${tile.failedTests} of ${tile.tests} tests`}
           </p>
           {tile.guarded && (
             <p>
@@ -71,26 +82,31 @@ export function TableCard({ tile, all, following, onFollow, onStep, onClose }: T
         </div>
         <Close onClick={onClose} />
       </div>
-      {tile.runs.length > 1 && (
-        <div
-          className="runs"
-          role="img"
-          aria-label={`Last ${tile.runs.length} runs, ${failedRuns} failed`}
-          style={{ color: HUE[tile.stage] }}
-        >
-          {tile.runs.map((r, i) => (
-            <Hint key={i} side="top" tip={runLine(r)}>
-              <i className={r.state} style={{ height: `${14 + (86 * r.size) / tallest}%` }} />
-            </Hint>
-          ))}
-        </div>
+      {visited ? (
+        <Visits node={tile.key} hue={HUE[tile.stage]} runs={runs} open={run?.id ?? null} onRun={onRun} />
+      ) : (
+        tile.runs.length > 1 && (
+          <div
+            className="runs"
+            role="img"
+            aria-label={`Last ${tile.runs.length} runs, ${failedRuns} failed`}
+            style={{ color: HUE[tile.stage] }}
+          >
+            {tile.runs.map((r, i) => (
+              <Hint key={i} side="top" tip={runLine(r)}>
+                <i className={r.state} style={{ height: `${14 + (86 * r.size) / tallest}%` }} />
+              </Hint>
+            ))}
+          </div>
+        )
       )}
+      {trace && visit && <Work trace={trace} node={tile.key} hue={HUE[tile.stage]} />}
       <div className="beside">
         <Neighbours tiles={tile.in.map((i) => all.tiles[i])} onStep={onStep} />
         <TileIcon tile={tile} size={22} />
         <Neighbours tiles={tile.out.map((i) => all.tiles[i])} onStep={onStep} />
       </div>
-      {facts.length > 0 && <p className="facts">{facts.join(', ')}</p>}
+      {!visit && facts.length > 0 && <p className="facts">{facts.join(', ')}</p>}
       <div className="act">
         {!following && (
           <button className="main" onClick={onFollow}>
@@ -119,7 +135,7 @@ const day = new Intl.DateTimeFormat('en', {
   hour: '2-digit',
   minute: '2-digit',
 });
-const runLine = ({ at, size, state }: Run) =>
+const runLine = ({ at, size, state }: PastRun) =>
   `${day.format(new Date(at))}, ${RAN[state]}${size ? ` in ${size.toLocaleString('en')} s` : ''}`;
 
 function Neighbours({ tiles, onStep }: { tiles: Tile[]; onStep: (key: string) => void }) {

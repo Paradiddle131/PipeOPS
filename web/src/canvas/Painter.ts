@@ -2,9 +2,16 @@ import { easeCubicOut } from 'd3-ease';
 import { interpolate } from 'd3-interpolate';
 import { select } from 'd3-selection';
 import 'd3-transition';
-import { zoom as d3zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior } from 'd3-zoom';
+import {
+  zoom as d3zoom,
+  zoomIdentity,
+  type D3ZoomEvent,
+  type ZoomBehavior,
+  type ZoomTransform,
+} from 'd3-zoom';
 import type { View } from '../graph/types.ts';
 import { extent, NAME, READABLE, type Block, type Box, type Picture } from './layout.ts';
+import type { Frame, TimePicture } from '../trace/timeline.ts';
 import { asBlocks, paint, type Scene } from './paint.ts';
 
 export interface Inset {
@@ -23,6 +30,8 @@ declare global {
 
 /** Long enough to see where a table went, and nothing else moves. */
 const TURN = 320;
+/** Time can be stretched this far. */
+const MOST = 400;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Owns the camera and the frame loop, outside React so that nothing renders while you pan. */
@@ -35,6 +44,9 @@ export class Painter {
   private morph: { from: Map<number, Box>; start: number } | null = null;
   private dirty = true;
   private frameId = 0;
+  /** Where the map was when a run took its place. */
+  private left: Scene['camera'] | null = null;
+  private room: Inset = { top: 0, right: 0, bottom: 0, left: 0 };
 
   constructor(stage: HTMLElement, canvas: HTMLCanvasElement) {
     this.stage = stage;
@@ -45,6 +57,7 @@ export class Painter {
       .interpolate(interpolate)
       .on('zoom', (e: D3ZoomEvent<HTMLElement, unknown>) => {
         if (!this.scene) return;
+        if (this.scene.view.kind === 'time') return this.alongTime(e);
         this.scene.camera = { x: e.transform.x, y: e.transform.y, zoom: e.transform.k };
         this.dirty = true;
       });
@@ -71,14 +84,32 @@ export class Painter {
 
   /**
    * Puts a new picture on screen, where every table travels from its old place to the new one. With `steady`, the
-   * first table of that cell stays put on screen and the rest makes room around it.
+   * first table of that cell stays put on screen and the rest makes room around it. A run along time starts at the
+   * `inset`, and the map comes back where it was.
    */
-  show(view: View, picture: Picture, screen: { width: number; height: number }, steady?: string) {
+  show(
+    view: View,
+    picture: Picture,
+    screen: { width: number; height: number },
+    { steady, inset }: { steady?: string; inset: Inset },
+  ) {
+    this.room = inset;
+    this.zoom.scaleExtent(view.kind === 'time' ? [1, MOST] : [0.02, 3]);
     const old = this.scene;
+    const time = view.kind === 'time' ? (picture as TimePicture) : null;
+    const other = !!old && !!time !== (old.view.kind === 'time');
     const from = new Map<number, Box>();
     let camera = old?.camera ?? { x: 0, y: 0, zoom: 1 };
+    let stretch = 1;
+    if (time) {
+      if (other) this.left = camera;
+      const again = !other && old && (old.picture as TimePicture).trace.run.id === time.trace.run.id;
+      if (again && old.picture.boxes.length) stretch = old.stretch;
+      else camera = { x: inset.left, y: inset.top, zoom: time.zoom };
+      if (stretch > 1) picture.boxes = time.at(stretch);
+    } else if (other && this.left) camera = this.left;
     if (old) {
-      const anchor = steady && view.tiles.find((t) => t.cell === steady);
+      const anchor = !time && !other && steady && view.tiles.find((t) => t.cell === steady);
       const before = anchor ? old.view.byKey.get(anchor.key) : undefined;
       const shift = { x: 0, y: 0 };
       if (anchor && before !== undefined) {
@@ -91,7 +122,12 @@ export class Painter {
         const was = old.view.byKey.get(t.key) ?? old.view.byKey.get(`more|${t.cell}`);
         if (was === undefined) continue;
         const box = old.boxes[was];
-        from.set(t.index, { ...box, x: box.x + shift.x, y: box.y + shift.y });
+        if (other) {
+          // between the map and a run along time, tables leave from where they were on the screen
+          const now = this.placeOf(box);
+          const [x, y] = [(now.x - camera.x) / camera.zoom, (now.y - camera.y) / camera.zoom];
+          from.set(t.index, { x, y, width: now.width / camera.zoom, height: now.height / camera.zoom });
+        } else from.set(t.index, { ...box, x: box.x + shift.x, y: box.y + shift.y });
       }
     }
     this.morph = from.size && !calm ? { from, start: performance.now() } : null;
@@ -107,13 +143,72 @@ export class Painter {
       lit: null,
       hits: null,
       arrival: 1,
+      run: null,
+      head: null,
+      stretch,
+      stageOf: old?.stageOf ?? (() => undefined),
     };
     window.lineage = { scene: this.scene };
-    if (steady) this.fly(camera, 0);
+    if (time) this.hold(camera, stretch);
+    else if (steady || other) this.fly(camera, 0);
     this.dirty = true;
   }
 
-  update(change: Partial<Pick<Scene, 'selected' | 'hovered' | 'lit' | 'hits'>>) {
+  /** Tells the zoom where the camera is without moving it. */
+  private hold({ x, y }: Scene['camera'], k: number) {
+    (this.stage as HTMLElement & { __zoom: ZoomTransform }).__zoom = zoomIdentity.translate(x, y).scale(k);
+  }
+
+  /** On a run laid along time a zoom stretches time and nothing else: names keep their size and rows their place. */
+  private alongTime({ transform, sourceEvent }: D3ZoomEvent<HTMLElement, unknown>) {
+    const scene = this.scene!;
+    const time = scene.picture as TimePicture;
+    const { width, height, camera } = scene;
+    const zooms = sourceEvent?.type === 'wheel' || sourceEvent?.touches?.length > 1;
+    const stretch = Math.max(1, transform.k);
+    const { left, right, top, bottom } = this.room;
+    const within = (n: number, low: number, high: number) => Math.max(Math.min(low, high), Math.min(high, n));
+    const long = time.x(time.trace.run.end, stretch) * time.zoom;
+    scene.camera = {
+      x: within(transform.x, width - right - long, left),
+      y: within(zooms ? camera.y : transform.y, height - bottom - time.height * time.zoom, top),
+      zoom: time.zoom,
+    };
+    if (stretch !== scene.stretch) {
+      scene.stretch = stretch;
+      scene.boxes = scene.picture.boxes = time.at(stretch);
+      this.morph = null;
+    }
+    this.hold(scene.camera, stretch);
+    this.dirty = true;
+  }
+
+  /** Slides a run along time only as far as it takes to keep a bar out from under the card. */
+  uncover(index: number | null, inset: Inset) {
+    this.room = inset;
+    const { camera, stretch, width, height } = this.scene!;
+    let { x, y } = camera;
+    if (index !== null) {
+      const at = this.placeOf(this.boxOf(index));
+      const [right, low] = [width - inset.right - 12, height - inset.bottom - 24];
+      x -= Math.max(0, Math.min(at.x + at.width / 2 - right, at.x - at.width / 2 - inset.left));
+      y -= Math.max(0, at.y - low);
+    }
+    this.fly({ x, y, zoom: stretch });
+  }
+
+  /** Stretches time until this part of the run fills the screen. */
+  stretchTo(from: number, to: number) {
+    const time = this.scene!.picture as TimePicture;
+    const { left, right } = this.room;
+    const free = this.scene!.width - left - right;
+    const most = (time.trace.run.end - time.trace.run.start) / Math.max(1, to - from);
+    const k = Math.max(1, Math.min(MOST, most * 0.9));
+    const x = left + free / 2 - time.x((from + to) / 2, k) * time.zoom;
+    this.fly({ x, y: this.camera.y, zoom: k });
+  }
+
+  update(change: Partial<Pick<Scene, 'selected' | 'hovered' | 'lit' | 'hits' | 'run' | 'head' | 'stageOf'>>) {
     if (!this.scene) return;
     Object.assign(this.scene, change);
     this.dirty = true;
@@ -131,6 +226,7 @@ export class Painter {
    * picture starts at its beginning and runs on past the edge.
    */
   fit(inset: Inset, readable: boolean) {
+    if (this.scene!.view.kind === 'time') return this.fly({ x: inset.left, y: inset.top, zoom: 1 });
     const { picture, width, height } = this.scene!;
     const all = extent(picture.boxes);
     for (const r of picture.regions) {
@@ -170,7 +266,9 @@ export class Painter {
     }
     const middle = { x: (width / 2 - camera.x) / camera.zoom, y: (height / 2 - camera.y) / camera.zoom };
     const slide = (start: number, size: number, low: number, room: number) =>
-      Math.min(Math.max(start, low), low + room - size) - start;
+      start > low - margin && start + size < low + room + margin
+        ? 0
+        : Math.min(Math.max(start, low), low + room - size) - start;
     let x = width / 2 - middle.x * zoom;
     let y = height / 2 - middle.y * zoom;
     x += slide(area.x * zoom + x, area.width * zoom, inset.left + margin, free.width);
@@ -225,6 +323,23 @@ export class Painter {
       inset.top - (box.y - box.height / 2) * zoom,
     );
     this.fly({ x, y, zoom });
+  }
+
+  /** The task whose name is under the pointer, while a run is laid along time. */
+  frameAt(clientX: number, clientY: number): Frame | null {
+    if (this.scene?.view.kind !== 'time') return null;
+    const { camera, picture, stretch } = this.scene;
+    const { frames, x: at } = picture as TimePicture;
+    const area = this.stage.getBoundingClientRect();
+    const x = (clientX - area.left - camera.x) / camera.zoom;
+    const y = (clientY - area.top - camera.y) / camera.zoom;
+    const inside = ({ span, y: top, height }: Frame) =>
+      span?.start !== undefined &&
+      y > top &&
+      y < top + height &&
+      x > at(span.start, stretch) &&
+      x < at(span.end!, stretch);
+    return frames.find(inside) ?? null;
   }
 
   boxOf(index: number): Box {

@@ -8,6 +8,11 @@ export interface Place {
   follow: boolean;
   before: number;
   after: number;
+  /** The open run, and whether it is laid along time instead of shown on the map. */
+  run: string | null;
+  along: boolean;
+  /** All runs at a glance. */
+  runs: boolean;
 }
 
 function read(): Place {
@@ -20,6 +25,9 @@ function read(): Place {
     follow: q.has('follow') && q.has('table'),
     before: steps('before'),
     after: steps('after'),
+    run: q.get('run'),
+    along: q.has('time') && q.has('run'),
+    runs: q.has('runs'),
   };
 }
 
@@ -33,6 +41,9 @@ function write(p: Place): string {
     q.set('before', String(p.before));
     q.set('after', String(p.after));
   }
+  if (p.run) q.set('run', p.run);
+  if (p.run && p.along) q.set('time', '1');
+  if (p.runs) q.set('runs', '1');
   return `#${q}`;
 }
 
@@ -55,7 +66,10 @@ export function usePlace() {
   const back = useCallback(() => {
     if (depth() > 0) return history.back();
     const now = read();
-    go(now.follow ? { follow: false } : { domain: null, table: null });
+    if (now.runs) go({ runs: false });
+    else if (now.along) go({ along: false });
+    else if (now.run) go({ run: null });
+    else go(now.follow ? { follow: false } : { domain: null, table: null });
   }, [go]);
   return { place, go, back };
 }

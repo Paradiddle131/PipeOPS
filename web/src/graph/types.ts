@@ -103,8 +103,8 @@ export interface Link {
 }
 
 export interface View {
-  /** Every domain in its own lane, one set of tables by stage, or the steps around one table. */
-  kind: 'lanes' | 'tables' | 'follow';
+  /** Every domain in its own lane, one set of tables by stage, the steps around one table, or one run along time. */
+  kind: 'lanes' | 'tables' | 'follow' | 'time';
   tiles: Tile[];
   links: Link[];
   byKey: Map<string, number>;

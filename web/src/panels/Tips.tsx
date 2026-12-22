@@ -24,7 +24,7 @@ export function Counts({ tiles, of }: { tiles?: Tile[]; of?: Map<Status, number>
   );
 }
 
-function State({ status, children }: { status: Status; children: React.ReactNode }) {
+export function State({ status, children }: { status: Status; children: React.ReactNode }) {
   const Icon = STATUS_ICON[status];
   return (
     <span className={`state ${status}`}>
@@ -65,7 +65,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
 }
 
 /** Floats beside a place on the map, and always inside the window. */
-function Beside({ at, children }: { at: Box; children: React.ReactNode }) {
+export function Beside({ at, children }: { at: Box; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const { offsetWidth: w, offsetHeight: h, style } = box.current!;

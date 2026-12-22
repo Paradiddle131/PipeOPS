@@ -11,6 +11,13 @@ const spot = (page, status) => page.evaluate((status) => {
   return [x * camera.zoom + camera.x, y * camera.zoom + camera.y]
 }, status)
 
+/** The newest run in which something failed. */
+const failedRun = async (page, time = '') => {
+  const id = await page.evaluate(async () => (await (await fetch('graphs/made-up-700/traces.json')).json()).traces.find((t) => t.status === 'failed').id)
+  await page.evaluate((hash) => { location.hash = hash }, `graph=made-up-700&run=${id}${time}`)
+  await page.waitForFunction((kind) => window.lineage.scene.run && window.lineage.scene.view.kind === kind, time ? 'time' : 'lanes')
+}
+
 export default {
   design: '../DESIGN.md',
   url: `http://localhost:${port}/`,
@@ -41,5 +48,10 @@ export default {
     chosen: { path: '#graph=made-up-700', act: async (page) => page.mouse.click(...await spot(page, 'failed')) },
     follow: { path: '#graph=made-up-700', act: async (page) => page.mouse.dblclick(...await spot(page, 'failed')) },
     find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('orders') } },
+    runs: { path: '#graph=made-up-700&runs=1' },
+    'run-on-map': { path: '#graph=made-up-700', act: (page) => failedRun(page) },
+    'run-along-time': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&time=1') },
+    'bar-hover': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&time=1'); await page.waitForTimeout(500); await page.mouse.move(...await spot(page, 'failed')) } },
+    'bar-chosen': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&time=1'); await page.waitForTimeout(500); await page.mouse.click(...await spot(page, 'failed')) } },
   },
 }

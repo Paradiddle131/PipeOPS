@@ -31,7 +31,7 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 ---
 
 ## Overview
-"Holds for any look" stays. Everything after it, tokens included, may be replaced as a whole.
+"Holds for any look" stays. The rest may be replaced.
 `npm run tokens` in `design/` turns the tokens into CSS. Outlines and stage names are in `web/src/design/shapes.ts`.
 
 ## Holds for any look
@@ -41,7 +41,7 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 - Show state with shape, fill or width before adding a word, and never with colour alone.
 - Every table on screen carries its name, at least 11px high. A long one is cut in the middle, full on hover.
 - Too far to read, a group is one block with its count.
-- Wide screens flow left to right, tall screens top to bottom. A long group shows its first tables and a "+12" tile that opens the rest.
+- Wide screens flow left to right, tall ones down. A long group ends in a "+12" tile that opens the rest.
 - Say failed, waiting on a failure, late, not known. Not known never looks healthy.
 - A new fact goes on an existing mark first.
 
@@ -52,8 +52,9 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 
 ## Shapes
 - Round ends are a source, square corners a table, pointed ends a delivery.
-- Streams are thin: 2 to 8 units, wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
+- Streams are 2 to 8 units, wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
 - A cross is failed, a clock late, a lock restricted.
 
 ## Components
-- The card at the bottom edge holds one line in plain words and at most one button.
+- A run keeps its colours: a notch says when, its bar's length how long.
+- Thick streams decided how long it took. Zooming stretches time, not names.

@@ -1,0 +1,220 @@
+import { X } from 'lucide-react';
+import { Hint } from '../panels/Hint.tsx';
+import type { Box } from '../canvas/layout.ts';
+import type { Status, Tile } from '../graph/types.ts';
+import { Beside, Counts, plural, State } from '../panels/Tips.tsx';
+import type { Run, Span, Trace, Visit } from './types.ts';
+import { about, clock, RAN, took } from './words.ts';
+
+/** The last runs of one table as bars, taller when slower. A press opens that run. */
+export function Visits({
+  node,
+  hue,
+  runs,
+  open,
+  onRun,
+}: {
+  node: string;
+  hue: string;
+  runs: Run[];
+  open: string | null;
+  onRun: (id: string) => void;
+}) {
+  const seen = runs.flatMap((run): [Run, Visit][] => {
+    const visit = run.visits.get(node);
+    return visit ? [[run, visit]] : [];
+  });
+  const last = seen.slice(0, 14).reverse();
+  const size = (v: Visit) => (v.end ?? 0) - (v.start ?? 0);
+  const slowest = Math.max(1, ...last.map(([, v]) => size(v)));
+  return (
+    <div className="runs" role="group" aria-label="Runs of this table" style={{ color: hue }}>
+      {last.map(([run, visit]) => (
+        <Hint
+          key={run.id}
+          side="top"
+          tip={
+            <>
+              <b>{run.name}</b>
+              <span>{about(run)}</span>
+              <span>
+                This table {RAN[visit.status]}
+                {visit.start !== undefined && ` in ${took(size(visit))}`}
+              </span>
+              <small>{run.id === open ? 'This run is open' : 'Press to open this run'}</small>
+            </>
+          }
+        >
+          <button
+            aria-current={run.id === open}
+            aria-label={`Open the run of ${about(run)}`}
+            onClick={() => onRun(run.id)}
+          >
+            <i className={visit.status} style={{ height: `${14 + (86 * size(visit)) / slowest}%` }} />
+          </button>
+        </Hint>
+      ))}
+    </div>
+  );
+}
+
+const ROWS = 5;
+
+/** What happened to one table in the open run, piece by piece along its own time. */
+export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: string }) {
+  const visit = trace.run.visits.get(node);
+  const main = visit && trace.byId.get(visit.span);
+  if (!main) return null;
+  const tests = trace.tests.get(node) ?? [];
+  const reason = [main, ...tests, ...main.children].find((s) => s.status === 'failed' && s.reason)?.reason;
+  if (main.start === undefined)
+    return <p className="facts">Did not start, because something before it failed.</p>;
+  const tries = main.children.filter((s) => s.kind === 'attempt');
+  const parts = [...(tries.length ? tries : [main]), ...tests].filter((s) => s.start !== undefined);
+  const from = Math.min(main.queued ?? main.start, main.start);
+  const to = Math.max(...parts.map((s) => s.end!));
+  const x = (ms: number) => `${((ms - from) / Math.max(1, to - from)) * 100}%`;
+  const wide = (s: Span) => `max(4px, ${((s.end! - s.start!) / Math.max(1, to - from)) * 100}%)`;
+  // several tests share a row, as there can be dozens
+  const rows: Span[][] = [];
+  for (const s of parts) {
+    const free = s.kind === 'test' ? rows.slice(1).find((r) => r[r.length - 1].end! <= s.start!) : undefined;
+    if (free) free.push(s);
+    else rows.push([s]);
+  }
+  const waited = main.start - from;
+  return (
+    <>
+      <div
+        className="work"
+        role="img"
+        aria-label={`${plural(parts.length, 'step')} along time`}
+        style={{ color: hue }}
+      >
+        {rows.slice(0, ROWS).map((row, i) => (
+          <div key={i}>
+            {i === 0 && waited > 0 && (
+              <Hint side="top" tip={`Waited ${took(waited)} before it could start`}>
+                <i className="waited" style={{ left: 0, width: x(main.start!) }} />
+              </Hint>
+            )}
+            {row.map((s) => (
+              <Hint
+                key={s.id}
+                side="top"
+                tip={
+                  <>
+                    <b>{s.name}</b>
+                    <span>
+                      {clock(s.start!)}, {RAN[s.status]} in {took(s.end! - s.start!)}
+                    </span>
+                    {s.reason && <span>{s.reason}</span>}
+                  </>
+                }
+              >
+                <i className={`${s.kind} ${s.status}`} style={{ left: x(s.start!), width: wide(s) }} />
+              </Hint>
+            ))}
+          </div>
+        ))}
+      </div>
+      {reason && <p className="reason">{reason}</p>}
+      <p className="facts">
+        {took(main.end! - main.start)}
+        {waited > 500 && `, after waiting ${took(waited)}`}
+        {tests.length > 0 && `, ${plural(tests.length, 'test')}`}
+      </p>
+    </>
+  );
+}
+
+/** A step that writes no table, such as a check that waits for a file. */
+export function StepCard({ trace, id, onClose }: { trace: Trace; id: string; onClose: () => void }) {
+  const span = trace.byId.get(id);
+  if (!span) return null;
+  return (
+    <>
+      <div className="head">
+        <div>
+          <h2>{span.name}</h2>
+          <p className={span.status}>
+            {span.start === undefined
+              ? RAN[span.status]
+              : `${RAN[span.status]} in ${took(span.end! - span.start)}`}
+          </p>
+        </div>
+        <button className="close" onClick={onClose} aria-label="Close">
+          <X size={20} />
+        </button>
+      </div>
+      {span.reason && <p className="reason">{span.reason}</p>}
+    </>
+  );
+}
+
+/** The facts of one bar in the open run. */
+export function WorkTip({ tile, trace, at }: { tile: Tile; trace: Trace; at: Box }) {
+  if (tile.more)
+    return (
+      <Beside at={at}>
+        <b>{tile.name}</b>
+        <Counts of={tile.more.statuses} />
+        <small>{tile.more.keys.length ? 'Press to show them' : 'Press to fold them'}</small>
+      </Beside>
+    );
+  const visit = trace.run.visits.get(tile.key);
+  const span = trace.byId.get(visit?.span ?? tile.key.split('#')[1])!;
+  const tests = visit ? (trace.tests.get(tile.key) ?? []) : [];
+  const failed = tests.filter((t) => t.status === 'failed');
+  const waited = span.start === undefined ? 0 : span.start - (span.queued ?? span.start);
+  const reason = span.reason ?? failed[0]?.reason;
+  return (
+    <Beside at={at}>
+      <b>{tile.name}</b>
+      <State status={tile.status}>
+        {span.start === undefined
+          ? 'Did not start'
+          : `${took(span.end! - span.start)}, from ${clock(span.start)}`}
+      </State>
+      {waited > 500 && <span>Waited {took(waited)} before that</span>}
+      {span.rows !== undefined && <span>{plural(span.rows, 'row')}</span>}
+      {tests.length > 0 && (
+        <span>
+          {plural(tests.length, 'test')}
+          {failed.length > 0 && `, ${failed.length} failed`}
+        </span>
+      )}
+      {reason && <span>{reason}</span>}
+      {trace.slow.has(span.id) && <span>Part of what decided how long the run took</span>}
+    </Beside>
+  );
+}
+
+/** A task of the open run: how long it took, and how much of that no table was worked on. */
+export function TaskTip({ span, at }: { span: Span; at: Box }) {
+  const busy: [number, number][] = [];
+  const inside = (s: Span): Span[] => (s.children.length ? s.children.flatMap(inside) : [s]);
+  const work = inside(span).filter((s) => s.start !== undefined && (s.writes.length || s.checks.length));
+  for (const s of work.sort((a, b) => a.start! - b.start!)) {
+    const last = busy[busy.length - 1];
+    if (last && s.start! <= last[1]) last[1] = Math.max(last[1], s.end!);
+    else busy.push([s.start!, s.end!]);
+  }
+  const idle = span.end! - span.start! - busy.reduce((sum, [a, b]) => sum + b - a, 0);
+  const waits = span.children.filter((s) => (s.kind === 'wait' || s.kind === 'pod') && s.start !== undefined);
+  return (
+    <Beside at={at}>
+      <b>{span.name}</b>
+      <State status={span.status === 'failed' ? 'failed' : ('ok' as Status)}>
+        {took(span.end! - span.start!)}, from {clock(span.start!)}
+      </State>
+      {busy.length > 0 && idle > 500 && <span>{took(idle)} of that without work on a table</span>}
+      {waits.map((s) => (
+        <span key={s.id}>
+          {s.name}, {took(s.end! - s.start!)}
+        </span>
+      ))}
+      <small>Press its name to zoom in</small>
+    </Beside>
+  );
+}
