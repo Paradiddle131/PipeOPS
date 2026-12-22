@@ -11,6 +11,8 @@ export const FIELDS = [
   'level',
   'tag',
   'known',
+  'closed',
+  'reader',
   'text',
 ] as const;
 export type Field = (typeof FIELDS)[number];
@@ -24,6 +26,10 @@ export interface Rule {
 const words = (text: string) => text.replace(/[_-]+/g, ' ');
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
+/** A label someone gave is their decision. Without one, a table is as strict as what it is built from. */
+export const labelOf = ({ node: n }: Tile) =>
+  n!.sensitivity === 'unclassified' ? n!.sensitivity_inherited : n!.sensitivity;
+
 /** The values of one table in one field. */
 export function valuesOf(t: Tile, field: Field): string[] {
   const n = t.node;
@@ -32,12 +38,14 @@ export function valuesOf(t: Tile, field: Field): string[] {
   if (field === 'stage') return [t.stage];
   if (field === 'kind') return [t.kind];
   if (field === 'owner') return n?.owner ? [n.owner] : [];
-  if (field === 'level')
-    return n ? [n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity] : [];
+  if (field === 'level') return n ? [labelOf(t)] : [];
+  if (field === 'closed') return t.access?.closed.map((c) => c.to) ?? [];
+  if (field === 'reader') return t.access?.reads.map((r) => r.who) ?? [];
   if (field === 'tag') return n?.tags ?? [];
   if (field === 'known')
     return [
       n?.carries && 'shows more than its label',
+      t.access?.gives.length && 'gives personal data',
       n?.stand_in && 'stand-in',
       !n?.owner && 'no owner',
       // what is withheld is not missing
@@ -51,7 +59,15 @@ export function wordFor({ field, value }: Rule): string {
   if (field === 'status') return STATUS_LABEL[value as Tile['status']] ?? value;
   if (field === 'stage') return STAGE_LABEL[value as Tile['stage']] ?? value;
   if (field === 'known') return capital(value);
-  return field === 'text' || field === 'owner' ? value : capital(words(value));
+  return field === 'text' || field === 'owner' || field === 'reader' ? value : capital(words(value));
+}
+
+/** A rule as it reads on its own, and whether it has to be struck out to say the opposite. */
+export function saying(rule: Rule): { text: string; struck: boolean } {
+  const word = wordFor(rule);
+  if (rule.field === 'closed')
+    return { text: `${rule.not ? 'Open' : 'Closed'} to ${word.toLowerCase()}`, struck: false };
+  return { text: word, struck: !!rule.not };
 }
 
 const has = (t: Tile, { field, value }: Rule) =>

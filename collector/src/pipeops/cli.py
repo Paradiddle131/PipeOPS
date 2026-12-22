@@ -32,7 +32,7 @@ from . import (
     warehouse,
 )
 from .answers import add_answers
-from .audience import above_clearance, for_audience, traces_for_audience
+from .audience import above_clearance, closed, for_audience, traces_for_audience
 from .config import Config
 from .gaps import find_gaps
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
@@ -248,10 +248,18 @@ def _write(
     replace(args.out, dump(doc))
     write_columns(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     keep_values(args.out.with_suffix(""), graph, args.platform, now, args.audience)
+<<<<<<< Updated upstream
     runs_shown = traces_for_audience(runs, full, args.audience)
     found = {"late": add_answers(runs_shown, graph, heard or now), "gaps": find_gaps(runs_shown, graph)}
     write_traces(args.out.with_suffix(""), runs_shown, found, args.platform, now, args.audience, stay)
     write_access(args.out.with_suffix(""), full.access, args.platform, now, args.audience)
+=======
+    runs_shown = traces_for_audience(runs_seen, full, args.audience)
+    found = {"late": add_answers(runs_shown, graph, now), "gaps": find_gaps(runs_shown, graph)}
+    write_traces(args.out.with_suffix(""), runs_shown, found, args.platform, now, args.audience)
+    seen = full.access | {"closed": closed(full)}
+    write_access(args.out.with_suffix(""), seen, args.platform, now, args.audience)
+>>>>>>> Stashed changes
     given = {"platform": args.platform, "audience": args.audience, "file": str(args.out)}
     if past is None or past.given != set(graph.nodes):  # Once for each set of tables, not every few seconds.
         given |= {"sha256": record.fingerprint(args.out), "tables": len(graph.nodes), "cut": len(hidden)}

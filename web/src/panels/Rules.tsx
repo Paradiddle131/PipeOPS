@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { asText, wordFor, type Rule } from '../graph/filter.ts';
+import { asText, saying, type Rule } from '../graph/filter.ts';
 import { Hint } from './Hint.tsx';
 import { FIELD_ICON, FIELD_WORD } from './icons.ts';
 
@@ -17,7 +17,7 @@ export function Rules({ rules, count, of, onRules }: Props) {
     <div className="rules" role="group" aria-label={`Shows ${count} of ${of} tables`}>
       {rules.map((rule) => {
         const Icon = FIELD_ICON[rule.field];
-        const word = wordFor(rule);
+        const { text: word, struck } = saying(rule);
         const { not, ...only } = rule;
         const turned: Rule = not ? only : { ...only, not: true };
         return (
@@ -26,7 +26,8 @@ export function Rules({ rules, count, of, onRules }: Props) {
               tip={
                 <>
                   <b>
-                    {FIELD_WORD[rule.field]} {not ? 'is not' : 'is'} {word}
+                    {rule.field !== 'closed' && `${FIELD_WORD[rule.field]}${struck ? ', all but' : ''}: `}
+                    {word}
                   </b>
                   <span>
                     {count.toLocaleString('en')} of {of.toLocaleString('en')} tables on the map
@@ -36,11 +37,11 @@ export function Rules({ rules, count, of, onRules }: Props) {
               }
             >
               <button
-                aria-label={`${not ? 'All but' : 'Only'} ${word}`}
+                aria-label={`${struck ? 'All but' : 'Only'} ${word}`}
                 onClick={() => onRules(rules.map((r) => (r === rule ? turned : r)))}
               >
                 <Icon size={16} />
-                {not ? <s>{word}</s> : <span>{word}</span>}
+                {struck ? <s>{word}</s> : <span>{word}</span>}
               </button>
             </Hint>
             <Hint tip="Show the rest again">
