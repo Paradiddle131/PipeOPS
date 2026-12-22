@@ -55,11 +55,10 @@ def _answers(analysis: Analysis, run: Step) -> dict[str, Any]:
     past = analysis.history.before(run)
     if len(past) >= ENOUGH_RUNS:
         out |= {"usual_s": round(median(p.seconds for p in past), 2), "past_runs": len(past)}
+    causes = analysis.causes(run) if run.span["status"] != "ok" else []
+    out["causes"] = [_cause(analysis, run, c) for c in causes]
     if run.span["status"] in ("failed", "blocked"):
-        causes = analysis.causes(run)
-        out["causes"] = [_cause(analysis, run, c) for c in causes]
-        held = dict.fromkeys(at for c in causes for at in analysis.held_up(c))
-        out["held_up"] = list(held)
+        out["held_up"] = list(dict.fromkeys(at for c in causes for at in analysis.held_up(c)))
     if run.seconds:
         path = analysis.night.slow_path(run)
         out["spent"] = spent(path)

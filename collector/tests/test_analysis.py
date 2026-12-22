@@ -131,6 +131,17 @@ def test_a_task_that_got_through_later_still_says_why_the_first_try_failed():
     assert "causes" not in found
 
 
+def test_a_run_that_keeps_trying_says_what_stands_in_its_way():
+    wait = span(2, "wait for the file", 0, 5, kind="wait", status="queued")
+    ask = span(3, "ask files.example", 1, 2, parent=2, kind="operation", status="failed")
+    ask["status_reason"] = "Max retries exceeded: Name or service not known"
+    run = night(0, [wait, ask], 5, status="running")
+    del run["spans"][0]["end"]
+    found = last(run)
+    assert [(c["text"], c["sure"]) for c in found["causes"]] == [("wait for the file got no answer", "known")]
+    assert "held_up" not in found
+
+
 def test_without_anything_to_go_on_it_says_it_is_a_guess():
     (cause,) = last(good(0), bad(1, "something odd"))["causes"]
     assert (cause["node"], cause["kind"], cause["sure"]) == ("silver.orders", "unknown", "guess")

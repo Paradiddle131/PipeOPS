@@ -184,7 +184,7 @@ class Analysis:
     def causes(self, run: Step) -> list[Cause]:
         """One per failure that no other failure explains, the one that started first in front.
 
-        Of a run, or of one try of a task that got through later.
+        Of a run that failed or is still trying, or of one try of a task that got through later.
         """
         early = tried_again(run)
         failed = [s for s in inside(run) if s.span["status"] == "failed" and (early or not tried_again(s))]
@@ -192,9 +192,8 @@ class Analysis:
         pieces: dict[Step, list[Step]] = defaultdict(list)
         for step in sorted(set(failed) - outer, key=_began):
             piece = _piece(step)
-            if (
-                piece.span["status"] == "failed" or early and piece is run.parent
-            ):  # Else the tool got over it.
+            got_over_it = piece.span["status"] == "ok" and not (early and piece is run.parent)
+            if not got_over_it:
                 pieces[piece].append(step)
         broken = {at for piece in pieces for at in _tables(piece)}
         found: dict[tuple, Cause] = {}
@@ -221,7 +220,7 @@ class Analysis:
         def cause(sure: str, node: str | None = None, **more: Any) -> Cause:
             return Cause(step, kind, sure, node, said=said, quote=line, **more)
 
-        if step.waits and kind in ("unreachable", "unknown"):
+        if step.waits and (kind == "unknown" or kind == "unreachable" and said is step):
             return self._never_came(step) or cause("guess")
 
         own = _tables(step)[0] if len(_tables(step)) == 1 else None
@@ -233,7 +232,9 @@ class Analysis:
         if gone and kind == "schema" and not (own and self._changed_code(step, own) == own):
             return cause("known", self._called(gone[1]), missing=gone[1])
         if own is None:
-            return cause("guess" if kind == "unknown" else "likely")
+            return cause(
+                {"unknown": "guess", "unreachable": "known", "permission": "known"}.get(kind, "likely")
+            )
         if kind == "permission" and (named := self._named(line, own)):
             return cause("known", named)
         if changed := self._changed_code(step, own):
