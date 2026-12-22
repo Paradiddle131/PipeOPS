@@ -30,15 +30,21 @@ DBT_NODES = ("model.", "seed.", "snapshot.", "test.")
 TESTS = "+tests"
 START_UP = "dbt starts up"
 ATTEMPT = "#"
+SMALL, QUICK = {"query": "queries", "operation": "operations"}, 1.0  # What _fold puts together.
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
 
-def collect(jobs: list[Job], target: Path, run_files: list[Path], known: set[str]) -> list[dict[str, Any]]:
-    """Every run in the files given, newest first. `known` are the nodes of the graph."""
+def collect(
+    jobs: list[Job], target: Path, run_files: list[Path], known: set[str], *reported: Spans
+) -> list[dict[str, Any]]:
+    """Every run in the files given, newest first. `known` are the nodes of the graph.
+
+    `reported` holds what other readers found. They come first, so OpenTelemetry's ids are kept.
+    """
     observed, built = from_jobs(jobs), from_dbt(target, run_files)
     for key in [k for k in observed if k.endswith(TESTS) and k.split("/")[0] in built]:
         del observed[key]  # dbt's own file lists every test.
-    spans = _gather_attempts(merge(observed, built))
+    spans = _gather_attempts(merge(*reported, observed, built))
     _adopt(spans)
     for span in spans.values():
         for side in ("reads", "writes", "checks"):
@@ -355,11 +361,8 @@ def _trees(spans: Spans) -> list[tuple[Span, list[Span]]]:
             members += below
             if not span.get("start") and span["status"] not in ("blocked", "skipped", "queued"):
                 span["start"] = min((s["start"] for s in below if s.get("start")), default=None)
-            if span["status"] in (
-                "blocked",
-                "skipped",
-            ):  # dbt-ol gives a skipped test the time of its report.
-                span["start"] = span["end"] = None
+            if span["status"] in ("blocked", "skipped"):
+                span["start"] = span["end"] = None  # dbt-ol gives a skipped test the time of its report.
             if root.get("end") and span["status"] == "running":
                 span["status"] = "unknown"
         below = defaultdict(set)
@@ -423,11 +426,38 @@ def _seconds(time: str | None) -> float:
 SPAN_FIELDS = (
     "id", "parent", "name", "step", "kind", "tool", "worker", "status", "status_reason", "warned",
     "queued_at", "start", "end", "reads", "writes", "checks", "rows", "bytes", "failures", "after",
-    "log", "attributes", "seen_by", "derived",
+    "log", "attributes", "seen_by", "derived", "folded",
 )  # fmt: skip
 
 
+def _fold(members: list[Span]) -> list[Span]:
+    """Show a step's many quick queries as one. A service can send a hundred of them before its real work."""
+    parents = {s["parent"] for s in members}
+    alike = defaultdict(list)
+    for span in members:
+        tells = any(span.get(k) for k in ("reads", "writes", "checks", "rows", "after", "warned"))
+        if span["kind"] not in SMALL or span["status"] != "ok" or span["key"] in parents or tells:
+            continue
+        if span.get("start") and _seconds(span.get("end")) - _seconds(span["start"]) < QUICK:
+            alike[span["parent"], span["kind"], span["tool"]].append(span)
+    gone = set()
+    for (_, kind, _), group in alike.items():
+        if len(group) < 2:
+            continue
+        gone |= {s["key"] for s in group[1:]}
+        group[0] |= {
+            "name": f"{len(group)} quick {SMALL[kind]}",
+            "step": f"{group[0]['step'].rpartition('/')[0]}/{SMALL[kind]}",
+            "start": min(s["start"] for s in group),
+            "end": max(s["end"] for s in group),
+            "folded": len(group),
+            "attributes": None,
+        }
+    return [s for s in members if s["key"] not in gone]
+
+
 def _trace(root: Span, members: list[Span]) -> dict[str, Any]:
+    members = _fold(members)
     ids = {s["key"]: s["id"] for s in members}
     spans = [
         {k: v for k in SPAN_FIELDS if (v := s.get(k)) not in (None, [], {})}

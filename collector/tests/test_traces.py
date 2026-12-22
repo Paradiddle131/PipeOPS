@@ -202,3 +202,38 @@ def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to():
     around, later = task("around", 30, 40), task("later", 50, 55)
     assert roots(around, later) == ["dbt", "dbt"]
     assert roots(around, task("beside", 31, 41)) == ["dbt", "dbt", "dbt build"]
+
+
+def test_many_quick_queries_show_as_one():
+    task = {
+        "key": "t",
+        "id": "t",
+        "trace": "x",
+        "parent": None,
+        "name": "extract",
+        "kind": "task",
+        "tool": "airflow",
+    }
+    task |= {
+        "status": "ok",
+        "start": "2026-12-22T00:00:00Z",
+        "end": "2026-12-22T00:01:00Z",
+        "seen_by": ["otel"],
+    }
+    task |= {"writes": [], "after": []}
+    query = task | {"parent": "t", "name": "SELECT", "kind": "query", "tool": "postgres"}
+    times = [(1, 1), (2, 2), (3, 3), (4, 9)]
+    queries = [
+        query
+        | {
+            "key": f"q{a}",
+            "id": f"q{a}",
+            "start": f"2026-12-22T00:00:0{a}Z",
+            "end": f"2026-12-22T00:00:0{b}Z",
+        }
+        for a, b in times
+    ]
+    ((root, members),) = traces._trees({s["key"]: s for s in [task, *queries]})
+    _, quick, slow = traces._trace(root, members)["spans"]
+    assert (quick["name"], quick["folded"], quick["end"]) == ("3 quick queries", 3, "2026-12-22T00:00:03Z")
+    assert slow["name"] == "SELECT"
