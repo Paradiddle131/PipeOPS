@@ -16,8 +16,13 @@ done
 docker run --rm --network pplk8s -v "$out/dbt:/out" --entrypoint sh localhost:5001/dbt-kept:pipeops -c '
   dbt --quiet docs generate; dbt --quiet source freshness; cp target/manifest.json target/catalog.json target/sources.json /out/'
 
+# Kept only when pplk8s runs with its tracing on, and when somebody watched the pods.
+more=()
+[ -f "$out/spans.jsonl" ] && more+=(--otel "$out/spans.jsonl")
+[ -f "$out/pods.json" ] && more+=(--pods "$out/pods.json" "$out/events.json")
+
 cd "$here/../../collector"
 AIRFLOW_USERNAME=${AIRFLOW_USERNAME:-admin} AIRFLOW_PASSWORD=${AIRFLOW_PASSWORD:-admin} \
   uv run pipeops airflow http://localhost:8080 --out "$out/airflow.json"
 uv run pipeops collect --platform pplk8s --dbt "$out/dbt" --runs "$out"/runs/*.json \
-  --events "$out/openlineage.ndjson" --airflow "$out/airflow.json" --config "$here/pipeops.yml" --out "$graph"
+  --events "$out/openlineage.ndjson" --airflow "$out/airflow.json" "${more[@]}" --config "$here/pipeops.yml" --out "$graph"

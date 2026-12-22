@@ -47,8 +47,15 @@ consumers:
       - ds:silver.outreach_replies
       - ds:silver.partners
       - ds:silver.returns
+  - id: accountant
+    name: Accountant
+    kind: person
+    domain: finance
+    stand_in: "No accountant exists. Airflow writes the file to an emulated bucket and nobody fetches it."
+    reads: ["gs://deliveries/finance/net_sales/<date>.csv"]
 
 stand_ins:
+  "gs://deliveries/finance/net_sales/<date>.csv": "Airflow really writes it every day, to an emulated bucket."
   exposure.pplk8s.finance_dashboard: "Declared in dbt. No dashboard exists."
   exposure.pplk8s.sales_agent: "Declared in dbt. No such agent exists."
   exposure.pplk8s.marketing_automation: "Declared in dbt. No such job exists."
