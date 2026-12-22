@@ -93,13 +93,17 @@ function share(needs: number[], counts: number[], width: number): number[] {
   return result;
 }
 
-/** How many plates fit in one group of the platform view while every name can still be read. */
-export function slotsFor(domains: number, { width, height }: Screen): number {
+/**
+ * How many plates of one group the platform view shows while every name can still be read. Goes by the largest group
+ * of each domain, as a domain of a few tables leaves its room to the others.
+ */
+export function slotsFor(largest: number[], { width, height }: Screen): number {
   const high = height * (NAME / READABLE);
   const row = SLIM + 4;
-  return height > width
-    ? clamp(Math.floor((high / STAGES.length - 90) / row), 3, 6)
-    : clamp(Math.floor((high / domains - 20) / row), 4, 8);
+  if (height > width) return clamp(Math.floor((high / STAGES.length - 90) / row), 3, 6);
+  // a few pixels past the edge are better than one name less in every group
+  const fits = (slots: number) => total(largest.map((n) => Math.min(n, slots) * row + 20)) <= high * 1.02;
+  return [8, 7, 6, 5, 4].find(fits) ?? 3;
 }
 
 /** How many plates fit below each other while every name can still be read. */

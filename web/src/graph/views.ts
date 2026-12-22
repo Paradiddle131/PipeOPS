@@ -4,6 +4,9 @@ import { STAGES, type Link, type Status, type Tile, type View } from './types.ts
 /** Up to this many tables, domains get no lanes of their own. */
 export const FEW = 40;
 
+/** A group of up to this many opens in one press. */
+const AT_ONCE = 36;
+
 /** How much of a cell is shown before the rest folds into one "+23" tile. */
 export interface Room {
   slots: number;
@@ -12,7 +15,7 @@ export interface Room {
   /** These states come first, because someone filters on them. */
   first?: ReadonlySet<Status>;
   /** Always shown. */
-  pinned?: string | null;
+  pinned?: readonly string[];
   /** These come before all others, because the other half of the screen shows them too. */
   ahead?: ReadonlySet<string>;
 }
@@ -60,7 +63,8 @@ export function followView(all: View, key: string, before: number, after: number
   ]);
   const rank = ranks(all, keep);
   const byStep = (t: Tile): [string, number] => [`step ${rank.get(t.index)}`, rank.get(t.index)!];
-  return fold(all, 'follow', keep, byStep, { ...room, pinned: key });
+  const view = fold(all, 'follow', keep, byStep, { ...room, pinned: [key, ...(room.pinned ?? [])] });
+  return { ...view, centre: view.byKey.get(key) };
 }
 
 /** The tiles that stand for a set of tables, whether those are shown or folded away. */
@@ -149,11 +153,14 @@ export function fold(
         a.index - b.index,
     );
     const times = opened.get(cell) ?? 0;
-    const room = times ? slots * (1 + 3 * times) : most;
+    const room = !times ? most : list.length <= AT_ONCE ? list.length : slots * (1 + 3 * times);
     const shown = list.length > room ? list.slice(0, room - 1) : list;
     const hidden = list.slice(shown.length);
-    const pin = hidden.findIndex((t) => t.key === pinned);
-    if (pin >= 0) [shown[shown.length - 1], hidden[pin]] = [hidden[pin], shown[shown.length - 1]];
+    for (const key of pinned ?? []) {
+      const from = hidden.findIndex((t) => t.key === key);
+      const to = shown.findLastIndex((t) => !pinned!.includes(t.key));
+      if (from >= 0 && to >= 0) [shown[to], hidden[from]] = [hidden[from], shown[to]];
+    }
     const short = labels(list);
     for (const t of shown) {
       at.set(t.index, tiles.length);

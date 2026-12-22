@@ -251,14 +251,16 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.stroke(body);
     pen.setLineDash([]);
   }
-  if (t.index === selected || t.index === hovered) {
+  if (t.index === selected || t.index === hovered || t.index === scene.view.centre) {
     pen.globalAlpha = t.index === selected ? 1 : 0.6;
     pen.strokeStyle = look.INK;
     pen.lineWidth = Math.max(3.5, 2.2 * pixel);
     pen.stroke(body);
     pen.globalAlpha = alpha;
   }
-  const ink = filled ? look.GROUND : look.INK;
+  const ink = filled && live ? look.GROUND : look.INK;
+  // a table that is out of the way keeps a name that can be read
+  const words = live ? alpha : strength * ASIDE;
   const full = height > SLIM + 10;
   const path = scene.view.kind === 'path';
   const facts = full && !path && !t.more && t.runs.length + t.tests > 0;
@@ -276,6 +278,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const room = due ? free - 54 : free;
   const lines = full && !t.part ? wrap(pen, text, room) : [cut(pen, text, room)];
   const top = facts || (full && t.part) ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
+  pen.globalAlpha = words;
   if (!t.more) {
     line(pen, look.iconOf(t), from, top - 11, 22 / 24, ink);
     from += 29;
@@ -286,12 +289,12 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     to -= 6;
   };
   if (named && due) {
-    pen.globalAlpha = alpha * named;
+    pen.globalAlpha = words * named;
     pen.fillStyle = ink;
     pen.textAlign = 'right';
     pen.textBaseline = 'middle';
     pen.fillText(due, to, top + 1.5);
-    pen.globalAlpha = alpha;
+    pen.globalAlpha = words;
     to -= 54;
   }
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
@@ -300,12 +303,13 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   if (t.node?.stand_in) sign(FLASK, ink);
 
   if (named) {
-    pen.globalAlpha = alpha * named;
+    pen.globalAlpha = words * named;
     pen.fillStyle = t.more ? look.mix(look.INK, hue, 0.3) : dry ? look.mix(look.INK, look.DRY_INK, 0.4) : ink;
     pen.textAlign = 'left';
     pen.textBaseline = 'middle';
-    lines.forEach((words, i) => pen.fillText(words, from, top + 1.5 + i * LINE));
+    lines.forEach((line, i) => pen.fillText(line, from, top + 1.5 + i * LINE));
   }
+  pen.globalAlpha = alpha;
   if (named && full && t.part)
     paintPart(pen, t, scene.nameOf(t.part.table), { width, height, inset, ink, pixel });
   if (facts) runsAndTests(pen, t, width / 2 - inset, height / 2 - 9, ink, failed);
@@ -368,6 +372,8 @@ export function cut(pen: Pen, text: string, room: number): string {
 }
 
 const LINE = 25;
+/** How strong the name is on a table that is not lit. */
+export const ASIDE = 0.45;
 /** Two lines at most, broken between words. */
 function wrap(pen: Pen, text: string, room: number): string[] {
   if (pen.measureText(text).width <= room) return [text];

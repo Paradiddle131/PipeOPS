@@ -134,6 +134,8 @@ export interface View {
   tiles: Tile[];
   links: Link[];
   byKey: Map<string, number>;
+  /** The table that is followed. */
+  centre?: number;
   /** Room a plate needs for what is on it, when that is not the usual. */
   high?: number;
   least?: number;

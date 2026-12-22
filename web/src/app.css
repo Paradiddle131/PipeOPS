@@ -80,7 +80,7 @@ main,
 .stage {
   height: 100%;
 }
-.stage {
+.map {
   touch-action: none;
 }
 .stage:focus-visible {
@@ -123,7 +123,8 @@ main,
   line-height: 1.05;
   text-align: start;
 }
-.lanes svg {
+.lanes svg,
+.finder li svg {
   flex: none;
   width: 20px;
   fill: none;
@@ -665,6 +666,7 @@ select.pill {
   text-align: start;
 }
 .finder li span {
+  flex: 1;
   overflow-wrap: anywhere;
 }
 .finder li small {
@@ -690,12 +692,17 @@ select.pill {
     gap: 6px;
   }
   .wide-only,
-  .health .ok,
-  .health .unknown {
+  .health:has(.failed, .blocked, .stale) :is(.ok, .unknown) {
     display: none;
   }
   .stages button {
     min-height: 26px;
+  }
+  /* more to press than there is to see */
+  .stages button::after {
+    position: absolute;
+    inset: -8px 0;
+    content: '';
   }
   .steps {
     gap: 1px;

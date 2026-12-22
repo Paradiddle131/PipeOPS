@@ -237,7 +237,7 @@ function toView(all: View, parts: [string, Part][], list: Hop[], key: string, ro
     return t.guest ? [`${column}|rows`, column, 1] : [`${column}`, column];
   };
   const every = tiles.map((t) => t.index);
-  const view = fold(whole, 'path', every, place, { ...room, pinned: key });
+  const view = fold(whole, 'path', every, place, { ...room, pinned: [key] });
   for (const t of view.tiles) if (t.more && t.cell.endsWith('rows')) t.more.word = 'conditions';
   return Object.assign(view, { mixed }, parts.some(([, p]) => p.step) ? NUMBER : COLUMN);
 }

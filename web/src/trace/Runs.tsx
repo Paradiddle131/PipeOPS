@@ -4,7 +4,7 @@ import type { Stage } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import { plural } from '../panels/Tips.tsx';
-import { lineOf } from './timeline.ts';
+import { lineOf, stack } from './timeline.ts';
 import type { Run } from './types.ts';
 import { about, SURE, when } from './words.ts';
 import { Wall } from './Wall.tsx';
@@ -50,7 +50,13 @@ export function Runs({ runs, stageOf, slots, onRun }: Props) {
         const fit = count ?? slots;
         const shown = list.length <= fit ? list : list.slice(0, fit - 1);
         const longest = Math.max(...shown.map((r) => lineOf(r).length));
-        const large = { '--slots': Math.max(2, Math.min(4, Math.floor(across / 2))), '--high': '130px' };
+        const rows = Math.max(
+          ...shown.flatMap((r) => [[...r.visits.values()], r.steps]).map((l) => stack(l).rows),
+        );
+        const large = {
+          '--slots': Math.max(2, Math.min(4, Math.floor(across / 2))),
+          '--high': `${Math.max(70, Math.min(130, rows * 44))}px`,
+        };
         const small = { '--slots': across, '--high': `${high}px` };
         const failed = list.filter((r) => r.status === 'failed').length;
         return (
