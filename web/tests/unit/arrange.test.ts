@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { initials, ORDERS, regroup, SORTS, sortsFor } from '../../src/graph/arrange.ts';
+import { layout } from '../../src/canvas/layout.ts';
 import { platformView } from '../../src/graph/views.ts';
 import { example, graph, room } from './helpers.ts';
 
@@ -51,4 +52,10 @@ test('letters tell owners apart, also when all of them end in the same word', ()
   expect(of('Sales team', 'Service team')).toEqual(['Sa', 'Se']);
   expect(of('Ann Smith', 'Bo Li')).toEqual(['AS', 'BL']);
   expect(of('finance')).toEqual(['Fi']);
+});
+
+test('labels go from the least to the most strict', () => {
+  const some = regroup(example('made-up-700'), 'level');
+  const { lanes } = layout(platformView(some, room(4), true), { width: 1290, height: 690 });
+  expect(lanes.map((l) => l.domain)).toEqual(['Internal', 'Confidential', 'Secret']);
 });

@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Eye, X } from 'lucide-react';
 import { asText, saying, type Rule } from '../graph/filter.ts';
 import { Hint } from './Hint.tsx';
 import { FIELD_ICON, FIELD_WORD } from './icons.ts';
@@ -16,7 +16,7 @@ export function Rules({ rules, count, of, onRules }: Props) {
   return (
     <div className="rules" role="group" aria-label={`Shows ${count} of ${of} tables`}>
       {rules.map((rule) => {
-        const Icon = FIELD_ICON[rule.field];
+        const Icon = rule.field === 'closed' && rule.not ? Eye : FIELD_ICON[rule.field];
         const { text: word, struck } = saying(rule);
         const { not, ...only } = rule;
         const turned: Rule = not ? only : { ...only, not: true };

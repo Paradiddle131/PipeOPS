@@ -158,7 +158,8 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
   const cells = new Map<string, Tile[]>();
   for (const t of view.tiles) cells.set(t.cell, [...(cells.get(t.cell) ?? []), t]);
   const stages = STAGES.filter((s) => view.tiles.some((t) => t.stage === s));
-  const order = domainOrder(view.tiles, view.links);
+  const rank = (lane: string) => view.lanes?.indexOf(lane) ?? 0;
+  const order = domainOrder(view.tiles, view.links).sort((a, b) => rank(a) - rank(b));
   // an opened group gets more columns, so that it does not become one endless stack
   const shapeOf = (n: number) => {
     const wide = n > 9 ? Math.min(4, Math.ceil(n / 8)) : 1;
