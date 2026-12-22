@@ -29,6 +29,7 @@ For your own project, point `--dbt` at its `target` folder. Only `manifest.json`
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, dashboards declared as exposures |
 | OpenLineage events | what runs outside dbt: loads from source systems, file deliveries, links between columns |
+| Airflow's API | every task and try, and how long it waited: `pipeops airflow <url>`, then `--airflow` |
 | `pipeops.yml` | what no tool reports, such as where a file goes after delivery |
 
 Tables are matched on their address, `database.schema.table`. `seen_by` records who reported each one.

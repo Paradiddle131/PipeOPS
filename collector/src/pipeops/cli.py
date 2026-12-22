@@ -1,12 +1,13 @@
 """pipeops collect: dbt files, OpenLineage events and pipeops.yml in, graph.json and its runs out."""
 
 import argparse
+import json
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import dbt, domains, jobs, openlineage, status, traces
+from . import airflow, dbt, domains, jobs, openlineage, status, traces
 from .audience import for_audience, traces_for_audience
 from .config import Config
 from .graph import SENSITIVITY, ConfigError, Graph, parse_time
@@ -15,14 +16,20 @@ from .output import document, dump, write_traces
 
 
 def build(
-    target: Path, runs: list[Path], events: list[Path], config: Config, now: datetime
+    target: Path,
+    runs: list[Path],
+    events: list[Path],
+    config: Config,
+    now: datetime,
+    records: list[Path] = (),
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it."""
     tables = dbt.collect(target, runs, config)
     observed = openlineage.collect(events, set(tables.nodes))
     graph = merge(tables, observed, config)
-    status.apply(graph, jobs.connect(observed.jobs, graph, config), config, now)
-    return graph, traces.collect(observed.jobs, target, runs, set(graph.nodes))
+    ran = jobs.connect(observed.jobs + airflow.collect(records), graph, config)
+    status.apply(graph, ran, config, now)
+    return graph, traces.collect(ran, target, runs, set(graph.nodes))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -34,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     collect.add_argument(
         "--events", type=Path, nargs="*", default=[], help="OpenLineage .ndjson or .ndjson.gz"
     )
+    collect.add_argument("--airflow", type=Path, nargs="*", default=[], help="files `pipeops airflow` saved")
     collect.add_argument("--config", type=Path, help="pipeops.yml")
     collect.add_argument("--platform", default="platform", help="name shown on the canvas")
     collect.add_argument(
@@ -44,13 +52,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     collect.add_argument("--now", type=parse_time, help="judge lateness at this time (default: now)")
     collect.add_argument("--out", type=Path, default=Path("graph.json"))
+    save = commands.add_parser("airflow", help="save Airflow's records of its runs, for collect --airflow")
+    save.add_argument("url", help="signs in with AIRFLOW_TOKEN, or AIRFLOW_USERNAME and AIRFLOW_PASSWORD")
+    save.add_argument("--days", type=int, default=7)
+    save.add_argument("--out", type=Path, default=Path("airflow.json"))
     args = parser.parse_args(argv)
+    if args.command == "airflow":
+        since = datetime.now(UTC) - timedelta(days=args.days)
+        saved = airflow.fetch(args.url, since.isoformat())
+        args.out.write_text(json.dumps(saved))
+        print(f"{args.out}: {len(saved['dag_runs'])} runs, {len(saved['task_instances'])} tasks")
+        return 0
 
     default_run = args.dbt / "run_results.json"
     runs = args.runs if args.runs is not None else [default_run] if default_run.exists() else []
     now = args.now or datetime.now(UTC)
     try:
-        full, runs_seen = build(args.dbt, runs, args.events, Config.load(args.config), now)
+        full, runs_seen = build(args.dbt, runs, args.events, Config.load(args.config), now, args.airflow)
     except (ConfigError, FileNotFoundError) as error:
         print(f"pipeops: {error}", file=sys.stderr)
         return 1

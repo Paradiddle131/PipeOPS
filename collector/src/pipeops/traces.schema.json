@@ -10,8 +10,8 @@
     "node": { "type": "string", "description": "The id of a node in graph.json" },
     "count": { "type": "integer", "minimum": 0 },
     "status": {
-      "enum": ["ok", "failed", "blocked", "skipped", "running", "unknown"],
-      "description": "blocked: did not start because something before it failed. skipped: was not meant to run this time"
+      "enum": ["ok", "failed", "blocked", "skipped", "queued", "running", "unknown"],
+      "description": "blocked: did not start because something before it failed. skipped: was not meant to run this time. queued: has not started yet"
     },
     "list": {
       "type": "object",
@@ -125,6 +125,7 @@
           "items": { "enum": ["otel", "openlineage", "dbt", "airflow", "kubernetes", "logs"] },
           "description": "logs: nobody reported this span, it was rebuilt from log lines"
         },
+        "derived": { "const": true, "description": "No tool said what started it. Its place follows from the time and the tables" },
         "restricted": { "const": true, "description": "The audience may know it ran, not what happened in it" }
       },
       "required": ["id", "name", "step", "kind", "status", "seen_by"],

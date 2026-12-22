@@ -40,20 +40,25 @@ def _filled(rule: dict[str, Any], fields: dict[str, str], tables: Graph) -> set[
 
 def _never_started(jobs: list[Job]) -> list[Job]:
     """A task behind a failure sends no event of its own; the end of its DAG run lists it."""
+    states = {"upstream_failed": "BLOCKED", "skipped": "SKIPPED"}
     return [
         Job(
-            f"{dag.run_id}/{task}",
-            f"{dag.name}.{task}",
-            dag.root,
-            "AIRFLOW",
-            None,
-            dag.end,
-            dag.end,
-            "BLOCKED",
+            run_id=f"{dag.run_id}/{task}",
+            name=f"{dag.name}.{task}",
+            root=dag.root,
+            integration="AIRFLOW",
+            start=dag.end,
+            end=dag.end,
+            state=states[state],
+            facets={
+                "jobType": {"jobType": "TASK"},
+                "airflow": {**dag.facets.get("airflowDagRun", {}), "task": {"task_id": task}},
+                "parent": {"run": {"runId": dag.run_id}},
+            },
         )
         for dag in jobs
         for task, state in (dag.facets.get("airflowState") or {}).get("tasksState", {}).items()
-        if state == "upstream_failed" and dag.end
+        if state in states and dag.end
     ]
 
 
