@@ -117,6 +117,7 @@ main,
   gap: 7px;
   padding: 0 4px;
   border-radius: 10px;
+  background: var(--ground);
   font-size: 15px;
   line-height: 1.05;
   text-align: start;
@@ -514,5 +515,221 @@ select.pill {
 @media (max-width: 380px) {
   .back span {
     display: none;
+  }
+}
+
+/* the open run */
+.strip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(14px + var(--safe-bottom));
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: min(980px, calc(100vw - 24px));
+  height: 64px;
+  padding: 0 10px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--panel);
+}
+.strip .step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 44px;
+  border-radius: 12px;
+}
+.strip .step:hover:not([aria-disabled='true']) {
+  background: var(--line);
+}
+.strip [aria-disabled='true'] {
+  opacity: 0.3;
+}
+.which {
+  display: grid;
+  flex: none;
+  max-width: 200px;
+  padding-right: 10px;
+  text-align: start;
+  line-height: 1.2;
+}
+.which b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+.which span {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.which.failed b {
+  color: var(--failed-text);
+}
+.wall {
+  position: relative;
+  flex: 1;
+  height: 44px;
+  border-radius: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.wall canvas,
+.run canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.wall i {
+  position: absolute;
+  inset: -4px auto -4px;
+  width: 2px;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+/* every run at a glance */
+.runs-map {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  overflow: auto;
+  padding: calc(74px + var(--safe-top)) 24px calc(84px + var(--safe-bottom));
+  background: var(--ground);
+}
+.pipeline {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  gap: 14px;
+  align-items: center;
+}
+.pipeline h2 {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.pipeline > div {
+  display: grid;
+  grid-template-columns: repeat(var(--slots, 8), minmax(0, 1fr));
+  gap: 8px;
+}
+.run {
+  display: grid;
+  gap: 5px;
+  padding: 9px 9px 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  text-align: start;
+}
+.run:hover {
+  border-color: var(--ink-2);
+}
+.run.failed {
+  border-color: var(--failed);
+}
+.run canvas {
+  height: var(--high);
+}
+.run span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.run.failed span {
+  color: var(--failed-text);
+}
+.run.rest {
+  place-items: center;
+  background: none;
+}
+
+/* what happened to one table */
+.runs button {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  max-width: 26px;
+  height: 100%;
+  border-radius: 4px;
+}
+.runs button i {
+  max-width: none;
+}
+.runs .blocked {
+  border: 1.5px solid var(--ink-2);
+  background: none;
+}
+.runs:has([aria-current='true']) button:not([aria-current='true'], :hover) i {
+  opacity: 0.45;
+}
+.work {
+  display: grid;
+  gap: 3px;
+}
+.work > div {
+  position: relative;
+  height: 14px;
+}
+.work i {
+  position: absolute;
+  top: 0;
+  height: 14px;
+  border-radius: 3px;
+  background: currentColor;
+}
+.work .test {
+  opacity: 0.6;
+}
+.work .failed {
+  background: var(--failed);
+  opacity: 1;
+}
+.work .waited {
+  top: 6px;
+  height: 2px;
+  background: var(--line);
+}
+.reason {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--failed-text);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 759px) {
+  .strip {
+    flex-wrap: wrap;
+    bottom: calc(10px + var(--safe-bottom));
+    width: calc(100vw - 16px);
+    height: auto;
+    padding: 6px 8px 10px;
+  }
+  .which {
+    flex: 1;
+  }
+  .wall {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .runs-map {
+    padding-inline: 10px;
+  }
+  .pipeline {
+    grid-template-columns: 1fr;
+    gap: 6px;
   }
 }

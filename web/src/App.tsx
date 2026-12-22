@@ -1,5 +1,5 @@
-import { ArrowLeft, Maximize, Search } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ChartGantt, Maximize, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePlace } from './address.ts';
 import { slotsFor } from './canvas/layout.ts';
 import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
@@ -20,10 +20,18 @@ import { Health } from './panels/Health.tsx';
 import { Hint } from './panels/Hint.tsx';
 import { Steps } from './panels/Steps.tsx';
 import { plural } from './panels/Tips.tsx';
+import { markOf, type OnMap } from './trace/paint.ts';
+import { Runs } from './trace/Runs.tsx';
+import { Strip } from './trace/Strip.tsx';
+import { timeline, walkAlong } from './trace/timeline.ts';
+import { StepCard } from './trace/Work.tsx';
+import { useRuns } from './trace/useRuns.ts';
 
 interface Source {
   id: string;
   name: string;
+  /** Its runs are in a folder next to it. */
+  runs?: true;
 }
 interface Loaded {
   id: string;
@@ -34,6 +42,11 @@ const SLOTS = { wide: 10, phone: 6 };
 const NONE: ReadonlyMap<string, number> = new Map();
 const isWide = () => innerWidth >= 760;
 const isTall = () => innerHeight > innerWidth;
+/** What the controls leave for a run along time. */
+const timeRoom = (wide: boolean, high: number) => ({
+  width: innerWidth - (wide ? 48 : 16),
+  height: high - 100 - (wide ? 92 : 132),
+});
 
 async function readJson<T>(path: string): Promise<T> {
   const answer = await fetch(path);
@@ -83,8 +96,13 @@ export function App() {
   const { domain, table, before, after } = place;
   const follow = place.follow && !!table && !!all?.byKey.has(table);
   const inDomain = !!domain && !!all?.tiles.some((t) => t.domain === domain);
+  const { runs, run, trace } = useRuns(sources.find((s) => s.id === wanted)?.runs && wanted, place.run);
+  const [moment, setMoment] = useState<{ run: string; at: number | null }>({ run: '', at: null });
+  const head = moment.run === run?.id ? moment.at : null;
+  const along = place.along && !!trace && !!all;
   const scope = [wanted, follow ? `${table} ${before} ${after}` : inDomain ? domain : '', wide].join('|');
-  const { cells, turned } = opened.scope === scope ? opened : { cells: NONE, turned: null };
+  const openedIn = along ? run!.id : scope;
+  const { cells, turned } = opened.scope === openedIn ? opened : { cells: NONE, turned: null };
 
   const domains = useMemo(() => new Set(all?.tiles.map((t) => t.domain)).size, [all]);
   const slots =
@@ -102,26 +120,42 @@ export function App() {
   const plain = useMemo(() => build && build(null), [build]);
   // a table found by name may be folded away, and then takes the last place in its group
   const lost = table && plain && !plain.byKey.has(table) && all!.byKey.has(table) ? table : null;
-  const view = useMemo(() => (lost ? build!(lost) : plain), [build, plain, lost]);
+  const map = useMemo(() => (lost ? build!(lost) : plain), [build, plain, lost]);
+  const timed = useMemo(
+    () => (along ? timeline(trace, all, timeRoom(wide, high), cells) : null),
+    [along, trace, all, wide, high, cells],
+  );
+  const view = timed?.view ?? map;
+  const onMap = useMemo((): OnMap | null => {
+    if (!run) return null;
+    const slow = trace ? [...run.visits.values()].filter((v) => trace.slow.has(v.span)) : [];
+    return { run, head, slow: new Set(slow.map((v) => v.node)) };
+  }, [run, trace, head]);
+  const stageOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.stage, [all]);
 
   const selected = (table && view?.byKey.get(table)) ?? null;
   const picked = view && selected !== null && selected !== '' ? view.tiles[selected] : null;
   const card = picked && !picked.more ? picked : null;
-  const lit = useMemo(
-    () => (card && !follow ? tilesOf(view!, pathThrough(all!, card.key)) : null),
-    [view, card?.key, follow],
-  );
+  const lit = useMemo(() => {
+    if (!card || (follow && !timed)) return null;
+    if (!timed) return tilesOf(view!, pathThrough(all!, card.key));
+    return new Set([...reach(view!, card.index, 'in').keys(), ...reach(view!, card.index, 'out').keys()]);
+  }, [view, card?.key, follow]);
   const hits = useMemo(() => {
     if (!view || !filter.size) return null;
-    const passes = view.tiles.filter((t) =>
-      t.more ? [...filter].some((s) => t.more!.statuses.has(s)) : filter.has(t.status),
-    );
+    const passes = view.tiles.filter((t) => {
+      const mark = onMap && !timed ? markOf(onMap, t) : null;
+      if (mark) return !mark.absent && filter.has(mark.status);
+      return t.more ? [...filter].some((s) => t.more!.statuses.has(s)) : filter.has(t.status);
+    });
     return new Set(passes.map((t) => t.index));
-  }, [view, filter]);
-  const counted = useMemo(
-    () => all?.tiles.filter((t) => !inDomain || t.domain === domain) ?? [],
-    [all, inDomain, domain],
-  );
+  }, [view, filter, onMap]);
+  const counted = useMemo(() => {
+    if (!all) return [];
+    if (!onMap) return all.tiles.filter((t) => !inDomain || t.domain === domain);
+    const ran = all.tiles.map((t) => ({ ...t, ...markOf(onMap, t) }));
+    return ran.filter((t) => !t.absent);
+  }, [all, inDomain, domain, onMap]);
   const steps = useMemo(() => {
     const sizes = (way: 'in' | 'out') => {
       const found: number[] = [];
@@ -138,7 +172,7 @@ export function App() {
     for (const name of names)
       if (fold) next.delete(name);
       else next.set(name, (next.get(name) ?? 0) + 1);
-    setOpened({ scope, cells: next, turned: names.length === 1 ? names[0] : null });
+    setOpened({ scope: openedIn, cells: next, turned: names.length === 1 ? names[0] : null });
   };
   const turnStage = (column: number) => {
     const folded = view!.tiles.filter((t) => t.more && t.column === column);
@@ -154,7 +188,8 @@ export function App() {
     if (t.more) {
       turn([t.cell], !t.more.keys.length);
       if (t.index === selected) go({ table: t.more.keys[0] ?? null });
-    } else if (!(follow && t.key === table)) go({ table: t.key, follow: true, before: 2, after: 2 }, true);
+    } else if (timed) pick(t.key);
+    else if (!(follow && t.key === table)) go({ table: t.key, follow: true, before: 2, after: 2 }, true);
   };
   const find = (key: string) => {
     setFinding(false);
@@ -171,12 +206,15 @@ export function App() {
         e.preventDefault();
         setFinding(true);
       } else if (e.key === 'Escape') {
-        if (follow || !picked) back();
+        if (place.runs || ((follow || !picked) && !(run && !timed && !follow))) back();
+        else if (!picked) go({ run: null });
         else pick(null);
       } else if (e.key === 'Enter' && onMap && picked) open(picked.index);
       else if (e.key.startsWith('Arrow') && onMap) {
         e.preventDefault();
-        const next = walk(view, picked?.index ?? null, e.key, innerHeight > innerWidth);
+        const next = timed
+          ? walkAlong(timed, picked?.index ?? null, e.key)
+          : walk(view, picked?.index ?? null, e.key, innerHeight > innerWidth);
         if (next !== null) go({ table: view.tiles[next].key });
       }
     };
@@ -186,14 +224,22 @@ export function App() {
 
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
-    if (!wide) return { top: follow ? 74 : lanes ? 122 : 88, right: 6, bottom: card ? 284 : 76, left: 6 };
+    const low = run ? (wide ? 92 : 132) : 76;
+    if (timed)
+      return {
+        top: 100,
+        right: wide && card ? 336 : wide ? 24 : 8,
+        bottom: !wide && card ? 430 : low,
+        left: wide ? 24 : 8,
+      };
+    if (!wide) return { top: follow ? 74 : lanes ? 122 : 88, right: 6, bottom: card ? 284 : low, left: 6 };
     return {
       top: follow ? 76 : lanes && tall ? 136 : 100,
       right: card ? 336 : 24,
-      bottom: 76,
+      bottom: low,
       left: lanes && !tall ? 134 : 24,
     };
-  }, [wide, tall, follow, !!card, view?.kind]);
+  }, [wide, tall, follow, !!card, view?.kind, !!run]);
 
   if (problem) return <p className="notice">{problem}</p>;
   return (
@@ -202,6 +248,8 @@ export function App() {
         <LineageCanvas
           key={loaded!.id}
           {...{ view, all: all!, scope, lit, hits, turned, inset, fitted }}
+          time={timed?.picture ?? null}
+          run={onMap}
           selected={picked?.index ?? null}
           onDomain={(d) => go({ domain: d, table: null, follow: false }, true)}
           onStage={turnStage}
@@ -217,22 +265,35 @@ export function App() {
             card ? `, ${STATUS_LABEL[card.status]}, reads from ${card.fed}, read by ${card.feeds}` : ''
           }`}
       </p>
+      {place.runs && runs.length > 0 && (
+        <Runs
+          {...{ runs, stageOf }}
+          slots={wide ? 8 : 3}
+          onRun={(id) => go({ runs: false, run: id, along: true }, true)}
+        />
+      )}
       <div className="top">
-        {(follow || inDomain) && (
+        {(follow || inDomain || place.runs) && (
           <Hint tip="Back to where you came from (Esc)">
-            <button className="pill back" onClick={back} aria-label={follow ? 'Back' : `${domain}, go back`}>
+            <button
+              className="pill back"
+              onClick={back}
+              aria-label={follow || !inDomain ? 'Back' : `${domain}, go back`}
+            >
               <ArrowLeft size={18} />
-              <span className={follow ? 'wide-only' : ''}>{follow ? 'Back' : domain}</span>
+              <span className={follow ? 'wide-only' : ''}>{follow || !inDomain ? 'Back' : domain}</span>
             </button>
           </Hint>
         )}
-        {steps && (
+        {steps && !timed && (
           <>
             <Steps label="before" value={before} sizes={steps.before} onChange={(n) => go({ before: n })} />
             <Steps label="after" value={after} sizes={steps.after} onChange={(n) => go({ after: n })} />
           </>
         )}
-        {!follow && all && <Health tiles={counted} chosen={filter} onChange={setFilter} />}
+        {(!follow || timed) && !place.runs && all && (
+          <Health tiles={counted} chosen={filter} onChange={setFilter} />
+        )}
         <span className="gap" />
         <Hint tip="Find a table by name, domain, layer or state (/)">
           <button className="pill square" aria-label="Find a table" onClick={() => setFinding(true)}>
@@ -242,17 +303,38 @@ export function App() {
       </div>
       {card && all && (
         <aside className="card" aria-label="Selected" key={card.key}>
-          <TableCard
-            tile={all.tiles[all.byKey.get(card.key)!]}
-            all={all}
-            following={follow}
-            onFollow={() => open(card.index)}
-            onStep={(key) => (follow ? go({ table: key, follow: true }, true) : pick(key))}
-            onClose={follow ? back : () => pick(null)}
-          />
+          {!all.byKey.has(card.key) ? (
+            <StepCard trace={trace!} id={card.key.split('#')[1]} onClose={() => pick(null)} />
+          ) : (
+            <TableCard
+              {...{ runs, run, trace }}
+              onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
+              tile={all.tiles[all.byKey.get(card.key)!]}
+              all={all}
+              following={follow}
+              onFollow={() => open(card.index)}
+              onStep={(key) => (follow ? go({ table: key, follow: true }, true) : pick(key))}
+              onClose={follow && !timed ? back : () => pick(null)}
+            />
+          )}
         </aside>
       )}
-      {(wide || !card) && (
+      {run && (wide || !card) && (
+        <Strip
+          {...{ run, along: !!timed, head, stageOf }}
+          others={runs.filter((r) => r.name === run.name)}
+          onHead={(at) => setMoment({ run: run.id, at })}
+          onRun={(id) => go({ run: id })}
+          onAlong={(next) =>
+            go(
+              { along: next, ...(next ? {} : { table: card && all!.byKey.has(card.key) ? table : null }) },
+              next,
+            )
+          }
+          onClose={() => go({ run: null, along: false })}
+        />
+      )}
+      {!run && (wide || !card) && (
         <div className="dock">
           {sources.length > 1 && (
             <Hint
@@ -264,7 +346,7 @@ export function App() {
                 aria-label="Platform"
                 value={wanted}
                 onChange={(e) =>
-                  go({ graph: e.target.value, domain: null, table: null, follow: false }, true)
+                  go({ graph: e.target.value, domain: null, table: null, follow: false, runs: false }, true)
                 }
               >
                 {sources.map((s) => (
@@ -275,15 +357,25 @@ export function App() {
               </select>
             </Hint>
           )}
-          <Hint tip="Fit the whole map on the screen" side="top">
-            <button
-              className="pill square"
-              aria-label="Fit everything"
-              onClick={() => setFitted((n) => n + 1)}
-            >
-              <Maximize size={18} />
-            </button>
-          </Hint>
+          {runs.length > 0 && !place.runs && (
+            <Hint tip={`${plural(runs.length, 'run')}. Press to see them all`} side="top">
+              <button className="pill" onClick={() => go({ runs: true, table: null }, true)}>
+                <ChartGantt size={18} />
+                Runs
+              </button>
+            </Hint>
+          )}
+          {!place.runs && (
+            <Hint tip="Fit the whole map on the screen" side="top">
+              <button
+                className="pill square"
+                aria-label="Fit everything"
+                onClick={() => setFitted((n) => n + 1)}
+              >
+                <Maximize size={18} />
+              </button>
+            </Hint>
+          )}
         </div>
       )}
       {all && <Finder open={finding} onOpenChange={setFinding} all={all} onFind={find} />}

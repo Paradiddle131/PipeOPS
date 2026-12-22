@@ -1,4 +1,5 @@
-import type { Link, Tile, View } from '../graph/types.ts';
+import type { Link, Stage, Tile, View } from '../graph/types.ts';
+import { markOf, notch, paintTime, unfinished, type Mark, type OnMap } from '../trace/paint.ts';
 import { NAME, SLIM, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
 
@@ -25,15 +26,22 @@ export interface Scene {
   hits: Set<number> | null;
   /** Fades the frame around the tiles in while a view opens, 0 to 1. */
   arrival: number;
+  /** A run shown on the map. */
+  run: OnMap | null;
+  /** A moment of the run someone points at, in milliseconds. */
+  head: number | null;
+  /** How far time is stretched while a run is laid along it. */
+  stretch: number;
+  stageOf: (node: string) => Stage | undefined;
 }
 type Curve = [number, number, number, number, number, number, number, number];
-type Pen = CanvasRenderingContext2D;
+export type Pen = CanvasRenderingContext2D;
 
 /** Over this many links, ribbons get one flat colour instead of a gradient each. */
 const RICH = 600;
 
 const paths = new Map<string, Path2D>();
-function shape(d: string): Path2D {
+export function shape(d: string): Path2D {
   let p = paths.get(d);
   if (!p) paths.set(d, (p = new Path2D(d)));
   return p;
@@ -41,12 +49,11 @@ function shape(d: string): Path2D {
 /** No text gets smaller than this on screen, in pixels. */
 const SMALLEST = 11;
 /** Marks on a 24 by 24 box, drawn as lines. */
-const CROSS = 'M5 5l14 14M19 5L5 19';
+export const CROSS = 'M5 5l14 14M19 5L5 19';
 const CLOCK = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3.500 2.500';
 const LOCK = 'M5 11h14v9.500H5z M8 11V8a4 4 0 0 1 8 0v3';
 
-const isLive = ({ lit, hits }: Scene, i: number) => (!lit || lit.has(i)) && (!hits || hits.has(i));
-const isDry = (t: Tile) => t.status === 'blocked' || t.status === 'unknown';
+export const isLive = ({ lit, hits }: Scene, i: number) => (!lit || lit.has(i)) && (!hits || hits.has(i));
 
 function curveOf(l: Link, boxes: Box[], { ports, vertical }: Picture): Curve {
   const [a, b, port] = [boxes[l.from], boxes[l.to], ports[l.index]];
@@ -74,7 +81,9 @@ export function paint(pen: Pen, scene: Scene): void {
     camera.x * density,
     camera.y * density,
   );
-  ribbons(pen, scene, scene.view.links);
+  if (scene.view.kind === 'time') return paintTime(pen, scene);
+  const marks = scene.run && scene.view.tiles.map((t) => markOf(scene.run!, t));
+  ribbons(pen, scene, scene.view.links, marks);
   bands(pen, scene);
   const { hovered } = scene;
   if (hovered !== null)
@@ -82,12 +91,14 @@ export function paint(pen: Pen, scene: Scene): void {
       pen,
       scene,
       scene.view.links.filter((l) => l.from === hovered || l.to === hovered),
+      marks,
     );
   const size = NAME * camera.zoom;
   const whole = asBlocks(scene);
   if (whole < 1)
     for (const t of scene.view.tiles)
-      if (onScreen(scene, scene.boxes[t.index])) plate(pen, scene, t, 1 - whole, share(size, 10.7, SMALLEST));
+      if (onScreen(scene, scene.boxes[t.index]))
+        plate(pen, scene, t, 1 - whole, share(size, 10.7, SMALLEST), marks?.[t.index]);
   if (whole) for (const b of scene.picture.blocks) block(pen, scene, b, whole);
   breaks(pen, scene);
   pen.globalAlpha = 1;
@@ -117,7 +128,7 @@ function bands(pen: Pen, { picture, camera, view, lit, arrival }: Scene) {
   }
 }
 
-function onScreen({ camera, width, height }: Scene, b: Box): boolean {
+export function onScreen({ camera, width, height }: Scene, b: Box): boolean {
   const [x, y] = [b.x * camera.zoom + camera.x, b.y * camera.zoom + camera.y];
   const [right, down] = [b.width * camera.zoom + 20, b.height * camera.zoom + 20];
   return x > -right && x < width + right && y > -down && y < height + down;
@@ -130,7 +141,7 @@ function dots(pen: Pen, { x, y, zoom }: Camera, width: number, height: number) {
     for (let b = ((y % step) + step) % step; b < height; b += step) pen.fillRect(a, b, 1.6, 1.6);
 }
 
-function ribbons(pen: Pen, scene: Scene, links: Link[]) {
+function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
   const { view, boxes, picture, camera, lit, hovered } = scene;
   const rich = view.links.length <= RICH;
   const near = (l: Link) => l.from === hovered || l.to === hovered;
@@ -139,6 +150,12 @@ function ribbons(pen: Pen, scene: Scene, links: Link[]) {
     const [from, to] = [view.tiles[l.from], view.tiles[l.to]];
     const live = near(l) || (isLive(scene, l.from) && isLive(scene, l.to));
     const side = view.kind === 'lanes' && from.domain !== to.domain;
+    const [before, after] = [marks?.[l.from], marks?.[l.to]];
+    // with a run on the map, a ribbon fills once the table before it is done, and the slow way through stands out
+    const outside = !!before && !!after && (after.absent || (before.absent && from.stage !== 'source'));
+    const slow = !!before && scene.run!.slow.has(from.key) && scene.run!.slow.has(to.key);
+    const fresh =
+      !before || before.absent ? l.share : before.status !== 'failed' && before.share === 1 ? 1 : 0;
     const width = Math.max(
       picture.ports[l.index].width * (from.stage === to.stage ? 0.6 : 1),
       1.1 / camera.zoom,
@@ -149,8 +166,8 @@ function ribbons(pen: Pen, scene: Scene, links: Link[]) {
     line.bezierCurveTo(curve[2], curve[3], curve[4], curve[5], curve[6], curve[7]);
     pen.setLineDash(l.restricted ? [width * 1.5 + 4, width + 4] : []);
     // a dry bed under the part that no longer carries fresh data
-    if (l.share < 1) {
-      pen.globalAlpha = !live ? 0.08 : near(l) || lit ? 0.95 : side ? 0.3 : 0.6;
+    if (fresh < 1) {
+      pen.globalAlpha = !live || outside ? 0.08 : near(l) || lit ? 0.95 : side ? 0.3 : 0.6;
       pen.strokeStyle = look.DRY;
       pen.lineWidth = width;
       pen.stroke(line);
@@ -158,8 +175,8 @@ function ribbons(pen: Pen, scene: Scene, links: Link[]) {
       pen.lineWidth = Math.max(width - 2.4 / Math.max(camera.zoom, 0.5), width * 0.35);
       pen.stroke(line);
     }
-    if (!l.share) continue;
-    const end = to.status === 'failed' ? look.FAILED : look.HUE[to.stage];
+    if (!fresh) continue;
+    const end = (after ?? to).status === 'failed' ? look.FAILED : look.HUE[to.stage];
     if (rich) {
       const flow = picture.vertical
         ? pen.createLinearGradient(0, a.y, 0, b.y)
@@ -168,8 +185,8 @@ function ribbons(pen: Pen, scene: Scene, links: Link[]) {
       flow.addColorStop(0.9, end);
       pen.strokeStyle = flow;
     } else pen.strokeStyle = look.mix(look.HUE[from.stage], end);
-    pen.globalAlpha = !live ? 0.05 : near(l) ? 1 : lit ? 0.85 : side ? 0.2 : 0.5;
-    pen.lineWidth = Math.max(width * l.share, 1 / camera.zoom);
+    pen.globalAlpha = !live || outside ? 0.05 : near(l) || slow ? 1 : lit ? 0.85 : side ? 0.2 : 0.5;
+    pen.lineWidth = Math.max(width * fresh, 1 / camera.zoom);
     pen.stroke(line);
   }
   pen.setLineDash([]);
@@ -177,31 +194,42 @@ function ribbons(pen: Pen, scene: Scene, links: Link[]) {
 }
 
 /** The table as a plate with its name on it. */
-function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number) {
+function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number, mark?: Mark) {
   const { camera, selected, hovered, lit } = scene;
   const { x, y, width, height } = scene.boxes[t.index];
   const live = isLive(scene, t.index);
   const pixel = 1 / camera.zoom;
-  const failed = t.status === 'failed';
-  const dry = isDry(t);
+  const status = mark?.status ?? t.status;
+  const done = mark?.share ?? 1;
+  const failed = !t.more && status === 'failed';
+  const dry = !t.more && (status === 'blocked' || status === 'unknown' || !done);
   const hue = failed ? look.FAILED : look.HUE[t.stage];
   const body = shape(look.plate(t.stage, Math.round(width), Math.round(height)));
-  const alpha = strength * (!live ? 0.13 : t.guest && !lit ? 0.5 : 1);
+  const alpha = strength * (!live ? 0.13 : mark?.absent ? 0.35 : t.guest && !lit ? 0.5 : 1);
   pen.globalAlpha = alpha;
   pen.save();
   pen.translate(x, y);
 
   const filled = !dry && !t.more;
-  pen.fillStyle = filled ? hue : look.mix(look.GROUND, hue, 0.1);
+  pen.fillStyle = filled && done === 1 ? hue : look.mix(look.GROUND, hue, filled ? 0.35 : 0.1);
   pen.fill(body);
+  if (filled && mark?.visit) {
+    pen.save();
+    pen.clip(body);
+    pen.fillStyle = hue;
+    pen.fillRect(-width / 2, -height / 2, width * done, height);
+    if (done === 1 && mark.visit.status === 'running') unfinished(pen, -width / 2, width / 2, 0, height);
+    else if (done === 1) notch(pen, scene.run!, mark.visit, scene.boxes[t.index], hue);
+    pen.restore();
+  }
   if (t.more || dry) {
     pen.strokeStyle = t.more
       ? look.fade(hue, 0.7)
-      : t.status === 'blocked'
+      : status !== 'unknown'
         ? look.DRY_INK
         : look.fade(hue, 0.75);
     pen.lineWidth = Math.max(2, pixel);
-    if (t.status === 'unknown') pen.setLineDash([7, 7]);
+    if (status === 'unknown' && !mark) pen.setLineDash([7, 7]);
     pen.stroke(body);
     pen.setLineDash([]);
   }
@@ -220,8 +248,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number)
   let to = width / 2 - inset;
   pen.font = `600 ${NAME}px ${look.FONT}`;
   const text = !t.more ? t.label : t.more.keys.length ? `+${t.more.keys.length} more` : 'Show fewer';
-  const marks =
-    Number(failed || t.status === 'stale' || !!t.more?.statuses.has('failed')) + Number(t.guarded);
+  const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
+  const marks = Number(failed || status === 'stale' || broken) + Number(t.guarded);
   const room = to - from - (t.more ? 0 : 29) - marks * 27;
   const lines = full ? wrap(pen, text, room) : [cut(pen, text, room)];
   const top = facts ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
@@ -229,14 +257,14 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number)
     line(pen, look.iconOf(t), from, top - 11, 22 / 24, ink);
     from += 29;
   }
-  const mark = (path: string, colour: string) => {
+  const sign = (path: string, colour: string) => {
     to -= 21;
     line(pen, { path }, to, top - 10.5, 21 / 24, colour, 3);
     to -= 6;
   };
-  if (failed || t.more?.statuses.has('failed')) mark(CROSS, filled ? ink : look.FAILED);
-  else if (t.status === 'stale') mark(CLOCK, ink);
-  if (t.guarded) mark(LOCK, ink);
+  if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
+  else if (status === 'stale') sign(CLOCK, ink);
+  if (t.guarded) sign(LOCK, ink);
 
   if (named) {
     pen.globalAlpha = alpha * named;
@@ -267,7 +295,15 @@ function runsAndTests(pen: Pen, t: Tile, side: number, base: number, ink: string
   }
 }
 
-function line(pen: Pen, icon: look.Icon, x: number, y: number, scale: number, colour: string, width = 2) {
+export function line(
+  pen: Pen,
+  icon: look.Icon,
+  x: number,
+  y: number,
+  scale: number,
+  colour: string,
+  width = 2,
+) {
   pen.save();
   pen.translate(x, y);
   pen.scale(scale, scale);
@@ -281,7 +317,7 @@ function line(pen: Pen, icon: look.Icon, x: number, y: number, scale: number, co
 
 const cuts = new Map<string, string>();
 /** Cuts a long name in the middle, because names that look alike differ at the start or at the end. */
-function cut(pen: Pen, text: string, room: number): string {
+export function cut(pen: Pen, text: string, room: number): string {
   const key = `${Math.round(room)}|${text}`;
   const known = cuts.get(key);
   if (known !== undefined) return known;

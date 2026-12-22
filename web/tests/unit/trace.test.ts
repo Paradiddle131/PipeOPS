@@ -1,0 +1,143 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, test } from 'vitest';
+import type { Box } from '../../src/canvas/layout.ts';
+import { readRuns, readTrace } from '../../src/trace/load.ts';
+import { stack, timeline, walkAlong } from '../../src/trace/timeline.ts';
+import type { ListFile, SpanFile, TraceFile } from '../../src/trace/types.ts';
+import { example, graph } from './helpers.ts';
+
+const SCREENS = { desktop: { width: 1392, height: 668 }, phone: { width: 374, height: 528 } };
+const NONE = new Map<string, number>();
+const read = <T>(path: string): T =>
+  JSON.parse(readFileSync(new URL(`../../public/graphs/${path}.json`, import.meta.url), 'utf8'));
+const runsOf = (id: string) => readRuns(read<ListFile>(`${id}/traces`));
+const open = (id: string, run: string) => readTrace(read<TraceFile>(`${id}/traces/${run}`));
+
+const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 2, 0, second)).toISOString();
+/** A run of one task from `name from to` lines, all of them writing a table of that name. */
+function trace(lines: string[], more: Record<string, Partial<SpanFile>> = {}) {
+  const spans = lines.map((line): SpanFile => {
+    const [name, from, to] = line.split(' ');
+    const time = from ? { start: at(Number(from)), end: to && at(Number(to)) } : {};
+    return {
+      id: name,
+      parent: 'task',
+      name,
+      kind: 'model',
+      status: 'ok',
+      writes: [name],
+      ...time,
+      ...more[name],
+    };
+  });
+  const whole = { start: at(0), end: at(60), status: 'ok' as const };
+  return readTrace({
+    generated_at: at(60),
+    summary: {
+      id: 'run',
+      name: 'test',
+      ...whole,
+      spans: spans.length,
+      failed: 0,
+      tables: spans.map((s) => ({ node: s.name, span: s.id, status: s.status, start: s.start, end: s.end })),
+    },
+    spans: [
+      { id: 'root', name: 'test', kind: 'pipeline', ...whole },
+      { id: 'task', parent: 'root', name: 'dbt_build', kind: 'task', ...whole },
+      ...spans,
+    ],
+  });
+}
+const tables = (...ids: string[]) =>
+  graph(
+    ids.map((id) => ({ id, stage: 'mart' })),
+    [],
+  );
+
+function apart(boxes: Box[]) {
+  for (const [i, a] of boxes.entries())
+    for (const b of boxes.slice(i + 1)) {
+      const [x, y] = [Math.abs(a.x - b.x), Math.abs(a.y - b.y)];
+      if (x - (a.width + b.width) / 2 < -0.01 && y - (a.height + b.height) / 2 < 0) return false;
+    }
+  return true;
+}
+
+describe.each(['made-up-130', 'made-up-700'])('every run of %s', (id) => {
+  const all = example(id);
+  const newest = [...new Map(runsOf(id).map((r) => [r.name, r])).values()];
+
+  test.each(Object.entries(SCREENS))('along time on a %s', (_, screen) => {
+    for (const run of newest) {
+      const { view, picture } = timeline(open(id, run.id), all, screen, NONE);
+      expect(apart(picture.boxes)).toBe(true);
+      expect(apart(picture.at(30))).toBe(true);
+      const right = Math.max(...picture.boxes.map((b) => b.x + b.width / 2));
+      expect(right * picture.zoom).toBeLessThan(screen.width + 6);
+      const there = new Set(view.tiles.flatMap((t) => t.more?.keys ?? [t.key]));
+      for (const node of run.visits.keys()) expect(there).toContain(node);
+    }
+  });
+
+  test('shows what failed before it folds the rest', () => {
+    for (const run of newest) {
+      const { view } = timeline(open(id, run.id), all, SCREENS.desktop, NONE);
+      for (const v of run.visits.values())
+        if (v.status === 'failed') expect(view.tiles.some((t) => t.key === v.node)).toBe(true);
+    }
+  });
+});
+
+test('a "+350 more" tile opens in place', () => {
+  const all = example('made-up-700');
+  const run = open('made-up-700', runsOf('made-up-700')[0].id);
+  const before = timeline(run, all, SCREENS.desktop, NONE).view.tiles;
+  const more = before.find((t) => t.more && t.cell.startsWith('task'))!;
+  const after = timeline(run, all, SCREENS.desktop, new Map([[more.cell, 1]])).view.tiles;
+  expect(after.length).toBeGreaterThan(before.length + 20);
+});
+
+test('a table that never started stands below the bars, and what failed leads to it', () => {
+  const after = [{ span: 'orders', why: 'data' as const }];
+  const run = trace(['orders 5 10', 'sales'], {
+    orders: { status: 'failed' },
+    sales: { status: 'blocked', after },
+  });
+  const { view, picture } = timeline(run, tables('orders', 'sales'), SCREENS.desktop, NONE);
+  const [orders, sales] = ['orders', 'sales'].map((k) => view.byKey.get(k)!);
+  expect(picture.boxes[sales].y).toBeGreaterThan(picture.boxes[orders].y);
+  expect(view.tiles[sales].status).toBe('blocked');
+  expect(view.tiles[orders].out).toEqual([sales]);
+});
+
+test('what still runs ends when the file was made', () => {
+  const run = trace(['orders 5'], { orders: { status: 'running' } });
+  expect(run.byId.get('orders')!.end).toBe(Date.parse(at(60)));
+});
+
+test('the slow path skips what nobody waited for', () => {
+  const after = (span: string) => ({ after: [{ span, why: 'data' as const }] });
+  const run = trace(['raw 0 20', 'quick 0 5', 'sales 21 50', 'other 6 30'], {
+    sales: after('raw'),
+    other: after('quick'),
+  });
+  expect([...run.slow].sort()).toEqual(['raw', 'sales', 'task']);
+});
+
+test('arrow keys walk along what waited for what, and between rows', () => {
+  const run = trace(['raw 0 20', 'sales 21 50'], { sales: { after: [{ span: 'raw', why: 'data' }] } });
+  const timed = timeline(run, tables('raw', 'sales'), SCREENS.desktop, NONE);
+  const [raw, sales] = ['raw', 'sales'].map((k) => timed.view.byKey.get(k)!);
+  expect(walkAlong(timed, raw, 'ArrowRight')).toBe(sales);
+  expect(walkAlong(timed, sales, 'ArrowLeft')).toBe(raw);
+  expect(walkAlong(timed, raw, 'ArrowUp')).toBe(null);
+});
+
+test('bricks of a small picture never overlap', () => {
+  const { rows, at: places } = stack([...runsOf('made-up-700')[0].visits.values()]);
+  expect(rows).toBeLessThan(20);
+  for (let row = 0; row < rows; row++) {
+    const own = places.filter(([, r]) => r === row).map(([v]) => v);
+    for (const [i, v] of own.slice(1).entries()) expect(v.start! + 1).toBeGreaterThanOrEqual(own[i].end!);
+  }
+});

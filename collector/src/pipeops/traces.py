@@ -96,7 +96,8 @@ def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
         "reads": sorted(job.inputs),
         "writes": sorted(job.outputs),
         "rows": job.rows,
-        "log": {"url": instance["log_url"]} if instance.get("log_url") else None,
+        "pod": instance.get("pod"),
+        "log": {k: instance[f"log_{k}"] for k in ("url", "tail") if instance.get(f"log_{k}")},
         "attributes": {"airflow.pool": instance["pool"]} if instance.get("pool") else None,
         "seen_by": [job.source],
     }
@@ -244,6 +245,7 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
             "start": start or first,
             "end": about["generated_at"],
             "seen_by": ["dbt"],
+            "pod": file.name.removesuffix("run_results.json").rstrip("."),
         }
         if start and first:  # Reading the project can take longer than building the tables.
             key = keys.dbt_start(about["invocation_id"])
@@ -356,16 +358,23 @@ def _move_into_pods(spans: Spans) -> None:
 
 
 def _adopt(spans: Spans) -> None:
-    """Put a dbt command nobody claims under the task that ran at that time and fills the same tables."""
+    """Put a dbt command nobody claims under the task that started its pod, else under the one that fits.
+
+    A task fits when it ran at that time and fills the same tables.
+    """
     built = defaultdict(set)
     for span in spans.values():
         if span["tool"] == "dbt" and span.get("parent"):
             built[span["parent"]].update(span.get("writes", []))
     tasks = [s for s in spans.values() if s["tool"] == "airflow" and s.get("writes") and s.get("start")]
-    for key, tables in built.items():
-        command = spans.get(key)
-        if not command or command["kind"] != "command" or command.get("parent") in spans:
+    pods = {s["pod"]: s["key"] for s in spans.values() if s["tool"] == "airflow" and s.get("pod")}
+    for key, command in spans.items():
+        if command["tool"] != "dbt" or command["kind"] != "command" or command.get("parent") in spans:
             continue
+        if command.get("pod") in pods:
+            command["parent"] = pods[command["pod"]]
+            continue
+        tables = built[key]
         start, end = _seconds(command["start"]), _seconds(command["end"])
         around = [
             t for t in tasks

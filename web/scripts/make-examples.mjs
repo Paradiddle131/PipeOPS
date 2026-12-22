@@ -1,5 +1,6 @@
 // Writes invented platforms to public/graphs, to try the canvas at different sizes. Same size, same tables, every time.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { makeTraces } from './make-traces.mjs';
 
 const NOW = Math.floor(Date.now() / 3_600_000) * 3_600_000 - 2 * 3_600_000;
 const HOUR = 3_600_000;
@@ -166,6 +167,15 @@ function breakSome(nodes, edges, pick, random, failures) {
 }
 
 const folder = new URL('../public/graphs/', import.meta.url);
-for (const size of [130, 700])
-  writeFileSync(new URL(`made-up-${size}.json`, folder), JSON.stringify(makePlatform(size)));
+const write = (path, content) => writeFileSync(new URL(path, folder), JSON.stringify(content));
+for (const size of [130, 700]) {
+  const name = `made-up-${size}`;
+  const graph = makePlatform(size);
+  const { list, traces } = makeTraces(graph);
+  rmSync(new URL(name, folder), { recursive: true, force: true });
+  mkdirSync(new URL(`${name}/traces`, folder), { recursive: true });
+  write(`${name}.json`, graph);
+  write(`${name}/traces.json`, list);
+  for (const t of traces) write(`${name}/traces/${t.summary.id}.json`, t);
+}
 JSON.parse(readFileSync(new URL('index.json', folder), 'utf8')); // the list of platforms has to be readable

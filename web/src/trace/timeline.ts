@@ -1,0 +1,471 @@
+import { NAME, READABLE, SLIM, type Box, type Picture, type Screen } from '../canvas/layout.ts';
+import { connect } from '../graph/load.ts';
+import type { Link, Status, Tile, View } from '../graph/types.ts';
+import type { Period, Span, State, Trace } from './types.ts';
+
+/** One run laid along time: every table is a bar, as long as it took, and each task a frame around its tables. */
+export interface Bar {
+  span?: Span;
+  tests: Span[];
+  /** Milliseconds. `from` is when it could have started. */
+  from: number;
+  start: number;
+  end: number;
+  /** Map units its name needs, and whether that goes before the bar because the run ends there. */
+  name: number;
+  before: boolean;
+  /** Moves the plate of something that never started, so that it stays on the picture. */
+  shift: number;
+}
+export interface Frame {
+  id: string;
+  /** Missing for steps that belong to no task with tables of its own. */
+  span?: Span;
+  y: number;
+  height: number;
+  /** When work on its first table started. */
+  first: number;
+}
+export interface TimePicture extends Picture {
+  trace: Trace;
+  from: number;
+  zoom: number;
+  bars: Bar[];
+  frames: Frame[];
+  /** From a bar to the task that waited for it. */
+  joins: { from: number; frame: number }[];
+  height: number;
+  /** Map units from the start of the run, with time stretched `k` times. */
+  x(ms: number, k: number): number;
+  at(k: number): Box[];
+}
+interface Block {
+  /** The task it is the frame of. */
+  span?: Span;
+  items: Item[];
+  /** Tables that never started. They have no place in time, so they stand together below the bars. */
+  held: Item[];
+  /** Its tests, folded into one tile until someone opens them. */
+  tests: Item[];
+}
+interface Item extends Bar {
+  key: string;
+  tile: Tile;
+  span: Span;
+  urgency: number;
+}
+
+export const ROW = SLIM + 4;
+/** A bar is never thinner than this, so that work of a moment can still be seen and pressed. */
+export const LEAST = 7;
+/** Room around a name in its bar, icon included. */
+export const PAD = 48;
+const TITLE = 38;
+const GAP = 12;
+/** Rows for tables that never started, before the rest of them folds. */
+const HELD = 2;
+/** The least room they get, for two or three of them side by side. */
+const ENOUGH = 620;
+const APART = 8;
+/** The least a tile needs that stands for others. */
+const FOLD = 150;
+/** The largest a name gets when there is room to spare. */
+const ROOMY = 0.68;
+
+/** Work that belongs to something else: it shows in the bar or the card of its table, not as a bar of its own. */
+const DETAIL = new Set(['test', 'unit_test', 'wait', 'pod', 'operation', 'query', 'attempt']);
+const STATUS: Record<Span['status'], Status> = {
+  ok: 'ok',
+  failed: 'failed',
+  blocked: 'blocked',
+  skipped: 'blocked',
+  queued: 'blocked',
+  running: 'ok',
+  unknown: 'unknown',
+};
+
+/** The spans below `span` that get a bar: those that write a table, and steps that hold nothing else. */
+function bars(span: Span): Span[] {
+  const inside = span.children.flatMap(bars);
+  if (inside.length) return inside;
+  return span.writes.length || !DETAIL.has(span.kind) ? [span] : [];
+}
+
+const TESTS = new Set(['test', 'unit_test']);
+const testsIn = (span: Span): Span[] =>
+  span.children.flatMap((c) => (TESTS.has(c.kind) && c.start !== undefined ? [c] : testsIn(c)));
+
+export function timeline(
+  trace: Trace,
+  all: View,
+  screen: Screen,
+  opened: ReadonlyMap<string, number>,
+): { view: View; picture: TimePicture } {
+  const { run, byId } = trace;
+  const length = Math.max(1, run.end - run.start);
+
+  /** When something that never started would have: once what it waited for was over. */
+  const known = new Map<Span, number>();
+  const turn = (s: Span): number => {
+    if (s.end !== undefined) return s.end;
+    if (known.has(s)) return known.get(s)!;
+    known.set(s, run.start);
+    const before = s.after.map((l) => (l.span ? byId.get(l.span) : undefined)).filter((b) => !!b);
+    const parent = s.parent && s.parent !== trace.root ? (s.parent.start ?? turn(s.parent)) : run.start;
+    const at = Math.max(parent, ...before.map(turn));
+    known.set(s, at);
+    return at;
+  };
+
+  const blocks: Block[] = [];
+  const barOf = new Map<Span, number | string>();
+  for (const top of [...trace.root.children].sort((a, b) => (a.start ?? turn(a)) - (b.start ?? turn(b)))) {
+    const spans = bars(top);
+    if (!spans.length) continue;
+    const framed = spans[0] !== top;
+    if (framed || !blocks.length || blocks[blocks.length - 1].span)
+      blocks.push({ span: framed ? top : undefined, items: [], held: [], tests: [] });
+    const block = blocks[blocks.length - 1];
+    for (const span of spans) (span.start === undefined ? block.held : block.items).push(toItem(span));
+    if (framed) block.tests.push(...testsIn(top).map(toItem));
+  }
+  function toItem(span: Span): Item {
+    const node = span.writes.find((n) => all.byKey.has(n));
+    const known = node === undefined ? undefined : all.tiles[all.byKey.get(node)!];
+    // a table can be worked on twice in one run, and the map means the last time
+    const main = node !== undefined && run.visits.get(node)?.span === span.id;
+    const key = main ? node : `${node ?? 'step'}#${span.id}`;
+    const visit = main ? run.visits.get(node)! : undefined;
+    const start = span.start ?? turn(span);
+    const name = known?.name ?? span.name;
+    // what waits for a test waits for the table it checks
+    if (!TESTS.has(span.kind)) barOf.set(span, key);
+    return {
+      key,
+      span,
+      tests: main ? (trace.tests.get(node) ?? []) : [],
+      from: Math.max(run.start, Math.min(span.queued ?? start, start)),
+      start,
+      end: span.end ?? start,
+      name: Math.min(26, name.length) * 11.4,
+      before: false,
+      shift: 0,
+      urgency:
+        span.status === 'failed' || visit?.status === 'failed'
+          ? 3
+          : trace.slow.has(span.id)
+            ? 2
+            : span.start
+              ? 1
+              : 0,
+      tile: {
+        ...(known ?? step(span)),
+        key,
+        label: name,
+        name,
+        status: STATUS[visit?.status ?? span.status],
+      },
+    };
+  }
+
+  const wideAt = (zoom: number) => screen.width / zoom;
+  const need = (zoom: number) => blocks.map((b) => pack(b.items, wideAt(zoom), length, run.start).rows);
+  const least = READABLE / NAME;
+  const room = (zoom: number, rows: number) =>
+    screen.height / zoom -
+    blocks.reduce(
+      (sum, b) =>
+        sum +
+        (b.span ? TITLE : 0) +
+        ROW * (Number(b.tests.length > 0) + Math.min(HELD, b.held.length)) +
+        GAP +
+        8,
+      0,
+    ) -
+    rows * ROW;
+  const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
+  let zoom = [ROOMY, 0.6, 0.52].find((z) => room(z, total(need(z))) >= 0) ?? least;
+  const wide = wideAt(zoom);
+  const x = (ms: number, k: number) => ((ms - run.start) / length) * wide * k;
+
+  // what does not fit folds: every task gets rows by how many it needs
+  const wanted = need(zoom);
+  const rows = wanted.map((n) => Math.min(n, 2));
+  for (let left = Math.floor(room(zoom, total(rows)) / ROW); left > 0; left--) {
+    const next = wanted.reduce((a, n, i) => (n / rows[i] > wanted[a] / rows[a] ? i : a), 0);
+    if (rows[next] >= wanted[next]) break;
+    rows[next]++;
+  }
+
+  const tiles: Tile[] = [];
+  const list: Bar[] = [];
+  const row: number[] = [];
+  const frames: Frame[] = [];
+  let y = 0;
+  /** Bars for the items that fit, and one tile for the rest. Without `rows` everything folds. */
+  const lay = (items: Item[], cell: string, column: number, rows: number, whole: number, what: string) => {
+    const most = Math.min(
+      whole,
+      Math.max(rows, 2) * (rows ? 1 : 0) + 6 * Math.max(rows, 2) * (opened.get(cell) ?? 0),
+    );
+    const folds = rows < whole;
+    const fits = folds && most < whole ? most - 1 : most;
+    const { kept, rows: used } = fits > 0 ? pack(items, wide, length, run.start, fits) : EMPTY;
+    for (const [item, at] of kept) {
+      row.push(y + at * ROW + SLIM / 2);
+      list.push(item);
+      tiles.push({ ...item.tile, index: tiles.length, cell, column, in: [], out: [], guest: false });
+    }
+    y += used * ROW;
+    if (!folds) return;
+    const rest = items.filter((i) => !kept.has(i));
+    const about = rest.length ? rest : items;
+    const start = Math.min(...about.map((i) => i.start));
+    const end = Math.max(...about.map((i) => i.end));
+    row.push(y + SLIM / 2);
+    const shift = Math.max(0, x(start, 1) + FOLD - wide);
+    list.push({ tests: [], from: start, start, end, name: FOLD, before: false, shift });
+    const all = rest.length === items.length ? '' : '+';
+    tiles.push({ ...foldTile(rest, cell, column, `${all}${rest.length} ${what}`), index: tiles.length });
+    y += ROW;
+  };
+  /** Side by side from the left of the task, or as far left of it as it takes to stay on the picture. */
+  const hold = ({ held, span }: Block, column: number) => {
+    if (!held.length) return;
+    const cell = `held ${column}`;
+    const start = Math.max(run.start, span ? (span.start ?? turn(span)) : held[0].start);
+    const width = Math.min(wide, Math.max(x(span?.end ?? run.end, 1) - x(start, 1), ENOUGH)) - 2 * APART;
+    const most = HELD * (1 + 3 * (opened.get(cell) ?? 0));
+    let [at, line] = [0, 0];
+    const first = list.length;
+    const put = (tile: Tile, bar: Bar, size: number) => {
+      if (at && at + size > width) [at, line] = [0, line + 1];
+      list.push({ ...bar, from: start, start, end: start, shift: -at });
+      tiles.push({ ...tile, index: tiles.length, cell, column, in: [], out: [], guest: false });
+      row.push(y + line * ROW + SLIM / 2);
+      at += size + APART;
+      widest = Math.max(widest, at);
+    };
+    // the ones most others depend on come first
+    const order = [...held].sort((a, b) => b.tile.feeds - a.tile.feeds);
+    let [shown, widest] = [0, 0];
+    for (const item of order) {
+      const last = line === most - 1 && at + item.name + PAD + 160 > width;
+      if ((line >= most || last) && shown < order.length - 1) break;
+      put(item.tile, item, item.name + PAD);
+      shown++;
+    }
+    const rest = order.slice(shown);
+    if (rest.length || opened.get(cell)) {
+      const text = `+${rest.length} waiting`;
+      put(
+        foldTile(rest, cell, column, text),
+        { ...held[0], span: undefined, name: text.length * 11 + 24 },
+        FOLD,
+      );
+    }
+    const over = Math.max(-APART, x(start, 1) + widest - wide);
+    for (const bar of list.slice(first)) bar.shift += over;
+    y += (line + 1) * ROW;
+  };
+  blocks.forEach((b, column) => {
+    const top = y;
+    if (b.span) y += TITLE;
+    lay(b.items, `task ${column}`, column, rows[column], wanted[column], 'more');
+    hold(b, column);
+    if (b.tests.length)
+      lay(
+        b.tests,
+        `tests ${column}`,
+        column,
+        0,
+        pack(b.tests, wide, length, run.start).rows,
+        b.tests.length === 1 ? 'test' : 'tests',
+      );
+    const first = Math.min(...[...b.items, ...b.tests].map((i) => i.from));
+    frames.push({ id: `task ${column}`, span: b.span, y: top, height: y - top + 4, first });
+    y += GAP + 4;
+  });
+
+  const index = new Map(tiles.map((t) => [t.key, t.index]));
+  for (const t of tiles) for (const k of t.more?.keys ?? []) index.set(k, t.index);
+  const links = new Map<string, Link>();
+  const owner = (s?: Span): number | undefined => {
+    for (let up = s; up; up = up.parent) if (barOf.has(up)) return index.get(String(barOf.get(up)));
+    const about = s?.checks[0];
+    return about === undefined ? undefined : index.get(about);
+  };
+  list.forEach((bar, to) => {
+    for (const l of bar.span?.after ?? []) {
+      const from = l.trace ? undefined : owner(byId.get(l.span ?? ''));
+      if (from === undefined || from === to || links.has(`${from}>${to}`)) continue;
+      const share = tiles[from].status === 'failed' || tiles[from].status === 'blocked' ? 0 : 1;
+      links.set(`${from}>${to}`, {
+        index: links.size,
+        from,
+        to,
+        width: 2,
+        count: 1,
+        share,
+        restricted: false,
+      });
+    }
+  });
+
+  const joins = blocks.flatMap((b, frame) =>
+    (b.span?.after ?? []).flatMap((l) => {
+      const before = l.trace ? undefined : byId.get(l.span ?? '');
+      const last =
+        before && blocks.find((o) => o.span === before)?.items.filter((i) => i.span.start !== undefined);
+      const from = last ? index.get(last.reduce((a, c) => (c.end > a.end ? c : a)).key) : owner(before);
+      return from === undefined ? [] : [{ from, frame }];
+    }),
+  );
+
+  const at = (k: number) =>
+    list.map((bar, i): Box => {
+      const [left, right] = reach(bar, x(bar.start, k), x(bar.end, k));
+      return { x: (left + right) / 2, y: row[i], width: right - left, height: SLIM };
+    });
+  return {
+    view: connect('time', tiles, [...links.values()]),
+    picture: {
+      vertical: false,
+      ports: [],
+      regions: [],
+      lanes: [],
+      blocks: [],
+      trace,
+      from: run.start,
+      zoom,
+      bars: list,
+      frames,
+      joins,
+      height: y,
+      boxes: at(1),
+      x,
+      at,
+    },
+  };
+}
+
+/** From where to where a bar and its name run. A name that does not fit in the bar goes beside it. */
+export function reach(bar: Bar, left: number, right: number): [number, number] {
+  const end = Math.max(right, left + LEAST);
+  if (!bar.span) return [left - bar.shift, Math.max(end, left + bar.name) - bar.shift];
+  if (bar.span.start === undefined) return [left - bar.shift, left - bar.shift + bar.name + PAD];
+  if (end - left >= bar.name + PAD) return [left, end];
+  return bar.before ? [left - bar.name - 10, end] : [left, end + bar.name + 10];
+}
+
+/** Arrow keys go to what waited for a bar and to what it waited for, and up and down to the nearest bar. */
+export function walkAlong(
+  { view, picture }: { view: View; picture: TimePicture },
+  from: number | null,
+  key: string,
+): number | null {
+  if (from === null) return (view.tiles.find((t) => t.status === 'failed') ?? view.tiles[0]).index;
+  const t = view.tiles[from];
+  if (key === 'ArrowRight') return t.out[0] ?? null;
+  if (key === 'ArrowLeft') return t.in[0] ?? null;
+  const [here, way] = [picture.boxes[from], key === 'ArrowDown' ? 1 : -1];
+  const far = (b: Box) => Math.abs(b.y - here.y) * 1000 + Math.abs(b.x - here.x);
+  const there = view.tiles.filter((o) => (picture.boxes[o.index].y - here.y) * way > 1);
+  return there.sort((a, b) => far(picture.boxes[a.index]) - far(picture.boxes[b.index]))[0]?.index ?? null;
+}
+
+const EMPTY = { kept: new Map<Item, number>(), rows: 0 };
+
+/**
+ * Puts bars in as few rows as possible, each close to what it waited for. With too few rows the ones that failed, that
+ * decided the length of the run, or that took longest are kept.
+ */
+function pack(items: Item[], wide: number, length: number, start: number, most = Infinity) {
+  const x = (ms: number) => ((ms - start) / length) * wide;
+  const side = new Map<Item, [number, number]>();
+  for (const i of items) {
+    i.before = false;
+    if (reach(i, x(i.start), x(i.end))[1] > wide + 1) i.before = true;
+    const [left, right] = reach(i, x(i.start), x(i.end));
+    const tested = Math.max(i.end, ...i.tests.map((t) => t.end ?? 0));
+    side.set(i, [Math.min(left, x(i.from)), Math.max(right, x(tested)) + 12]);
+  }
+  const place = (list: Item[], beside?: boolean) => {
+    const taken: [number, number][][] = [];
+    const rows = new Map<Item, number>();
+    const byId = new Map(list.map((i) => [i.span.id, i]));
+    for (const i of list) {
+      const [left, right] = side.get(i)!;
+      const free = (n: number) => taken[n]?.every(([a, b]) => right <= a || left >= b);
+      const near = i.span.after.map((l) => rows.get(byId.get(l.span ?? '')!)).filter((n) => n !== undefined);
+      const wish = beside && near.length ? Math.round(near.reduce((a, b) => a + b, 0) / near.length) : 0;
+      const order = taken.map((_, n) => n).sort((a, b) => Math.abs(a - wish) - Math.abs(b - wish));
+      let at = order.find(free);
+      if (at === undefined) {
+        if (taken.length >= most) continue;
+        at = taken.push([]) - 1;
+      }
+      taken[at].push([left, right]);
+      rows.set(i, at);
+    }
+    return { kept: rows, rows: taken.length };
+  };
+  const byLeft = (list: Item[]) => list.sort((a, b) => side.get(a)![0] - side.get(b)![0]);
+  if (most === Infinity) return place(byLeft([...items]), true);
+  const first = [...items].sort((a, b) => b.urgency - a.urgency || b.end - b.from - (a.end - a.from));
+  return place(byLeft([...place(first).kept.keys()]), true);
+}
+
+const step = (span: Span): Omit<Tile, 'key' | 'name' | 'label' | 'status'> => ({
+  index: 0,
+  kind: 'step',
+  stage: 'raw',
+  domain: '',
+  guarded: false,
+  tests: 0,
+  failedTests: 0,
+  runs: [],
+  seen: false,
+  guest: false,
+  fed: span.after.length,
+  feeds: 0,
+  cell: '',
+  column: 0,
+  in: [],
+  out: [],
+});
+
+function foldTile(rest: Item[], cell: string, column: number, text: string): Tile {
+  const statuses = new Map<Status, number>();
+  for (const { tile } of rest) statuses.set(tile.status, (statuses.get(tile.status) ?? 0) + 1);
+  return {
+    ...step({ after: [] } as unknown as Span),
+    kind: 'more',
+    key: `more|${cell}`,
+    name: rest.length ? text : 'Show fewer',
+    label: rest.length ? text : 'Show fewer',
+    status: 'ok',
+    cell,
+    column,
+    more: { keys: rest.map((i) => i.key), statuses },
+  };
+}
+
+/** One brick. */
+export interface Piece extends Period {
+  status: State;
+  node?: string;
+}
+
+/** Bars put in as few rows as possible, without names. */
+export function stack(visits: Piece[]): { rows: number; at: [Piece, number][] } {
+  const ends: number[] = [];
+  const ran = visits.filter((v) => v.start !== undefined).sort((a, b) => a.start! - b.start!);
+  const at = ran.map((v): [Piece, number] => {
+    let row = ends.findIndex((end) => end <= v.start! + 1);
+    if (row < 0) row = ends.length;
+    ends[row] = v.end!;
+    return [v, row];
+  });
+  return { rows: Math.max(1, ends.length), at };
+}

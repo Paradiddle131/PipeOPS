@@ -25,8 +25,11 @@ const token = (name: string) => css.getPropertyValue(`--${name}`).trim();
 
 export const GROUND = token('ground');
 export const DOT = token('ground-dot');
+export const PANEL = token('panel');
 export const INK = token('ink');
+export const INK_2 = token('ink-2');
 export const FAILED = token('failed');
+export const FAILED_TEXT = token('failed-text');
 export const DRY = token('dry');
 export const DRY_INK = token('dry-ink');
 export const FONT = token('font');
@@ -75,6 +78,7 @@ const DRAWN = {
   drum: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
   bucket: 'M4 6h16l-2 14H6z M4 6c0-1.5 3.6-2.5 8-2.5S20 4.5 20 6',
   boxes: 'M8 3h8v7H8z M3 13h8v7H3z M13 13h8v7h-8z',
+  step: 'M4 12h13 M11.5 6l6 6-6 6',
 };
 const BY_KIND: Record<string, keyof typeof DRAWN> = {
   database: 'drum',
@@ -91,6 +95,7 @@ const BY_KIND: Record<string, keyof typeof DRAWN> = {
   seed: 'file',
   dashboard: 'bars',
   snapshot: 'camera',
+  step: 'step',
 };
 const BY_STAGE: Record<Stage, keyof typeof DRAWN> = {
   source: 'drum',
