@@ -146,6 +146,37 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
     return out
 
 
+def changes_for_audience(
+    changes: list[dict[str, Any]], graph: Graph, clearance: str, unlabelled: str
+) -> list[dict[str, Any]]:
+    """A title can say what a table holds, so it goes when the change touches one that is withheld."""
+    above, secret, names = _withheld(graph, clearance)
+    new_hidden = SENSITIVITY[unlabelled] > SENSITIVITY[clearance]
+    out = []
+    for change in changes:
+        change = dict(change)
+        about = {t["node"] for t in change.get("touches", [])}
+        hidden = bool(about & above) or bool(change.get("adds")) and new_hidden
+        if hidden:
+            change = {k: v for k, v in change.items() if k not in ("title", "url", "number")}
+            change["restricted"] = True
+        change["touches"] = [
+            {k: v for k, v in touch.items() if k in ("node", "how", "sure") or touch["node"] not in above}
+            for touch in change.get("touches", []) if touch["node"] not in secret
+        ]  # fmt: skip
+        change["adds"] = [
+            {**new, "reads": [at for at in new["reads"] if at not in secret]}
+            for new in change.get("adds", []) if not new_hidden
+        ]  # fmt: skip
+        change["breaks"] = [b for b in change.get("breaks", []) if not {b["node"], b["from"]} & above]
+        change["reaches"] = [at for at in change.get("reaches", []) if at not in secret]
+        ids = ("id", "commit", "node", "from", "column", "columns", "reaches")
+        change = {k: v for k, v in _scrub(change, names, own=ids).items() if v not in ([], None)}
+        if any(k in change for k in ("touches", "runs", "adds")):
+            out.append(change)
+    return out
+
+
 def _visible_spans(spans: list[dict[str, Any]], above: set[str], secret: set[str]) -> list[dict[str, Any]]:
     gone, inside, out = set(), set(), []
     for span in spans:  # Parents come first, so a span also gets the rules of the one it is in.

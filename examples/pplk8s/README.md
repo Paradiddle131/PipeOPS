@@ -11,6 +11,8 @@ The runs on the canvas also show requests, queries and pods, because more was ke
 - `spans.jsonl`: pplk8s's traces, from its `make tracing-up`.
 - `pods.json` and `events.json`: `kubectl get pods -A -w --output-watch-events -o json`, and the same for `events`.
 
+- `versions/`: what dbt made of each version of the code, from `./versions.sh ~/pplk8s /tmp/pplk8s-run`. It says which columns a change touched.
+
 `collect.sh` uses them when they are in the results folder.
 If your pplk8s has no `net_sales_delivery` DAG, take the accountant and the file it reads out of `pipeops.yml`.
 

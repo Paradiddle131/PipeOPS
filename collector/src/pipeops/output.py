@@ -112,6 +112,17 @@ def write_access(folder: Path, access: dict[str, Any], platform: str, now: datet
         path.unlink(missing_ok=True)  # From an earlier collect, for others.
 
 
+def write_changes(
+    folder: Path, changes: list[dict[str, Any]] | None, platform: str, now: datetime, audience: str
+) -> None:
+    """What changed the tables, in changes.json. Without a clone (None) there is no file."""
+    path = folder / "changes.json"
+    if changes is None:
+        path.unlink(missing_ok=True)  # From an earlier collect, perhaps for others.
+    else:
+        replace(path, dump({**_head(platform, now, audience), "changes": changes}, "changes"))
+
+
 def write_value(folder: Path, found: dict[str, Any], platform: str, now: datetime, audience: str) -> Path:
     """One followed value in its own file, and in the list of them, newest first."""
     head = _head(platform, now, audience)

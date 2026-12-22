@@ -21,6 +21,9 @@ more=()
 [ -f "$out/spans.jsonl" ] && more+=(--otel "$out/spans.jsonl")
 [ -f "$out/pods.json" ] && more+=(--pods "$out/pods.json" "$out/events.json")
 
+# Kept by versions.sh, which knows the clone.
+[ -f "$out/github.json" ] && more+=(--repo "${PPLK8S:-$HOME/pplk8s}" --github "$out/github.json" --versions "$out/versions")
+
 cd "$here/../../collector"
 AIRFLOW_USERNAME=${AIRFLOW_USERNAME:-admin} AIRFLOW_PASSWORD=${AIRFLOW_PASSWORD:-admin} \
   uv run pipeops airflow http://localhost:8080 --out "$out/airflow.json"

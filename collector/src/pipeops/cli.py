@@ -11,11 +11,13 @@ from typing import Any
 
 from . import (
     airflow,
+    changes,
     columns,
     datahub,
     dbt,
     deliveries,
     domains,
+    github,
     jobs,
     kubernetes,
     labels,
@@ -32,7 +34,7 @@ from . import (
     warehouse,
 )
 from .answers import add_answers
-from .audience import above_clearance, closed, for_audience, traces_for_audience
+from .audience import above_clearance, changes_for_audience, closed, for_audience, traces_for_audience
 from .config import Config
 from .gaps import find_gaps
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
@@ -43,11 +45,13 @@ from .output import (
     keep_values,
     replace,
     write_access,
+    write_changes,
     write_columns,
     write_traces,
     write_value,
 )
 from .past import Past
+from .repo import Repo
 from .warehouse import CannotAsk
 
 
@@ -134,12 +138,21 @@ def main(argv: list[str] | None = None) -> int:
     value.add_argument("column", nargs="?", default=ROWS, help="(default: follow the row itself)")
     value.add_argument("--row", nargs="+", type=_pair, required=True, help="column=value, enough for one row")
     value.add_argument("--warehouse", help="postgresql://user@host/database (default: $PIPEOPS_WAREHOUSE)")
-    value.add_argument("--repo", type=Path, help="git clone with the dbt project, to find the code version")
     save = commands.add_parser("airflow", help="save Airflow's records of its runs, for collect --airflow")
     save.add_argument("url", help="signs in with AIRFLOW_TOKEN, or AIRFLOW_USERNAME and AIRFLOW_PASSWORD")
     save.add_argument("--days", type=int, default=7)
     save.add_argument("--out", type=Path, default=Path("airflow.json"))
     _add_log(commands.add_parser("log", help="show what was given to whom, and whether the record is whole"))
+    pulls = commands.add_parser("github", help="save pull requests and their checks, for collect --github")
+    pulls.add_argument("repository", help="owner/name. Reads GITHUB_TOKEN, needed when it is private")
+    pulls.add_argument("--most", type=int, default=200, help="pull requests to read (default: 200)")
+    pulls.add_argument("--out", type=Path, default=Path("github.json"))
+    versions = commands.add_parser("versions", help="list the versions of the dbt folder still to compile")
+    versions.add_argument("--dbt", type=Path, required=True)
+    versions.add_argument("--repo", type=Path, required=True)
+    versions.add_argument("--github", type=Path)
+    versions.add_argument("--versions", type=Path)
+    versions.add_argument("--branch")
     args = parser.parse_args(argv)
     if args.command == "airflow":
         since = datetime.now(UTC) - timedelta(days=args.days)
@@ -148,7 +161,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{args.out}: {len(saved['dag_runs'])} runs, {len(saved['task_instances'])} tasks")
         return 0
     try:
-        return {"collect": _collect, "live": _live, "value": _value, "log": _log}[args.command](args)
+        command = {
+            "collect": _collect,
+            "live": _live,
+            "value": _value,
+            "log": _log,
+            "github": _github,
+            "versions": _versions,
+        }
+        return command[args.command](args)
     except (ConfigError, FileNotFoundError, CannotAsk) as error:
         print(f"pipeops: {error}", file=sys.stderr)
         return 1
@@ -167,6 +188,7 @@ def _add_inputs(parser: argparse.ArgumentParser, file: type = Path) -> None:
     parser.add_argument("--pods", type=file, nargs="*", default=[], help="pods and events, from kubectl")
     parser.add_argument("--datahub", type=file, nargs="*", default=[], help="files `datahub ingest` wrote")
     parser.add_argument("--powerbi", type=Path, nargs="*", default=[], help="folders with .pbip projects")
+    parser.add_argument("--repo", type=Path, help="git clone with the dbt project, to say what changed it")
     parser.add_argument("--config", type=Path, help="pipeops.yml")
     parser.add_argument("--out", type=Path, default=Path("graph.json"))
     _add_log(parser)
@@ -193,6 +215,9 @@ def _add_readers(parser: argparse.ArgumentParser) -> None:
         default=[],
         help="listings from gcloud storage ls -r --json, aws or rclone lsjson -R",
     )
+    parser.add_argument("--github", type=Path, help="the file `pipeops github` saved")
+    parser.add_argument("--versions", type=Path, help="folder with a compiled manifest for each version")
+    parser.add_argument("--branch", help="what counts as landed (default: the main branch of --repo)")
 
 
 def _add_log(parser: argparse.ArgumentParser) -> None:
@@ -242,6 +267,7 @@ def _write(
     full, runs_seen, _ = _build(args, now, heard)
     hidden = above_clearance(full, args.audience)
     runs, stay = past.join(runs_seen, hidden, args.audience) if past else (runs_seen, set())
+    changed = _changes(args, full, runs_seen, past) if args.repo else None
     graph = for_audience(full, args.audience)
     domains.infer(graph)
     doc = document(graph, args.platform, now, args.audience)
@@ -254,12 +280,17 @@ def _write(
     seen = full.access | {"closed": closed(full)}
     write_access(args.out.with_suffix(""), seen, args.platform, now, args.audience)
     given = {"platform": args.platform, "audience": args.audience, "file": str(args.out)}
+    if changed is not None:
+        changed = changes_for_audience(changed, full, args.audience, Config.load(args.config).unlabelled)
+    write_changes(args.out.with_suffix(""), changed, args.platform, now, args.audience)
     if past is None or past.given != set(graph.nodes):  # Once for each set of tables, not every few seconds.
         given |= {"sha256": record.fingerprint(args.out), "tables": len(graph.nodes), "cut": len(hidden)}
         record.add(args.log, "collect", **given)
     if past:
         past.given = set(graph.nodes)
         return runs_seen
+    if changed is not None:
+        print(f"{args.out.with_suffix('')}/changes.json: {len(changed)} changes")
     by_status = ", ".join(f"{count} {state}" for state, count in sorted(doc["counts"]["by_status"].items()))
     print(f"{args.out}: {doc['counts']['nodes']} nodes, {doc['counts']['edges']} links ({by_status})")
     print(f"{args.out.with_suffix('')}/: {len(runs_shown)} runs")
@@ -267,6 +298,44 @@ def _write(
         more = f" and {len(loose) - 5} more" if len(loose) > 5 else ""
         print(f"Show more than their label says: {', '.join(loose[:5])}{more}")
     return runs_seen
+
+
+def _github(args: argparse.Namespace) -> int:
+    saved = github.fetch(args.repository, args.most)
+    args.out.write_text(json.dumps(saved))
+    print(f"{args.out}: {len(saved['pulls'])} pull requests")
+    return 0
+
+
+def _versions(args: argparse.Namespace) -> int:
+    for version, (commit, folder) in _reader(args, Graph(), set(), Config()).wanted().items():
+        print(version, commit, folder or ".")
+    return 0
+
+
+def _changes(
+    args: argparse.Namespace, full: Graph, runs_seen: list[dict[str, Any]], past: Past | None
+) -> list[dict[str, Any]]:
+    """Reading the history takes long, so `live` does it again only when the code moved."""
+    files = [p for p in (args.dbt / "manifest.json", args.github, args.versions) if p]
+    moved = (Repo(args.repo).git("show-ref"), *(p.stat().st_mtime_ns for p in files))
+    if past is None or past.history is None or past.history[0] != moved:
+        pipelines = {t["summary"]["name"] for t in runs_seen}
+        reader = _reader(args, full, pipelines, Config.load(args.config))
+        history = (moved, reader.collect(), reader.codes_of)
+        if past:
+            past.history = history
+    else:
+        history = past.history
+    found = [dict(change) for change in history[1]]
+    changes.first_runs(found, runs_seen, history[2])
+    return found
+
+
+def _reader(args: argparse.Namespace, graph: Graph, pipelines: set[str], config: Config) -> changes.Changes:
+    known = json.loads(args.github.read_text()) if args.github else {}
+    sources = changes.Sources(Repo(args.repo), known, args.versions, args.branch)
+    return changes.Changes(sources, args.dbt, graph, pipelines, config)
 
 
 def _value(args: argparse.Namespace) -> int:
