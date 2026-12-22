@@ -94,7 +94,17 @@ export interface Step extends Period {
   waits: boolean;
   status: State;
 }
-/** One run of a pipeline. */
+/** What is known about the data in a table. */
+export interface Past {
+  node: string;
+  /** Everything loaded before this moment is in it. Of its sources, the one read longest ago decides. */
+  asOf: number;
+  /** How many runs it came through. */
+  runs: number;
+  /** The first table on the way that has not read the newest data yet, and which table that is in. */
+  behind?: { node: string; name: string; by: string; newer: string; at: number };
+}
+/** One run of a pipeline, or all runs that led to what is in one table. */
 export interface Run {
   id: string;
   name: string;
@@ -105,6 +115,8 @@ export interface Run {
   cause?: SummaryFile['cause'];
   /** The day whose data it handled, when that is another day than the one it ran on. */
   dataOf?: number;
+  /** Only there when this is not one run. */
+  past?: Past;
   start: number;
   end: number;
   spans: number;
@@ -127,6 +139,8 @@ export interface Span extends Period {
   rows?: number;
   after: LinkFile[];
   log?: SpanFile['log'];
+  /** It came after the open table had read, so nothing of it is in there. */
+  later?: true;
 }
 export interface Trace {
   run: Run;
@@ -140,6 +154,8 @@ export interface Trace {
   causes: Cause[];
   /** Tables that keep old data because of it, also those outside this run. */
   held: Set<string>;
+  /** Tables that have not read the newest data yet, with the table that has it. */
+  behind: Map<string, string>;
   changes: Map<string, Change[]>;
   /** How long this pipeline usually takes, in milliseconds. Missing while too few runs are known. */
   usual?: number;

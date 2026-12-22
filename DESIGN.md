@@ -53,7 +53,7 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 ## Shapes
 - Round ends are a source, square corners a table, pointed ends a delivery.
 - Streams are 2 to 8 units, wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
-- A cross is failed, a clock late, a lock restricted, a flask a stand-in.
+- A cross is failed, a clock late or behind newer data, a lock restricted, a flask a stand-in.
 
 ## Components
 - A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting. A red ring is where a failure began.

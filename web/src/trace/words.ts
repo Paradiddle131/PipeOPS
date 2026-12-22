@@ -1,4 +1,4 @@
-import type { Cause, Change, Run, State } from './types.ts';
+import type { Cause, Change, Past, Run, State } from './types.ts';
 
 /** 0.4 s, 48 s, 12 min 5 s, 3 h 20 min. */
 export function took(ms: number): string {
@@ -48,6 +48,16 @@ export const RAN: Record<State, string> = {
   running: 'is still running',
   unknown: 'did not say how it ended',
 };
+/** Where the data in a table comes from, in one line. */
+export const origin = ({ asOf, runs }: Past) =>
+  `As of ${day(asOf)}, through ${runs === 1 ? 'one run' : `${runs} runs`}`;
+/** Newer data that has not reached the table yet. */
+export const missing = ({ node, behind }: Past) => {
+  const { name, newer, at, node: reader } = behind!;
+  return `Newer ${newer} came ${day(at)}, ${reader === node ? 'and is not in it yet' : `and ${name} has not read it yet`}`;
+};
 /** One line about a run. */
 export const about = (r: Run) =>
-  `${r.dataOf === undefined ? '' : `${when(r)}. Started `}${day(r.start)}, ${RAN[r.status]} ${r.status === 'running' ? 'for' : 'after'} ${took(r.end - r.start)}`;
+  r.past
+    ? `written ${day(r.end)}`
+    : `${r.dataOf === undefined ? '' : `${when(r)}. Started `}${day(r.start)}, ${RAN[r.status]} ${r.status === 'running' ? 'for' : 'after'} ${took(r.end - r.start)}`;

@@ -5,7 +5,7 @@ import type { Stage } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import type { Cause, Run } from './types.ts';
-import { about, clock, SURE, took, when } from './words.ts';
+import { about, clock, day, missing, origin, SURE, took, when } from './words.ts';
 import { Wall } from './Wall.tsx';
 
 interface Props {
@@ -23,6 +23,7 @@ interface Props {
   onHead: (at: number | null) => void;
   onRun: (id: string) => void;
   onCause: (cause: Cause) => void;
+  onTable: (node: string) => void;
   onAs: (as: As) => void;
   onClose: () => void;
 }
@@ -40,10 +41,25 @@ const WAYS = [
 
 /** The open run at the lower edge of the screen: a picture of it to drag through, and the runs before and after. */
 export function Strip(props: Props) {
-  const { run, causes, usual, others, as, tall, head, stageOf, onHead, onRun, onCause, onAs, onClose } =
-    props;
+  const {
+    run,
+    causes,
+    usual,
+    others,
+    as,
+    tall,
+    head,
+    stageOf,
+    onHead,
+    onRun,
+    onCause,
+    onTable,
+    onAs,
+    onClose,
+  } = props;
   const at = others.findIndex((r) => r.id === run.id);
   const [older, newer] = [others[at + 1], others[at - 1]];
+  const one = run.past ? 'version' : 'run';
   const failed = run.status === 'failed';
   const Failed = STATUS_ICON.failed;
   const length = run.end - run.start;
@@ -62,8 +78,17 @@ export function Strip(props: Props) {
   };
   return (
     <section className="strip" aria-label="Open run">
+      {run.past?.behind && (
+        <div className="why behind">
+          <Hint side="top" tip="Press to go to the table with the newer data">
+            <button onClick={() => onTable(run.past!.behind!.by)}>
+              <span>{missing(run.past)}</span>
+            </button>
+          </Hint>
+        </div>
+      )}
       {run.cause && <Why key={run.id} first={run.cause} {...{ causes, onCause }} />}
-      <Hint side="top" tip={older ? `The run before: ${about(older)}` : 'No earlier run is known'}>
+      <Hint side="top" tip={older ? `The ${one} before: ${about(older)}` : `No earlier ${one} is known`}>
         <button
           className="step"
           aria-label="Run before"
@@ -78,7 +103,7 @@ export function Strip(props: Props) {
         tip={
           <>
             <b>{run.name}</b>
-            <span>{about(run)}</span>
+            <span>{run.past ? origin(run.past) : about(run)}</span>
             {usual !== undefined && <span>Usually takes {took(usual)}</span>}
           </>
         }
@@ -91,7 +116,9 @@ export function Strip(props: Props) {
           <span>
             {head !== null
               ? clock(head)
-              : `${when(run)}, ${took(length)}${odd ? `, usually ${took(usual!)}` : ''}`}
+              : run.past
+                ? `As of ${day(run.past.asOf)}`
+                : `${when(run)}, ${took(length)}${odd ? `, usually ${took(usual!)}` : ''}`}
           </span>
         </button>
       </Hint>
@@ -115,7 +142,7 @@ export function Strip(props: Props) {
         <Wall run={run} stageOf={stageOf} head={head} />
         {head !== null && <i style={{ left: `${((head - run.start) / length) * 100}%` }} />}
       </div>
-      <Hint side="top" tip={newer ? `The run after: ${about(newer)}` : 'This is the newest run'}>
+      <Hint side="top" tip={newer ? `The ${one} after: ${about(newer)}` : `This is the newest ${one}`}>
         <button
           className="step"
           aria-label="Run after"

@@ -73,6 +73,7 @@ function curveOf(l: Link, boxes: Box[], { ports, vertical }: Picture): Curve {
 export function paint(pen: Pen, scene: Scene): void {
   const { camera, density, width, height } = scene;
   pen.setTransform(density, 0, 0, density, 0, 0);
+  pen.globalAlpha = 1;
   pen.fillStyle = look.GROUND;
   pen.fillRect(0, 0, width, height);
   dots(pen, camera, width, height);
@@ -157,8 +158,14 @@ function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
     // with a run on the map, a ribbon fills once the table before it is done, and the slow way through stands out
     const outside = !!before && !!after && (after.absent || (before.absent && from.stage !== 'source'));
     const slow = !!before && scene.run!.slow.has(from.key) && scene.run!.slow.has(to.key);
-    const fresh =
-      !before || before.absent ? l.share : before.status !== 'failed' && before.share === 1 ? 1 : 0;
+    const waits = !!after?.behind && scene.run!.behind.get(to.key) === from.key;
+    const fresh = waits
+      ? 0
+      : !before || before.absent
+        ? l.share
+        : before.status !== 'failed' && before.share === 1
+          ? 1
+          : 0;
     const width = Math.max(
       picture.ports[l.index].width * (from.stage === to.stage ? 0.6 : 1),
       1.1 / camera.zoom,
@@ -254,7 +261,9 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const text = !t.more ? t.label : t.more.keys.length ? `+${t.more.keys.length} more` : 'Show fewer';
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
   const marks =
-    Number(failed || status === 'stale' || broken) + Number(t.guarded) + Number(!!t.node?.stand_in);
+    Number(failed || status === 'stale' || broken || !!mark?.behind) +
+    Number(t.guarded) +
+    Number(!!t.node?.stand_in);
   const room = to - from - (t.more ? 0 : 29) - marks * 27;
   const lines = full ? wrap(pen, text, room) : [cut(pen, text, room)];
   const top = facts ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
@@ -268,7 +277,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     to -= 6;
   };
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
-  else if (status === 'stale') sign(CLOCK, ink);
+  else if (status === 'stale' || mark?.behind) sign(CLOCK, ink);
   if (t.guarded) sign(LOCK, ink);
   if (t.node?.stand_in) sign(FLASK, ink);
 

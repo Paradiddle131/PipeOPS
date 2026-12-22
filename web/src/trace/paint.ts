@@ -15,6 +15,8 @@ export interface OnMap {
   /** Where the trouble began, and what keeps old data because of it, also outside the run. */
   origin: ReadonlySet<string>;
   held: ReadonlySet<string>;
+  /** Tables that have not read the newest data yet, with the table that has it. */
+  behind: ReadonlyMap<string, string>;
   head: number | null;
 }
 
@@ -34,6 +36,8 @@ export interface Mark {
   share: number;
   visit?: Visit;
   origin?: boolean;
+  /** Newer data is waiting before it. */
+  behind?: boolean;
 }
 
 /** A table that was skipped on purpose has no part in the run. */
@@ -42,7 +46,7 @@ const visitOf = (run: Run, key: string) => {
   return visit?.status === 'skipped' ? undefined : visit;
 };
 
-export function markOf({ run, head, origin, held }: OnMap, t: Tile): Mark {
+export function markOf({ run, head, origin, held, behind }: OnMap, t: Tile): Mark {
   if (t.more) {
     const visits = t.more.keys.map((k) => visitOf(run, k)).filter((v) => !!v);
     const failed = visits.some((v) => v.status === 'failed' && (head === null || v.end! <= head));
@@ -66,6 +70,7 @@ export function markOf({ run, head, origin, held }: OnMap, t: Tile): Mark {
     share,
     visit,
     origin: began,
+    behind: head === null && behind.has(t.key),
   };
 }
 
@@ -143,6 +148,7 @@ export function paintTime(pen: Pen, scene: Scene) {
       scene.height * pixel,
     );
   }
+  pen.globalAlpha = 1;
   axis(pen, scene, picture);
   pen.setTransform(density, 0, 0, density, 0, 0);
 }
@@ -249,17 +255,17 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
   const [top, left] = [box.y - SLIM / 2, x(b.start)];
   const right = Math.max(x(b.end), left + LEAST);
   const ran = span.start !== undefined;
-  const inside = ran && fits(b, left, right);
+  const inside = ran && !span.later && fits(b, left, right);
   const body = new Path2D();
   if (ran) body.roundRect(left, top, right - left, SLIM, Math.min(8, (right - left) / 2.5));
   else body.roundRect(box.x - box.width / 2, top, box.width, SLIM, 8);
   pen.globalAlpha = alpha;
 
   if (scene.run?.origin.has(t.key)) ring(pen, body);
-  if (!ran) {
+  if (!ran || span.later) {
     pen.fillStyle = look.GROUND;
     pen.fill(body);
-    pen.strokeStyle = look.DRY_INK;
+    pen.strokeStyle = span.later ? hue : look.DRY_INK;
     pen.lineWidth = Math.max(1.6, pixel);
     pen.stroke(body);
   } else {
