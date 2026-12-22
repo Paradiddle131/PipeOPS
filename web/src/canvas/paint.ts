@@ -28,6 +28,8 @@ export interface Scene {
   arrival: number;
   /** A run shown on the map. */
   run: OnMap | null;
+  /** Room at the upper edge that controls take. */
+  top: number;
   /** A moment of the run someone points at, in milliseconds. */
   head: number | null;
   /** How far time is stretched while a run is laid along it. */

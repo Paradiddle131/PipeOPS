@@ -14,7 +14,7 @@ export interface Bar {
   /** Map units its name needs, and whether that goes before the bar because the run ends there. */
   name: number;
   before: boolean;
-  /** Moves the plate of something that never started, so that it stays on the picture. */
+  /** Moves the plate of something without a place in time, so that it stays on the picture. */
   shift: number;
 }
 export interface Frame {
@@ -175,15 +175,43 @@ export function timeline(
     screen.height / zoom -
     blocks.reduce(
       (sum, b) =>
-        sum +
-        (b.span ? TITLE : 0) +
-        ROW * (Number(b.tests.length > 0) + Math.min(HELD, b.held.length)) +
-        GAP +
-        8,
+        sum + (b.span ? TITLE : 0) + ROW * (Number(b.tests.length > 0) + stand(b, zoom).length) + GAP + 8,
       0,
     ) -
     rows * ROW;
   const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
+  /** Lines of tables that never started: side by side, as wide as the task or enough for a few of them. */
+  function stand({ held, span }: Block, zoom: number): [Item | string, at: number, size: number][][] {
+    if (!held.length) return [];
+    const wide = wideAt(zoom);
+    const long = ((span?.end ?? run.end) - Math.max(run.start, span?.start ?? run.start)) / length;
+    const width = Math.min(wide, Math.max(long * wide, ENOUGH)) - 2 * APART;
+    const times = opened.get(`held ${blocks.findIndex((b) => b.held === held)}`) ?? 0;
+    const most = HELD * (1 + 3 * times);
+    const lines: [Item | string, number, number][][] = [[]];
+    let at = 0;
+    const put = (what: Item | string, size: number) => {
+      if (at && at + size > width) {
+        lines.push([]);
+        at = 0;
+      }
+      lines[lines.length - 1].push([what, at, size]);
+      at += size + APART;
+    };
+    // the ones most others depend on come first
+    const order = [...held].sort((a, b) => b.tile.feeds - a.tile.feeds);
+    let shown = 0;
+    for (const item of order) {
+      const size = item.name + PAD;
+      const [next, left] = at && at + size > width ? [lines.length + 1, 0] : [lines.length, at];
+      const last = next === most && left + size + APART + FOLD > width;
+      if ((next > most || last) && shown < order.length - 1) break;
+      put(item, size);
+      shown++;
+    }
+    if (shown < order.length || times) put(`+${order.length - shown} waiting`, FOLD);
+    return lines;
+  }
   let zoom = [ROOMY, 0.6, 0.52].find((z) => room(z, total(need(z))) >= 0) ?? least;
   const wide = wideAt(zoom);
   const x = (ms: number, k: number) => ((ms - run.start) / length) * wide * k;
@@ -229,44 +257,28 @@ export function timeline(
     tiles.push({ ...foldTile(rest, cell, column, `${all}${rest.length} ${what}`), index: tiles.length });
     y += ROW;
   };
-  /** Side by side from the left of the task, or as far left of it as it takes to stay on the picture. */
-  const hold = ({ held, span }: Block, column: number) => {
-    if (!held.length) return;
+  /** Tables that never started, from the left of the task or as far left of it as keeps them on the picture. */
+  const hold = (block: Block, column: number) => {
+    const lines = stand(block, zoom);
+    if (!lines.length) return;
+    const { held, span } = block;
     const cell = `held ${column}`;
     const start = Math.max(run.start, span ? (span.start ?? turn(span)) : held[0].start);
-    const width = Math.min(wide, Math.max(x(span?.end ?? run.end, 1) - x(start, 1), ENOUGH)) - 2 * APART;
-    const most = HELD * (1 + 3 * (opened.get(cell) ?? 0));
-    let [at, line] = [0, 0];
-    const first = list.length;
-    const put = (tile: Tile, bar: Bar, size: number) => {
-      if (at && at + size > width) [at, line] = [0, line + 1];
-      list.push({ ...bar, from: start, start, end: start, shift: -at });
-      tiles.push({ ...tile, index: tiles.length, cell, column, in: [], out: [], guest: false });
-      row.push(y + line * ROW + SLIM / 2);
-      at += size + APART;
-      widest = Math.max(widest, at);
-    };
-    // the ones most others depend on come first
-    const order = [...held].sort((a, b) => b.tile.feeds - a.tile.feeds);
-    let [shown, widest] = [0, 0];
-    for (const item of order) {
-      const last = line === most - 1 && at + item.name + PAD + 160 > width;
-      if ((line >= most || last) && shown < order.length - 1) break;
-      put(item.tile, item, item.name + PAD);
-      shown++;
-    }
-    const rest = order.slice(shown);
-    if (rest.length || opened.get(cell)) {
-      const text = `+${rest.length} waiting`;
-      put(
-        foldTile(rest, cell, column, text),
-        { ...held[0], span: undefined, name: text.length * 11 + 24 },
-        FOLD,
-      );
-    }
+    const widest = Math.max(...lines.map((l) => l[l.length - 1][1] + l[l.length - 1][2]));
     const over = Math.max(-APART, x(start, 1) + widest - wide);
-    for (const bar of list.slice(first)) bar.shift += over;
-    y += (line + 1) * ROW;
+    const shown = new Set(lines.flat().map(([what]) => what));
+    for (const line of lines) {
+      for (const [what, at, size] of line) {
+        const fold = typeof what === 'string';
+        const rest = held.filter((i) => !shown.has(i));
+        const bar = { ...(fold ? held[0] : what), from: start, start, end: start, shift: over - at };
+        list.push(fold ? { ...bar, span: undefined, name: size } : bar);
+        const tile = fold ? foldTile(rest, cell, column, what) : what.tile;
+        tiles.push({ ...tile, index: tiles.length, cell, column, in: [], out: [], guest: false });
+        row.push(y + SLIM / 2);
+      }
+      y += ROW;
+    }
   };
   blocks.forEach((b, column) => {
     const top = y;

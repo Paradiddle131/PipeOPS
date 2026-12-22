@@ -70,6 +70,10 @@ export function slotsFor(domains: number, { width, height }: Screen): number {
     : clamp(Math.floor((high / domains - 20) / row), 4, 8);
 }
 
+/** How many plates fit below each other while every name can still be read. */
+export const rowsFor = ({ height }: Screen) =>
+  Math.max(2, Math.floor((height * (NAME / READABLE) - 40) / (SLIM + 8)));
+
 /** Lays tracks of different sizes one after the other and gives the start of each. */
 function tracks(sizes: number[], gap: number): number[] {
   let next = 0;

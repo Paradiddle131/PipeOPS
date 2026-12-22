@@ -4,18 +4,18 @@ import { fileURLToPath } from 'node:url'
 
 const port = 4174
 const web = new URL('../web/', import.meta.url)
-/** Where a painted tile is on screen. */
+/** Where a painted tile is on screen, in the lower half when there are two. */
 const spot = (page, status) => page.evaluate((status) => {
-  const { view, boxes, camera } = window.lineage.scene
+  const [stage, { view, boxes, camera }] = [...window.lineage.panes].at(-1), rect = stage.getBoundingClientRect()
   const { x, y } = boxes[view.tiles.find((t) => t.status === status && !t.more).index]
-  return [x * camera.zoom + camera.x, y * camera.zoom + camera.y]
+  return [x * camera.zoom + camera.x + rect.left, y * camera.zoom + camera.y + rect.top]
 }, status)
 
 /** The newest run in which something failed. */
 const failedRun = async (page, time = '') => {
   const id = await page.evaluate(async () => (await (await fetch('graphs/made-up-700/traces.json')).json()).traces.find((t) => t.status === 'failed').id)
   await page.evaluate((hash) => { location.hash = hash }, `graph=made-up-700&run=${id}${time}`)
-  await page.waitForFunction((kind) => window.lineage.scene.run && window.lineage.scene.view.kind === kind, time ? 'time' : 'lanes')
+  await page.waitForFunction((kind) => [...window.lineage.panes.values()].some((s) => s.run && s.view.kind === kind), time ? 'time' : 'lanes')
 }
 
 export default {
@@ -27,12 +27,14 @@ export default {
   },
   ready: (page) => page.waitForFunction(() => window.lineage),
   painted() {
-    const { view, boxes, camera } = window.lineage.scene, rect = document.querySelector('.stage').getBoundingClientRect()
-    const scene = boxes.map((b, i) => {
-      const x = b.x * camera.zoom + camera.x + rect.left, y = b.y * camera.zoom + camera.y + rect.top, wide = (b.width * camera.zoom) / 2, high = (b.height * camera.zoom) / 2
-      return { name: view.tiles[i].name, left: x - wide, right: x + wide, top: y - high, bottom: y + high }
+    const scene = [...window.lineage.panes].flatMap(([stage, { view, boxes, camera }]) => {
+      const rect = stage.getBoundingClientRect()
+      return boxes.map((b, i) => {
+        const x = b.x * camera.zoom + camera.x + rect.left, y = b.y * camera.zoom + camera.y + rect.top, wide = (b.width * camera.zoom) / 2, high = (b.height * camera.zoom) / 2
+        return { name: view.tiles[i].name, left: x - wide, right: x + wide, top: y - high, bottom: y + high }
+      })
     })
-    return { scene, painted: window.painted }
+    return { scene, painted: [...document.querySelectorAll('.stage canvas')].flatMap((c) => window.painted.get(c) ?? []) }
   },
   settle: 700,
   sizes: [[390, 780], [768, 1024], [1440, 860], [2560, 1300]],
@@ -51,6 +53,8 @@ export default {
     runs: { path: '#graph=made-up-700&runs=1' },
     'run-on-map': { path: '#graph=made-up-700', act: (page) => failedRun(page) },
     'run-along-time': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&time=1') },
+    'run-both-ways': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&both=1') },
+    'both-hover': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&both=1'); await page.waitForTimeout(500); await page.mouse.move(...await spot(page, 'failed')) } },
     'bar-hover': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&time=1'); await page.waitForTimeout(500); await page.mouse.move(...await spot(page, 'failed')) } },
     'bar-chosen': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&time=1'); await page.waitForTimeout(500); await page.mouse.click(...await spot(page, 'failed')) } },
   },

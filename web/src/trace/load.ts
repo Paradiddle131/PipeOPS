@@ -1,4 +1,4 @@
-import type { ListFile, Run, Span, SpanFile, SummaryFile, Trace, TraceFile } from './types.ts';
+import type { Change, ListFile, Run, Span, SpanFile, SummaryFile, Trace, TraceFile } from './types.ts';
 
 const ms = (at?: string) => (at ? Date.parse(at) : undefined);
 
@@ -55,43 +55,21 @@ export function readTrace(file: TraceFile): Trace {
     else root ??= span;
     for (const node of span.checks) tests.set(node, [...(tests.get(node) ?? []), span]);
   }
-  const trace = { run: toRun(file.summary, made), root: root!, byId, tests };
-  return { ...trace, slow: slowPath(trace) };
-}
-
-/** Back from the last thing that finished, each time to what it waited for the longest. */
-function slowPath({ root, byId }: Pick<Trace, 'root' | 'byId'>): Set<string> {
-  const path = new Set<string>();
-  const last = (list: Span[]) =>
-    list.reduce<Span | undefined>((a, b) => (b.end && (!a || b.end > a.end!) ? b : a), undefined);
-  let at = last(root.children);
-  while (at && !path.has(at.id)) {
-    path.add(at.id);
-    // what counts inside a task is the part of it that finished last
-    const inside: Span | undefined = last(
-      at.children.filter((c) => c.kind !== 'operation' && !path.has(c.id)),
-    );
-    const { start = 0 } = at;
-    const before = last(
-      at.after
-        .flatMap((l) => (!l.trace && l.span && byId.get(l.span)) || [])
-        .filter((s) => s.end! <= start + 50),
-    );
-    at = inside ?? before ?? climb(at, path, byId, last);
-  }
-  return path;
-}
-
-/** Nothing inside the task came before this, so go on with what the task itself waited for. */
-function climb(
-  from: Span,
-  path: Set<string>,
-  byId: Map<string, Span>,
-  last: (list: Span[]) => Span | undefined,
-): Span | undefined {
-  for (let up = from.parent; up; up = up.parent) {
-    const before = last(up.after.flatMap((l) => (!l.trace && l.span && byId.get(l.span)) || []));
-    if (before && !path.has(before.id)) return before;
-  }
-  return undefined;
+  const { usual_s, causes = [], held_up = [], slow_path = [], changes = [] } = file.analysis ?? {};
+  const slow = new Set<string>();
+  for (const { span, trace } of slow_path)
+    if (!trace) for (let up = byId.get(span); up; up = up.parent) slow.add(up.id);
+  const changed = new Map<string, Change[]>();
+  for (const c of changes) if (!c.trace) changed.set(c.span, [...(changed.get(c.span) ?? []), c]);
+  return {
+    run: toRun(file.summary, made),
+    root: root!,
+    byId,
+    tests,
+    slow,
+    causes,
+    held: new Set(held_up),
+    changes: changed,
+    usual: usual_s && usual_s * 1000,
+  };
 }

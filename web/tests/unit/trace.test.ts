@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import type { Box } from '../../src/canvas/layout.ts';
+import { runView } from '../../src/graph/views.ts';
 import { readRuns, readTrace } from '../../src/trace/load.ts';
 import { stack, timeline, walkAlong } from '../../src/trace/timeline.ts';
 import type { ListFile, SpanFile, TraceFile } from '../../src/trace/types.ts';
@@ -15,7 +16,11 @@ const open = (id: string, run: string) => readTrace(read<TraceFile>(`${id}/trace
 
 const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 2, 0, second)).toISOString();
 /** A run of one task from `name from to` lines, all of them writing a table of that name. */
-function trace(lines: string[], more: Record<string, Partial<SpanFile>> = {}) {
+function trace(
+  lines: string[],
+  more: Record<string, Partial<SpanFile>> = {},
+  analysis?: TraceFile['analysis'],
+) {
   const spans = lines.map((line): SpanFile => {
     const [name, from, to] = line.split(' ');
     const time = from ? { start: at(Number(from)), end: to && at(Number(to)) } : {};
@@ -46,6 +51,7 @@ function trace(lines: string[], more: Record<string, Partial<SpanFile>> = {}) {
       { id: 'task', parent: 'root', name: 'dbt_build', kind: 'task', ...whole },
       ...spans,
     ],
+    analysis,
   });
 }
 const tables = (...ids: string[]) =>
@@ -115,13 +121,24 @@ test('what still runs ends when the file was made', () => {
   expect(run.byId.get('orders')!.end).toBe(Date.parse(at(60)));
 });
 
-test('the slow path skips what nobody waited for', () => {
-  const after = (span: string) => ({ after: [{ span, why: 'data' as const }] });
-  const run = trace(['raw 0 20', 'quick 0 5', 'sales 21 50', 'other 6 30'], {
-    sales: after('raw'),
-    other: after('quick'),
-  });
-  expect([...run.slow].sort()).toEqual(['raw', 'sales', 'task']);
+test('a task on the slow path of its table is on it too', () => {
+  const run = trace(['raw 0 20', 'quick 0 5'], {}, { slow_path: [{ span: 'raw' }] });
+  expect([...run.slow].sort()).toEqual(['raw', 'root', 'task']);
+});
+
+test('the map of a run holds its tables, their sources, and first what the other half shows', () => {
+  const all = example('made-up-700');
+  const { visits } = runsOf('made-up-700')[0];
+  const last = all.tiles.filter((t) => t.stage === 'mart' && visits.has(t.key)).at(-1)!;
+  const room = { slots: 4, opened: NONE };
+  const holds = (ahead?: Set<string>) =>
+    runView(all, visits, { ...room, ahead })
+      .tiles.filter((t) => !t.more)
+      .map((t) => t.key);
+  const stage = (key: string) => all.tiles[all.byKey.get(key)!].stage;
+  for (const key of holds()) expect(visits.has(key) || stage(key) === 'source').toBe(true);
+  expect(holds()).not.toContain(last.key);
+  expect(holds(new Set([last.key]))).toContain(last.key);
 });
 
 test('arrow keys walk along what waited for what, and between rows', () => {

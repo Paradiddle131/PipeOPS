@@ -95,7 +95,12 @@ export function paintTime(pen: Pen, scene: Scene) {
   }
   if (scene.head !== null) {
     pen.fillStyle = look.INK;
-    pen.fillRect(x(scene.head) - pixel, (AXIS - camera.y) * pixel, 2 * pixel, scene.height * pixel);
+    pen.fillRect(
+      x(scene.head) - pixel,
+      (scene.top - AXIS - camera.y) * pixel,
+      2 * pixel,
+      scene.height * pixel,
+    );
   }
   axis(pen, scene, picture);
   pen.setTransform(density, 0, 0, density, 0, 0);
@@ -297,14 +302,14 @@ function fold(pen: Pen, scene: Scene, { trace, bars }: TimePicture, t: Tile, box
   pen.fillText(text, from, box.y + 1.5);
 }
 
-/** Where the axis sits on the screen, under the controls. */
-export const AXIS = 82;
+/** The axis sits this far above the first row. */
+const AXIS = 18;
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400];
 const time = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', options);
 const MINUTES = time({ hour: '2-digit', minute: '2-digit' });
 const SECONDS = time({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-function axis(pen: Pen, { camera, width, stretch }: Scene, { from, x, trace }: TimePicture) {
+function axis(pen: Pen, { camera, width, stretch, top: room }: Scene, { from, x, trace }: TimePicture) {
   const pixel = 1 / camera.zoom;
   const perSecond = (x(from + 1000, 1) - x(from, 1)) * stretch * camera.zoom;
   const step = (STEPS.find((s) => s * perSecond > 76) ?? 86400) * 1000;
@@ -312,8 +317,9 @@ function axis(pen: Pen, { camera, width, stretch }: Scene, { from, x, trace }: T
   const format = step < 60_000 ? SECONDS : MINUTES;
   // bars slide under the axis when a tall run is dragged up
   const top = -camera.y * pixel;
+  const base = top + (room - AXIS) * pixel;
   pen.fillStyle = look.GROUND;
-  pen.fillRect(-camera.x * pixel, top, width * pixel, (AXIS + 4) * pixel);
+  pen.fillRect(-camera.x * pixel, top, width * pixel, base - top + 4 * pixel);
   pen.font = `500 ${12.5 * pixel}px ${look.FONT}`;
   pen.textAlign = 'center';
   pen.textBaseline = 'alphabetic';
@@ -321,7 +327,7 @@ function axis(pen: Pen, { camera, width, stretch }: Scene, { from, x, trace }: T
   for (let ms = Math.ceil(from / step) * step; ms <= trace.run.end; ms += step) {
     const on = place(ms);
     if (on < 28 || on > width - 28) continue;
-    pen.fillText(format.format(ms), (on - camera.x) * pixel, top + (AXIS - 6) * pixel);
-    pen.fillRect((on - camera.x) * pixel - pixel / 2, top + AXIS * pixel, pixel, 4 * pixel);
+    pen.fillText(format.format(ms), (on - camera.x) * pixel, base - 6 * pixel);
+    pen.fillRect((on - camera.x) * pixel - pixel / 2, base, pixel, 4 * pixel);
   }
 }

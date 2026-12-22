@@ -4,10 +4,26 @@ const MINUTE = 60 * SECOND;
 const DAY = 24 * 60 * MINUTE;
 const TASKS = { extract: ['raw'], dbt_build: ['staging', 'intermediate', 'mart'], deliver: ['output'] };
 const KIND = { raw: 'load', output: 'delivery' };
+/** What the tool says, and what a collector makes of it. */
 const REASONS = [
-  'Division by zero in column margin',
-  'Connection reset by the server after 30 s',
-  'Query used more than its 4 GB of memory',
+  {
+    quote: 'Division by zero in column margin',
+    kind: 'data',
+    sure: 'likely',
+    text: (name, from) => `${from ?? name} has rows where margin is 0`,
+  },
+  {
+    quote: 'Connection reset by the server after 30 s',
+    kind: 'unreachable',
+    sure: 'known',
+    text: (name) => `${name} could not be written: the server did not answer`,
+  },
+  {
+    quote: 'Query used more than its 4 GB of memory',
+    kind: 'killed',
+    sure: 'known',
+    text: (name) => `${name} ran out of memory`,
+  },
 ];
 
 function randomFrom(text) {
@@ -41,16 +57,35 @@ export function makeTraces(graph) {
       const start = now - 55 * MINUTE - back * DAY + p * 6 * MINUTE + random() * MINUTE;
       return {
         ...head,
-        ...simulate({ name, nodes, graph, start, random, usual: randomFrom(name), newest: !back }),
+        ...simulate({
+          name,
+          nodes,
+          graph,
+          start,
+          random,
+          usual: randomFrom(name),
+          odd: randomFrom(`odd ${name} ${back}`),
+          newest: !back,
+        }),
       };
     }),
   );
+  for (const { summary, analysis } of traces) {
+    const seconds = traces
+      .filter((t) => t.summary.name === summary.name && t.summary.start < summary.start)
+      .map((t) => (Date.parse(t.summary.end) - Date.parse(t.summary.start)) / SECOND)
+      .sort((a, b) => a - b);
+    if (seconds.length < 3) analysis.changes = [];
+    else Object.assign(analysis, { usual_s: seconds[seconds.length >> 1], past_runs: seconds.length });
+  }
   const list = traces.map((t) => t.summary).sort((a, b) => b.start.localeCompare(a.start));
   return { list: { ...head, traces: list }, traces };
 }
 
-function simulate({ name, nodes, graph, start, random, usual, newest }) {
+function simulate({ name, nodes, graph, start, random, usual, odd, newest }) {
   const spans = [];
+  const [causes, changes] = [[], []];
+  const because = new Map(); // what each span had to wait for the longest
   const add = (parent, name, kind, more) => {
     const step = parent ? `${parent.step}/${name}` : name;
     const span = {
@@ -78,10 +113,12 @@ function simulate({ name, nodes, graph, start, random, usual, newest }) {
     const began = now + (3 + random() * 9) * SECOND;
     const top = add(root, task, 'task', { tool: 'airflow', queued_at: now, start: began });
     if (previous) top.after = [{ span: previous.id, why: 'order' }];
+    because.set(top, last(spans.filter((s) => because.has(s) && s.kind !== 'task')));
     const pod = began + (5 + random() * 12) * SECOND;
     add(top, 'start container', 'pod', { tool: 'kubernetes', start: began, end: pod });
     const count = own.size > 200 ? 16 : own.size > 60 ? 8 : 4;
     const threads = Array(count).fill(pod);
+    const busy = Array(count);
     while (own.size) {
       // the table that can start first goes to the thread that is free first
       let next = null;
@@ -109,7 +146,9 @@ function simulate({ name, nodes, graph, start, random, usual, newest }) {
       const slot = threads.indexOf(Math.min(...threads));
       const from = Math.max(ready, threads[slot]) + 80;
       const heavy = 0.4 + usual() * 0.9 + (usual() < 0.08 ? 5 : 0);
-      const took = (node.history?.at(-1)?.duration_s ?? 8) * heavy * (0.85 + random() * 0.3) * SECOND;
+      const slower = odd() < 3 / nodes.length ? 2.5 + odd() * 2 : 1;
+      const normal = (node.history?.at(-1)?.duration_s ?? 8) * heavy * (0.85 + random() * 0.3) * SECOND;
+      const took = normal * slower;
       const fails = newest ? node.status === 'failed' : random() < 0.0015;
       const again = fails || random() < 0.02;
       const reason = again && REASONS[Math.floor(random() * REASONS.length)];
@@ -119,12 +158,17 @@ function simulate({ name, nodes, graph, start, random, usual, newest }) {
         queued_at: ready,
         start: from,
       });
+      const latest = before.reduce((a, b) => (!a || b.end > a.end ? b : a), undefined);
+      because.set(span, threads[slot] > ready ? busy[slot] : latest);
+      busy[slot] = span;
+      if (slower > 1)
+        changes.push({ span: span.id, what: 'slower', usual: normal / SECOND, now: took / SECOND });
       let at = from;
       if (again) {
         const cut = at + took * 0.6;
         const first = add(span, 'attempt 1', 'attempt', {
           status: 'failed',
-          status_reason: reason,
+          status_reason: reason.quote,
           start: at,
           end: cut,
         });
@@ -140,8 +184,13 @@ function simulate({ name, nodes, graph, start, random, usual, newest }) {
         });
       }
       span.end = at + took;
-      if (fails) Object.assign(span, { status: 'failed', status_reason: reason });
-      else if (node.rows) span.rows = node.rows;
+      if (fails) {
+        Object.assign(span, { status: 'failed', status_reason: reason.quote });
+        const { quote, kind, sure, text } = reason;
+        const from = kind === 'data' ? before[0] : undefined;
+        const began = from?.writes[0] ?? node.id;
+        causes.push({ span: span.id, node: began, kind, sure, text: text(node.name, from?.name), quote });
+      } else if (node.rows) span.rows = node.rows;
       by.set(node.id, span);
       at = span.end;
       for (let i = 0; i < (node.tests_run ?? 0) && !fails; i++) {
@@ -164,9 +213,13 @@ function simulate({ name, nodes, graph, start, random, usual, newest }) {
     previous = top;
   }
   root.end = now;
+  const slow = [];
+  for (let at = last([...because.keys()].filter((s) => s.kind !== 'task')); at; at = because.get(at)) {
+    slow.unshift({ span: at.id, start: at.start, end: at.end });
+    if (!because.get(at)) at = spans.find((s) => s.id === at.parent) ?? at;
+  }
   if (spans.some((s) => s.status === 'failed' && s.kind === 'task')) root.status = 'failed';
-  for (const s of spans)
-    for (const key of ['queued_at', 'start', 'end']) if (s[key]) s[key] = new Date(s[key]).toISOString();
+  for (const s of spans) for (const key of ['queued_at', 'start', 'end']) if (s[key]) s[key] = iso(s[key]);
   const tables = [...by].map(([node, { id, status, start, end, rows }]) => ({
     node,
     span: id,
@@ -186,5 +239,14 @@ function simulate({ name, nodes, graph, start, random, usual, newest }) {
     failed: spans.filter((s) => s.status === 'failed').length,
     tables,
   };
-  return { summary, spans };
+  const held = new Set(causes.map((c) => spans.find((s) => s.id === c.span).writes[0]));
+  for (const id of held) for (const e of graph.edges) if (e.from === id) held.add(e.to);
+  const analysis = {
+    changes,
+    slow_path: slow.map((p) => ({ span: p.span, start: iso(p.start), end: iso(p.end) })),
+    ...(causes.length && { causes, held_up: [...held].slice(causes.length) }),
+  };
+  return { summary, spans, analysis };
 }
+const iso = (at) => (typeof at === 'number' ? new Date(at).toISOString() : at);
+const last = (list) => list.reduce((a, b) => (b.end > (a?.end ?? 0) ? b : a), undefined);

@@ -32,23 +32,23 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 
 ## Overview
 "Holds for any look" stays. The rest may be replaced.
-`npm run tokens` in `design/` turns the tokens into CSS. Outlines and stage names are in `web/src/design/shapes.ts`.
+`npm run tokens` in `design/` turns the tokens into CSS. Outlines are in `web/src/design/shapes.ts`.
 
 ## Holds for any look
 - The graph fills the screen, on a phone too. No page header, no list, no text panel before a tap.
 - Nothing glows or moves on its own. Motion only answers a tap, a hover or a zoom.
-- Hovering or focusing anything pressable shows one more line about it. A tap does the same on a phone.
+- Hovering anything pressable shows one more line about it. On a phone a tap does.
 - Show state with shape, fill or width before adding a word, and never with colour alone.
 - Every table on screen carries its name, at least 11px high. A long one is cut in the middle, full on hover.
 - Too far to read, a group is one block with its count.
 - Wide screens flow left to right, tall ones down. A long group ends in a "+12" tile that opens the rest.
-- Say failed, waiting on a failure, late, not known. Not known never looks healthy.
+- Say failed, waiting, late, not known. Not known never looks healthy.
 - A new fact goes on an existing mark first.
 
 ## Colors
 - Stage: source blue, raw slate, bronze, silver, gold, delivered green. A new category gets an icon or a place, not a colour.
 - Red is the thing that failed, never what waits on it.
-- No colour means no fresh data arrived: an outlined tile, a hollow ribbon. A dashed outline is not known.
+- No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline is not known.
 
 ## Shapes
 - Round ends are a source, square corners a table, pointed ends a delivery.
@@ -57,4 +57,5 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 
 ## Components
 - A run keeps its colours: a notch says when, its bar's length how long.
-- Thick streams decided how long it took. Zooming stretches time, not names.
+- Thick streams decided how long it took. Zooming stretches time only.
+- Above its time, the map holds only its tables.

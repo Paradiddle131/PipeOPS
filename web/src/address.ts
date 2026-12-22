@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 /** What is on screen, kept in the address, so any view can be shared and the browser's back button works. */
+export type As = 'map' | 'time' | 'both';
+
 export interface Place {
   graph: string;
   domain: string | null;
@@ -8,9 +10,9 @@ export interface Place {
   follow: boolean;
   before: number;
   after: number;
-  /** The open run, and whether it is laid along time instead of shown on the map. */
+  /** The open run, and how it is shown: on the map, along time, or both, one above the other. */
   run: string | null;
-  along: boolean;
+  as: As;
   /** All runs at a glance. */
   runs: boolean;
 }
@@ -26,7 +28,7 @@ function read(): Place {
     before: steps('before'),
     after: steps('after'),
     run: q.get('run'),
-    along: q.has('time') && q.has('run'),
+    as: !q.has('run') ? 'map' : q.has('both') ? 'both' : q.has('time') ? 'time' : 'map',
     runs: q.has('runs'),
   };
 }
@@ -42,7 +44,7 @@ function write(p: Place): string {
     q.set('after', String(p.after));
   }
   if (p.run) q.set('run', p.run);
-  if (p.run && p.along) q.set('time', '1');
+  if (p.run && p.as !== 'map') q.set(p.as, '1');
   if (p.runs) q.set('runs', '1');
   return `#${q}`;
 }
@@ -67,7 +69,7 @@ export function usePlace() {
     if (depth() > 0) return history.back();
     const now = read();
     if (now.runs) go({ runs: false });
-    else if (now.along) go({ along: false });
+    else if (now.as !== 'map') go({ as: 'map' });
     else if (now.run) go({ run: null });
     else go(now.follow ? { follow: false } : { domain: null, table: null });
   }, [go]);

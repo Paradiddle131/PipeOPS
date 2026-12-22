@@ -92,7 +92,7 @@ test('a press on the name of a task fills the screen with it, and Escape goes ba
   const name = await page.evaluate(() => {
     const { picture, camera } = window.lineage!.scene;
     const { frames, x } = picture as import('../../src/trace/timeline.ts').TimePicture;
-    const f = frames.find((f) => f.span?.name === 'dbt_build')!;
+    const f = frames.find((f) => f.span?.name === 'extract')!;
     return [x(f.span!.start!, 1) * camera.zoom + camera.x + 20, (f.y + 20) * camera.zoom + camera.y];
   });
   await page.mouse.move(name[0], name[1]);
@@ -146,6 +146,70 @@ test('all runs at a glance, and into one of them', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Run after' })).toHaveAttribute('aria-disabled', 'false');
 });
 
+test.describe('map and time together', () => {
+  const at = (page: Page, half: number, key: string) =>
+    page.evaluate(
+      ([half, key]) => {
+        const [pane, { view, boxes, camera }] = [...window.lineage!.panes][half as number];
+        const { left, top } = pane.getBoundingClientRect();
+        const b = boxes[view.byKey.get(key as string)!];
+        return [b.x * camera.zoom + camera.x + left, b.y * camera.zoom + camera.y + top];
+      },
+      [half, key],
+    );
+  const halves = (page: Page) =>
+    page.evaluate(() =>
+      [...window.lineage!.panes.values()].map(({ view, hovered, selected, height }) => {
+        const name = (i: number | null) => (i === null ? null : view.tiles[i].key);
+        return { kind: view.kind, height, hovered: name(hovered), selected: name(selected) };
+      }),
+    );
+
+  test('pointing at a table finds it in the other half', async ({ page }) => {
+    await openRun(page, 'made-up-130');
+    await page.getByRole('button', { name: 'Both', exact: true }).click();
+    await expect.poll(() => halves(page)).toMatchObject([{ kind: 'tables' }, { kind: 'time' }]);
+    await page.waitForTimeout(400);
+    const { key } = await spot(page);
+    for (const half of [0, 1]) {
+      const [x, y] = await at(page, half, key);
+      await page.mouse.move(x, y);
+      await expect.poll(() => halves(page)).toMatchObject([{ hovered: key }, { hovered: key }]);
+      await expect(page.locator('.tie path')).toHaveAttribute('d', /^M/);
+      await expect(page.locator('.tip')).toHaveCount(1);
+      await page.mouse.move(700, 60);
+    }
+    const [x, y] = await at(page, 0, key);
+    await page.mouse.click(x, y);
+    await expect.poll(() => halves(page)).toMatchObject([{ selected: key }, { selected: key }]);
+  });
+
+  test('the divider gives one half more room, and the map comes back where it was', async ({ page }) => {
+    const id = await openRun(page, 'made-up-130');
+    await open(page, `#graph=made-up-130&run=${id}`);
+    await page.mouse.move(700, 400);
+    await page.mouse.wheel(0, -300);
+    await settle(page);
+    const before = await look(page);
+    await page.getByRole('button', { name: 'Both', exact: true }).click();
+    await expect.poll(async () => (await halves(page)).length).toBe(2);
+    const [{ height }] = await halves(page);
+    const divider = page.getByRole('separator', { name: 'Room for the map' });
+    const { x, y, width } = (await divider.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + 5);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, y - 45, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await halves(page))[0].height).toBeCloseTo(height - 50, -1);
+    await divider.press('ArrowDown');
+    await expect.poll(async () => (await halves(page))[0].height).toBeGreaterThan(height - 40);
+    await page.getByRole('button', { name: 'Map', exact: true }).click();
+    await expect.poll(async () => (await halves(page)).length).toBe(1);
+    await settle(page);
+    expect(await look(page)).toMatchObject({ x: before.x, y: before.y, zoom: before.zoom });
+  });
+});
+
 test('a platform without runs has no way in', async ({ page }) => {
   await open(page, '#graph=corner-shop');
   await expect(page.getByRole('button', { name: 'Runs', exact: true })).toHaveCount(0);
@@ -167,5 +231,6 @@ test.describe('on a phone', () => {
     await settle(page);
     const card = (await page.locator('.card').boundingBox())!;
     expect((await spot(page, key)).y).toBeLessThan(card.y);
+    await expect(page.getByRole('button', { name: 'Both', exact: true })).toHaveCount(0);
   });
 });

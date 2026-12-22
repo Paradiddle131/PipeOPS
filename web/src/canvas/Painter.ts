@@ -24,7 +24,7 @@ export interface Inset {
 /** What the browser tests read, because painted tiles are not in the page. */
 declare global {
   interface Window {
-    lineage?: { scene: Scene };
+    lineage?: { scene: Scene; panes: Map<HTMLElement, Scene> };
   }
 }
 
@@ -33,6 +33,10 @@ const TURN = 320;
 /** Time can be stretched this far. */
 const MOST = 400;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** The tile that shows a table, or stands for it. */
+export const indexOf = (view: View, key: string): number | undefined =>
+  view.byKey.get(key) ?? view.tiles.find((t) => t.more?.keys.includes(key))?.index;
 
 /** Owns the camera and the frame loop, outside React so that nothing renders while you pan. */
 export class Painter {
@@ -73,6 +77,7 @@ export class Painter {
   stop() {
     cancelAnimationFrame(this.frameId);
     select(this.stage).on('.zoom', null);
+    window.lineage?.panes.delete(this.stage);
   }
 
   /** Calls back whenever something on screen moved, and once right away. */
@@ -145,10 +150,12 @@ export class Painter {
       arrival: 1,
       run: null,
       head: null,
+      top: inset.top,
       stretch,
       stageOf: old?.stageOf ?? (() => undefined),
     };
-    window.lineage = { scene: this.scene };
+    const { panes = new Map() } = window.lineage ?? {};
+    window.lineage = { scene: this.scene, panes: panes.set(this.stage, this.scene) };
     if (time) this.hold(camera, stretch);
     else if (steady || other) this.fly(camera, 0);
     this.dirty = true;
@@ -340,6 +347,17 @@ export class Painter {
       x > at(span.start, stretch) &&
       x < at(span.end!, stretch);
     return frames.find(inside) ?? null;
+  }
+
+  get area() {
+    return this.stage.getBoundingClientRect();
+  }
+
+  /** Where a table is in this stage, or the tile it is folded into. */
+  find(key: string | null): Box | null {
+    const { view, boxes } = this.scene ?? {};
+    const index = key === null || !view ? undefined : indexOf(view, key);
+    return index === undefined ? null : this.placeOf(boxes![index]);
   }
 
   boxOf(index: number): Box {
