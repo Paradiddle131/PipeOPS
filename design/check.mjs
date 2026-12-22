@@ -32,7 +32,7 @@ function listen() {
   }
 }
 const picture = (page) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} canvas`)].map((c) => c.toDataURL()).join(), config.parts.canvas)
-const cases = config.sizes.flatMap(([w, h]) => Object.keys(config.states).map((state) => ({ w, h, state })))
+const cases = [...config.sizes, config.low].flatMap(([w, h]) => Object.keys(config.states).filter((state) => h !== config.low[1] || config.states[state].low).map((state) => ({ w, h, state })))
 
 const server = config.serve ? await config.serve() : null
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {})
