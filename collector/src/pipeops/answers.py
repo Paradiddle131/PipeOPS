@@ -3,12 +3,15 @@
 It works on what the audience may see, so nothing it says can give away more than that.
 """
 
+from collections import defaultdict
+from datetime import datetime
 from statistics import median
 from typing import Any
 
-from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root
+from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root, tries
 from .graph import Graph, iso
-from .replay import Part, Step
+from .late import Late, find_late
+from .replay import NEVER, Part, Step
 
 SMALL = 0.03  # Parts of the slow path below this share of the run are folded together.
 MOST_PARTS = 12
@@ -35,13 +38,14 @@ TESTS = {  # What dbt's own tests say, by the start of their names, when the col
 }
 
 
-def add_answers(traces: list[dict[str, Any]], graph: Graph) -> None:
-    """Put `analysis` in every run."""
+def add_answers(traces: list[dict[str, Any]], graph: Graph, now: datetime) -> list[dict[str, Any]]:
+    """Put `analysis` in every run. Returns what will probably arrive late."""
     analysis = Analysis(traces, graph)
     for trace in traces:
         run = analysis.night.roots[trace["summary"]["id"]]
         if answers := _answers(analysis, run):
             trace["analysis"] = answers
+    return [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())]
 
 
 def _answers(analysis: Analysis, run: Step) -> dict[str, Any]:
@@ -55,7 +59,9 @@ def _answers(analysis: Analysis, run: Step) -> dict[str, Any]:
         held = dict.fromkeys(at for c in causes for at in analysis.held_up(c))
         out["held_up"] = list(held)
     if run.seconds:
-        out["slow_path"] = [_part(run, *p) for p in folded(analysis.night.slow_path(run))]
+        path = analysis.night.slow_path(run)
+        out["spent"] = spent(path)
+        out["slow_path"] = [_part(run, *p) for p in folded(path)]
         out["changes"] = [_change(run, c) for c in analysis.changes(run)[:MOST_CHANGES]]
     return {k: v for k, v in out.items() if v not in ([], None)}
 
@@ -102,6 +108,38 @@ def sentence(graph: Graph, cause: Cause) -> str:
         column=cause.column,
         missing=cause.missing or "A column",
     )
+
+
+def spent(path: list[Part]) -> list[dict[str, Any]]:
+    """What the time of a run went to, the most first. Together it is the length of the run."""
+    seconds: dict[str, float] = defaultdict(float)
+    for part in path:
+        seconds[use(part)] += part.end - part.start
+    most_first = sorted(seconds.items(), key=lambda x: -x[1])
+    return [{"what": what, "seconds": round(s, 2)} for what, s in most_first if s >= 0.005]
+
+
+def use(part: Part) -> str:
+    """What a stretch of the slow path went to, from the span it belongs to and what that is part of."""
+    outer = around(part.step)
+    kinds = {s.span["kind"] for s in outer}
+    if any(t[0].start <= part.start < (t[-1].start or 0) for s in outer if len(t := tries(s)) > 1):
+        return "retry"
+    if part.why == "queue":
+        return "queue"
+    if part.step.span["kind"] == "wait":
+        return "start" if kinds & {"pod", "command"} else "event"
+    if "test" in kinds:
+        return "test"
+    if kinds & {"model", "seed", "snapshot"}:
+        return "build"
+    if kinds & {"load", "delivery"} or any(s.span.get("writes") for s in outer if s.whole):
+        return "load"
+    if kinds == {"pipeline"}:
+        return "schedule"
+    if part.step.ran:
+        return "start" if part.end <= min(c.start for c in part.step.ran) else "stop"
+    return "start" if part.step.span["kind"] == "pod" else "other"
 
 
 def folded(parts: list[Part]) -> list[tuple[Part, int]]:
@@ -164,3 +202,50 @@ def _change(run: Step, change: Change) -> dict[str, Any]:
         **{k: round(v, 2) for k, v in numbers.items() if v is not None},
         **({"quote": change.quote[:QUOTE]} if change.quote else {}),
     }  # fmt: skip
+
+
+def _late(graph: Graph, late: Late, now: float) -> dict[str, Any]:
+    waits = late.why and late.why[0] == "not started"
+    times = {"usual": late.usual}
+    if late.expected < NEVER:
+        times |= {"earliest": late.earliest} if waits else {}
+        times |= {} if waits else {k: getattr(late, k) for k in ("expected", "earliest", "latest")}
+    sure = "likely" if late.chance >= 0.5 else "guess"
+    if late.expected == NEVER or now > late.due:
+        sure = "known"
+    blamed = late.cause.step if late.cause else late.why[1] if late.why and not waits else None
+    return {
+        "node": late.node, **{k: iso(t) for k, t in times.items()},
+        **({"trace": blamed.trace, "span": shown(blamed).span["id"]} if blamed else {}),
+        "sure": sure, "text": _excuse(graph, late, now),
+    }  # fmt: skip
+
+
+def _excuse(graph: Graph, late: Late, now: float) -> str:
+    if late.cause:
+        return sentence(graph, late.cause)
+    if late.expected == NEVER:
+        return "Something it needs failed"
+    if not late.why:
+        return "Everything runs slower than usual"
+    what, step = late.why
+    step, was = shown(step), _spell(late.was)
+    name = step.span["name"]
+    if step.parent and step.span["kind"] in ("task", "command"):  # Every pipeline has a "dbt_build".
+        name += f" of {root(step).span['name']}"
+    usually = f", usually {_spell(late.normally)}" if late.normally >= 1 else ""
+    if what == "not started":
+        return f"{name} should have started {_spell(now - late.normally)} ago"
+    if what == "began":
+        return f"{name} started {_spell(late.was - late.normally)} late"
+    if what == "waited":
+        return f"{name} waited {was} to start{usually}"
+    if step.end is None or step.end > now:
+        return f"{name} has been running for {_spell(now - step.start)}{usually}"
+    return f"{name} took {was}{usually}"
+
+
+def _spell(seconds: float) -> str:
+    if seconds < 90:
+        return f"{seconds:.0f} s"
+    return f"{seconds / 60:.0f} min" if seconds < 5400 else f"{seconds / 3600:.1f} h"

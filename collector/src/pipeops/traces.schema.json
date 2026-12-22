@@ -20,7 +20,12 @@
         "platform": { "type": "string" },
         "generated_at": { "$ref": "#/$defs/time" },
         "audience": { "enum": ["public", "internal", "confidential", "secret"] },
-        "traces": { "type": "array", "items": { "$ref": "#/$defs/summary" }, "description": "Newest first" }
+        "traces": { "type": "array", "items": { "$ref": "#/$defs/summary" }, "description": "Newest first" },
+        "late": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/late" },
+          "description": "What will probably not be there at its usual time, the first one due in front. Only pipelines with three good runs at regular times are watched: a table that is not listed may still be late"
+        }
       },
       "required": ["schema_version", "platform", "generated_at", "audience", "traces"],
       "additionalProperties": false
@@ -141,9 +146,26 @@
         "past_runs": { "$ref": "#/$defs/count", "description": "How many good runs that is based on, 20 at most" },
         "causes": { "type": "array", "items": { "$ref": "#/$defs/cause" }, "description": "Only on a failed run. The first failure is in front" },
         "held_up": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What stayed old because of it, nearest first, up to dashboards and files" },
+        "spent": { "type": "array", "items": { "$ref": "#/$defs/spent" }, "description": "What the time went to, the most first. Only what decided the length counts, so it adds up to the run" },
         "slow_path": { "type": "array", "items": { "$ref": "#/$defs/part" }, "description": "What decided how long the run took. The parts follow each other and cover all of it" },
         "changes": { "type": "array", "items": { "$ref": "#/$defs/change" }, "description": "What was not as usual, the most costly first" }
       },
+      "additionalProperties": false
+    },
+    "late": {
+      "type": "object",
+      "properties": {
+        "node": { "$ref": "#/$defs/node", "description": "A table, or a dashboard or file that shows it" },
+        "usual": { "$ref": "#/$defs/time", "description": "When it usually lands" },
+        "expected": { "$ref": "#/$defs/time", "description": "Missing when it will not come until someone does something" },
+        "earliest": { "$ref": "#/$defs/time" },
+        "latest": { "$ref": "#/$defs/time" },
+        "trace": { "$ref": "#/$defs/trace_id", "description": "The run that holds it up, if it started" },
+        "span": { "$ref": "#/$defs/span_id", "description": "The step that holds it up" },
+        "sure": { "enum": ["known", "likely", "guess"], "description": "known: it is late already, or what it needs failed" },
+        "text": { "type": "string", "description": "What holds it up" }
+      },
+      "required": ["node", "usual", "sure", "text"],
       "additionalProperties": false
     },
     "seconds": { "type": "number", "minimum": 0 },
@@ -164,6 +186,18 @@
         "quote": { "type": "string", "description": "What the tool said" }
       },
       "required": ["span", "kind", "sure", "text"],
+      "additionalProperties": false
+    },
+    "spent": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "enum": ["build", "test", "load", "start", "stop", "schedule", "queue", "event", "retry", "other"],
+          "description": "start and stop: pods and tools starting up and winding down. schedule: the scheduler choosing the next step. queue: waiting for a free slot. event: waiting for data or a file. retry: everything before the last try. other: tasks that touch no table"
+        },
+        "seconds": { "$ref": "#/$defs/seconds" }
+      },
+      "required": ["what", "seconds"],
       "additionalProperties": false
     },
     "part": {
@@ -193,7 +227,7 @@
         },
         "usual": { "type": "number", "description": "In seconds. For rows and retry a count, for everything 1" },
         "now": { "type": "number" },
-        "added_s": { "$ref": "#/$defs/seconds", "description": "How much sooner the run would have ended without it" },
+        "added_s": { "$ref": "#/$defs/seconds", "description": "How much sooner the run would have ended without it. Of two retried tasks side by side only one may count" },
         "quote": { "type": "string", "description": "What the tool said when the first tries failed" }
       },
       "required": ["span", "what"],

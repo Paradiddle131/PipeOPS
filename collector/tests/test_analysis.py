@@ -2,7 +2,6 @@
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from conftest import make_graph
 
 from pipeops.answers import add_answers
@@ -15,7 +14,7 @@ TABLES = {
     "raw.rates": {"stage": "raw", "columns": [{"name": "rate"}]},
     "silver.orders": {"stage": "silver", "columns": [{"name": "amount"}, {"name": "rate"}]},
     "mart.sales": {},
-    "board": {"stage": "consumer"},
+    "board": {"stage": "output"},
 }
 LINKS = [("raw.orders", "silver.orders"), ("raw.rates", "silver.orders")]
 LINKS += [("silver.orders", "mart.sales"), ("mart.sales", "board")]
@@ -68,27 +67,25 @@ def bad(day, message, failing=4, **more):
     return summarise({"id": run["summary"]["id"]}, run["spans"])
 
 
-@pytest.fixture
-def last():
-    """The answers for the last run, with the graph an audience sees."""
-
-    def last(*runs, clearance="secret", tables=TABLES):
-        tables = {at: {"sensitivity": "public"} | about for at, about in tables.items()}
-        graph = make_graph(tables, LINKS)
-        for node in graph.nodes.values():
-            node.setdefault("sensitivity_inherited", "public")
-        graph.column_edges = {
-            ("raw.orders", "amount", "silver.orders", "amount", "identity"),
-            ("raw.rates", "rate", "silver.orders", "rate", "identity"),
-        }
-        seen = traces_for_audience(list(runs), graph, clearance)
-        add_answers(seen, for_audience(graph, clearance))
-        return seen[-1]["analysis"]
-
-    return last
+def answers(*runs, now=0, clearance="secret", tables=TABLES):
+    """The runs with their answers, and what will be late, `now` seconds after the first night began."""
+    tables = {at: {"sensitivity": "public"} | about for at, about in tables.items()}
+    graph = make_graph(tables, LINKS)
+    for node in graph.nodes.values():
+        node.setdefault("sensitivity_inherited", "public")
+    graph.column_edges = {
+        ("raw.orders", "amount", "silver.orders", "amount", "identity"),
+        ("raw.rates", "rate", "silver.orders", "rate", "identity"),
+    }
+    seen = traces_for_audience(list(runs), graph, clearance)
+    return seen, add_answers(seen, for_audience(graph, clearance), START + timedelta(seconds=now))
 
 
-def test_a_failed_test_leads_back_to_the_table_the_column_came_from(last):
+def last(*runs, **more):
+    return answers(*runs, **more)[0][-1]["analysis"]
+
+
+def test_a_failed_test_leads_back_to_the_table_the_column_came_from():
     found = last(good(0), bad(1, "Got 2 results, configured to fail if != 0", failing=5, failures=2))
     (cause,) = found["causes"]
     assert (cause["node"], cause["kind"], cause["sure"]) == ("raw.orders", "data", "likely")
@@ -96,20 +93,20 @@ def test_a_failed_test_leads_back_to_the_table_the_column_came_from(last):
     assert found["held_up"] == ["mart.sales", "board"]
 
 
-def test_changed_code_is_blamed_before_the_data(last):
+def test_changed_code_is_blamed_before_the_data():
     changed = {"attributes": {"dbt.code": "b"}}
     (cause,) = last(good(0), good(1), bad(2, 'column "total" does not exist', **changed))["causes"]
     assert (cause["node"], cause["kind"], cause["sure"]) == ("silver.orders", "code", "known")
 
 
-def test_a_second_try_that_only_adds_rows_is_not_changed_code(last):
+def test_a_second_try_that_only_adds_rows_is_not_changed_code():
     run = bad(2, "Got 1 result, configured to fail if != 0", failing=5, failures=1)
     run["spans"].append(run["spans"][3] | {"id": f"{9:016x}", "attributes": {"dbt.code": "adds rows"}})
     (cause,) = last(good(0), good(1), run)["causes"]
     assert (cause["node"], cause["kind"]) == ("raw.orders", "data")
 
 
-def test_the_reason_may_be_deep_inside_a_task_or_only_in_its_log(last):
+def test_the_reason_may_be_deep_inside_a_task_or_only_in_its_log():
     task = {"kind": "task", "status": "failed", "status_reason": "The pod failed.\nmetadata: a page of it"}
     gone = 'relation "mart.rates" does not exist'
     query = span(8, "explain", 3, 4, parent=2, kind="query", status="failed", status_reason=gone)
@@ -123,12 +120,12 @@ def test_the_reason_may_be_deep_inside_a_task_or_only_in_its_log(last):
     assert cause["quote"] == "The pod failed."
 
 
-def test_without_anything_to_go_on_it_says_it_is_a_guess(last):
+def test_without_anything_to_go_on_it_says_it_is_a_guess():
     (cause,) = last(good(0), bad(1, "something odd"))["causes"]
     assert (cause["node"], cause["kind"], cause["sure"]) == ("silver.orders", "unknown", "guess")
 
 
-def test_a_slow_step_counts_only_for_what_it_added(last):
+def test_a_slow_step_counts_only_for_what_it_added():
     usual = [good(day) for day in range(4)]
     assert "changes" not in last(*usual, good(4))
     assert "changes" not in last(*usual, good(4, rates=9)), "the other load took longer anyway"
@@ -137,7 +134,7 @@ def test_a_slow_step_counts_only_for_what_it_added(last):
     assert "changes" not in last(good(0), good(1, rates=30)), "one earlier run is not a habit"
 
 
-def test_the_slow_path_covers_the_run_and_goes_through_what_it_waited_for(last):
+def test_the_slow_path_covers_the_run_and_goes_through_what_it_waited_for():
     wait = span(2, "wait for sales", 5, 27, kind="wait", step="report/wait")
     wait["after"] = [{"trace": good(0)["summary"]["id"], "span": f"{1:016x}", "why": "data"}]
     build = span(3, "build", 30, 40, 2, step="report/build", queued_at=27)
@@ -148,15 +145,75 @@ def test_the_slow_path_covers_the_run_and_goes_through_what_it_waited_for(last):
     assert parts[1]["trace"] == good(0)["summary"]["id"]
 
 
-def test_a_lost_start_does_not_stop_the_answers(last):
+def test_a_lost_start_does_not_stop_the_answers():
     run = good(0)
     del run["spans"][1]["start"]
     assert last(run)["slow_path"]
 
 
-def test_a_cause_the_audience_may_not_see_leaves_no_trace(last):
+def test_the_time_spent_tells_building_from_everything_around_it():
+    tries = [
+        span(3, "try 1", 5, 15, parent=2, kind="attempt"),
+        span(4, "try 2", 20, 60, parent=2, kind="attempt"),
+    ]
+    pod = span(5, "pod", 22, 58, parent=4, kind="pod")
+    dbt = [
+        span(6, "dbt build", 30, 55, parent=5, kind="command"),
+        span(7, "dbt starts up", 30, 40, parent=6, kind="wait"),
+    ]
+    model = span(8, "sales", 40, 55, parent=6, writes=["mart.sales"])
+    task = span(2, "dbt", 5, 60, kind="task", queued_at=2)
+    found = last(night(0, [task, *tries, pod, *dbt, model], 60))["spent"]
+    assert {x["what"]: x["seconds"] for x in found} == {
+        "start": 20, "build": 15, "retry": 15, "stop": 5, "queue": 3, "schedule": 2,
+    }  # fmt: skip
+
+
+def test_a_cause_the_audience_may_not_see_leaves_no_trace():
     tables = TABLES | {"silver.orders": {"stage": "silver", "sensitivity": "secret"}}
     run = bad(1, "silver.orders is broken")
     found = last(good(0), run, clearance="internal", tables=tables)
     assert [c["text"] for c in found["causes"]] == ["sales failed"]
     assert "orders" not in str(found["causes"])
+
+
+DAY = 86400
+
+
+def going(day, second, **slow):
+    """A good night as it looks after so many seconds."""
+    run, now = good(day, **slow), START + timedelta(days=day, seconds=second)
+    for s in run["spans"]:
+        if datetime.fromisoformat(s["start"]) > now:
+            del s["start"], s["end"]
+            s["status"] = "queued"
+        elif datetime.fromisoformat(s["end"]) > now:
+            del s["end"]
+            s["status"] = "running"
+    return summarise({"id": run["summary"]["id"]}, run["spans"])
+
+
+def test_a_load_that_takes_too_long_makes_everything_after_it_late():
+    usual = [good(day) for day in range(5)]
+    assert answers(*usual, going(5, 9), now=5 * DAY + 9)[1] == []
+    late = answers(*usual, going(5, 40, orders=60), now=5 * DAY + 40)[1]
+    assert [x["node"] for x in late] == ["raw.orders", "silver.orders", "mart.sales", "board"]
+    assert {x["text"] for x in late} == {"load orders has been running for 40 s, usually 10 s"}
+    assert late[1]["usual"] < late[1]["earliest"] <= late[1]["expected"] <= late[1]["latest"]
+
+
+def test_what_failed_will_not_come_by_itself():
+    failed = bad(5, "Got 2 results, configured to fail if != 0", failing=5, failures=2)
+    late = answers(*[good(day) for day in range(5)], failed, now=5 * DAY + 60)[1]
+    assert {x["node"] for x in late} == {"mart.sales", "board"}
+    assert all("expected" not in x and x["sure"] == "known" for x in late)
+    assert late[0]["text"] == "raw.orders has 2 rows without amount"
+
+
+def test_a_pipeline_that_did_not_start_is_missed_but_not_on_its_days_off():
+    weekdays = [good(day) for day in range(11) if (START + timedelta(days=day)).weekday() < 5]
+    assert answers(*weekdays, now=11 * DAY + 3600)[1] == []
+    assert (START + timedelta(days=11)).weekday() == 5
+    late = answers(*weekdays, now=13 * DAY + 3600)[1]
+    assert late[0]["text"] == "sales should have started 60 min ago"
+    assert "expected" not in late[0]
