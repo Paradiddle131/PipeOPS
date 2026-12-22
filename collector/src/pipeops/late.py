@@ -51,10 +51,12 @@ class Habit:
 
     def next(self, after: float) -> float:
         """The next usual start, leaving out the days of the week on which it never runs."""
-        at = self.turn(after) + self.gap
-        while at - WEEK > self.starts[0] and not any(abs(s - at + WEEK) < self.gap / 2 for s in self.starts):
+        first = at = self.turn(after) + self.gap
+        while self.starts[0] < at - WEEK < self.starts[-1] + self.gap / 2:
+            if any(abs(s - at + WEEK) < self.gap / 2 for s in self.starts):
+                return at
             at += self.gap
-        return at
+        return first  # Nothing is known about the week before.
 
 
 class Usual:

@@ -9,7 +9,10 @@ import os
 import re
 import urllib.error
 import urllib.request
+from collections import defaultdict
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -106,6 +109,8 @@ def _delivered(record: dict[str, Any]) -> str | None:
     return None
 
 
+LATE_WRITES = timedelta(seconds=30)  # Airflow dates a change before it is there to read.
+
 CHATTER = ("py.warnings", "openlineage", "airflow.providers.openlineage", "airflow.dag_processing")
 COLOURS = re.compile(r"\x1b\[[\d;]*m")
 FROM_POD = re.compile(r"^\[[\w-]+\] ")
@@ -135,6 +140,7 @@ def last_words(log: list[dict[str, Any]]) -> dict[str, Any]:
 class Api:
     def __init__(self, url: str):
         self.url = url.rstrip("/")
+        self.said: str | None = None
         self.token = os.environ.get("AIRFLOW_TOKEN") or self._sign_in()
 
     def _sign_in(self) -> str | None:
@@ -152,7 +158,13 @@ class Api:
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
         request = urllib.request.Request(f"{self.url}/api/v2/{path}?{urlencode(query)}", headers=headers)
         with urllib.request.urlopen(request, timeout=30) as answer:
+            self.said = answer.headers["Date"]
             return json.load(answer)
+
+    def now(self) -> datetime:
+        """By Airflow's own clock, which can differ from this one."""
+        self.get("version")
+        return parsedate_to_datetime(self.said) if self.said else datetime.now(UTC)
 
     def log(self, path: str, map_index: int) -> list[dict[str, Any]]:
         try:
@@ -173,37 +185,71 @@ class Api:
             seen += len(page)
 
 
-def fetch(url: str, since: str) -> dict[str, Any]:
-    """Every run that started since then, with its tasks and all their tries."""
+def fetch(url: str, since: str, known: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Every run that changed since then, with its tasks and all their tries.
+
+    `known` is what an earlier call returned. Then only what changed after it is asked for. The rest stays,
+    also when Airflow has cleaned it up in the meantime.
+    """
     api = Api(url)
-    runs = [_only(RUN_FIELDS, r) for r in api.every("dags/~/dagRuns", "dag_runs", start_date_gte=since)]
-    records = []
-    for run in runs:
-        dag, name = quote(run["dag_id"]), quote(run["dag_run_id"], safe="")
-        here = f"dags/{dag}/dagRuns/{name}"
-        for record in api.every(f"{here}/taskInstances", "task_instances"):
-            task = quote(record["task_id"]) + (f"/{record['map_index']}" if record["map_index"] >= 0 else "")
-            number, page = record.get("try_number") or 0, f"{api.url}/dags/{dag}/runs/{name}/tasks"
-            tries = [record]
-            if number > 1:
-                earlier = api.get(f"{here}/taskInstances/{task}/tries")["task_instances"]
-                tries += [t for t in earlier if t["try_number"] != number]
-            for attempt in tries:
-                if attempt.get("try_number"):
-                    mapped = task.replace("/", "/mapped/")
-                    attempt["log_url"] = f"{page}/{mapped}?try_number={attempt['try_number']}"
-                if attempt.get("state") in ("failed", "up_for_retry"):
-                    where = f"{here}/taskInstances/{quote(record['task_id'])}/logs/{attempt['try_number']}"
-                    attempt |= last_words(api.log(where, record["map_index"]))
-                elif attempt is record and "Pod" in (record.get("operator_name") or ""):
-                    attempt["pod"] = api.pod(f"{here}/taskInstances/{quote(record['task_id'])}", record)
-                attempt["delivered"] = _delivered(attempt)
-                records.append(_only(TASK_FIELDS, attempt))
+    known = known or {"dag_runs": [], "task_instances": [], "tasks": {}}
+    changed = {"updated_at_gte": known.get("asked_at") or since, "order_by": "id"}
+    asked_at = (api.now() - LATE_WRITES).isoformat()
+    runs = {(r["dag_id"], r["dag_run_id"]): r for r in known["dag_runs"]}
+    records: dict[tuple[str, ...], dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+    for record in known["task_instances"]:
+        records[_task(record)][record["map_index"]].append(record)
+    tasks = dict(known["tasks"])
+    for found in api.every("dags/~/dagRuns", "dag_runs", **changed):
+        run = _only(RUN_FIELDS, found)
+        at = run["dag_id"], run["dag_run_id"]
         if run.get("run_type") == "asset_triggered":
-            events = api.get(f"{here}/upstreamAssetEvents")["asset_events"]
+            events = api.get(f"{_place(run)}/upstreamAssetEvents")["asset_events"]
             run["asset_events"] = [_only(EVENT_FIELDS, e) for e in events]
-    tasks = {}
-    for dag in sorted({r["dag_id"] for r in runs}):
-        found = api.get(f"dags/{quote(dag)}/tasks")["tasks"]
-        tasks[dag] = [_only(("task_id", "downstream_task_ids"), t) for t in found]
-    return {"dag_runs": runs, "task_instances": records, "tasks": tasks}
+        if at not in runs or run["dag_id"] not in tasks:  # Its tasks may be other ones by now.
+            found = api.get(f"dags/{quote(run['dag_id'])}/tasks")["tasks"]
+            tasks[run["dag_id"]] = [_only(("task_id", "downstream_task_ids"), t) for t in found]
+        runs[at] = run
+    for record in api.every("dags/~/dagRuns/~/taskInstances", "task_instances", **changed):
+        if (record["dag_id"], record["dag_run_id"]) not in runs:
+            continue
+        copies = records[_task(record)]
+        if record["map_index"] >= 0:  # Until Airflow knew the copies of this task, one record stood for all.
+            copies.pop(-1, None)
+        copies[record["map_index"]] = list(_tries(api, record))
+    return {
+        "asked_at": asked_at,
+        "dag_runs": sorted(runs.values(), key=lambda r: r.get("start_date") or "~"),
+        "task_instances": [r for copies in records.values() for tries in copies.values() for r in tries],
+        "tasks": tasks,
+    }
+
+
+def _task(record: dict[str, Any]) -> tuple[str, ...]:
+    return record["dag_id"], record["dag_run_id"], record["task_id"]
+
+
+def _place(record: dict[str, Any]) -> str:
+    return f"dags/{quote(record['dag_id'])}/dagRuns/{quote(record['dag_run_id'], safe='')}"
+
+
+def _tries(api: Api, record: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """A task as it is now, and what went wrong in its earlier tries."""
+    here, dag, name = _place(record), quote(record["dag_id"]), quote(record["dag_run_id"], safe="")
+    task = quote(record["task_id"]) + (f"/{record['map_index']}" if record["map_index"] >= 0 else "")
+    number, page = record.get("try_number") or 0, f"{api.url}/dags/{dag}/runs/{name}/tasks"
+    tries = [record]
+    if number > 1:
+        earlier = api.get(f"{here}/taskInstances/{task}/tries")["task_instances"]
+        tries += [t for t in earlier if t["try_number"] != number]
+    for attempt in tries:
+        if attempt.get("try_number"):
+            mapped = task.replace("/", "/mapped/")
+            attempt["log_url"] = f"{page}/{mapped}?try_number={attempt['try_number']}"
+        if attempt.get("state") in ("failed", "up_for_retry"):
+            where = f"{here}/taskInstances/{quote(record['task_id'])}/logs/{attempt['try_number']}"
+            attempt |= last_words(api.log(where, record["map_index"]))
+        elif attempt is record and "Pod" in (record.get("operator_name") or ""):
+            attempt["pod"] = api.pod(f"{here}/taskInstances/{quote(record['task_id'])}", record)
+        attempt["delivered"] = _delivered(attempt)
+        yield _only(TASK_FIELDS, attempt)
