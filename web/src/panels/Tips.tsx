@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react';
+import { FlaskConical, Lock } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
@@ -54,6 +54,12 @@ export function TableFacts({ tile }: { tile: Tile }) {
       </span>
       {facts.length > 0 && <span>{facts.join(', ')}</span>}
       {node?.domain_guessed && <span>{tile.domain}, but that is a guess</span>}
+      {node?.stand_in && (
+        <span className="state">
+          <FlaskConical size={14} />
+          <span>{node.stand_in}</span>
+        </span>
+      )}
       {tile.guarded && (
         <span className="state">
           <Lock size={14} />

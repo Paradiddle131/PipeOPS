@@ -303,3 +303,12 @@ def test_an_export_names_the_file_it_delivered():
     export = {"operator_name": "PostgresToGCSOperator", "state": "success", "rendered_fields": about}
     assert airflow._delivered(export) == "gs://deliveries/sales/2026-12-21.csv"
     assert airflow._delivered(export | {"state": "failed"}) is None
+
+
+def test_a_dbt_command_starts_with_its_process():
+    key = keys.dbt("1234")
+    common = {"key": key, "kind": "command", "tool": "dbt", "status": "ok", "end": "2026-12-22T00:00:30Z"}
+    process = common | {"start": "2026-12-22T00:00:01Z", "seen_by": ["otel"]}
+    file = common | {"start": "2026-12-22T00:00:09Z", "seen_by": ["dbt"]}
+    assert traces.merge({key: process}, {key: file})[key]["start"] == process["start"]
+    assert traces.merge({key: file}, {key: process})[key]["start"] == process["start"]

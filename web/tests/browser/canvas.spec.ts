@@ -37,7 +37,7 @@ async function settle(page: Page) {
     })
     .toBe(true);
 }
-async function open(page: Page, hash = '') {
+async function open(page: Page, hash = '#graph=made-up-130') {
   await page.goto(`/${hash}`);
   await page.waitForFunction(() => window.lineage);
   await settle(page);
@@ -360,3 +360,8 @@ for (const width of [320, 390, 768, 1024, 1440])
       .evaluateAll((all) => all.filter((e) => e.getBoundingClientRect().right > innerWidth).length);
     expect(outside).toBe(0);
   });
+
+test('a stand-in says what is not real about it', async ({ page }) => {
+  await open(page, '#graph=pplk8s&table=system:shop');
+  await expect(page.getByText('No shop exists.', { exact: false })).toBeVisible();
+});

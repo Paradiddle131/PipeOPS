@@ -331,6 +331,9 @@ def merge(*reported: Spans) -> Spans:
                 # Airflow forgets when a task was queued if it waits twice. A run is queued after it was due.
                 pick = max if span["kind"] == "pipeline" else min
                 span = {**span, "queued_at": pick(span["queued_at"], known["queued_at"], key=_seconds)}
+            if span["tool"] == "dbt" and known.get("start") and span["kind"] in ("command", "wait"):
+                # dbt's own files start the clock seconds later, when dbt has loaded.
+                span = {**span, "start": min(span["start"] or known["start"], known["start"], key=_seconds)}
             kept = {k: known[k] for k in ("id", "trace", "parent") if known.get(k)}
             seen = known["seen_by"] + [s for s in span["seen_by"] if s not in known["seen_by"]]
             out[key] = (
