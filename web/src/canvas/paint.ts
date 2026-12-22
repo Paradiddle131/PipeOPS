@@ -275,8 +275,10 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const marks =
     Number(failed || status === 'stale' || broken || late) + Number(t.guarded) + Number(!!t.node?.stand_in);
   const free = to - from - (t.more ? 0 : 29) - marks * 27;
-  const due = !mark && !t.more && t.late?.expected && free > 160 ? hour(t.late.expected) : '';
-  const room = due ? free - 54 : free;
+  const due =
+    free > 160 && !t.more ? (t.say ?? (!mark && t.late?.expected ? hour(t.late.expected) : '')) : '';
+  const wide = due ? Math.max(48, pen.measureText(due).width) + 6 : 0;
+  const room = free - wide;
   const lines = full && !t.part ? wrap(pen, text, room) : [cut(pen, text, room)];
   const top = facts || (full && t.part) ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
   pen.globalAlpha = words;
@@ -296,7 +298,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.textBaseline = 'middle';
     pen.fillText(due, to, top + 1.5);
     pen.globalAlpha = words;
-    to -= 54;
+    to -= wide;
   }
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
   else if (status === 'stale' || late) sign(CLOCK, ink);

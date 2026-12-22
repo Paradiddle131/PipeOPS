@@ -3,6 +3,7 @@ import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import { lateness, SURE } from '../trace/words.ts';
+import { tidy } from '../graph/load.ts';
 import { ago } from './ago.ts';
 import { STATUS_ICON } from './icons.ts';
 
@@ -112,7 +113,9 @@ export function Beside({ at, children }: { at: Box; children: React.ReactNode })
 
 /** What a hover or a long press on a table shows. */
 export function TileTip({ tile, at }: { tile: Tile; at: Box }) {
-  const { more, name, stage, domain } = tile;
+  const { more, name, stage, node } = tile;
+  // its lane can stand for something else than its domain
+  const domain = node?.domain ? tidy(node.domain) : tile.domain;
   return (
     <Beside at={at}>
       <b>{name}</b>

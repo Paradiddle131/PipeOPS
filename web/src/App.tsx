@@ -9,7 +9,8 @@ import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
 import { useColumns } from './columns/useColumns.ts';
 import { Way } from './columns/Way.tsx';
 import { doubt, reachOf, rowOf } from './columns/words.ts';
-import { asText, fromText, narrow, type Rule } from './graph/filter.ts';
+import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
+import { asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
 import {
   STAGE_LABEL,
@@ -33,6 +34,7 @@ import {
   type Room,
 } from './graph/views.ts';
 import { TableCard } from './panels/Cards.tsx';
+import { Arrange } from './panels/Arrange.tsx';
 import { Finder } from './panels/Finder.tsx';
 import { Grip, useKept } from './panels/Grip.tsx';
 import { Health } from './panels/Health.tsx';
@@ -189,6 +191,9 @@ export function App() {
   );
   /** The tables that may be on the map. */
   const base = useMemo(() => all && narrow(all, hiding), [all, hiding]);
+  const by = !inDomain && isGroup(place.by) ? place.by : 'domain';
+  const lanes = useMemo(() => base && regroup(base, by), [base, by]);
+  const sort = isSort(place.sort) ? place.sort : null;
   const under = hiding.length > 0 && size.width < INLINE;
   /** The lower edge of the map without a half below it. */
   const end = high - low + 6;
@@ -205,6 +210,7 @@ export function App() {
     way ?? (follow ? `${centre} ${before} ${after}` : inDomain ? domain : ''),
     wide,
     ...hiding.map(asText),
+    by,
   ].join('|');
   const openedIn = along ? run!.id : scope;
   const { cells, turned } = opened.scope === openedIn ? opened : { cells: NONE, turned: null };
@@ -243,14 +249,17 @@ export function App() {
   }, [runs]);
   const largest = useMemo(() => {
     const sizes = new Map<string, Map<string, number>>();
-    for (const { domain, stage } of base?.tiles ?? []) {
+    for (const { domain, stage } of lanes?.tiles ?? []) {
       const groups = sizes.get(domain) ?? new Map<string, number>();
       sizes.set(domain, groups.set(stage, (groups.get(stage) ?? 0) + 1));
     }
     return [...sizes.values()].map((groups) => Math.max(...groups.values()));
-  }, [base]);
+  }, [lanes]);
   const slots =
-    follow || inDomain || column || (hiding.length && base && isPlain(base))
+    follow ||
+    inDomain ||
+    column ||
+    ((hiding.length || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
       : slotsFor(largest, mapRoom(size));
   const build = useMemo(() => {
@@ -259,9 +268,12 @@ export function App() {
       const room: Room = { slots, opened: cells, first: filter, pinned };
       if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
       if (follow) return followView(all, centre!, before, after, room);
-      return inDomain ? domainView(base!, domain!, room) : platformView(base!, room);
+      const arranged = { ...room, order: sort ? ORDERS[sort] : undefined };
+      return inDomain
+        ? domainView(base!, domain!, arranged)
+        : platformView(lanes!, arranged, by !== 'domain');
     };
-  }, [all, base, scope, cells, filter, slots, columns, number]);
+  }, [all, lanes, sort, scope, cells, filter, slots, columns, number]);
   const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
@@ -497,14 +509,24 @@ export function App() {
             <LineageCanvas
               key={loaded!.id}
               name={loaded!.id}
-              {...{ view, all: all!, turned, inset, fitted }}
+              {...{ view, all: along || !lanes ? all! : lanes, by, turned, inset, fitted }}
               {...{ lit: main.lit, hits: main.hits, selected: main.picked?.index ?? null }}
               scope={both ? `${run!.id} alone` : scope}
               time={both ? null : (timed?.picture ?? null)}
               run={onMap}
               room={both ? partRoom : undefined}
               onPainter={(map) => setHalves((h) => ({ ...h, map }))}
-              onDomain={(d) => go({ domain: d, table: null, follow: null }, true)}
+              onDomain={(d) => {
+                if (by === 'domain') return go({ domain: d, table: null, follow: null }, true);
+                const [value] = valuesOf(
+                  lanes!.tiles.find((t) => t.domain === d)!,
+                  by as Field,
+                );
+                const rule: Rule = value
+                  ? { field: by as Field, value }
+                  : { field: 'known', value: 'no owner' };
+                show([...rules, rule]);
+              }}
               onStage={turnStage}
               onPick={(i) => pick(i === null ? null : view.tiles[i].key)}
               onOpen={(i) => open(view.tiles[i])}
@@ -601,6 +623,14 @@ export function App() {
           />
         )}
         <span className="gap" />
+        {all && !follow && !along && !column && !place.runs && (
+          <Arrange
+            by={inDomain ? null : by}
+            {...{ sort, sorts: sortsFor(all) }}
+            onBy={(next) => go({ by: next === 'domain' ? null : next, table: null })}
+            onSort={(next) => go({ sort: next })}
+          />
+        )}
         {wide && fit}
         <Hint tip="Find a table by name, domain, layer or state (/)">
           <button

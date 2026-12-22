@@ -21,6 +21,9 @@ export interface Place {
   runs: boolean;
   /** Which tables are on show, one rule each, as `graph/filter.ts` writes them. */
   only: string[];
+  /** What lanes stand for and what comes first in them, when that is not the usual. */
+  by: string | null;
+  sort: string | null;
 }
 
 function read(): Place {
@@ -40,6 +43,8 @@ function read(): Place {
     value: q.get('value'),
     runs: q.has('runs'),
     only: q.getAll('only'),
+    by: q.get('by'),
+    sort: q.get('sort'),
   };
 }
 
@@ -58,6 +63,8 @@ function write(p: Place): string {
   if (p.column) q.set('column', p.column);
   if (p.value) q.set('value', p.value);
   if (p.runs) q.set('runs', '1');
+  if (p.by) q.set('by', p.by);
+  if (p.sort) q.set('sort', p.sort);
   for (const rule of p.only) q.append('only', rule);
   return `#${q}`;
 }

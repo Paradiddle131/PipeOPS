@@ -739,6 +739,34 @@ select.pill {
   background: var(--ink);
   color: var(--ground);
 }
+.arrange {
+  display: grid;
+  gap: 8px;
+  width: min(330px, calc(100vw - 16px));
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  outline: 0;
+  background: var(--panel);
+}
+.arrange div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.arrange div + small {
+  margin-top: 6px;
+}
+.arrange small {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.lanes text {
+  fill: var(--ink-2);
+  stroke: none;
+  font-size: 17px;
+  font-weight: 600;
+}
 .finder ul {
   min-height: 100px;
   overflow: auto;

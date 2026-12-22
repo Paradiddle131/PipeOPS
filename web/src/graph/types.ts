@@ -99,6 +99,8 @@ export interface Tile {
   in: number[];
   out: number[];
   node?: GraphNode;
+  /** What its place in its group goes by, in a few letters. */
+  say?: string;
   /** It will probably come later than usual. */
   late?: LateFile;
   more?: More;
@@ -144,6 +146,8 @@ export interface View {
   /** Room a plate needs for what is on it, when that is not the usual. */
   high?: number;
   least?: number;
+  /** Tables stay in the order that someone asked for. */
+  sorted?: boolean;
   /** Its columns hold tables of several stages, so they get no bands. */
   mixed?: boolean;
 }

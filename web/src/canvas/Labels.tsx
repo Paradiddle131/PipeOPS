@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { initials, type Group } from '../graph/arrange.ts';
 import { STAGE_LABEL, STAGES, type Stage, type View } from '../graph/types.ts';
 import { Grip } from '../panels/Grip.tsx';
 import { Hint } from '../panels/Hint.tsx';
@@ -19,6 +20,7 @@ interface Props {
   /** What covers the map from below. */
   end: number;
   onDomain: (domain: string) => void;
+  by?: Group;
   onStage: (column: number) => void;
   /** Without a width the stage is as wide as it is by itself. */
   onWidth: (stage: Stage, width?: number) => void;
@@ -26,11 +28,27 @@ interface Props {
 const LANE = { x: 8, width: 116, small: 32 };
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
-export function Labels({ all, view, picture, painter, top, low, end, onDomain, onStage, onWidth }: Props) {
+export function Labels({
+  all,
+  view,
+  picture,
+  painter,
+  top,
+  low,
+  end,
+  by = 'domain',
+  onDomain,
+  onStage,
+  onWidth,
+}: Props) {
   const lanes = useRef<HTMLDivElement>(null);
   const stages = useRef<HTMLDivElement>(null);
   const edges = useRef<HTMLDivElement>(null);
   const { vertical } = picture;
+  const letters = useMemo(
+    () => (by === 'domain' ? null : initials(picture.lanes.map((l) => l.domain))),
+    [by, picture],
+  );
   const row = picture.lanes.length && vertical ? 40 : 0;
   const plates = useMemo(
     () =>
@@ -113,13 +131,19 @@ export function Labels({ all, view, picture, painter, top, low, end, onDomain, o
               <>
                 <b>{domain}</b>
                 <Counts tiles={all.tiles.filter((t) => t.domain === domain)} />
-                <small>Press to open this domain</small>
+                <small>{letters ? 'Press to keep only these' : 'Press to open this domain'}</small>
               </>
             }
           >
             <button onClick={() => onDomain(domain)}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d={domainIcon(domain)} />
+                {letters ? (
+                  <text x="12" y="18" textAnchor="middle">
+                    {letters.get(domain)}
+                  </text>
+                ) : (
+                  <path d={domainIcon(domain)} />
+                )}
               </svg>
               <span>{domain}</span>
             </button>

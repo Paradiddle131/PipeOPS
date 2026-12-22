@@ -6,6 +6,7 @@ import type { Frame, TimePicture } from '../trace/timeline.ts';
 import { TaskTip, WorkTip } from '../trace/Work.tsx';
 import { useKept } from '../panels/Grip.tsx';
 import { BlockTip, TileTip } from '../panels/Tips.tsx';
+import type { Group } from '../graph/arrange.ts';
 import { Labels } from './Labels.tsx';
 import { layout, type Block, type Box, type Screen, type Widths } from './layout.ts';
 import type { Scene } from './paint.ts';
@@ -42,6 +43,8 @@ interface Props {
   onPick: (index: number | null) => void;
   onOpen: (index: number) => void;
   onDomain: (domain: string) => void;
+  /** Lanes are domains unless this says so. */
+  by?: Group;
   onStage: (column: number) => void;
 }
 
@@ -291,6 +294,7 @@ export function LineageCanvas(props: Props) {
           {...{ all, view, picture, painter, top: inset.top, end: inset.bottom }}
           low={!wide && selected !== null ? inset.bottom : 0}
           onDomain={props.onDomain}
+          by={props.by}
           onStage={props.onStage}
           onWidth={(stage, width) => setWidths({ ...widths, [stage]: width })}
         />

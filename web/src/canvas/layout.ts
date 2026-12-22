@@ -278,7 +278,7 @@ function columns(view: View, screen: Screen): Picture {
   const found: number[][] = [];
   view.tiles.forEach((t) => (found[t.column] ??= []).push(t.index));
   const used = found.filter(Boolean);
-  untangle(view, used);
+  if (!view.sorted) untangle(view, used);
 
   const least = path ? view.least! : follow ? 270 : 220;
   const gutter = vertical ? (path ? 84 : 104) : path ? 84 : 110;
