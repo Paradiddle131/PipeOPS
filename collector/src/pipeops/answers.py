@@ -27,7 +27,10 @@ SAID = {  # With the table where it began, and without one.
     "contract": ("{table} no longer has the columns it promises", "{step} broke a contract"),
     "killed": ("The worker was stopped in the middle of {step}",) * 2,
     "lost": ("The connection to the database dropped during {step}",) * 2,
-    "missing": ("{step} waited for {table}, which never came", "{step} waited for something that never came"),
+    "missing": (
+        "{step} waits for {table}, which has not come",
+        "{step} waits for something that has not come",
+    ),
     "unknown": ("{step} failed",) * 2,
 }
 TESTS = {  # What dbt's own tests say, by the start of their names, when the column is known.
@@ -40,7 +43,7 @@ TESTS = {  # What dbt's own tests say, by the start of their names, when the col
 
 def add_answers(traces: list[dict[str, Any]], graph: Graph, now: datetime) -> list[dict[str, Any]]:
     """Put `analysis` in every run and its first cause in the summary. Returns what will probably be late."""
-    analysis = Analysis(traces, graph)
+    analysis = Analysis(traces, graph, now.timestamp())
     for trace in traces:
         run = analysis.night.roots[trace["summary"]["id"]]
         if answers := _answers(analysis, run):

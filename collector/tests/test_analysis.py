@@ -142,6 +142,24 @@ def test_a_run_that_keeps_trying_says_what_stands_in_its_way():
     assert "held_up" not in found
 
 
+def test_a_wait_that_goes_on_for_longer_than_ever_names_what_it_waits_for():
+    def report(day, until, **more):
+        wait = span(2, "wait for sales", 5, until, kind="wait", step="report/wait", **more)
+        wait["after"] = [{"trace": good(day)["summary"]["id"], "span": f"{6:016x}", "why": "data"}]
+        return night(day, [wait], until, name="report", begin=5)
+
+    still = report(3, 40, status="queued")
+    del still["spans"][1]["after"], still["spans"][0]["end"]
+    still["spans"][0]["status"] = "running"
+    usual = [run for day in range(3) for run in (good(day), report(day, 27 + day))]
+    assert "causes" not in last(*usual, still, now=3 * DAY + 20)
+    (cause,) = last(*usual, still, now=3 * DAY + 60)["causes"]
+    assert (cause["text"], cause["sure"]) == (
+        "wait for sales waits for raw.orders, which has not come",
+        "likely",
+    )
+
+
 def test_without_anything_to_go_on_it_says_it_is_a_guess():
     (cause,) = last(good(0), bad(1, "something odd"))["causes"]
     assert (cause["node"], cause["kind"], cause["sure"]) == ("silver.orders", "unknown", "guess")
