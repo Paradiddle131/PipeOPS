@@ -31,10 +31,16 @@ def level(node: dict[str, Any]) -> str:
 
 def for_audience(graph: Graph, clearance: str) -> Graph:
     above, secret, names = _withheld(graph, clearance)
+    # An account often is a colleague's name.
+    people = (
+        {at for at, n in graph.nodes.items() if n.get("kind") == "account"}
+        if clearance != "secret"
+        else set()
+    )
 
     out = Graph()
     for at, node in graph.nodes.items():
-        if at in secret:
+        if at in secret | people:
             continue
         if at in above:
             node = {k: node.get(k) for k in CONFIDENTIAL_FIELDS} | {"restricted": True, "columns": []}
@@ -52,10 +58,16 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
     for source, target in graph.edges:
         children.setdefault(source, []).append(target)
     for (source, target), edge in graph.edges.items():
-        if source in secret:
+        if source in secret or target in people:
             continue
         if target not in secret:
-            out.link(source, target, edge["seen_by"], job=_scrub(edge.get("job"), names))
+            out.link(
+                source,
+                target,
+                edge["seen_by"],
+                job=_scrub(edge.get("job"), names),
+                queries=edge.get("queries"),
+            )
             continue
         for end in _first_visible(target, children, secret):
             if (source, end) not in graph.edges:

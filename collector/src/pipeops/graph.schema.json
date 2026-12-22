@@ -234,7 +234,20 @@
           },
           "source_unknown": {
             "const": true,
-            "description": "Some of what it shows comes from a place no tool reports"
+            "description": "Nothing says what fills it, or some of what a dashboard shows has no known source"
+          },
+          "reader_unknown": {
+            "const": true,
+            "description": "Nothing known reads it"
+          },
+          "reads": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Queries on it by anyone but the pipelines. Only with a week or more of query log"
+          },
+          "last_read_at": {
+            "type": "string",
+            "format": "date-time"
           },
           "stand_in": {
             "type": "string",
@@ -275,18 +288,41 @@
             "items": {
               "type": "object",
               "properties": {
-                "table": { "type": "string", "description": "Itself, or for a report the table it shows" },
-                "column": { "type": "string" },
+                "table": {
+                  "type": "string",
+                  "description": "Itself, or for a report the table it shows"
+                },
+                "column": {
+                  "type": "string"
+                },
                 "from": {
                   "type": "array",
-                  "prefixItems": [{ "type": "string" }, { "type": "string" }],
+                  "prefixItems": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
                   "minItems": 2,
                   "maxItems": 2,
                   "description": "The stricter table and its column"
                 },
-                "level": { "enum": ["internal", "confidential", "secret"] }
+                "level": {
+                  "enum": [
+                    "internal",
+                    "confidential",
+                    "secret"
+                  ]
+                }
               },
-              "required": ["table", "column", "from", "level"],
+              "required": [
+                "table",
+                "column",
+                "from",
+                "level"
+              ],
               "additionalProperties": false
             }
           },
@@ -362,7 +398,8 @@
                 "openlineage",
                 "airflow",
                 "yaml",
-                "datahub"
+                "datahub",
+                "queries"
               ]
             }
           }
@@ -399,7 +436,8 @@
                 "openlineage",
                 "yaml",
                 "otel",
-                "datahub"
+                "datahub",
+                "queries"
               ]
             }
           },
@@ -409,6 +447,11 @@
           "restricted": {
             "const": true,
             "description": "The path runs through something this audience may not know about"
+          },
+          "queries": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How often the reader asked, in the query log"
           }
         },
         "required": [

@@ -1,6 +1,8 @@
 stages: {exposed: mart, semantic: mart, legacy: mart, migration: mart}
 unlabelled: public # every row is generated or published by its owner
 
+accounts: [warehouse] # dbt and the loading service sign in with it, so its queries are not somebody reading
+
 # pplk8s's Airflow tasks call a loading service or start a dbt pod, so they report no tables themselves.
 jobs:
   - {task: "{pipeline}_elt.extract[{source}.{entity}]", writes: "ds:ds_source.{source}_{entity}"}
@@ -26,6 +28,7 @@ systems:
 consumers:
   - id: metrics_agent
     name: Metrics agent
+    account: agent_metrics # what it reads according to the query log is this consumer's
     kind: app
     domain: metrics
     description: Answers questions through dbt's metrics. Its warehouse login reads the tables the metrics are defined on.

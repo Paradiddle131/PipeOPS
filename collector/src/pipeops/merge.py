@@ -19,7 +19,7 @@ def collect_config(config: Config, known: set[str]) -> Graph:
     ):
         for entry in entries:
             at = f"{prefix}:{entry['id']}"
-            details = {k: v for k, v in entry.items() if k not in ("id", links)}
+            details = {k: v for k, v in entry.items() if k not in ("id", "account", links)}
             graph.nodes[at] = {
                 "id": at, "kind": "unknown", "stage": stage, "layer": prefix, "columns": [],
                 "seen_by": ["yaml"], **details,

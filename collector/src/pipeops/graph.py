@@ -29,6 +29,7 @@ class Graph:
     column_edges: set[ColumnEdge] = field(default_factory=set)
     # Columns, or `*` for the rows, that partly come from something the audience may not open.
     column_gaps: set[tuple[str, str]] = field(default_factory=set)
+    access: dict[str, Any] = field(default_factory=dict)  # Who read what, as in access.json.
 
     def link(self, source: str, target: str, seen_by: list[str], **extra: Any) -> None:
         """Add an edge, or add to what is known about it. A table that reads itself is not lineage."""
