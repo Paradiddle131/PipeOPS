@@ -62,6 +62,7 @@ consumers:
 
 Label a model with `meta: {sensitivity: secret}` in dbt. The levels are `public`, `internal`,
 `confidential` and `secret`. Without a label, a table takes the strictest level it is built from.
+`collect` names what shows values of a stricter table than its own label admits.
 
 `--audience internal` writes a graph for people without clearance:
 

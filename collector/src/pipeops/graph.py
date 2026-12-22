@@ -19,6 +19,7 @@ class ConfigError(Exception):
 ColumnEdge = tuple[str, str, str, str, str]
 CARRIES = ("identity", "transformation", "aggregation")
 ROWS = "*"
+NUMBER = re.compile(r"int|numeric|decimal|double|float|real|number", re.IGNORECASE)  # Types of columns.
 
 
 @dataclass
