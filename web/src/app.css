@@ -978,16 +978,24 @@ select.pill {
   align-content: start;
   gap: 18px;
   overflow: auto;
-  padding: calc(74px + var(--safe-top)) 24px calc(84px + var(--safe-bottom));
+  isolation: isolate;
+  padding: 0 24px calc(24px + var(--safe-bottom));
+  /* rows never pass under the buttons at the top */
+  border-top: calc(74px + var(--safe-top)) solid var(--ground);
   background: var(--ground);
 }
 .pipeline {
   display: grid;
   grid-template-columns: 190px 1fr;
   gap: 14px;
-  align-items: center;
+  align-items: start;
 }
+/* stays in sight while its pictures scroll */
 .unfold {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--ground);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1018,6 +1026,7 @@ select.pill {
 }
 .run {
   display: grid;
+  align-content: start;
   gap: 5px;
   padding: 9px 9px 6px;
   border: 1px solid var(--line);
@@ -1158,6 +1167,9 @@ select.pill {
   .pipeline {
     grid-template-columns: 1fr;
     gap: 6px;
+  }
+  .unfold {
+    border-radius: 0;
   }
   .holds {
     bottom: calc(84px + var(--safe-bottom));

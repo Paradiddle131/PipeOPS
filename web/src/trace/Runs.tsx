@@ -6,7 +6,7 @@ import { STATUS_ICON } from '../panels/icons.ts';
 import { plural } from '../panels/Tips.tsx';
 import { lineOf, stack } from './timeline.ts';
 import type { Run } from './types.ts';
-import { about, RAN, SURE, took, whenShort } from './words.ts';
+import { about, RAN, SURE, took, unlike, whenShort } from './words.ts';
 import { Wall } from './Wall.tsx';
 
 /** What was open and how far down it was. */
@@ -40,7 +40,15 @@ export function Runs({ runs, kept, stageOf, slots, onRun }: Props) {
     () => kept.open ?? new Map(pipelines.length === 1 ? [[pipelines[0][0], OPEN]] : []),
   );
   const list = useRef<HTMLDivElement>(null);
+  /** The name that was pressed, and where it was. */
+  const pressed = useRef<{ button: Element; y: number } | null>(null);
   useLayoutEffect(() => void (list.current!.scrollTop = kept.scroll), []);
+  // it stays under the pointer, also when a long row folds from far down
+  useLayoutEffect(() => {
+    const { button, y } = pressed.current ?? {};
+    if (button) list.current!.scrollTop += button.getBoundingClientRect().y - y!;
+    pressed.current = null;
+  }, [open]);
   const show = (name: string, count: number) => {
     const next = new Map(open);
     if (count) next.set(name, count);
@@ -76,6 +84,11 @@ export function Runs({ runs, kept, stageOf, slots, onRun }: Props) {
         const failures = (some: Run[]) => some.filter((r) => r.status === 'failed').length;
         const failed = failures(list);
         const hidden = failures(list.slice(shown.length));
+        const causes = shown.flatMap((r) => r.cause?.text ?? []);
+        // neighbours often fail for one reason, which is said once
+        const said = new Map(
+          shown.filter((r) => r.cause).map((r, i) => [r.id, unlike(causes[i], causes[i - 1])]),
+        );
         return (
           <div className="pipeline" key={name} style={(count ? large : small) as React.CSSProperties}>
             <Hint
@@ -93,7 +106,11 @@ export function Runs({ runs, kept, stageOf, slots, onRun }: Props) {
               <button
                 className="unfold"
                 aria-expanded={!!count}
-                onClick={() => show(name, count ? 0 : Math.max(OPEN, fit))}
+                onClick={(e) => {
+                  const button = e.currentTarget;
+                  pressed.current = { button, y: button.getBoundingClientRect().y };
+                  show(name, count ? 0 : Math.max(OPEN, fit));
+                }}
               >
                 <ChevronRight size={18} />
                 <b>{name}</b>
@@ -125,7 +142,7 @@ export function Runs({ runs, kept, stageOf, slots, onRun }: Props) {
                       {whenShort(r)}
                       {count && <em>{took(r.end - r.start)}</em>}
                     </span>
-                    {count && r.cause && <span className="cause">{r.cause.text}</span>}
+                    {count && said.get(r.id) && <span className="cause">{said.get(r.id)}</span>}
                   </button>
                 </Hint>
               ))}
