@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
-import { readLate, readRuns, readTrace } from './load.ts';
+import { readGaps, readLate, readRuns, readTrace } from './load.ts';
 import type { LateFile, Run, Trace } from './types.ts';
 
-const NONE = { runs: [] as Run[], late: new Map<string, LateFile>() };
+const NONE = {
+  runs: [] as Run[],
+  late: new Map<string, LateFile>(),
+  gaps: readGaps({ generated_at: '', traces: [] }),
+};
 
 export async function read(path: string) {
   const answer = await fetch(path);
@@ -18,12 +22,13 @@ export function useRuns(graph: string | undefined, open: string | null) {
     if (!graph) return;
     let current = true;
     read(`./graphs/${encodeURIComponent(graph)}/traces.json`).then(
-      (file) => current && setList({ graph, runs: readRuns(file), late: readLate(file) }),
+      (file) =>
+        current && setList({ graph, runs: readRuns(file), late: readLate(file), gaps: readGaps(file) }),
       () => current && setList({ graph, ...NONE }),
     );
     return () => void (current = false);
   }, [graph]);
-  const { runs, late } = list.graph === graph ? list : NONE;
+  const { runs, late, gaps } = list.graph === graph ? list : NONE;
   const run = runs.find((r) => r.id === open) ?? null;
   useEffect(() => {
     if (!run) return;
@@ -37,6 +42,7 @@ export function useRuns(graph: string | undefined, open: string | null) {
   return {
     runs,
     late,
+    gaps,
     ready: !graph || list.graph === graph,
     run,
     trace: run && trace?.run.id === run.id ? trace : null,

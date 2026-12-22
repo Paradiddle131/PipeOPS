@@ -1,5 +1,5 @@
 import { ribbonWidth } from '../design/shapes';
-import type { LateFile, Run as Traced } from '../trace/types.ts';
+import type { Gap, LateFile, Run as Traced } from '../trace/types.ts';
 import type { GraphFile, GraphNode, Link, Run, Tile, View } from './types.ts';
 
 const RUN_STATE: Record<string, Run['state']> = {
@@ -19,7 +19,7 @@ export const tidy = (domain: string) => {
 /** It will not come until someone does something. */
 const stuck = (late: LateFile) => !late.expected && !late.earliest;
 
-function toTile(n: GraphNode, index: number, late?: LateFile, runs?: Run[]): Tile {
+function toTile(n: GraphNode, index: number, late?: LateFile, runs?: Run[], gap?: Gap): Tile {
   return {
     index,
     key: n.id,
@@ -47,6 +47,7 @@ function toTile(n: GraphNode, index: number, late?: LateFile, runs?: Run[]): Til
     out: [],
     node: n,
     late,
+    gap,
   };
 }
 
@@ -74,9 +75,14 @@ function historyOf(runs: Traced[]) {
 }
 
 /** graph.json to one tile per table. What will probably come late counts as late already. */
-export function readGraph(file: GraphFile, late = new Map<string, LateFile>(), runs: Traced[] = []): View {
+export function readGraph(
+  file: GraphFile,
+  late = new Map<string, LateFile>(),
+  runs: Traced[] = [],
+  gaps = new Map<string, Gap>(),
+): View {
   const history = historyOf(runs);
-  const tiles = file.nodes.map((n, i) => toTile(n, i, late.get(n.id), history.get(n.id)));
+  const tiles = file.nodes.map((n, i) => toTile(n, i, late.get(n.id), history.get(n.id), gaps.get(n.id)));
   const at = new Map(tiles.map((t) => [t.key, t.index]));
   const links: Link[] = [];
   for (const e of file.edges) {

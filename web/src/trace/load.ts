@@ -1,5 +1,6 @@
 import type {
   Change,
+  Gaps,
   LateFile,
   ListFile,
   Run,
@@ -28,6 +29,7 @@ function toRun(file: SummaryFile, made: number): Run {
     trigger: file.trigger?.kind,
     cause: file.cause,
     dataOf: from && from !== new Date(start).toISOString().slice(0, 10) ? Date.parse(from) : undefined,
+    period: ms(file.data_from),
     start,
     end: ms(file.end) ?? Math.max(start, made),
     spans: file.spans,
@@ -45,6 +47,25 @@ export const readRuns = (file: ListFile): Run[] => {
 /** The late tables of traces.json by their id, the first one due in front. */
 export const readLate = (file: ListFile) =>
   new Map((file.late ?? []).map((l): [string, LateFile] => [l.node, l]));
+
+/** What pipelines left out and tables lack, among all the periods they should have. */
+export function readGaps(file: ListFile): Gaps {
+  const gaps: Gaps = { pipelines: new Map(), tables: new Map() };
+  for (const { pipeline, every, none, tables } of file.gaps ?? []) {
+    const ran = file.traces.filter((t) => t.name === pipeline && t.data_from);
+    const dueFor = (runs: SummaryFile[]) =>
+      [...new Set([...runs.map((t) => t.data_from!), ...none].map((at) => Date.parse(at)))].sort(
+        (a, b) => a - b,
+      );
+    const lacks = (list: string[]) => new Set(list.map((at) => Date.parse(at)));
+    gaps.pipelines.set(pipeline, { pipeline, every, due: dueFor(ran), lacks: lacks(none) });
+    for (const { node, lacks: list } of tables) {
+      const wrote = ran.filter((t) => t.tables.some((v) => v.node === node));
+      gaps.tables.set(node, { pipeline, every, due: dueFor(wrote), lacks: lacks(list) });
+    }
+  }
+  return gaps;
+}
 
 /** traces/<id>.json, with every span joined to its parent. */
 export function readTrace(file: TraceFile): Trace {

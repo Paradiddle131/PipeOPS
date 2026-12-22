@@ -1,6 +1,7 @@
-import { ChevronRight } from 'lucide-react';
+import { CalendarX2, ChevronRight } from 'lucide-react';
 import { Fragment, useMemo } from 'react';
 import { STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
+import { lacking } from '../trace/words.ts';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
@@ -31,6 +32,8 @@ export function Health({ tiles, chosen, onChange, at, onGo }: Props) {
     for (const list of lists.values()) list.sort((a, b) => b.feeds - a.feeds);
     return lists;
   }, [tiles]);
+  const holes = useMemo(() => tiles.filter((t) => t.gap).sort((a, b) => b.feeds - a.feeds), [tiles]);
+  const hole = holes[(holes.findIndex((t) => t.key === at) + 1) % holes.length];
   return (
     <div className="health" role="group" aria-label="Show only">
       {STATUSES.filter((s) => by.get(s)!.length).map((s) => {
@@ -96,6 +99,32 @@ export function Health({ tiles, chosen, onChange, at, onGo }: Props) {
           </Fragment>
         );
       })}
+      {hole && (
+        <Hint
+          tip={
+            <>
+              <b>{holes.length.toLocaleString('en')} with something missing in between</b>
+              {holes.slice(0, NAMED).map((t) => (
+                <span className="state" key={t.key}>
+                  <TileIcon tile={t} size={20} />
+                  {t.name}, {lacking(t.gap!)}
+                </span>
+              ))}
+              {holes.length > NAMED && <span>and {(holes.length - NAMED).toLocaleString('en')} more</span>}
+              <small>Press to go to {hole.name}</small>
+            </>
+          }
+        >
+          <button
+            className="pill"
+            aria-label={`${holes.length} with missing days or hours, go to ${hole.name}`}
+            onClick={() => onGo(hole.key)}
+          >
+            <CalendarX2 size={17} />
+            {holes.length.toLocaleString('en')}
+          </button>
+        </Hint>
+      )}
     </div>
   );
 }

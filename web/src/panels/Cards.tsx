@@ -1,13 +1,14 @@
-import { ChartGantt, Clock, FlaskConical, History, Lock, Route, X } from 'lucide-react';
+import { CalendarX2, ChartGantt, Clock, FlaskConical, History, Lock, Route, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { HUE } from '../canvas/look.ts';
 import { Columns } from '../columns/Panels.tsx';
 import type { Asked } from '../columns/types.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
+import { Days } from '../trace/Days.tsx';
 import { pastOf } from '../trace/past.ts';
-import type { LateFile, Run, Trace } from '../trace/types.ts';
-import { day, due, hour, lateness, missing, origin, SURE, took } from '../trace/words.ts';
+import type { Gap, LateFile, Run, Trace } from '../trace/types.ts';
+import { day, due, holes, hour, lacking, lateness, missing, origin, SURE, took } from '../trace/words.ts';
 import { Visits, Work } from '../trace/Work.tsx';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
@@ -43,6 +44,8 @@ interface TableProps {
   onPast: () => void;
   /** Shows what keeps it from coming in time. */
   onHold: (late: LateFile) => void;
+  /** Shows the days its pipeline left out. */
+  onGap: (gap: Gap) => void;
   /** Back to the open run, which this card hides on a phone. */
   onShowRun: (() => void) | null;
   onFollow: () => void;
@@ -64,6 +67,11 @@ export function TableCard(props: TableProps) {
       after: down.length,
       delivered: down.filter((i) => all.tiles[i].stage === 'output').length,
     };
+  }, [all, tile]);
+  /** What it is made from, near or far, that lacks days. The one lacking most is in front. */
+  const thin = useMemo(() => {
+    const up = [...reach(all, tile.index, 'in').keys()].slice(1).map((i) => all.tiles[i]);
+    return up.filter((t) => t.gap).sort((a, b) => b.gap!.lacks.size - a.gap!.lacks.size);
   }, [all, tile]);
   const past = useMemo(() => pastOf(all, runs, tile.key), [all, runs, tile]);
   const tallest = Math.max(0.001, ...tile.runs.map((r) => r.size));
@@ -142,7 +150,31 @@ export function TableCard(props: TableProps) {
             </div>
           )
         )}
-        {(came || late || props.onShowRun) && (
+        {!run && tile.gap && (
+          <Hint
+            side="top"
+            tip={
+              <>
+                <b>{lacking(tile.gap)}</b>
+                <span>Nothing was written to it for {holes(tile.gap)}</span>
+                <small>Press to see the runs of {tile.gap.pipeline}</small>
+              </>
+            }
+          >
+            <button
+              className="gap-days"
+              style={{ color: HUE[tile.stage] }}
+              onClick={() => props.onGap(tile.gap!)}
+            >
+              <Days gap={tile.gap} />
+              <span className="holes">
+                <CalendarX2 size={16} />
+                {holes(tile.gap)}
+              </span>
+            </button>
+          </Hint>
+        )}
+        {(came || late || thin.length > 0 || props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (
               <button onClick={props.onShowRun}>
@@ -166,6 +198,31 @@ export function TableCard(props: TableProps) {
                   <Clock size={16} />
                   <s>{hour(late.usual)}</s>
                   {due(late)}
+                </button>
+              </Hint>
+            )}
+            {!run && thin.length > 0 && (
+              <Hint
+                side="top"
+                tip={
+                  <>
+                    <b>Built from tables that lack something</b>
+                    {thin.slice(0, 4).map((t) => (
+                      <span key={t.key}>
+                        {t.name}, {lacking(t.gap!)}
+                      </span>
+                    ))}
+                    {thin.length > 4 && <span>and {thin.length - 4} more</span>}
+                    <small>Press to go to {thin[0].name}</small>
+                  </>
+                }
+              >
+                <button onClick={() => onStep(thin[0].key)}>
+                  <CalendarX2 size={16} />
+                  <span>
+                    <Name>{thin[0].name}</Name>
+                    {thin.length > 1 && ` +${thin.length - 1}`}
+                  </span>
                 </button>
               </Hint>
             )}

@@ -38,6 +38,7 @@ export function valuesOf(t: Tile, field: Field): string[] {
   if (field === 'known')
     return [
       n?.carries && 'shows more than its label',
+      t.gap && `${t.gap.every}s missing`,
       n?.stand_in && 'stand-in',
       !n?.owner && 'no owner',
       // what is withheld is not missing
