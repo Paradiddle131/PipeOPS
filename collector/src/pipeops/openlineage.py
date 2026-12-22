@@ -119,8 +119,9 @@ def collect(files: list[Path], known_tables: set[str]) -> Events:
         for item in event.get("outputs", []):
             for column, lineage in _facet(item, "columnLineage").get("fields", {}).items():
                 for origin in lineage["inputFields"]:
+                    how = (origin.get("transformations") or [{}])[0].get("subtype") or "transformation"
                     graph.column_edges.add(
-                        (address(origin), origin["field"].lower(), address(item), column.lower())
+                        (address(origin), origin["field"].lower(), address(item), column.lower(), how.lower())
                     )
         for item in event.get("inputs", []) + event.get("outputs", []):
             # dbt's wrapper names a table's exposures in a facet, not as datasets.

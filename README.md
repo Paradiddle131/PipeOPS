@@ -17,7 +17,8 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-It also writes what ran: `graph/traces.json` lists the runs and `graph/traces/` holds each one step by step.
+Beside it, `graph/columns.json` says what each column is made of, `graph/traces.json` lists the runs and
+`graph/traces/` holds their steps.
 
 For your own project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
 `catalog.json`, `sources.json` and `run_results.json` add column types, freshness and results.
@@ -27,7 +28,7 @@ For your own project, point `--dbt` at its `target` folder. Only `manifest.json`
 | Source | What it adds |
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, dashboards declared as exposures |
-| OpenLineage events | what runs outside dbt: loads from source systems, file deliveries, links between columns |
+| OpenLineage events | what runs outside dbt: loads from source systems, file deliveries |
 | Airflow's API | every task and try, and how long it waited: `pipeops airflow <url>`, then `--airflow` |
 | OpenTelemetry (`--otel`) | requests, queries and the steps of dbt, from the collector's file exporter |
 | Kubernetes (`--pods`) | what a pod waited for and why it died: `kubectl get pods,events -w -o json` |

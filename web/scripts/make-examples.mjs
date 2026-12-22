@@ -139,7 +139,6 @@ export function makePlatform(size) {
     },
     nodes,
     edges,
-    column_edges: [],
   };
 }
 

@@ -54,7 +54,14 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
         for end in _first_visible(target, children, secret):
             if (source, end) not in graph.edges:
                 out.link(source, end, [], restricted=True)
-    out.column_edges = {c for c in graph.column_edges if c[0] not in above and c[2] not in above}
+    into = {e for e in graph.column_edges if e[2] not in above}
+    out.column_edges = {e for e in into if e[0] not in above}
+    out.column_gaps = {e[2:4] for e in into - out.column_edges}
+    for at, name in out.column_gaps:  # A formula names the columns it is made of.
+        out.nodes[at]["columns"] = [
+            {k: v for k, v in c.items() if k != "formula" or c["name"] != name}
+            for c in out.nodes[at]["columns"]
+        ]
     return out
 
 

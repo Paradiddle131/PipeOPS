@@ -7,13 +7,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import airflow, dbt, domains, jobs, kubernetes, openlineage, otel, status, traces
+from . import airflow, columns, dbt, domains, jobs, kubernetes, openlineage, otel, status, traces
 from .answers import add_answers
 from .audience import for_audience, traces_for_audience
 from .config import Config
 from .graph import SENSITIVITY, ConfigError, Graph, parse_time
 from .merge import merge
-from .output import document, dump, write_traces
+from .output import document, dump, write_columns, write_traces
 
 
 def build(
@@ -30,6 +30,8 @@ def build(
     tables = dbt.collect(target, runs, config)
     observed = openlineage.collect(events, set(tables.nodes))
     graph = merge(tables, observed, config)
+    for at, reason in columns.follow(graph, columns.Project(target)).items():
+        print(f"pipeops: cannot follow the columns of {at}: {reason}", file=sys.stderr)
     ran = jobs.connect(observed.jobs + airflow.collect(records), graph, config)
     status.apply(graph, ran, config, now)
     reported = otel.collect(spans)
@@ -85,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     doc = document(graph, args.platform, now, args.audience)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(dump(doc))
+    write_columns(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     runs_shown = traces_for_audience(runs_seen, full, args.audience)
     add_answers(runs_shown, graph)
     write_traces(args.out.with_suffix(""), runs_shown, args.platform, now, args.audience)

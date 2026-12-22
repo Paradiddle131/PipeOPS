@@ -4,7 +4,12 @@ version = "0.1.0"
 description = "Merge dbt files, OpenLineage events and a hand-written file into one lineage graph"
 license = "Apache-2.0"
 requires-python = ">=3.11"
-dependencies = ["pyyaml>=6", "croniter>=2", "jsonschema>=4.20"]
+dependencies = [
+    "pyyaml>=6",
+    "croniter>=2",
+    "jsonschema>=4.20",
+    "sqlglot>=30.41,<31",
+]
 
 [project.scripts]
 pipeops = "pipeops.cli:main"

@@ -127,7 +127,8 @@
    "primary_key": [
     "order_id"
    ],
-   "time_spine": null
+   "time_spine": null,
+   "compiled_code": "select o.order_id, o.customer_id, o.order_date, o.amount, coalesce(c.cost, 0) as cost from \"platform_small\".\"staging\".\"stg_orders\" o left join \"platform_small\".\"intermediate\".\"int_order_costs\" c using (order_id) where o.status = 'paid'"
   },
   "model.corner_shop.int_order_costs": {
    "database": "platform_small",
@@ -243,7 +244,8 @@
    "primary_key": [
     "order_id"
    ],
-   "time_spine": null
+   "time_spine": null,
+   "compiled_code": "select l.order_id, sum(l.quantity * p.unit_cost) as cost from \"platform_small\".\"staging\".\"stg_order_lines\" l join \"platform_small\".\"staging\".\"stg_products\" p using (product_id) group by 1"
   },
   "model.corner_shop.daily_margin": {
    "database": "platform_small",
@@ -358,7 +360,8 @@
    "primary_key": [
     "margin_date"
    ],
-   "time_spine": null
+   "time_spine": null,
+   "compiled_code": "select order_date as margin_date, sum(amount - cost) as margin from \"platform_small\".\"intermediate\".\"int_paid_orders\" group by 1"
   },
   "model.corner_shop.customer_value": {
    "database": "platform_small",
@@ -495,7 +498,8 @@
    "primary_key": [
     "customer_id"
    ],
-   "time_spine": null
+   "time_spine": null,
+   "compiled_code": "select c.customer_id, c.full_name, c.email, c.country, count(o.order_id) as orders, coalesce(sum(o.amount), 0) as revenue from \"platform_small\".\"staging\".\"stg_customers\" c left join \"platform_small\".\"intermediate\".\"int_paid_orders\" o using (customer_id) group by 1, 2, 3, 4"
   },
   "model.corner_shop.daily_sales": {
    "database": "platform_small",
@@ -611,7 +615,8 @@
    "primary_key": [
     "sale_date"
    ],
-   "time_spine": null
+   "time_spine": null,
+   "compiled_code": "select s.sale_date, s.web, coalesce(t.till, 0) as till from (select order_date as sale_date, sum(amount) as web from \"platform_small\".\"intermediate\".\"int_paid_orders\" group by 1) s left join (select sale_date, sum(amount) as till from \"platform_small\".\"staging\".\"stg_till\" group by 1) t using (sale_date)"
   },
   "model.corner_shop.stg_till": {
    "database": "platform_small",
@@ -711,7 +716,8 @@
    "latest_version": null,
    "deprecation_date": null,
    "primary_key": [],
-   "time_spine": null
+   "time_spine": null,
+   "compiled_code": "select a as till, b as sale_date, cast(c as numeric) as amount from \"platform_small\".\"raw\".\"till_export\""
   },
   "model.corner_shop.stg_products": {
    "database": "platform_small",
@@ -829,7 +835,8 @@
    "latest_version": null,
    "deprecation_date": null,
    "primary_key": [],
-   "time_spine": null
+   "time_spine": null,
+   "compiled_code": "select product_id, name, unit_cost from \"platform_small\".\"raw\".\"products\""
   },
   "model.corner_shop.stg_order_lines": {
    "database": "platform_small",
@@ -949,7 +956,8 @@
    "primary_key": [
     "line_id"
    ],
-   "time_spine": null
+   "time_spine": null,
+   "compiled_code": "select line_id, order_id, product_id, quantity from \"platform_small\".\"raw\".\"order_lines\""
   },
   "model.corner_shop.stg_customers": {
    "database": "platform_small",
@@ -1090,7 +1098,8 @@
    "primary_key": [
     "customer_id"
    ],
-   "time_spine": null
+   "time_spine": null,
+   "compiled_code": "select customer_id, full_name, email, country from \"platform_small\".\"raw\".\"customers\""
   },
   "model.corner_shop.stg_orders": {
    "database": "platform_small",
@@ -1227,7 +1236,8 @@
    "primary_key": [
     "order_id"
    ],
-   "time_spine": null
+   "time_spine": null,
+   "compiled_code": "select order_id, customer_id, order_date, amount, status from \"platform_small\".\"raw\".\"orders\""
   },
   "test.corner_shop.not_null_stg_customers_customer_id.e2cfb1f9aa": {
    "database": "platform_small",

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from statistics import median
 from typing import Any
 
-from .graph import Graph
+from .graph import CARRIES, Graph
 from .replay import Night, Replay, Step
 
 # The first pattern that fits a message names the kind of failure.
@@ -144,8 +144,9 @@ class Analysis:
         for source, target in graph.edges:
             self.children[source].append(target)
         self.column_parents = defaultdict(set)
-        for table, column, to, name in graph.column_edges:
-            self.column_parents[to, name].add((table, column))
+        for table, column, to, name, how in graph.column_edges:
+            if how in CARRIES:
+                self.column_parents[to, name].add((table, column))
 
     # why it failed
 
