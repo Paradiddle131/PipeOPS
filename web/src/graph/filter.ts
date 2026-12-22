@@ -23,6 +23,7 @@ export interface Rule {
   not?: true;
 }
 
+const HARM = ['shows more than its label', 'gives personal data'];
 const words = (text: string) => text.replace(/[_-]+/g, ' ');
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
@@ -44,8 +45,8 @@ export function valuesOf(t: Tile, field: Field): string[] {
   if (field === 'tag') return n?.tags ?? [];
   if (field === 'known')
     return [
-      n?.carries && 'shows more than its label',
-      t.access?.gives.length && 'gives personal data',
+      n?.carries && HARM[0],
+      t.access?.gives.length && HARM[1],
       n?.stand_in && 'stand-in',
       !n?.owner && 'no owner',
       // what is withheld is not missing
@@ -95,15 +96,25 @@ export interface Choice {
   count: number;
 }
 
-/** Every value in a field with its number of tables, the largest first, given what the other fields already ask. */
+/** Every value that tells the tables apart which the other fields leave, with their number, the largest first. */
 export function choices(all: View, rules: readonly Rule[], field: Field): Choice[] {
   const others = rules.filter((r) => r.field !== field);
+  const left = all.tiles.filter((t) => passes(t, others));
   const counts = new Map<string, number>();
-  for (const t of all.tiles)
-    if (passes(t, others)) for (const v of valuesOf(t, field)) counts.set(v, (counts.get(v) ?? 0) + 1);
+  for (const t of left) for (const v of valuesOf(t, field)) counts.set(v, (counts.get(v) ?? 0) + 1);
+  // what can harm someone comes before what is only untidy
+  const rank = (value: string) => Number(field === 'known' && !HARM.includes(value));
   return [...counts]
+    .filter(
+      ([value, count]) => count < left.length || rules.some((r) => r.field === field && r.value === value),
+    )
     .map(([value, count]) => ({ rule: { field, value }, count }))
-    .sort((a, b) => b.count - a.count || a.rule.value.localeCompare(b.rule.value));
+    .sort(
+      (a, b) =>
+        rank(a.rule.value) - rank(b.rule.value) ||
+        b.count - a.count ||
+        a.rule.value.localeCompare(b.rule.value),
+    );
 }
 
 /** Only the tables that pass. A path through tables that are left out stays, as one link that says so. */
