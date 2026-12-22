@@ -54,6 +54,8 @@ export default {
     runs: { path: '#graph=made-up-700&runs=1' },
     'run-on-map': { path: '#graph=made-up-700', act: (page) => failedRun(page) },
     'run-along-time': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&time=1') },
+    'run-real': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.run').nth(5).click() },
+    cause: { path: '#graph=pplk8s&runs=1', act: async (page) => { await page.locator('.run.failed').first().click(); await page.waitForTimeout(300); await page.locator('.why button').click() } },
     'run-both-ways': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&both=1') },
     'both-hover': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&both=1'); await page.waitForTimeout(500); await page.mouse.move(...await spot(page, 'failed')) } },
     'bar-hover': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&time=1'); await page.waitForTimeout(500); await page.mouse.move(...await spot(page, 'failed')) } },

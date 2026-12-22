@@ -15,6 +15,7 @@ const runsOf = (id: string) => readRuns(read<ListFile>(`${id}/traces`));
 const open = (id: string, run: string) => readTrace(read<TraceFile>(`${id}/traces/${run}`));
 
 const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 2, 0, second)).toISOString();
+const moment = (second: number) => Date.parse(at(second));
 /** A run of one task from `name from to` lines, all of them writing a table of that name. */
 function trace(
   lines: string[],
@@ -69,7 +70,7 @@ function apart(boxes: Box[]) {
   return true;
 }
 
-describe.each(['made-up-130', 'made-up-700'])('every run of %s', (id) => {
+describe.each(['pplk8s', 'made-up-130', 'made-up-700'])('every run of %s', (id) => {
   const all = example(id);
   const newest = [...new Map(runsOf(id).map((r) => [r.name, r])).values()];
 
@@ -92,6 +93,41 @@ describe.each(['made-up-130', 'made-up-700'])('every run of %s', (id) => {
         if (v.status === 'failed') expect(view.tiles.some((t) => t.key === v.node)).toBe(true);
     }
   });
+});
+
+test('waiting gets a bar of its own beside the tables it delayed', () => {
+  const wait = { kind: 'wait', writes: [] };
+  const run = trace(['starts 0 40', 'brief 40 41', 'orders 41 60', 'sales 41 50'], {
+    starts: wait,
+    brief: wait,
+  });
+  const { picture } = timeline(run, tables('orders', 'sales'), SCREENS.desktop, NONE);
+  expect(picture.bars.map((b) => b.span!.name).sort()).toEqual(['orders', 'sales', 'starts']);
+  expect(picture.bars.filter((b) => b.waits)).toHaveLength(1);
+});
+
+test('a task around one table is one bar that shows when nothing was done for it', () => {
+  const run = trace(['orders 30 40']);
+  const { picture } = timeline(run, tables('orders'), SCREENS.desktop, NONE);
+  expect(picture.frames[0].span).toBeUndefined();
+  expect(picture.bars[0].idle).toEqual([
+    [moment(0), moment(30)],
+    [moment(40), moment(60)],
+  ]);
+});
+
+test('a long pause between two tries is drawn short, and all else keeps its scale', () => {
+  const run = trace(['load 0 60', 'try1 0 2', 'try2 50 60'], {
+    load: { parent: 'root', kind: 'task', writes: [] },
+    try1: { parent: 'load', kind: 'attempt', status: 'failed', writes: [] },
+    try2: { parent: 'load', kind: 'attempt', writes: [] },
+  });
+  run.root.children = run.root.children.filter((s) => s.name === 'load');
+  const { picture } = timeline(run, tables(), SCREENS.desktop, NONE);
+  const x = (second: number) => picture.x(moment(second), 1);
+  expect(picture.folds).toHaveLength(1);
+  expect(x(50) - x(2)).toBeLessThan(x(60) - x(50));
+  expect((x(2) - x(0)) / 2).toBeCloseTo((x(60) - x(50)) / 10, 5);
 });
 
 test('a "+350 more" tile opens in place', () => {

@@ -128,6 +128,18 @@ test('dragging through a run fills the map as it happened, and nothing plays by 
   await expect.poll(async () => (await look(page)).head).toBeNull();
 });
 
+test('a press on the reason goes to the table where it began', async ({ page }) => {
+  await open(page, '#graph=pplk8s&runs=1');
+  await page.locator('.run.failed').first().click();
+  await expect.poll(async () => (await look(page)).kind).toBe('time');
+  const reason = page.getByRole('button', { name: 'semantic.time_spine does not exist' });
+  await reason.hover();
+  await expect(page.locator('.tip')).toContainText('Press to go to where it began');
+  await reason.click();
+  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+  await expect(page.locator('.card')).toContainText('time_spine');
+});
+
 test('all runs at a glance, and into one of them', async ({ page }) => {
   await open(page, '#graph=made-up-130');
   await page.getByRole('button', { name: 'Runs', exact: true }).click();

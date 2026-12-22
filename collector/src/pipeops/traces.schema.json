@@ -40,10 +40,30 @@
         "trigger": { "$ref": "#/$defs/trigger" },
         "spans": { "$ref": "#/$defs/count" },
         "failed": { "$ref": "#/$defs/count", "description": "Spans that failed" },
+        "cause": {
+          "type": "object",
+          "properties": { "text": { "type": "string" }, "sure": { "enum": ["known", "likely", "guess"] } },
+          "required": ["text", "sure"],
+          "additionalProperties": false,
+          "description": "Why it failed, in one sentence. The analysis has the details"
+        },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/step" }, "description": "Its tasks, or their tries when there were more, for a small picture of the run" },
         "tables": { "type": "array", "items": { "$ref": "#/$defs/table" }, "description": "What it wrote or should have written" },
         "restricted": { "const": true, "description": "Part of it is kept from this audience" }
       },
       "required": ["id", "name", "status", "spans", "failed", "tables"],
+      "additionalProperties": false
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "kind": { "enum": ["task", "attempt", "wait"] },
+        "status": { "$ref": "#/$defs/status" },
+        "start": { "$ref": "#/$defs/time" },
+        "end": { "$ref": "#/$defs/time" }
+      },
+      "required": ["name", "kind", "status"],
       "additionalProperties": false
     },
     "trigger": {

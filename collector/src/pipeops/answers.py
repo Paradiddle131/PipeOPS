@@ -36,12 +36,14 @@ TESTS = {  # What dbt's own tests say, by the start of their names, when the col
 
 
 def add_answers(traces: list[dict[str, Any]], graph: Graph) -> None:
-    """Put `analysis` in every run."""
+    """Put `analysis` in every run, and the first cause in its summary."""
     analysis = Analysis(traces, graph)
     for trace in traces:
         run = analysis.night.roots[trace["summary"]["id"]]
         if answers := _answers(analysis, run):
             trace["analysis"] = answers
+            if causes := answers.get("causes"):
+                trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure")}
 
 
 def _answers(analysis: Analysis, run: Step) -> dict[str, Any]:

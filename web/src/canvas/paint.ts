@@ -1,5 +1,5 @@
 import type { Link, Stage, Tile, View } from '../graph/types.ts';
-import { markOf, notch, paintTime, unfinished, type Mark, type OnMap } from '../trace/paint.ts';
+import { markOf, notch, paintTime, ring, unfinished, type Mark, type OnMap } from '../trace/paint.ts';
 import { NAME, SLIM, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
 
@@ -214,6 +214,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   pen.translate(x, y);
 
   const filled = !dry && !t.more;
+  if (mark?.origin) ring(pen, body);
   pen.fillStyle = filled && done === 1 ? hue : look.mix(look.GROUND, hue, filled ? 0.35 : 0.1);
   pen.fill(body);
   if (filled && mark?.visit) {

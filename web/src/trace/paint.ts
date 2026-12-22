@@ -2,8 +2,9 @@ import { NAME, SLIM, type Box } from '../canvas/layout.ts';
 import * as look from '../canvas/look.ts';
 import { cut, isLive, line, onScreen, type Pen, type Scene } from '../canvas/paint.ts';
 import type { Status, Tile } from '../graph/types.ts';
-import { LEAST, PAD, type Bar, type Frame, type Piece, type TimePicture } from './timeline.ts';
+import { fits, LEAST, PAD, triesOf, type Bar, type Frame, type Piece, type TimePicture } from './timeline.ts';
 import type { Run, State, Visit } from './types.ts';
+import { took } from './words.ts';
 import { paintWall } from './wall.ts';
 
 /** One run shown on the map, up to a moment when someone drags through it. */
@@ -11,11 +12,18 @@ export interface OnMap {
   run: Run;
   /** Tables that decided how long the run took. */
   slow: ReadonlySet<string>;
+  /** Where the trouble began, and what keeps old data because of it, also outside the run. */
+  origin: ReadonlySet<string>;
+  held: ReadonlySet<string>;
   head: number | null;
 }
 
 const hueOf = (t: Tile, state: State = t.status as State) =>
-  state === 'failed' ? look.FAILED : t.kind === 'step' ? look.DRY_INK : look.HUE[t.stage];
+  state === 'failed'
+    ? look.FAILED
+    : t.kind === 'step' || t.kind === 'wait'
+      ? look.DRY_INK
+      : look.HUE[t.stage];
 
 /** What a tile looks like while a run is on the map. */
 export interface Mark {
@@ -25,21 +33,40 @@ export interface Mark {
   /** How far its work had come, 0 to 1. */
   share: number;
   visit?: Visit;
+  origin?: boolean;
 }
 
-export function markOf({ run, head }: OnMap, t: Tile): Mark {
+/** A table that was skipped on purpose has no part in the run. */
+const visitOf = (run: Run, key: string) => {
+  const visit = run.visits.get(key);
+  return visit?.status === 'skipped' ? undefined : visit;
+};
+
+export function markOf({ run, head, origin, held }: OnMap, t: Tile): Mark {
   if (t.more) {
-    const visits = t.more.keys.map((k) => run.visits.get(k)).filter((v) => !!v);
+    const visits = t.more.keys.map((k) => visitOf(run, k)).filter((v) => !!v);
     const failed = visits.some((v) => v.status === 'failed' && (head === null || v.end! <= head));
     const share = head === null || visits.some((v) => v.start !== undefined && v.start <= head) ? 1 : 0;
-    return { absent: !visits.length, status: failed ? 'failed' : 'ok', share };
+    const waits = head === null && t.more.keys.some((k) => held.has(k));
+    return { absent: !visits.length && !waits, status: failed ? 'failed' : 'ok', share };
   }
-  const visit = run.visits.get(t.key);
-  if (!visit) return { absent: true, status: 'unknown', share: 0 };
+  const visit = visitOf(run, t.key);
+  const began = origin.has(t.key);
+  if (!visit) {
+    if (began) return { absent: false, status: t.status, share: 1, origin: began };
+    if (held.has(t.key) && head === null) return { absent: false, status: 'blocked', share: 0 };
+    return { absent: true, status: 'unknown', share: 0 };
+  }
   const { start, end = run.end, status } = visit;
-  if (start === undefined) return { absent: false, status: 'blocked', share: 0, visit };
+  if (start === undefined) return { absent: false, status: 'blocked', share: 0, visit, origin: began };
   const share = head === null ? 1 : Math.max(0, Math.min(1, (head - start) / Math.max(1, end - start)));
-  return { absent: false, status: status === 'failed' && share === 1 ? 'failed' : 'ok', share, visit };
+  return {
+    absent: false,
+    status: status === 'failed' && share === 1 ? 'failed' : 'ok',
+    share,
+    visit,
+    origin: began,
+  };
 }
 
 /** A notch in the lower edge of a plate. The plate is the whole run from left to right, the notch when this table was worked on. */
@@ -50,6 +77,18 @@ export function notch(pen: Pen, { run }: OnMap, visit: Visit, { width, height }:
   pen.fillRect(-width / 2, height / 2 - 7, width, 7);
   pen.fillStyle = look.GROUND;
   pen.fillRect(left, height / 2 - 7, Math.max(9, at(visit.end!) - at(visit.start!)), 7);
+}
+
+/** Around the table where the trouble began. */
+export function ring(pen: Pen, body: Path2D) {
+  pen.save();
+  pen.strokeStyle = look.FAILED;
+  pen.lineWidth = 12;
+  pen.stroke(body);
+  pen.strokeStyle = look.GROUND;
+  pen.lineWidth = 5;
+  pen.stroke(body);
+  pen.restore();
 }
 
 /** What still runs has no end yet, so its bar runs out instead of stopping. */
@@ -69,8 +108,10 @@ export function paintTime(pen: Pen, scene: Scene) {
   const x = (ms: number) => picture.x(ms, scene.stretch);
   const pixel = 1 / camera.zoom;
   pen.globalAlpha = scene.arrival;
-  for (const f of picture.frames) if (f.span) frame(pen, scene, f, x);
+  for (const f of picture.folds) skipped(pen, scene, x(f.start!), x(f.end!));
+  for (const f of picture.frames) if (f.span) frame(pen, f, x);
   ribbons(pen, scene, picture, x);
+  for (const f of picture.frames) if (f.span) title(pen, scene, f, x);
   for (const { from, frame: f } of picture.joins) {
     const [span, a] = [picture.frames[f].span!, picture.bars[from]];
     if (span.start === undefined) continue;
@@ -106,19 +147,33 @@ export function paintTime(pen: Pen, scene: Scene) {
   pen.setTransform(density, 0, 0, density, 0, 0);
 }
 
-function frame(
-  pen: Pen,
-  { camera, width }: Scene,
-  { span, y, height, first }: Frame,
-  x: (ms: number) => number,
-) {
-  if (span!.start === undefined) return;
+/** A long period without work, drawn shorter than it was. */
+function skipped(pen: Pen, { camera, height, top }: Scene, left: number, right: number) {
   const pixel = 1 / camera.zoom;
+  const [from, to] = [(top - AXIS - camera.y) * pixel, (height - camera.y) * pixel];
+  pen.fillStyle = look.hatch(pen, look.mix(look.GROUND, look.DRY, 0.35));
+  pen.fillRect(left, from, right - left, to - from);
+}
+
+function frame(pen: Pen, { span, y, height }: Frame, x: (ms: number) => number) {
+  if (span!.start === undefined) return;
   const [left, right] = [x(span!.start), x(span!.end!)];
   pen.fillStyle = look.PANEL;
   pen.beginPath();
   pen.roundRect(left, y, Math.max(right - left, 24), height, 14);
   pen.fill();
+}
+
+function title(
+  pen: Pen,
+  { camera, width, arrival }: Scene,
+  { span, y, first }: Frame,
+  x: (ms: number) => number,
+) {
+  if (span!.start === undefined) return;
+  const pixel = 1 / camera.zoom;
+  const left = x(span!.start);
+  pen.globalAlpha = arrival;
   const failed = span!.status === 'failed';
   pen.font = `600 ${Math.max(NAME, 14 * pixel)}px ${look.FONT}`;
   // the name stays on the screen while any of the task does
@@ -126,6 +181,8 @@ function frame(
   const from = Math.max(Math.min(left + 12, last), (14 - camera.x) * pixel);
   pen.textAlign = 'left';
   pen.textBaseline = 'middle';
+  pen.fillStyle = look.PANEL;
+  pen.fillRect(from - 4, y + 8, pen.measureText(span!.name).width + 8, 26);
   pen.fillStyle = failed ? look.FAILED_TEXT : look.INK_2;
   pen.fillText(span!.name, from, y + 22);
   // a line from its name to the first table shows how long it took to get going
@@ -192,12 +249,13 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
   const [top, left] = [box.y - SLIM / 2, x(b.start)];
   const right = Math.max(x(b.end), left + LEAST);
   const ran = span.start !== undefined;
-  const inside = ran && right - left >= b.name + PAD;
+  const inside = ran && fits(b, left, right);
   const body = new Path2D();
   if (ran) body.roundRect(left, top, right - left, SLIM, Math.min(8, (right - left) / 2.5));
   else body.roundRect(box.x - box.width / 2, top, box.width, SLIM, 8);
   pen.globalAlpha = alpha;
 
+  if (scene.run?.origin.has(t.key)) ring(pen, body);
   if (!ran) {
     pen.fillStyle = look.GROUND;
     pen.fill(body);
@@ -213,17 +271,39 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
     pen.fillStyle = look.GROUND;
     pen.fill(body);
     pen.clip(body);
-    pen.fillStyle = hue;
-    // attempts that failed are red, and the pause before the next try is empty
-    const tries = span.children.filter((c) => c.kind === 'attempt' && c.start !== undefined);
+    const tries = triesOf(span);
+    if (tries.length) {
+      pen.fillStyle = look.fade(hue, 0.45);
+      pen.fillRect(left, box.y - 2, right - left, 4);
+    }
+    pen.fillStyle = b.waits ? look.hatch(pen, look.mix(look.GROUND, look.DRY_INK, 0.55)) : hue;
+    // attempts that failed are red, and a line leads from one to the next
     if (tries.length)
       for (const a of tries) {
         pen.fillStyle = a.status === 'failed' ? look.FAILED : hue;
         pen.fillRect(x(a.start!), top, Math.max(x(a.end!) - x(a.start!), pixel), SLIM);
       }
     else pen.fillRect(left, top, right - left, SLIM);
+    for (const [from, to] of b.idle) {
+      const [start, wide] = [x(from), x(to) - x(from)];
+      if (wide < pixel) continue;
+      pen.fillStyle = look.mix(look.GROUND, hue, 0.3);
+      pen.fillRect(start, top, wide, SLIM);
+      pen.fillStyle = look.hatch(pen, look.mix(look.GROUND, hue, 0.75));
+      pen.fillRect(start, top, wide, SLIM);
+    }
     if (span.status === 'running') unfinished(pen, left, right, box.y, SLIM);
     pen.restore();
+  }
+  const { trace } = scene.picture as TimePicture;
+  for (const c of trace.changes.get(span.id) ?? []) {
+    // a line under the time it took longer than usual
+    if (c.usual === undefined || c.now === undefined || !ran) continue;
+    const extra = (c.now - c.usual) * 1000;
+    const until = c.what === 'slower' ? b.end : c.what === 'queue' ? b.start : undefined;
+    if (until === undefined || extra <= 0) continue;
+    pen.fillStyle = look.INK;
+    pen.fillRect(x(until - extra), top + SLIM - 5, x(until) - x(until - extra), 5);
   }
   if (t.index === selected || t.index === hovered) {
     pen.globalAlpha = t.index === selected ? 1 : 0.6;
@@ -236,12 +316,17 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
   pen.textAlign = 'left';
   pen.textBaseline = 'middle';
   const text = cut(pen, t.label, b.name + 6);
-  const on = ran && inside;
+  const on = ran && inside && !b.waits;
   pen.fillStyle = on ? look.GROUND : ran ? look.mix(look.INK, hue, 0.25) : look.INK_2;
-  if (on || !ran) {
+  if (inside || !ran) {
     // a long bar keeps its name on screen while time is stretched
     const edge = Math.max(left, Math.min((12 - camera.x) * pixel, right - b.name - PAD));
     const from = (ran ? edge : box.x - box.width / 2) + 10;
+    if (b.waits) {
+      pen.fillStyle = look.PANEL;
+      pen.fillRect(from - 4, top + 3, 36 + pen.measureText(text).width, SLIM - 6);
+      pen.fillStyle = look.INK_2;
+    }
     line(pen, look.iconOf(t), from, box.y - 11, 22 / 24, on ? look.GROUND : look.DRY_INK);
     pen.fillText(text, from + 29, box.y + 1.5);
   } else {
@@ -309,9 +394,13 @@ const time = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('e
 const MINUTES = time({ hour: '2-digit', minute: '2-digit' });
 const SECONDS = time({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-function axis(pen: Pen, { camera, width, stretch, top: room }: Scene, { from, x, trace }: TimePicture) {
+function axis(
+  pen: Pen,
+  { camera, width, stretch, top: room }: Scene,
+  { from, x, trace, folds, perSecond: flat }: TimePicture,
+) {
   const pixel = 1 / camera.zoom;
-  const perSecond = (x(from + 1000, 1) - x(from, 1)) * stretch * camera.zoom;
+  const perSecond = flat * stretch * camera.zoom;
   const step = (STEPS.find((s) => s * perSecond > 76) ?? 86400) * 1000;
   const place = (ms: number) => x(ms, stretch) * camera.zoom + camera.x;
   const format = step < 60_000 ? SECONDS : MINUTES;
@@ -323,10 +412,17 @@ function axis(pen: Pen, { camera, width, stretch, top: room }: Scene, { from, x,
   pen.font = `500 ${12.5 * pixel}px ${look.FONT}`;
   pen.textAlign = 'center';
   pen.textBaseline = 'alphabetic';
+  const middles = folds.map(({ start, end }) => {
+    const middle = (place(start!) + place(end!)) / 2;
+    pen.fillStyle = look.INK;
+    pen.fillText(took(end! - start!), (middle - camera.x) * pixel, base - 6 * pixel);
+    return middle;
+  });
   pen.fillStyle = look.INK_2;
   for (let ms = Math.ceil(from / step) * step; ms <= trace.run.end; ms += step) {
     const on = place(ms);
-    if (on < 28 || on > width - 28) continue;
+    if (on < 28 || on > width - 28 || folds.some((f) => ms > f.start! && ms < f.end!)) continue;
+    if (middles.some((m) => Math.abs(m - on) < 64)) continue;
     pen.fillText(format.format(ms), (on - camera.x) * pixel, base - 6 * pixel);
     pen.fillRect((on - camera.x) * pixel - pixel / 2, base, pixel, 4 * pixel);
   }

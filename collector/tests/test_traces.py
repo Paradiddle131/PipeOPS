@@ -118,6 +118,8 @@ def test_a_second_attempt_sits_beside_the_first_inside_its_task(collect):
     assert second["after"] == [{"span": first["id"], "why": "retry"}]
     assert spans(found["load"])["tidy"]["after"] == [{"span": task["id"], "why": "order"}]
     assert found["load"]["summary"]["tables"][0]["status"] == "ok"
+    steps = [(s["name"], s["status"]) for s in found["load"]["summary"]["steps"]]
+    assert steps == [("tidy", "ok"), ("extract", "failed"), ("extract", "ok")]
 
 
 def test_a_part_of_a_retried_task_keeps_its_name():

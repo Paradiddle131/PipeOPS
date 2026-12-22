@@ -1,14 +1,18 @@
 import { ChartGantt, ChevronLeft, ChevronRight, Map as MapIcon, Rows2, X } from 'lucide-react';
+import { useState } from 'react';
 import type { As } from '../address.ts';
 import type { Stage } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
-import type { Run } from './types.ts';
-import { about, clock, day, took } from './words.ts';
+import type { Cause, Run } from './types.ts';
+import { about, clock, SURE, took, when } from './words.ts';
 import { Wall } from './Wall.tsx';
 
 interface Props {
   run: Run;
+  /** Why it failed, and how long it usually takes. Both arrive with its steps. */
+  causes: Cause[];
+  usual?: number;
   /** Runs of the same pipeline, newest first. */
   others: Run[];
   as: As;
@@ -18,6 +22,7 @@ interface Props {
   stageOf: (node: string) => Stage | undefined;
   onHead: (at: number | null) => void;
   onRun: (id: string) => void;
+  onCause: (cause: Cause) => void;
   onAs: (as: As) => void;
   onClose: () => void;
 }
@@ -34,12 +39,15 @@ const WAYS = [
 ] as const;
 
 /** The open run at the lower edge of the screen: a picture of it to drag through, and the runs before and after. */
-export function Strip({ run, others, as, tall, head, stageOf, onHead, onRun, onAs, onClose }: Props) {
+export function Strip(props: Props) {
+  const { run, causes, usual, others, as, tall, head, stageOf, onHead, onRun, onCause, onAs, onClose } =
+    props;
   const at = others.findIndex((r) => r.id === run.id);
   const [older, newer] = [others[at + 1], others[at - 1]];
   const failed = run.status === 'failed';
   const Failed = STATUS_ICON.failed;
   const length = run.end - run.start;
+  const odd = usual !== undefined && Math.abs(Math.log(length / usual)) > 0.25;
   const point = (e: React.PointerEvent) => {
     const { left, width } = e.currentTarget.getBoundingClientRect();
     onHead(run.start + Math.max(0, Math.min(1, (e.clientX - left) / width)) * length);
@@ -54,6 +62,7 @@ export function Strip({ run, others, as, tall, head, stageOf, onHead, onRun, onA
   };
   return (
     <section className="strip" aria-label="Open run">
+      {run.cause && <Why key={run.id} first={run.cause} {...{ causes, onCause }} />}
       <Hint side="top" tip={older ? `The run before: ${about(older)}` : 'No earlier run is known'}>
         <button
           className="step"
@@ -70,7 +79,7 @@ export function Strip({ run, others, as, tall, head, stageOf, onHead, onRun, onA
           <>
             <b>{run.name}</b>
             <span>{about(run)}</span>
-            {run.reason && <span>{run.reason}</span>}
+            {usual !== undefined && <span>Usually takes {took(usual)}</span>}
           </>
         }
       >
@@ -79,7 +88,11 @@ export function Strip({ run, others, as, tall, head, stageOf, onHead, onRun, onA
             {failed && <Failed size={15} />}
             {run.name}
           </b>
-          <span>{head === null ? `${day(run.start)}, ${took(length)}` : clock(head)}</span>
+          <span>
+            {head !== null
+              ? clock(head)
+              : `${when(run)}, ${took(length)}${odd ? `, usually ${took(usual!)}` : ''}`}
+          </span>
         </button>
       </Hint>
       <div
@@ -128,5 +141,51 @@ export function Strip({ run, others, as, tall, head, stageOf, onHead, onRun, onA
         </button>
       </Hint>
     </section>
+  );
+}
+
+/** Why the run failed, one cause at a time. */
+function Why({
+  first,
+  causes,
+  onCause,
+}: {
+  first: Pick<Cause, 'text' | 'sure'>;
+  causes: Cause[];
+  onCause: (cause: Cause) => void;
+}) {
+  const [at, setAt] = useState(0);
+  const cause = causes[at];
+  const { text, sure } = cause ?? first;
+  const show = (next: number) => {
+    setAt(next);
+    onCause(causes[next]);
+  };
+  return (
+    <div className="why">
+      <Hint
+        side="top"
+        tip={
+          <>
+            <b>{cause?.quote ?? text}</b>
+            <small>Press to go to where it began</small>
+          </>
+        }
+      >
+        <button onClick={() => cause && onCause(cause)}>
+          <span>
+            {SURE[sure]}
+            {text}
+          </span>
+        </button>
+      </Hint>
+      {causes.length > 1 && (
+        <Hint side="top" tip="Press for the next failure">
+          <button className="rest" onClick={() => show((at + 1) % causes.length)}>
+            {at + 1} of {causes.length}
+          </button>
+        </Hint>
+      )}
+    </div>
   );
 }
