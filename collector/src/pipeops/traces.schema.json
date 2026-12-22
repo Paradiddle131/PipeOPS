@@ -196,7 +196,7 @@
         "trace": { "$ref": "#/$defs/trace_id", "description": "Missing when it is in the same trace" },
         "node": { "$ref": "#/$defs/node", "description": "Where it began, often further upstream than what failed" },
         "kind": {
-          "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "killed", "lost", "missing", "unknown"]
+          "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "image", "killed", "lost", "missing", "unknown"]
         },
         "sure": { "$ref": "#/$defs/sure" },
         "text": { "type": "string" },
@@ -248,7 +248,7 @@
         },
         "usual": { "type": "number", "description": "In seconds. For rows and retry a count, for everything 1" },
         "now": { "type": "number" },
-        "added_s": { "$ref": "#/$defs/seconds", "description": "How much sooner the run would have ended without it. Of two retried tasks side by side only one may count" },
+        "added_s": { "$ref": "#/$defs/seconds", "description": "How much sooner the run would have ended without it. Of two retried tasks side by side only one may count, but two slow steps each cost what they cost together" },
         "text": { "type": "string", "description": "For retry: why the first tries failed" },
         "sure": { "$ref": "#/$defs/sure" },
         "node": { "$ref": "#/$defs/node", "description": "Where that began" },
