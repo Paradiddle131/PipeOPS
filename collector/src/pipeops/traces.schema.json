@@ -243,8 +243,8 @@
         "span": { "$ref": "#/$defs/span_id" },
         "trace": { "$ref": "#/$defs/trace_id" },
         "what": {
-          "enum": ["slower", "queue", "event", "everything", "retry", "rows", "code"],
-          "description": "queue and event: it waited longer. everything: all steps were slower by the same factor. rows: far more or fewer than usual. code: the SQL is not the one of the runs before"
+          "enum": ["slower", "growing", "queue", "event", "everything", "retry", "rows", "code"],
+          "description": "growing: no slower than last time, but it takes longer from run to run; usual is what the oldest of the last runs took. queue and event: it waited longer. everything: all steps were slower by the same factor. rows: far more or fewer than usual. code: the SQL is not the one of the runs before"
         },
         "usual": { "type": "number", "description": "In seconds. For rows and retry a count, for everything 1" },
         "now": { "type": "number" },
