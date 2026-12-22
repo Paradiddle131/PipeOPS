@@ -15,6 +15,7 @@ from . import (
     domains,
     jobs,
     kubernetes,
+    labels,
     openlineage,
     otel,
     status,
@@ -53,6 +54,7 @@ def build(
     reported = otel.collect(spans)
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
     status.apply(graph, ran, config, now)
+    labels.check(graph)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
     return graph, traces.collect(ran, target, runs, set(graph.nodes), reported, started)
 
@@ -147,6 +149,9 @@ def _collect(args: argparse.Namespace) -> int:
     by_status = ", ".join(f"{count} {state}" for state, count in sorted(doc["counts"]["by_status"].items()))
     print(f"{args.out}: {doc['counts']['nodes']} nodes, {doc['counts']['edges']} links ({by_status})")
     print(f"{args.out.with_suffix('')}/: {len(runs_shown)} runs")
+    if loose := [n["name"] for n in graph.nodes.values() if n.get("carries")]:
+        more = f" and {len(loose) - 5} more" if len(loose) > 5 else ""
+        print(f"Show more than their label says: {', '.join(loose[:5])}{more}")
     return 0
 
 

@@ -39,6 +39,10 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             node = {k: node.get(k) for k in CONFIDENTIAL_FIELDS} | {"restricted": True, "columns": []}
         elif node.get("system") in secret:
             node = {k: v for k, v in node.items() if k != "system"}
+        if carries := [c for c in node.get("carries", []) if above.isdisjoint((c["table"], c["from"][0]))]:
+            node = node | {"carries": carries}
+        else:
+            node = {k: v for k, v in node.items() if k != "carries"}
         out.nodes[at] = _scrub(node, names, own=("id", "name", "dbt_id"))
 
     children: dict[str, list[str]] = {}

@@ -22,7 +22,7 @@ from sqlglot.errors import SqlglotError
 from . import history, origins
 from .audience import above_clearance
 from .columns import Project
-from .graph import CARRIES, ROWS, ConfigError, Graph, find, parse_time
+from .graph import CARRIES, NUMBER, ROWS, ConfigError, Graph, find, parse_time
 from .warehouse import Ask, CannotAsk
 
 Cell = dict[str, Any]
@@ -42,7 +42,6 @@ PERSONAL = re.compile(
     re.IGNORECASE,
 )
 LOADED = re.compile(r"load|sync|extract|ingest", re.IGNORECASE)
-NUMBER = re.compile(r"int|numeric|decimal|double|float|real|number", re.IGNORECASE)
 
 
 class Trail:
