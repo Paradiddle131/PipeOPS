@@ -650,9 +650,6 @@ select.pill {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
 }
-.behind button {
-  color: var(--ink);
-}
 .why button:hover {
   color: var(--ink);
 }

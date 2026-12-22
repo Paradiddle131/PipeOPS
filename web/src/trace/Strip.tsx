@@ -1,4 +1,4 @@
-import { ChartGantt, ChevronLeft, ChevronRight, Map as MapIcon, Rows2, X } from 'lucide-react';
+import { ChartGantt, ChevronLeft, ChevronRight, Clock, Map as MapIcon, Rows2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { As } from '../address.ts';
 import type { Stage } from '../graph/types.ts';
@@ -82,9 +82,10 @@ export function Strip(props: Props) {
   return (
     <section className="strip" aria-label="Open run">
       {run.past?.behind && (
-        <div className="why behind">
+        <div className="why late">
           <Hint side="top" tip="Press to go to the table with the newer data">
             <button onClick={() => onTable(run.past!.behind!.by)}>
+              <Clock size={15} />
               <span>{missing(run.past)}</span>
             </button>
           </Hint>
