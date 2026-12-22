@@ -296,6 +296,7 @@ select.pill {
   pointer-events: auto;
 }
 .rule {
+  flex: none;
   gap: 0;
   padding: 0;
   border-color: var(--ink-2);
@@ -893,6 +894,22 @@ select.pill {
   place-items: center;
   width: 40px;
   height: 40px;
+}
+.dock {
+  width: max-content;
+}
+.pill svg {
+  flex: none;
+}
+.dock .pick {
+  min-width: 0;
+}
+.dock select {
+  width: 100%;
+}
+/* letters stand in for a name that has no room */
+.lanes button:not(:has(.unseen)) svg:has(text) {
+  display: none;
 }
 .lanes text {
   fill: var(--ink-2);

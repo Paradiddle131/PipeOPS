@@ -151,6 +151,8 @@ export interface View {
   /** Room a plate needs for what is on it, when that is not the usual. */
   high?: number;
   least?: number;
+  /** The lanes from first to last, when they have an order of their own. */
+  lanes?: string[];
   /** Tables stay in the order that someone asked for. */
   sorted?: boolean;
   /** Its columns hold tables of several stages, so they get no bands. */

@@ -38,6 +38,8 @@ export const isSort = (text: string | null): text is Sort => SORTS.some((s) => s
 /** The orders that tell these tables apart. */
 export const sortsFor = (all: View) => SORTS.filter((s) => all.tiles.some((t) => ORDERS[s].value(t)));
 
+const LEVELS = ['public', 'internal', 'confidential', 'secret'];
+
 export const groupOf = (t: Tile, by: Group): string => {
   if (by === 'domain') return t.domain;
   if (by === 'none') return '';
@@ -46,8 +48,11 @@ export const groupOf = (t: Tile, by: Group): string => {
 };
 
 /** The same tables with something else than their domain as their lane. */
-export const regroup = (all: View, by: Group): View =>
-  by === 'domain' ? all : { ...all, tiles: all.tiles.map((t) => ({ ...t, domain: groupOf(t, by) })) };
+export const regroup = (all: View, by: Group): View => ({
+  ...all,
+  ...(by !== 'domain' && { tiles: all.tiles.map((t) => ({ ...t, domain: groupOf(t, by) })) }),
+  ...(by === 'level' && { lanes: LEVELS.map((value) => wordFor({ field: by, value })) }),
+});
 
 /** Two letters for each name that tell them apart. What all of them end in, such as "team", says nothing. */
 export function initials(names: string[]): Map<string, string> {
