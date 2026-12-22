@@ -45,9 +45,11 @@ def build(
     """The graph, and every run behind it."""
     tables = dbt.collect(target, runs, config)
     observed = openlineage.collect(events, set(tables.nodes))
+    recorded = airflow.collect(records)
+    jobs.add_files(recorded, observed.graph)
     graph = merge(tables, observed, config)
     _tell(columns.follow(graph, project or columns.Project(target, runs)))
-    ran = jobs.connect(observed.jobs + airflow.collect(records), graph, config)
+    ran = jobs.connect(observed.jobs + recorded, graph, config)
     reported = otel.collect(spans)
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
     status.apply(graph, ran, config, now)

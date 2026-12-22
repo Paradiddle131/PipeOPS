@@ -62,6 +62,14 @@ def _never_started(jobs: list[Job]) -> list[Job]:
     ]
 
 
+def add_files(jobs: list[Job], graph: Graph) -> None:
+    """A file that a task delivered is on the map even when nothing else reports it."""
+    for job in jobs:
+        for at in job.outputs:
+            name = file_name(at.replace("<date>", ""))
+            graph.nodes.setdefault(at, {"id": at, "name": name, "columns": [], "seen_by": [job.source]})
+
+
 def connect(jobs: list[Job], tables: Graph, config: Config) -> list[Job]:
     """Add the tables to each job's outputs. Returns the jobs, and the ones that never started."""
     jobs = sorted(jobs + _never_started(jobs), key=lambda j: j.start)
@@ -71,10 +79,4 @@ def connect(jobs: list[Job], tables: Graph, config: Config) -> list[Job]:
         for pattern, rule in rules:
             if match := pattern.fullmatch(name):
                 job.outputs |= _filled(rule, match.groupdict(), tables)
-        for at in job.outputs - tables.nodes.keys():
-            if "://" in at:  # A delivery that only Airflow knows.
-                tables.nodes[at] = {
-                    "id": at, "name": file_name(at.replace("<date>", "")), "kind": "dataset", "columns": [],
-                    "stage": "output", "layer": "undeclared", "seen_by": [job.source],
-                }  # fmt: skip
     return jobs
