@@ -137,7 +137,7 @@ export function TableCard(props: TableProps) {
       {past && run?.past?.node !== tile.key && (
         <Hint side="top" tip="Press to see how its data got here">
           <button className="past" onClick={onPast}>
-            <History size={16} />
+            {past.behind ? <Clock size={16} /> : <History size={16} />}
             <span>
               {origin(past)}
               {past.behind && <small>{missing(past)}</small>}

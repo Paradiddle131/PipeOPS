@@ -38,7 +38,7 @@ export function Runs({ runs, stageOf, slots, onRun }: Props) {
     >
       {pipelines.map(([name, list]) => {
         const shown = more.has(name) || list.length <= slots ? list : list.slice(0, slots - 1);
-        const longest = Math.max(...list.map((r) => r.end - r.start));
+        const longest = Math.max(...shown.map((r) => r.end - r.start));
         return (
           <div className="pipeline" key={name}>
             <h2>{name}</h2>
