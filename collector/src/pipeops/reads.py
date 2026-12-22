@@ -27,7 +27,8 @@ CURSOR = re.compile(r"^\s*declare\s.*?\scursor\s.*?for\s+", re.IGNORECASE | re.D
 COPY = re.compile(r"^\s*copy\s+(?:\((?P<query>.*)\)|(?P<table>[^\s(]+)\s*(?:\((?P<columns>[^)]*)\))?)\s+to\s",
                   re.IGNORECASE | re.DOTALL)  # fmt: skip
 READS = re.compile(r"^\s*\(*\s*(?:select|with|create|insert|merge)\b", re.IGNORECASE)
-FROM_DBT = re.compile(r'"app": "dbt"')
+# dbt's own queries, and the rows Metabase samples from every table to learn what is in it.
+MACHINERY = re.compile(r'"app": "dbt"|^-- Metabase [^\n]*\bcontext: table-rows-sample\b')
 REFUSED = re.compile(r"permission denied for (?:table|view|materialized view|relation) \"?([^\s\"]+)")
 
 
@@ -72,7 +73,7 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
     found: dict[tuple[str, str], Read] = {}
     unclear, times = 0, []
     for asked in sorted(_asked(files), key=lambda a: a.at):
-        if asked.who in own or FROM_DBT.search(asked.sql):
+        if asked.who in own or MACHINERY.search(asked.sql):
             continue
         times.append(asked.at)
         if asked.refused:

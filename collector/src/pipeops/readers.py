@@ -1,0 +1,78 @@
+"""Put on the map who reads the warehouse without anybody having declared it, and what nobody reads.
+
+Works from what `reads` found in the query log. An account is explained when `pipeops.yml` gives it to a
+consumer, or when a known dashboard of the same tool reads the same table. What is left is a reader that
+somebody should know about before they change the table.
+"""
+
+from typing import Any
+
+from .config import Config
+from .graph import Graph, parse_time
+
+LONG_ENOUGH_DAYS = 7  # A shorter log says little about tables that are read once a week.
+
+
+def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
+    mark_unknown_ends(graph)
+    if "since" not in access:
+        return
+    span = parse_time(access["until"]) - parse_time(access["since"])
+    owners = {c["account"].lower(): f"consumer:{c['id']}" for c in config.consumers if c.get("account")}
+    shown = _shown_by_tool(graph)
+    counted: dict[str, int] = {}
+    for read in access["reads"]:
+        if not (count := sum(read["days"].values())):  # Only refused.
+            continue
+        table = graph.nodes[read["table"]]
+        counted[table["id"]] = counted.get(table["id"], 0) + count
+        table["last_read_at"] = max(table.get("last_read_at", ""), read["last"])
+        reader = owners.get(read["who"].lower()) or _account(graph, read, shown)
+        if reader:
+            node = graph.nodes[reader]
+            node["last_read_at"] = max(node.get("last_read_at", ""), read["last"])
+            graph.link(table["id"], reader, ["queries"], queries=count)
+    if span.days >= LONG_ENOUGH_DAYS:
+        for at, node in graph.nodes.items():
+            if node["stage"] not in ("source", "output"):
+                node["reads"] = counted.get(at, 0)
+    for read in access["reads"]:
+        graph.nodes[read["table"]].pop("reader_unknown", None)
+
+
+def mark_unknown_ends(graph: Graph) -> None:
+    """Say where the map stops because nobody told how it goes on."""
+    into = {target for _, target in graph.edges}
+    out = {source for source, _ in graph.edges}
+    for at, node in graph.nodes.items():
+        read_only = node["stage"] == "raw" and node["kind"] == "table"  # dbt reads it, so something fills it.
+        if at not in into and (read_only or node["stage"] == "output"):
+            node["source_unknown"] = True
+        if at not in out and node["stage"] not in ("source", "output"):
+            node["reader_unknown"] = True
+
+
+def _shown_by_tool(graph: Graph) -> dict[str, set[str]]:
+    """The tables that the known dashboards of each tool read."""
+    shown: dict[str, set[str]] = {}
+    for source, target in graph.edges:
+        if tool := graph.nodes[target].get("tool"):
+            shown.setdefault(tool.lower(), set()).add(source)
+    return shown
+
+
+def _account(graph: Graph, read: dict[str, Any], shown: dict[str, set[str]]) -> str | None:
+    called = " ".join([read["who"], *read.get("through", [])]).lower()
+    if any(tool in called and read["table"] in tables for tool, tables in shown.items()):
+        return None
+    at = f"account:{read['who'].lower()}"
+    through = f", through {read['through'][0]}" if read.get("through") else ""
+    graph.nodes.setdefault(
+        at,
+        {
+            "id": at, "name": read["who"], "kind": "account", "stage": "output", "layer": "account",
+            "description": f"Known only from the query log{through}",
+            "knowledge": "unknown", "columns": [], "seen_by": ["queries"],
+        },
+    )  # fmt: skip
+    return at

@@ -19,6 +19,7 @@ from . import (
     labels,
     openlineage,
     otel,
+    readers,
     reads,
     record,
     status,
@@ -46,6 +47,7 @@ def build(
     pods: list[Path] = (),
     project: columns.Project | None = None,
     catalogs: list[Path] = (),
+    queries: list[Path] = (),
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it."""
     tables = dbt.collect(target, runs, config)
@@ -58,9 +60,14 @@ def build(
         print(f"pipeops: left out, reading nothing of this platform: {_few(elsewhere)}", file=sys.stderr)
     graph = merge(tables, observed, config, ends)
     _tell(columns.follow(graph, project))
+    graph.access = {
+        "given": reads.given(graph),
+        **reads.collect(queries, graph, project, config.accounts),
+    }
     ran = jobs.connect(observed.jobs + recorded, graph, config)
     reported = otel.collect(spans)
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
+    readers.add(graph, graph.access, config)
     status.apply(graph, ran, config, now)
     labels.check(graph)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
@@ -160,14 +167,15 @@ def _build(args: argparse.Namespace, now: datetime) -> tuple[Graph, list[dict[st
     config = Config.load(args.config)
     project = columns.Project(args.dbt, runs)
     full, ran = build(
-        args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub
-    )
+        args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
+        getattr(args, "queries", []),
+    )  # fmt: skip
     return full, ran, project
 
 
 def _collect(args: argparse.Namespace) -> int:
     now = args.now or datetime.now(UTC)
-    full, runs_seen, project = _build(args, now)
+    full, runs_seen, _ = _build(args, now)
     graph = for_audience(full, args.audience)
     domains.infer(graph)
     doc = document(graph, args.platform, now, args.audience)
@@ -178,8 +186,7 @@ def _collect(args: argparse.Namespace) -> int:
     runs_shown = traces_for_audience(runs_seen, full, args.audience)
     late = add_answers(runs_shown, graph, now)
     write_traces(args.out.with_suffix(""), runs_shown, late, args.platform, now, args.audience)
-    access = {"given": reads.given(full), **reads.collect(args.queries, full, project, _accounts(args))}
-    write_access(args.out.with_suffix(""), access, args.platform, now, args.audience)
+    write_access(args.out.with_suffix(""), full.access, args.platform, now, args.audience)
     given = {"platform": args.platform, "audience": args.audience, "file": str(args.out)}
     withheld = len(above_clearance(full, args.audience))
     record.add(
@@ -197,10 +204,6 @@ def _collect(args: argparse.Namespace) -> int:
         more = f" and {len(loose) - 5} more" if len(loose) > 5 else ""
         print(f"Show more than their label says: {', '.join(loose[:5])}{more}")
     return 0
-
-
-def _accounts(args: argparse.Namespace) -> list[str]:
-    return Config.load(args.config).accounts
 
 
 def _value(args: argparse.Namespace) -> int:
