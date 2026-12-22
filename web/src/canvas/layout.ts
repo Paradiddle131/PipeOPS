@@ -62,6 +62,8 @@ export const READABLE = 11.1;
 export const SLIM = 38;
 const FULL = 98;
 const CLOSEST = 1.15;
+/** A layer is never narrower than this, for a dozen letters of a name. */
+export const THIN = 190;
 /** Ribbons between two stages need this much to be told apart. */
 const LEAST_GUTTER = 110;
 
@@ -163,7 +165,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
   const across = order.map((d) => most((t) => t.domain === d, vertical ? 'wide' : 'high'));
   const along = stages.map((s) => most((t) => t.stage === s, vertical ? 'high' : 'wide'));
   const fits = stages.map((s) =>
-    clamp(Math.max(...view.tiles.filter((t) => t.stage === s).map(fitting)), 190, 480),
+    clamp(Math.max(...view.tiles.filter((t) => t.stage === s).map(fitting)), THIN, 480),
   );
   let plates = stages.map(() => 236);
   let lane = 20;
@@ -189,7 +191,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     lane = clamp(lane + spare / order.length, lane, 90);
   }
   // the others keep theirs, so that only what comes after it moves
-  if (!vertical) plates = plates.map((plate, i) => chosen[stages[i]] ?? plate);
+  if (!vertical) plates = plates.map((plate, i) => Math.max(THIN, chosen[stages[i]] ?? plate));
   const acrossSizes = across.map((n) => n * (vertical ? plates[0] + 10 : row) + lane - (vertical ? 10 : 4));
   const alongSizes = along.map((n, i) => n * (vertical ? row : plates[i] + 10) - (vertical ? 4 : 10));
   const acrossAt = tracks(acrossSizes, 0);

@@ -107,7 +107,7 @@ export function paint(pen: Pen, scene: Scene): void {
       if (onScreen(scene, scene.boxes[t.index]))
         plate(pen, scene, t, 1 - whole, share(size, 10.7, SMALLEST), marks?.[t.index]);
   if (whole) for (const b of scene.picture.blocks) block(pen, scene, b, whole);
-  breaks(pen, scene);
+  breaks(pen, scene, marks);
   pen.globalAlpha = 1;
 }
 
@@ -416,17 +416,25 @@ function block(pen: Pen, scene: Scene, { cell, stage, box }: Block, strength: nu
   line(pen, { path: CROSS }, cx - r * 0.65, cy - r * 0.65, (r * 1.3) / 24, look.GROUND, 4);
 }
 
-/** A red cross on the way out of a failure: nothing gets past it. */
-function breaks(pen: Pen, scene: Scene) {
-  const { boxes, picture, camera, view, lit } = scene;
-  if ((view.kind !== 'follow' && !lit) || asBlocks(scene)) return;
+/** A red cross on the way out of a failure, and on the way in where a run failed before its first table. */
+function breaks(pen: Pen, scene: Scene, marks: Mark[] | null) {
+  const { boxes, picture, camera, view, lit, run } = scene;
+  if (asBlocks(scene)) return;
+  const early = !!marks && run!.run.status === 'failed' && !marks.some((m) => m.status === 'failed');
+  const held = (i: number) => marks![i].status === 'blocked';
   pen.strokeStyle = look.FAILED;
   pen.lineCap = 'round';
   for (const t of view.tiles) {
-    if (t.status !== 'failed' || !t.out.length || !isLive(scene, t.index)) continue;
+    // in a stack that is read downwards the cross would lie on the next table
+    const free = view.kind === 'follow' || (!!lit && !picture.vertical);
+    const out = free && t.status === 'failed' && t.out.length > 0;
+    const before = early && run!.run.visits.has(t.key) && held(t.index) && !t.in.some(held);
+    if ((!out && !before) || !isLive(scene, t.index)) continue;
     const box = boxes[t.index];
     const arm = Math.max(7, 4.5 / camera.zoom);
-    const ahead = (picture.vertical ? box.height : box.width) / 2 + 12 + arm;
+    const half = (picture.vertical ? box.height : box.width) / 2;
+    // tables of one stage can stand close together, so on the way in it lies on the edge
+    const ahead = before ? -half : half + 12 + arm;
     const [x, y] = picture.vertical ? [box.x, box.y + ahead] : [box.x + ahead, box.y];
     pen.globalAlpha = 1;
     pen.lineWidth = arm * 0.7;

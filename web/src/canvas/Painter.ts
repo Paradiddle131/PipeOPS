@@ -53,6 +53,8 @@ export class Painter {
   /** Where the map was when a run took its place. */
   private left: Scene['camera'] | null = null;
   private room: Inset = { top: 0, right: 0, bottom: 0, left: 0 };
+  /** Someone moved the map since it last moved by itself. */
+  moved = false;
   /** All plates together. */
   private all = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -68,6 +70,7 @@ export class Painter {
       .interpolate(interpolate)
       .on('zoom', (e: D3ZoomEvent<HTMLElement, unknown>) => {
         if (!this.scene) return;
+        this.moved = !!e.sourceEvent;
         if (this.scene.view.kind === 'time') return this.alongTime(e);
         this.scene.camera = { x: e.transform.x, y: e.transform.y, zoom: e.transform.k };
         this.dirty = true;
@@ -301,10 +304,10 @@ export class Painter {
 
   /**
    * Brings a set of tiles into the free space, moving no more than needed. Names stay readable, so if there is too
-   * little room for them all, it is `main` that comes into view.
+   * little room for them all, it is `main` that comes into view. Goes by where the camera was at `camera`.
    */
-  frame(tiles: Iterable<number>, inset: Inset, main?: number) {
-    const { picture, width, height, camera } = this.scene!;
+  frame(tiles: Iterable<number>, inset: Inset, main?: number, camera = this.camera) {
+    const { picture, width, height } = this.scene!;
     const area = extent([...tiles].map((i) => picture.boxes[i]));
     const margin = 30;
     const free = {
@@ -336,13 +339,14 @@ export class Painter {
     this.fly({ x, y, zoom });
   }
 
-  /** On a phone the zoom stays; the map only slides when the tile is off the screen or under the card. */
+  /** On a phone the zoom stays; the map only slides when the tile is off the screen, under the card or under a name. */
   reveal(index: number, inset: Inset) {
     const { picture, width, height, camera } = this.scene!;
     const box = picture.boxes[index];
     const [x, y] = [box.x * camera.zoom + camera.x, box.y * camera.zoom + camera.y];
     const half = (box.width * camera.zoom) / 2 + 8;
-    const over = Math.max(0, y - (height - inset.bottom - 60));
+    const under = inset.top + 12 + (box.height * camera.zoom) / 2 - y;
+    const over = Math.max(0, y - (height - inset.bottom - 60)) || -Math.max(0, under);
     const aside = Math.max(0, x + half - width + inset.right) - Math.max(0, half - x);
     if (over || aside) this.fly({ ...camera, x: camera.x - aside, y: camera.y - over });
   }

@@ -2,10 +2,9 @@ import { ChartGantt, Clock, Code, Columns3, Hash, Table2, X } from 'lucide-react
 import { useState } from 'react';
 import type { Box } from '../canvas/layout.ts';
 import type { Tile } from '../graph/types.ts';
-import { Name } from '../panels/Cards.tsx';
 import { Hint } from '../panels/Hint.tsx';
 import { TileIcon } from '../panels/TileIcon.tsx';
-import { Beside, plural } from '../panels/Tips.tsx';
+import { Beside, Name, plural } from '../panels/Tips.tsx';
 import type { Asked, Cell } from './types.ts';
 import { howOf, neat, rowOf } from './words.ts';
 

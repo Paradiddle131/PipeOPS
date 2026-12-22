@@ -253,6 +253,11 @@ test('the strip of a run pulls up into its time, and all the way is time alone',
   await expect.poll(async () => (await look(page)).kind).toBe('time');
   await pull(790);
   await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+  // the same with keys alone
+  await divider.press('ArrowUp');
+  await expect.poll(count).toBe(2);
+  for (let i = 0; i < 12 && (await count()) > 1; i++) await divider.press('ArrowUp');
+  await expect.poll(async () => [await count(), (await look(page)).kind]).toEqual([1, 'time']);
 });
 
 test('a row of runs opens for large pictures, and folds again', async ({ page }) => {
@@ -266,6 +271,19 @@ test('a row of runs opens for large pictures, and folds again', async ({ page })
   expect(await pictures.count()).toBeGreaterThan(count);
   await name.click();
   expect(await wide()).toBeCloseTo(before, 0);
+});
+
+test('the list of runs is left as it was after a look at one of them', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, '#graph=pplk8s&runs=1');
+  const list = page.getByRole('region', { name: 'Runs' });
+  await page.locator('.unfold').first().click();
+  await list.evaluate((el) => (el.scrollTop = 60));
+  await list.locator('.run').nth(1).click();
+  await expect(list).toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator('.unfold').first()).toHaveAttribute('aria-expanded', 'true');
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(60);
 });
 
 test('Escape closes one thing at a time, and opens nothing again', async ({ page }) => {

@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
 import type { Box } from '../canvas/layout.ts';
 import type { Status, Tile } from '../graph/types.ts';
-import { Beside, Counts, plural, State } from '../panels/Tips.tsx';
+import { Beside, Counts, Name, plural, State } from '../panels/Tips.tsx';
+import { triesOf } from './timeline.ts';
 import type { Run, Span, Trace, Visit } from './types.ts';
-import { about, clock, RAN, took, unusual } from './words.ts';
+import { about, clock, gist, RAN, took, unusual } from './words.ts';
 
 /** The last runs of one table as bars, taller when slower. A press opens that run. */
 export function Visits({
@@ -136,12 +137,11 @@ export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: st
   );
 }
 
-const BRIEFLY = 90;
 /** Why it failed. What a program says at length is cut short until someone presses it. */
 function Reason({ text }: { text: string }) {
   const [whole, setWhole] = useState(false);
-  if (text.length < BRIEFLY * 1.3) return <p className="reason">{text}</p>;
-  const short = `${text.slice(0, BRIEFLY).replace(/\s+\S*$/, '')}…`;
+  const short = gist(text);
+  if (short === text) return <p className="reason">{text}</p>;
   return (
     <button className="reason" aria-expanded={whole} onClick={() => setWhole(!whole)}>
       {whole ? text : short}
@@ -180,7 +180,9 @@ export function StepCard({
           {span.kind === 'wait' ? <Hourglass size={26} /> : <ChartGantt size={26} />}
         </span>
         <div>
-          <h2>{span.name}</h2>
+          <h2>
+            <Name>{span.name}</Name>
+          </h2>
           <p className={span.status}>
             {span.start === undefined
               ? sentence(RAN[span.status])
@@ -287,17 +289,28 @@ export function TaskTip({ span, at }: { span: Span; at: Box }) {
   }
   const idle = span.end! - span.start! - busy.reduce((sum, [a, b]) => sum + b - a, 0);
   const waiting = (s: Span): Span[] => (s.kind === 'wait' ? [s] : s.children.flatMap(waiting));
-  const waits = waiting(span).filter((s) => s.start !== undefined && s.end! - s.start > 500);
+  const waits = new Map<string, number>();
+  for (const s of waiting(span))
+    if (s.start !== undefined) waits.set(s.name, (waits.get(s.name) ?? 0) + s.end! - s.start);
+  const long = [...waits].filter(([, ms]) => ms > Math.max(500, (span.end! - span.start!) * 0.1));
   return (
     <Beside at={at}>
       <b>{span.name}</b>
       <State status={span.status === 'failed' ? 'failed' : ('ok' as Status)}>
         {took(span.end! - span.start!)}, from {clock(span.start!)}
       </State>
+      {triesOf(span)
+        .filter((s) => s.status === 'failed')
+        .map((s) => (
+          <span key={s.id}>
+            {sentence(s.name)} failed after {took(s.end! - s.start!)}
+            {s.reason && `: ${gist(s.reason)}`}
+          </span>
+        ))}
       {busy.length > 0 && idle > 500 && <span>{took(idle)} of that without work on a table</span>}
-      {waits.map((s) => (
-        <span key={s.id}>
-          {s.name}, {took(s.end! - s.start!)}
+      {long.map(([name, ms]) => (
+        <span key={name}>
+          {name}, {took(ms)}
         </span>
       ))}
       <small>Press its name to zoom in</small>

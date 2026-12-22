@@ -35,15 +35,15 @@ import { Grip, useKept } from './panels/Grip.tsx';
 import { Health } from './panels/Health.tsx';
 import { Hint } from './panels/Hint.tsx';
 import { STATUS_ICON } from './panels/icons.ts';
-import { Pull } from './panels/Pull.tsx';
+import { Pull, usePull } from './panels/Pull.tsx';
 import { Steps } from './panels/Steps.tsx';
 import { plural } from './panels/Tips.tsx';
-import { Divider, EVEN, Tie } from './trace/Both.tsx';
+import { Divider, EVEN, shareIn, Tie } from './trace/Both.tsx';
 import { markOf, type OnMap } from './trace/paint.ts';
 import { isPast, pastId, readPast, versions } from './trace/past.ts';
 import type { Cause, LateFile } from './trace/types.ts';
 import { Holds, holdsOf } from './trace/Holds.tsx';
-import { Runs } from './trace/Runs.tsx';
+import { Runs, type Left } from './trace/Runs.tsx';
 import { Strip } from './trace/Strip.tsx';
 import { timeline, walkAlong } from './trace/timeline.ts';
 import { StepCard } from './trace/Work.tsx';
@@ -73,19 +73,22 @@ const SLOTS = { wide: 10, phone: 6 };
 const NONE: ReadonlyMap<string, number> = new Map();
 const NOTHING: ReadonlySet<string> = new Set();
 const NONE_BEHIND: ReadonlyMap<string, string> = new Map();
-const isWide = () => innerWidth >= 760;
-const isTall = () => innerHeight > innerWidth;
+const windowSize = () => ({ width: innerWidth, height: innerHeight });
+/** From this width on the card is beside the map. */
+const WIDE = 760;
 /** What the controls leave for a run along time, and for the map of its tables when that is above it. */
-const timeRoom = (wide: boolean, high: number, top: number, low: number) => ({
-  width: innerWidth - (wide ? 48 : 16),
+const timeRoom = ({ width }: Screen, high: number, top: number, low: number) => ({
+  width: width - (width >= WIDE ? 48 : 16),
   height: high - top - low,
 });
 const TOP = { alone: 100, below: 40 };
 const partRoom = ({ width, height }: Screen) => ({ width: width - 48, height: Math.max(80, height - 116) });
 /** Screens lower than this have no room for two halves. */
 const TALL = 600;
-/** How wide the card is until someone drags it. */
-const CARD = 306;
+/** How wide the card is until someone drags it, and between which widths that can go. */
+const CARD = { usual: 306, least: 260, most: 680 };
+/** The map keeps at least this much beside the card. */
+const MAP = 420;
 
 async function readJson<T>(path: string): Promise<T> {
   const answer = await fetch(path);
@@ -105,16 +108,15 @@ export function App() {
   const finder = useRef<HTMLButtonElement>(null);
   const [opened, setOpened] = useState({ scope: '', cells: NONE, turned: null as string | null });
   const [fitted, setFitted] = useState(0);
-  const [wide, setWide] = useState(isWide);
-  const [tall, setTall] = useState(isTall);
-  const [high, setHigh] = useState(innerHeight);
+  /** How the list of runs was left, for when someone comes back to it. */
+  const left = useRef(new Map<string, Left>()).current;
+  const [size, setSize] = useState(windowSize);
+  const high = size.height;
+  const wide = size.width >= WIDE;
+  const tall = high > size.width;
 
   useEffect(() => {
-    const measure = () => {
-      setWide(isWide());
-      setTall(isTall());
-      setHigh(innerHeight);
-    };
+    const measure = () => setSize(windowSize());
     addEventListener('resize', measure);
     readJson<Source[]>('./graphs/index.json').then(setSources, (e: Error) => setProblem(e.message));
     return () => removeEventListener('resize', measure);
@@ -167,7 +169,10 @@ export function App() {
   const low = (wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0);
   const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
   const [along, both] = [as !== 'map', as === 'both'];
-  const [share, setShare] = useKept('map share', EVEN);
+  /** The lower edge of the map without a half below it. */
+  const end = high - low + 6;
+  const [wished, setShare] = useKept('map share', EVEN);
+  const share = shareIn(wished, end, high);
   const [halves, setHalves] = useState<{ map: Painter | null; time: Painter | null }>({
     map: null,
     time: null,
@@ -223,9 +228,7 @@ export function App() {
     return [...sizes.values()].map((groups) => Math.max(...groups.values()));
   }, [all]);
   const slots =
-    follow || inDomain || column
-      ? SLOTS[wide ? 'wide' : 'phone']
-      : slotsFor(largest, mapRoom({ width: innerWidth, height: high }));
+    follow || inDomain || column ? SLOTS[wide ? 'wide' : 'phone'] : slotsFor(largest, mapRoom(size));
   const build = useMemo(() => {
     if (!all) return null;
     return (pinned: string[]) => {
@@ -246,11 +249,11 @@ export function App() {
         ? timeline(
             trace!,
             all!,
-            both ? timeRoom(wide, high * (1 - share), TOP.below, low) : timeRoom(wide, high, TOP.alone, low),
+            both ? timeRoom(size, high * (1 - share), TOP.below, low) : timeRoom(size, high, TOP.alone, low),
             cells,
           )
         : null,
-    [along, both, both && share, trace, all, wide, high, low, cells],
+    [along, both, both && share, trace, all, size, low, cells],
   );
   const pinned = both && table && !timed!.view.byKey.has(table) ? table : null;
   const part = useMemo(() => {
@@ -258,7 +261,7 @@ export function App() {
     const { origin } = onMap!;
     const whole = { ...onMap!, head: null };
     const tiles = all!.tiles.map((t) => ({ ...t, status: markOf(whole, t).status }));
-    const slots = rowsFor(partRoom({ width: innerWidth, height: high * share }));
+    const slots = rowsFor(partRoom({ width: size.width, height: high * share }));
     const ahead = new Set(timed!.view.tiles.map((t) => t.key));
     const ran = new Map([...run!.visits.keys(), ...origin].map((key) => [key, true]));
     return runView({ ...all!, tiles }, ran, {
@@ -374,7 +377,7 @@ export function App() {
         e.preventDefault();
         const time = timed && (!both || at.closest('.below')) ? timed : null;
         const from = (time && both ? below : main).picked?.index ?? null;
-        const next = time ? walkAlong(time, from, e.key) : walk(view, from, e.key, innerHeight > innerWidth);
+        const next = time ? walkAlong(time, from, e.key) : walk(view, from, e.key, tall);
         if (next !== null) go({ table: (time?.view ?? view).tiles[next].key });
       }
     };
@@ -390,8 +393,11 @@ export function App() {
     return () => seen.disconnect();
   }, []);
   const covered = card && !wide ? cardHigh + 16 : 0;
-  const [cardWide, setCardWide] = useKept('card', CARD);
+  const [wideCard, setCardWide] = useKept('card', CARD.usual);
+  const widest = Math.max(CARD.usual, Math.min(CARD.most, size.width - MAP));
+  const cardWide = Math.min(wideCard, widest);
   const [deep, setDeep] = useState(false);
+  const pull = usePull(deep, setDeep, () => pick(null));
   const beside = card ? cardWide + 30 : 24;
   const holds = useMemo(() => holdsOf(counted.filter((t) => filter.has(t.status))), [counted, filter]);
   const inset = useMemo(() => {
@@ -411,14 +417,22 @@ export function App() {
       top: follow ? 76 : lanes && tall ? 136 : 100,
       right: beside,
       bottom,
-      left: lanes && !tall ? 134 : 24,
+      // beside a card the names of domains make room, and only their icons stay
+      left: !lanes || tall ? 24 : card ? 52 : 134,
     };
   }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low]);
   const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
 
   const Failed = STATUS_ICON.failed;
   const fit = !place.runs && (
-    <Hint tip="Fit all of it on the screen">
+    <Hint
+      tip={
+        <>
+          <b>Fit all of it on the screen</b>
+          {view?.kind === 'lanes' && wide && <small>Press twice for layers of the usual width</small>}
+        </>
+      }
+    >
       <button className="pill square" aria-label="Fit everything" onClick={() => setFitted((n) => n + 1)}>
         <Maximize size={18} />
       </button>
@@ -477,7 +491,8 @@ export function App() {
           {trace && roomy && !follow && (
             <Divider
               {...{ as, share }}
-              end={high - low + 6}
+              end={end}
+              right={card ? cardWide + 24 : 0}
               onShare={(way, share) => {
                 setShare(share);
                 if (way !== as) showAs(way);
@@ -497,7 +512,9 @@ export function App() {
       {place.runs && runs.length > 0 && (
         <Runs
           {...{ runs, stageOf }}
-          slots={wide ? Math.max(3, Math.min(8, Math.floor((innerWidth - 238) / 124))) : 3}
+          key={loaded!.id}
+          kept={left.get(wanted!) ?? left.set(wanted!, { scroll: 0 }).get(wanted!)!}
+          slots={wide ? Math.max(3, Math.min(8, Math.floor((size.width - 238) / 124))) : 3}
           onRun={(id) => go({ runs: false, run: id, as: 'time' }, true)}
         />
       )}
@@ -521,7 +538,13 @@ export function App() {
           </>
         )}
         {(!follow || timed) && !place.runs && !column && all && (
-          <Health tiles={counted} chosen={filter} onChange={setFilter} />
+          <Health
+            tiles={counted}
+            chosen={filter}
+            onChange={setFilter}
+            at={table}
+            onGo={(key) => go(select(key))}
+          />
         )}
         <span className="gap" />
         {wide && fit}
@@ -542,9 +565,14 @@ export function App() {
           aria-label="Selected"
           key={card.key}
           ref={sized}
-          style={wide ? { width: cardWide } : undefined}
+          style={
+            wide
+              ? ({ width: cardWide, '--low': `${run || column ? low : 76}px` } as React.CSSProperties)
+              : undefined
+          }
+          {...(!wide && pull)}
         >
-          {!wide && <Pull open={deep} onOpen={setDeep} onClose={() => pick(null)} />}
+          {!wide && <Pull open={deep} onOpen={setDeep} />}
           {card.part ? (
             <PartCard
               tile={card}
@@ -570,7 +598,7 @@ export function App() {
           ) : (
             <TableCard
               {...{ runs, run, trace }}
-              room={(wide ? cardWide : innerWidth - 16) - 32}
+              room={(wide ? cardWide : size.width - 16) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
               onPast={() => go({ run: pastId(card.key), as: roomy ? 'both' : 'time', table: null }, true)}
               tile={all.tiles[all.byKey.get(card.key)!]}
@@ -603,11 +631,11 @@ export function App() {
           axis="x"
           className="edge"
           at={cardWide}
-          range={[260, Math.min(680, innerWidth * 0.6)]}
+          range={[CARD.least, widest]}
           scale={() => -1}
           style={{ right: cardWide, height: cardHigh }}
           onTo={setCardWide}
-          onReset={() => setCardWide(CARD)}
+          onReset={() => setCardWide(CARD.usual)}
         />
       )}
       {run && (wide || !card) && (
@@ -734,14 +762,15 @@ function useChosen(
     return new Set([...reach(view!, card.index, 'in').keys(), ...reach(view!, card.index, 'out').keys()]);
   }, [view, card?.key, centre]);
   const hits = useMemo(() => {
-    if (!view || !filter.size) return null;
+    // the path of a selected table comes before a state
+    if (!view || !filter.size || lit) return null;
     const passes = view.tiles.filter((t) => {
       const mark = onMap && !time ? markOf(onMap, t) : null;
       if (mark) return !mark.absent && filter.has(mark.status);
       return t.more ? [...filter].some((s) => t.more!.statuses.has(s)) : filter.has(t.status);
     });
     return new Set(passes.map((t) => t.index));
-  }, [view, filter, onMap]);
+  }, [view, filter, onMap, lit]);
   return { picked, card, lit, hits };
 }
 
