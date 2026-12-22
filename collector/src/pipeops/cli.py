@@ -13,6 +13,7 @@ from . import (
     columns,
     datahub,
     dbt,
+    deliveries,
     domains,
     jobs,
     kubernetes,
@@ -51,6 +52,7 @@ def build(
     catalogs: list[Path] = (),
     queries: list[Path] = (),
     power_bi: list[Path] = (),
+    listings: list[str] = (),
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it."""
     tables = dbt.collect(target, runs, config)
@@ -72,6 +74,7 @@ def build(
     reported = otel.collect(spans)
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
     readers.add(graph, graph.access, config)
+    deliveries.add(graph, listings)
     status.apply(graph, ran, config, now)
     labels.check(graph)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
@@ -106,6 +109,12 @@ def main(argv: list[str] | None = None) -> int:
         nargs="*",
         default=[],
         help="queries people ran: Postgres jsonlog, BigQuery JOBS",
+    )
+    collect.add_argument(
+        "--files",
+        nargs="*",
+        default=[],
+        help="listings from gcloud storage ls -r --json, aws or rclone lsjson -R",
     )
     collect.add_argument("--now", type=parse_time, help="judge lateness at this time (default: now)")
     value = commands.add_parser("value", help="follow one value back to its source rows, for one graph")
@@ -173,7 +182,7 @@ def _build(args: argparse.Namespace, now: datetime) -> tuple[Graph, list[dict[st
     project = columns.Project(args.dbt, runs)
     full, ran = build(
         args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
-        getattr(args, "queries", []), args.powerbi,
+        getattr(args, "queries", []), args.powerbi, getattr(args, "files", []),
     )  # fmt: skip
     return full, ran, project
 

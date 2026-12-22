@@ -8,12 +8,14 @@ somebody should know about before they change the table.
 from typing import Any
 
 from .config import Config
-from .graph import Graph, parse_time
+from .graph import Graph, file_name, parse_time
 
 LONG_ENOUGH_DAYS = 7  # A shorter log says little about tables that are read once a week.
 
 
 def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
+    for delivery in access.pop("delivered", []):
+        _file(graph, delivery)
     mark_unknown_ends(graph)
     if "since" not in access:
         return
@@ -38,6 +40,22 @@ def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
                 node["reads"] = counted.get(at, 0)
     for read in access["reads"]:
         graph.nodes[read["table"]].pop("reader_unknown", None)
+
+
+def _file(graph: Graph, delivery: dict[str, Any]) -> None:
+    """A file that a query wrote to a bucket, which is often another project's."""
+    at = delivery["file"]
+    node = graph.nodes.setdefault(
+        at,
+        {
+            "id": at, "name": file_name(at), "kind": "dataset", "stage": "output", "layer": "undeclared",
+            "columns": [], "seen_by": [],
+        },
+    )  # fmt: skip
+    node["seen_by"] += [] if "queries" in node["seen_by"] else ["queries"]
+    node["last_success"] = {"at": delivery["at"]}
+    for table in delivery["tables"]:
+        graph.link(table, at, ["queries"])
 
 
 def mark_unknown_ends(graph: Graph) -> None:

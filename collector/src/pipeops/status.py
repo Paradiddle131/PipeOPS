@@ -7,6 +7,7 @@ from typing import Any
 from croniter import croniter
 
 from .config import Config
+from .deliveries import verdict
 from .graph import SENSITIVITY, Graph, parse_time
 from .openlineage import Job
 from .text import without_values
@@ -77,6 +78,8 @@ def _set_status(
         status, reason = "failed", _short(job.error) or f"{job.name} failed"
     elif run.get("state") == "skipped" or (unreported and job.state == "BLOCKED"):
         status, reason = "blocked", "waiting on a failure upstream"
+    elif said := verdict(node, success and success["at"]):
+        status, reason = said
     elif freshness.get("state") in ("warn", "error"):
         status, reason = "stale", f"last loaded {freshness.get('loaded_at') or 'never'}"
     elif success and parse_time(success["at"]) < _due(node, config, now):
