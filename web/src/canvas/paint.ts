@@ -357,7 +357,8 @@ const shared = (a: Area, b: Area) =>
 
 /**
  * Names keep a readable size at every zoom. A name goes below its tile. Where rows are packed it goes above if that covers
- * less. Where two would overlap, the less important one is left out.
+ * less, and side by side in a row it steps down under its neighbour. Where there is still no room, the less important
+ * one is left out.
  */
 function names(pen: Pen, scene: Scene, seen: Tile[]) {
   const { view, boxes, camera, selected, lit, width: wide } = scene;
@@ -370,8 +371,10 @@ function names(pen: Pen, scene: Scene, seen: Tile[]) {
     if (t.more || !isLive(scene, t.index)) return false;
     return all || t.status === 'failed' || near.has(t.index) || (!!lit && lit.size < 20);
   });
+  const rows = all && scene.picture.vertical;
   wanted.sort(
     (a, b) =>
+      (rows ? boxes[a.index].x - boxes[b.index].x : 0) ||
       Number(b.index === selected) - Number(a.index === selected) ||
       Number(b.status === 'failed') - Number(a.status === 'failed') ||
       b.out.length - a.out.length,
@@ -397,21 +400,28 @@ function names(pen: Pen, scene: Scene, seen: Tile[]) {
     const centre = box.y * camera.zoom + camera.y;
     const reach = box.size * 0.62 * camera.zoom + 5;
     pen.font = `600 ${size}px ${look.FONT}`;
-    const room = Math.max(96, 128 * camera.zoom);
-    const lines = wrap(pen, t.name, room);
+    const room = rows ? 116 : Math.max(96, 128 * camera.zoom);
+    const lines = wrap(pen, t.label, room, rows ? 1 : 2);
     const width = Math.max(...lines.map((line) => pen.measureText(line).width));
     const high = lines.length * size * 1.1;
     // a name at the edge of the window moves in as long as its tile is in view
     const edge = width / 2 + 4;
     const x = middle > 0 && middle < wide ? Math.max(edge, Math.min(wide - edge, middle)) : middle;
     const at = (y: number): Area => [x - width / 2 - 2, y, x + width / 2 + 2, y + high];
-    const packed = view.kind === 'lanes' && !lit;
-    const places = [at(centre + reach), ...(packed ? [at(centre - reach - high)] : [])].filter(
-      (area) => !taken.some((o) => shared(area, o)),
-    );
-    if (!places.length) continue;
-    const covered = places.map((area) => tiles.reduce((sum, o) => sum + shared(area, o), 0));
-    const area = places[covered.indexOf(Math.min(...covered))];
+    const places = [at(centre + reach)];
+    if (view.kind === 'lanes') places.push(at(centre - reach - high));
+    if (rows) {
+      const above = taken.filter((o) => shared(places[0], o)).map((o) => o[3]);
+      const lower = at(Math.max(...above) + 1);
+      if (above.length && !tiles.some((o) => shared(lower, o))) places.push(lower);
+    }
+    const free = places.filter((area) => !taken.some((o) => shared(area, o)));
+    if (!free.length) continue;
+    const covered = free.map((area) => tiles.reduce((sum, o) => sum + shared(area, o), 0));
+    const least = Math.min(...covered);
+    const matters = t.index === selected || t.status === 'failed';
+    if (view.kind === 'lanes' && least > 0 && !matters) continue;
+    const area = free[covered.indexOf(least)];
     const y = area[1];
     taken.push(area);
     pen.fillStyle = t.status === 'failed' ? look.FAILED_TEXT : look.INK;
@@ -428,9 +438,9 @@ function outlined(pen: Pen, text: string, x: number, y: number) {
 }
 
 const wrapped = new Map<string, string[]>();
-/** At most two lines, broken after a separator, and shortened where even that is too long. */
-function wrap(pen: Pen, text: string, room: number): string[] {
-  const key = `${pen.font}|${Math.round(room)}|${text}`;
+/** Broken after a separator, and shortened where it needs more lines than it may have. */
+function wrap(pen: Pen, text: string, room: number, most: number): string[] {
+  const key = `${pen.font}|${Math.round(room)}|${most}|${text}`;
   const known = wrapped.get(key);
   if (known) return known;
   const lines = [''];
@@ -438,14 +448,14 @@ function wrap(pen: Pen, text: string, room: number): string[] {
   for (const part of text.split(/(?<=[_. ])/)) {
     const last = lines.length - 1;
     if (!lines[last] || pen.measureText(lines[last] + part).width <= room) lines[last] += part;
-    else if (lines.length < 2) lines.push(part);
+    else if (lines.length < most) lines.push(part);
     else {
       cut = true;
       break;
     }
   }
   const result = lines.map((line, i) => {
-    let s = line.trim() + (cut && i === 1 ? '…' : '');
+    let s = line.trim() + (cut && i === most - 1 ? '…' : '');
     while (pen.measureText(s).width > room && s.length > 3) s = `${s.replace(/…$/, '').slice(0, -1)}…`;
     return s;
   });

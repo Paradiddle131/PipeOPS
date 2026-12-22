@@ -55,6 +55,8 @@ export interface Tile {
   /** Stays the same between views, so a table can be followed from one picture to the next. */
   key: string;
   name: string;
+  /** The name without what its place on the map already says, such as `stg_sales__`. */
+  label: string;
   kind: string;
   stage: Stage;
   domain: string;
