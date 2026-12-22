@@ -13,6 +13,7 @@
 .tile:focus-visible { outline: 3px solid var(--ink); outline-offset: 12px; border-radius: 26px }
 .tile > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible }
 .tile .halo { fill: none; stroke: var(--ink); stroke-width: 3; opacity: 0 }
+.tile:hover .halo { opacity: .5 }
 .tile[aria-pressed=true] .halo { opacity: 1 }
 .tile .body { fill: var(--c) }
 .tile .shade { fill: var(--shade); opacity: .16 }
@@ -45,13 +46,14 @@
 .stack .name { top: calc(100% + 10px); display: block; overflow: visible; white-space: nowrap }
 .stack .name::first-letter { text-transform: uppercase }
 
+.more .edge { fill: var(--ground); stroke: var(--c); stroke-width: 2.5 }
+.more text { fill: var(--ink); font: 600 24px/1 var(--font); text-anchor: middle }
+
 .ribbon path { fill: none }
 .ribbon .water { opacity: .5 }
-.ribbon .bed { stroke: var(--dry); opacity: .55 }
+.ribbon .bed { stroke: var(--dry-ink); opacity: .7 }
 .ribbon .bed-floor { stroke: var(--ground) }
-.ribbon .drop { stroke: var(--drop); stroke-linecap: round; opacity: .8; animation: flow linear infinite }
 .ribbon .break { stroke: var(--failed); stroke-width: 5; stroke-linecap: round }
-@keyframes flow { to { stroke-dashoffset: -120 } }
 
 /* Put `lit` on the canvas and `on` on the tiles and ribbons of the picked path; the rest steps back. */
 .lit .fades { opacity: .16 }
@@ -63,17 +65,17 @@
 .stage-title { color: var(--c); font: 600 clamp(30px, calc(15px / var(--z, 1)), 64px)/1.15 var(--font); white-space: nowrap; pointer-events: none; text-shadow: 0 0 6px var(--ground), 0 0 6px var(--ground), 0 0 12px var(--ground) }
 
 .card { position: fixed; z-index: 6; left: 50%; bottom: 14px; translate: -50% 0; display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); padding: 10px 12px; border: 1px solid var(--line); border-radius: 22px; background: var(--panel); color: var(--ink); font: 500 15px/1.25 var(--font) }
+.card.near { bottom: auto; translate: 0 0; width: max-content; max-width: 320px; pointer-events: none }
 .card > div { flex: 1 }
 .card strong { font-weight: 600; font-size: 18px; overflow-wrap: anywhere }
 .card p { margin: 0; color: var(--ink-2) }
 .card .swatch { flex: none; width: 14px; height: 14px; border-radius: 5px; background: var(--c) }
-@media (max-width: 600px) { .card { width: calc(100vw - 24px) } }
+@media (max-width: 600px) { .card:not(.near) { width: calc(100vw - 24px) } }
 
 .button { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--ink); color: var(--ground); font: 600 16px var(--font); cursor: pointer }
 .button.quiet { border: 1px solid var(--line); background: var(--panel); color: var(--ink) }
 .button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px }
 
 @media (prefers-reduced-motion: reduce) {
-  .ribbon .drop { animation: none }
-  .fades { transition: none }
+    .fades { transition: none }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Card, isDry, Region, Ribbon, ribbonWidth, STAGES, StageTitle, STATUS_WORD, Tile, TILE } from '../../web/src/design'
+import { Card, isDry, Region, Ribbon, ribbonWidth, STAGES, StageTitle, STATUS_WORD, Tile, TILE, type TileNode } from '../../web/src/design'
 import { LINKS, PLATFORM } from './nodes'
 
 const ALONG = 260
@@ -18,10 +18,13 @@ function pathThrough(id: string) {
   return on
 }
 
+const says = (node: TileNode) => `${STATUS_WORD[node.status]}${node.tests_failed ? `, ${node.tests_failed} of ${node.tests_run} tests` : ''}`
+
 /** The marks put together at a fixed layout, turned downward on a tall screen. The app has the real canvas. */
 export function Flow() {
   const [screen, setScreen] = useState({ width: innerWidth, height: innerHeight })
   const [picked, setPicked] = useState<string>()
+  const [hovered, setHovered] = useState<{ node: TileNode; x: number; y: number }>()
   useEffect(() => {
     const read = () => setScreen({ width: innerWidth, height: innerHeight })
     addEventListener('resize', read)
@@ -65,13 +68,14 @@ export function Flow() {
         </svg>
         {PLATFORM.map(([node, across]) => {
           const { x, y } = place(byId.get(node.id)!.step, across)
-          return <div key={node.id} className={`at ${fades(node.id)}`} style={{ left: x, top: y, width: TILE, height: TILE }}><Tile node={node} picked={picked === node.id} onPick={setPicked} /></div>
+          return <div key={node.id} className={`at ${fades(node.id)}`} style={{ left: x, top: y, width: TILE, height: TILE }} onMouseEnter={(event) => { const box = event.currentTarget.getBoundingClientRect(); setHovered({ node, x: Math.min(box.right + 8, innerWidth - 220), y: Math.min(box.bottom + 8, innerHeight - 70) }) }} onMouseLeave={() => setHovered(undefined)}><Tile node={node} picked={picked === node.id} onPick={setPicked} /></div>
         })}
         {STAGES.map(([stage, label], i) => (
           <div key={stage} className="at" style={down ? { left: 24, top: ALONG * i + 26 } : { left: ALONG * i + 34, top: 28 }}><StageTitle stage={stage}>{label}</StageTitle></div>
         ))}
       </div>
-      {chosen && <Card name={chosen.name} stage={chosen.stage} status={chosen.status} state={`${STATUS_WORD[chosen.status]}${chosen.tests_failed ? `, ${chosen.tests_failed} of ${chosen.tests_run} tests` : ''}`} />}
+      {chosen && <Card name={chosen.name} stage={chosen.stage} status={chosen.status} state={says(chosen)} />}
+      {hovered && hovered.node !== chosen && <Card near={hovered} name={hovered.node.name} stage={hovered.node.stage} status={hovered.node.status} state={says(hovered.node)} />}
     </main>
   )
 }

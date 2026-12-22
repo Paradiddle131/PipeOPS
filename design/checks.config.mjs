@@ -13,6 +13,7 @@ export default {
   states: {
     marks: {},
     flow: { path: '?view=flow', opening: true },
+    'flow-hover': { path: '?view=flow', act: (page) => page.getByRole('button', { name: /^stg_payments/ }).hover() },
     'flow-lit': { path: '?view=flow', act: (page) => page.getByRole('button', { name: /^stg_payments/ }).click() },
   },
 }

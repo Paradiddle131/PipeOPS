@@ -1,10 +1,10 @@
 import { Boxes, ShoppingCart } from 'lucide-react'
 import { useState } from 'react'
-import { Ribbon, Stack, Tile } from '../../web/src/design'
+import { More, Ribbon, Stack, Tile } from '../../web/src/design'
 import { STATES } from './nodes'
 
 const RIBBONS = [
-  { name: 'fresh', fresh: 1 }, { name: 'half fresh', fresh: 0.5 }, { name: 'stopped at a failure', fresh: 0, broken: true }, { name: 'thin', fresh: 1, width: 4 },
+  { name: 'fresh', fresh: 1 }, { name: 'half fresh', fresh: 0.5 }, { name: 'stopped at a failure', fresh: 0, broken: true }, { name: 'thin', fresh: 1, width: 2 },
 ]
 
 /** Every mark in every state, side by side. */
@@ -21,9 +21,11 @@ export function Marks() {
         <div className="cell"><Stack id="s1" name="sales" stage="staging" count={28} failed={0} fresh={1} icon={ShoppingCart} named {...props('s1')} /></div>
         <div className="cell"><Stack id="s2" name="supply" stage="intermediate" count={140} failed={3} fresh={0.55} icon={Boxes} named {...props('s2')} /></div>
         <div className="cell"><Stack id="s3" name="returns" stage="output" count={2} failed={0} fresh={0} icon={Boxes} named {...props('s3')} /></div>
+        <div className="cell"><More count={12} stage="staging" onOpen={() => setPicked(undefined)} /></div>
+        <div className="cell"><More count={640} stage="output" onOpen={() => setPicked(undefined)} /></div>
       </div>
       <div className="grid wide">
-        {RIBBONS.map(({ name, width = 22, ...ribbon }) => {
+        {RIBBONS.map(({ name, width = 8, ...ribbon }) => {
           const line = { from: { x: 0, y: 24 }, to: { x: 260, y: 60 } }
           return (
             <figure key={name}>

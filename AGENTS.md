@@ -18,3 +18,4 @@ This is a proof of concept, so work quickly:
   Before adding a rule, remove one it replaces. Delete what no longer holds.
 
 Check the collector from `collector/`: `uv run ruff format . && uv run ruff check . && uv run pytest -q`.
+Check visible changes against `DESIGN.md` from `design/`: `npm run check`.

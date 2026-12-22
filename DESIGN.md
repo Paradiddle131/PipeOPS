@@ -1,7 +1,7 @@
 ---
 version: alpha
-name: Rivers (candidate)
-description: Data flows as rivers of light across a dark map. The graph is the interface; text is what you get when you ask.
+name: Streams (candidate)
+description: Every table on one dark map, joined by thin streams of colour.
 colors:
   ground: "#0C1118"
   ground-dot: "#1E2836"
@@ -19,7 +19,6 @@ colors:
   dry: "#3A4759"
   dry-ink: "#8B9BAE"
   on-tile: "#0C1118"
-  drop: "#FFFFFF"
   shade: "#000000"
 typography:
   body: { fontFamily: Barlow Semi Condensed, fontSize: 15px, fontWeight: 500, lineHeight: 1.25 }
@@ -30,14 +29,16 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 ---
 
 ## Overview
-The look is not settled. "Holds for any look" stays; everything after it, tokens included, may be replaced as a whole.
+"Holds for any look" stays. Everything after it, tokens included, may be replaced as a whole.
 `npm run tokens` in `design/` turns the tokens into CSS. The marks are in `web/src/design/`.
 
 ## Holds for any look
 - The graph fills the screen, on a phone too. No page header, no list in its place, no text panel before a tap.
-- Show state with shape, fill, width or motion before adding a word, and never with colour alone.
+- Nothing moves on its own. Motion only answers a tap, a hover or a zoom.
+- Hovering or focusing anything pressable shows one more line about it. A tap does the same on a phone.
+- Show state with shape, fill or width before adding a word, and never with colour alone.
 - Names stay at least 11px on screen at every zoom, or disappear. A cut name shows in full on tap.
-- Wide screens flow left to right, tall screens top to bottom. Many tables fold into one stacked tile.
+- Wide screens flow left to right, tall screens top to bottom. A long group shows its first tables and a "+12" tile that opens the rest.
 - Say failed, waiting on a failure, late, not known. Not known never looks healthy.
 - A new fact goes on an existing mark first.
 
@@ -45,13 +46,11 @@ The look is not settled. "Holds for any look" stays; everything after it, tokens
 - Stage: source blue, raw slate, bronze, silver, gold, delivered green. A new category gets an icon or a place, not a colour.
 - Red is the thing that failed, never what waits on it.
 - No colour means no fresh data arrived: an outlined tile, a hollow ribbon. A dashed outline is not known.
-- White dots are moving data. They stop over 160 ribbons and for reduced motion.
 
 ## Shapes
 - Circle is a source, square a table, hexagon a delivery.
-- Ribbon width is volume. Dashes around a tile are its tests; bars inside are its last seven runs, taller when slower.
+- Streams are thin: 2 to 8 units, wider for more rows. Dashes around a tile are its tests; bars inside are its last seven runs, taller when slower.
 - A cross is failed, a clock late, a lock restricted.
-- A stacked tile fills to the share with fresh data.
 
 ## Components
 - The card at the bottom edge holds one line in plain words and at most one button.

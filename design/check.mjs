@@ -25,13 +25,15 @@ const note = (f, c) => {
 
 async function run(c) {
   const state = config.states[c.state]
-  const context = await browser.newContext({ viewport: { width: c.w, height: c.h }, reducedMotion: 'reduce' })
+  const context = await browser.newContext({ viewport: { width: c.w, height: c.h } })
   const page = await context.newPage(); page.setDefaultTimeout(8000)
   page.on('pageerror', (e) => note({ rule: 'page-error', where: 'page', why: e.message }, c))
   try {
     await page.goto(config.url + (state.path ?? ''))
     await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(config.settle ?? 400)
     if (state.act) { await state.act(page); await page.waitForTimeout(config.settle ?? 400) }
+    for (const [name, where] of await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).map((a) => [a.animationName ?? 'script', a.effect.target?.className?.baseVal ?? a.effect.target?.className]))) note({ rule: 'moves-on-its-own', where, why: `${name} never stops` }, c)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     const options = { colors: Object.values(design.colors), families: [...new Set(Object.values(design.typography).map((t) => t.fontFamily))], minText: 11, maxRows: 100, parts: config.parts, graphFirst: state.opening ? 0.85 : 0 }
     const words = config.avoid?.length ? `/\\b(${config.avoid.join('|')})\\b/i` : 'undefined'
     for (const f of await page.evaluate(`(${measure})({ ...${JSON.stringify(options)}, words: ${words} })`)) note(f, c)
