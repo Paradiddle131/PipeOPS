@@ -35,11 +35,8 @@ STILL = ("queued", "running")
 PAST_RUNS = 20
 ENOUGH_RUNS = 3
 MUCH_SLOWER = 1.25
-LONG_ENOUGH, GROWN, MOSTLY = (
-    9,
-    1.3,
-    0.4,
-)  # Found most steps that doubled in 20 noisy nights, and 1 in 140 others.
+# Of 20 noisy nights this finds most steps that doubled, and 1 in 140 that did not.
+LONG_ENOUGH, GROWN, MOSTLY = 9, 1.3, 0.4
 
 
 @dataclass
