@@ -87,7 +87,7 @@ export function paint(pen: Pen, scene: Scene): void {
   breaks(pen, scene, seen);
   pen.globalAlpha = 1;
   pen.setTransform(density, 0, 0, density, 0, 0);
-  names(pen, scene, seen);
+  names(pen, scene);
 }
 
 /** One tinted band per stage. Between lanes it also quiets the ribbons that pass behind tables of others. */
@@ -360,14 +360,15 @@ const shared = (a: Area, b: Area) =>
  * less, and side by side in a row it steps down under its neighbour. Where there is still no room, the less important
  * one is left out.
  */
-function names(pen: Pen, scene: Scene, seen: Tile[]) {
+function names(pen: Pen, scene: Scene) {
   const { view, boxes, camera, selected, lit, width: wide } = scene;
   const all =
     view.kind === 'follow' || (view.tiles.length <= 40 && view.kind === 'tables') || camera.zoom > 0.72;
   const near = new Set(
     selected === null ? [] : [selected, ...view.tiles[selected].in, ...view.tiles[selected].out],
   );
-  const wanted = seen.filter((t) => {
+  // every tile takes part, on screen or not, so that no name comes or goes while you drag
+  const wanted = view.tiles.filter((t) => {
     if (t.more || !isLive(scene, t.index)) return false;
     return all || t.status === 'failed' || near.has(t.index) || (!!lit && lit.size < 20);
   });
@@ -382,7 +383,7 @@ function names(pen: Pen, scene: Scene, seen: Tile[]) {
   pen.textAlign = 'center';
   pen.textBaseline = 'top';
   const taken: Area[] = [];
-  const tiles = seen
+  const tiles = view.tiles
     .filter((t) => isLive(scene, t.index))
     .map((t): Area => {
       const { x, y, size } = boxes[t.index];

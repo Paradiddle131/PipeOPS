@@ -119,6 +119,61 @@ test('nothing moves on its own', async ({ page }) => {
   expect(await picture()).toBe(before);
 });
 
+/** On every frame until `stop`, counts tiles that should be on screen but are not painted there. */
+const watch = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas')!;
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = [innerWidth, innerHeight];
+    const pen = copy.getContext('2d', { willReadFrequently: true })!;
+    const seen = { frames: 0, missing: 0, watching: true };
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    const look = () => {
+      if (!seen.watching) return;
+      requestAnimationFrame(look);
+      const { view, boxes, camera } = window.lineage!.scene;
+      const at = canvas.getBoundingClientRect();
+      pen.clearRect(0, 0, innerWidth, innerHeight);
+      pen.drawImage(canvas, at.x, at.y, at.width, at.height);
+      const { data } = pen.getImageData(0, 0, innerWidth, innerHeight);
+      seen.frames++;
+      for (const t of view.tiles) {
+        if (t.status !== 'ok' || t.more) continue;
+        const { x, y, size } = boxes[t.index];
+        const px = Math.round((x - size * 0.32) * camera.zoom + camera.x);
+        const py = Math.round((y - size * 0.1) * camera.zoom + camera.y);
+        if (px < 2 || py < 2 || px > innerWidth - 2 || py > innerHeight - 2) continue;
+        const i = 4 * (py * innerWidth + px);
+        if (data[i] + data[i + 1] + data[i + 2] < 150) seen.missing++;
+      }
+    };
+    requestAnimationFrame(look);
+  });
+const watched = (page: Page) =>
+  page.evaluate(() => {
+    const { seen } = window as unknown as { seen: { frames: number; missing: number; watching: boolean } };
+    seen.watching = false;
+    return seen;
+  });
+
+test('dragging and zooming never leave part of the map unpainted', async ({ page }) => {
+  await open(page, '#graph=made-up-700');
+  await page.mouse.move(500, 300);
+  await watch(page);
+  for (const step of [-60, 60]) {
+    for (let i = 0; i < 20; i++) {
+      await page.mouse.wheel(0, step);
+      await page.waitForTimeout(16);
+    }
+    await page.mouse.down();
+    for (let i = 0; i < 20; i++) await page.mouse.move(500 + step * i * 0.2, 300 - step * i * 0.1);
+    await page.mouse.up();
+  }
+  const { frames, missing } = await watched(page);
+  expect(frames).toBeGreaterThan(15);
+  expect(missing).toBe(0);
+});
+
 test('letting go of a table returns the camera to where it was', async ({ page }) => {
   await open(page, '#graph=corner-shop');
   const before = await look(page);
