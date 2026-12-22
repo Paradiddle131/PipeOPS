@@ -253,13 +253,21 @@
                 "description": {
                   "type": "string"
                 },
-                "pii": {}
+                "pii": {},
+                "formula": {
+                  "type": "string",
+                  "description": "How it is calculated. Missing for a copy"
+                }
               },
               "required": [
                 "name"
               ],
               "additionalProperties": false
             }
+          },
+          "columns_unknown": {
+            "const": true,
+            "description": "Its SQL could not be read, so nothing is known about where its columns come from"
           },
           "tags": {
             "type": "array",
@@ -354,18 +362,6 @@
         ],
         "additionalProperties": false
       }
-    },
-    "column_edges": {
-      "type": "array",
-      "description": "[from table, from column, to table, to column]",
-      "items": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "minItems": 4,
-        "maxItems": 4
-      }
     }
   },
   "required": [
@@ -375,8 +371,7 @@
     "audience",
     "counts",
     "nodes",
-    "edges",
-    "column_edges"
+    "edges"
   ],
   "additionalProperties": false
 }

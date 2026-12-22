@@ -12,7 +12,13 @@ class ConfigError(Exception):
     """pipeops.yml says something that cannot be right."""
 
 
-ColumnEdge = tuple[str, str, str, str]  # from table, from column, to table, to column
+# From table, from column, to table, to column, and how it is used, in OpenLineage's words. A value travels by
+# identity (copied), transformation or aggregation. Conditional and window columns steer one column without
+# being in it. Filter, join, group_by, window and sort columns decide which rows the table has: they lead to
+# the column `*`, which stands for the rows themselves. From `*` means the rows were counted.
+ColumnEdge = tuple[str, str, str, str, str]
+CARRIES = ("identity", "transformation", "aggregation")
+ROWS = "*"
 
 
 @dataclass
@@ -20,6 +26,8 @@ class Graph:
     nodes: dict[str, dict[str, Any]] = field(default_factory=dict)
     edges: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
     column_edges: set[ColumnEdge] = field(default_factory=set)
+    # Columns, or `*` for the rows, that partly come from something the audience may not open.
+    column_gaps: set[tuple[str, str]] = field(default_factory=set)
 
     def link(self, source: str, target: str, seen_by: list[str], **extra: Any) -> None:
         """Add an edge, or add to what is known about it. A table that reads itself is not lineage."""

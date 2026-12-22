@@ -78,8 +78,8 @@ def last():
         for node in graph.nodes.values():
             node.setdefault("sensitivity_inherited", "public")
         graph.column_edges = {
-            ("raw.orders", "amount", "silver.orders", "amount"),
-            ("raw.rates", "rate", "silver.orders", "rate"),
+            ("raw.orders", "amount", "silver.orders", "amount", "identity"),
+            ("raw.rates", "rate", "silver.orders", "rate", "identity"),
         }
         seen = traces_for_audience(list(runs), graph, clearance)
         add_answers(seen, for_audience(graph, clearance))

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PipeOPS columns",
+  "description": "What every column is made of, beside graph.json. For graphs/shop.json this is graphs/shop/columns.json. The column `*` stands for the rows themselves: a table's own `*` lists what decides which rows it has, and an origin `*` means its rows were counted.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": "1" },
+    "platform": { "type": "string" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "audience": { "enum": ["public", "internal", "confidential", "secret"] },
+    "tables": {
+      "type": "object",
+      "description": "By the id of the node in graph.json. A table that is missing has no known column links",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "object",
+            "description": "By column: [table, column, how]",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "prefixItems": [
+                  { "type": "string" },
+                  { "type": "string" },
+                  {
+                    "enum": [
+                      "identity", "transformation", "aggregation",
+                      "conditional", "window", "filter", "join", "group_by", "sort"
+                    ],
+                    "description": "OpenLineage's words. The first three carry the value: copied, calculated, or added up over rows. The others only decide what counts"
+                  }
+                ],
+                "minItems": 3,
+                "maxItems": 3
+              }
+            }
+          },
+          "restricted": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Columns that partly come from something this audience may not open"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["schema_version", "platform", "generated_at", "audience", "tables"],
+  "additionalProperties": false
+}
