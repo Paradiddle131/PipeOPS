@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { PartTip } from '../columns/Panels.tsx';
 import type { View } from '../graph/types.ts';
 import { markOf, type OnMap } from '../trace/paint.ts';
 import type { Frame, TimePicture } from '../trace/timeline.ts';
@@ -117,9 +118,11 @@ export function LineageCanvas(props: Props) {
       head: run?.head ?? null,
       hovered: typeof tip === 'number' ? tip : other === null ? null : (indexOf(view, other) ?? null),
       stageOf: (node) => all.tiles[all.byKey.get(node)!]?.stage,
+      nameOf: (node) => all.tiles[all.byKey.get(node)!]?.name ?? node,
     }),
   );
 
+  const covered = wide ? 0 : inset.bottom;
   // a tap frames the lit path in the space that is left, and letting go returns to where you were
   useEffect(() => {
     if (!picture || !painter || view.kind === 'follow' || time) return;
@@ -131,10 +134,10 @@ export function LineageCanvas(props: Props) {
       painter.fly(returnTo.current);
       returnTo.current = null;
     }
-  }, [selected === null ? null : view.tiles[selected].key, !picture, painter]);
+  }, [selected === null ? null : view.tiles[selected].key, covered, !picture, painter]);
   useEffect(() => {
     if (picture && painter && time) painter.uncover(selected, inset);
-  }, [selected === null ? null : view.tiles[selected].key, !picture, !time, painter]);
+  }, [selected === null ? null : view.tiles[selected].key, covered, !picture, !time, painter]);
   // a run opened on the map comes into view, and closing it returns to where you were
   useEffect(() => {
     if (!picture || !painter || time || selected !== null || view.kind === 'follow') return;
@@ -239,11 +242,22 @@ export function LineageCanvas(props: Props) {
       {picture && painter && (
         <Labels
           {...{ all, view, picture, painter, top: inset.top }}
+          low={!wide && selected !== null ? inset.bottom : 0}
           onDomain={props.onDomain}
           onStage={props.onStage}
         />
       )}
-      {pointed && painter && !time && <TileTip key={pointed.key} tile={pointed} at={place(pointed.index)} />}
+      {pointed && painter && !time && !pointed.part && (
+        <TileTip key={pointed.key} tile={pointed} at={place(pointed.index)} />
+      )}
+      {pointed?.part && painter && (
+        <PartTip
+          key={pointed.key}
+          tile={pointed}
+          table={all.tiles[all.byKey.get(pointed.part.table)!].name}
+          at={place(pointed.index)}
+        />
+      )}
       {pointed && time && (
         <WorkTip key={pointed.key} tile={pointed} trace={time.trace} at={place(pointed.index)} />
       )}

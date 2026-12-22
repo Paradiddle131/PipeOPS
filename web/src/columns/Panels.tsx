@@ -1,0 +1,198 @@
+import { ChartGantt, Clock, Code, Columns3, Hash, Table2, X } from 'lucide-react';
+import { useState } from 'react';
+import type { Box } from '../canvas/layout.ts';
+import type { Tile } from '../graph/types.ts';
+import { Name } from '../panels/Cards.tsx';
+import { Hint } from '../panels/Hint.tsx';
+import { TileIcon } from '../panels/TileIcon.tsx';
+import { Beside, plural } from '../panels/Tips.tsx';
+import type { Asked, Cell } from './types.ts';
+import { howOf, neat, rowOf } from './words.ts';
+
+const FEW = 6;
+
+/** The columns of a table, and the numbers in it that were followed. A press follows one. */
+export function Columns({
+  tile,
+  asked,
+  onColumn,
+  onNumber,
+}: {
+  tile: Tile;
+  asked: Asked[];
+  onColumn: ((column: string) => void) | null;
+  onNumber: (id: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const columns = (onColumn && tile.node!.columns) || [];
+  const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
+  if (!columns.length && !asked.length) return null;
+  return (
+    <div className="columns">
+      {asked.map((a) => (
+        <Hint key={a.id} side="top" tip={`${a.column}, ${rowOf(a.row)}. Press to see what it is made of`}>
+          <button className="number" onClick={() => onNumber(a.id)}>
+            <Hash size={14} />
+            {a.value === undefined ? a.column : neat(a.value)}
+          </button>
+        </Hint>
+      ))}
+      {shown.map((c) => (
+        <Hint
+          key={c.name}
+          side="top"
+          tip={
+            <>
+              <b>{c.name}</b>
+              {c.description && <span>{c.description}</span>}
+              {c.formula && <code>{c.formula}</code>}
+              <small>Press to follow this column</small>
+            </>
+          }
+        >
+          <button onClick={() => onColumn!(c.name)}>{c.name}</button>
+        </Hint>
+      ))}
+      {shown.length < columns.length && (
+        <button className="rest" onClick={() => setAll(true)}>
+          +{columns.length - shown.length} more
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What a hover on a column shows. */
+export function PartTip({ tile, table, at }: { tile: Tile; table: string; at: Box }) {
+  const part = tile.part!;
+  const about = tile.node?.columns?.find((c) => c.name === part.column);
+  const [first] = part.step?.cells ?? [];
+  return (
+    <Beside at={at}>
+      <b>{part.unknown ? table : `${tile.name} of ${table}`}</b>
+      {about?.description && <span>{about.description}</span>}
+      <span>{howOf(part)}</span>
+      {about?.formula && <code>{about.formula}</code>}
+      {part.late && <span>Came after the number was built, so it is not in there</span>}
+      {first?.check === 'different' && (
+        <span>
+          Built as {neat(first.value)}, now it would be {neat(first.now)}
+        </span>
+      )}
+    </Beside>
+  );
+}
+
+interface CardProps {
+  tile: Tile;
+  table: string;
+  /** What is being followed right now. */
+  open: boolean;
+  onColumn: () => void;
+  onTable: () => void;
+  /** To the run that filled it, when that is known. */
+  onRun: ((id: string) => void) | null;
+  onClose: () => void;
+}
+
+/** One column on the way: how it is made, and the rows that are in the number. */
+export function PartCard({ tile, table, open, onColumn, onTable, onRun, onClose }: CardProps) {
+  const { part, node } = tile;
+  const { step, column } = part!;
+  const [shown, setShown] = useState(FEW);
+  const about = node?.columns?.find((c) => c.name === column);
+  const cells = step?.cells ?? [];
+  const sorted = [...cells].sort((a, b) => Number(b.value) - Number(a.value) || a.id - b.id);
+  const run = step?.run?.trace ?? cells.find((c) => c.run)?.run!.trace;
+  const code = step?.code;
+  return (
+    <>
+      <div className="head">
+        <TileIcon tile={tile} size={52} />
+        <div>
+          <h2>
+            <Name>{tile.name}</Name>
+          </h2>
+          <p>
+            <Name>{table}</Name>
+          </p>
+        </div>
+        <button className="close" onClick={onClose} aria-label="Close">
+          <X size={20} />
+        </button>
+      </div>
+      {about?.description && <p>{about.description}</p>}
+      <p className="facts">{howOf(part!)}</p>
+      {about?.formula && <code>{about.formula}</code>}
+      {cells.length > 0 && !step!.personal && (
+        <ul className="cells">
+          {sorted.slice(0, shown).map((c) => (
+            <Row key={c.id} cell={c} />
+          ))}
+          {sorted.length > shown && (
+            <li>
+              <button className="rest" onClick={() => setShown(shown + 30)}>
+                +{sorted.length - shown} more
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+      {step?.personal && (
+        <p className="facts">{plural(cells.length, 'row')}, left out because it is personal</p>
+      )}
+      <div className="act">
+        {!open && column !== '*' && !part!.unknown && (
+          <button className="main" onClick={onColumn}>
+            <Columns3 size={18} />
+            Follow
+          </button>
+        )}
+        <Hint side="top" tip={`Show ${table} on the map`}>
+          <button className="pill square" aria-label="Show the table" onClick={onTable}>
+            <Table2 size={18} />
+          </button>
+        </Hint>
+        {run && onRun && (
+          <Hint side="top" tip="Open the run that filled it">
+            <button className="pill square" aria-label="Open its run" onClick={() => onRun(run)}>
+              <ChartGantt size={18} />
+            </button>
+          </Hint>
+        )}
+        {code?.url && (
+          <Hint
+            side="top"
+            tip={
+              <>
+                <b>{code.file}</b>
+                <span>{code.subject ?? 'The SQL that filled it'}</span>
+                {code.newer && <span>{plural(code.newer, 'change')} since</span>}
+              </>
+            }
+          >
+            <a
+              className="pill square"
+              aria-label="Open its SQL"
+              href={code.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Code size={18} />
+            </a>
+          </Hint>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Row({ cell }: { cell: Cell }) {
+  return (
+    <li className={cell.late ? 'late' : undefined}>
+      <span>{rowOf(cell.row)}</span>
+      {cell.late && <Clock size={13} />}
+      <b>{neat(cell.value)}</b>
+    </li>
+  );
+}

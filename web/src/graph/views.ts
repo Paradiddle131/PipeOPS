@@ -79,7 +79,7 @@ export function pathThrough(all: View, key: string): Set<string> {
 const byStage = (t: Tile): [string, number] => [t.stage, STAGES.indexOf(t.stage)];
 
 /** How many links lie between the start of the path and each table. Loops stop counting. */
-function ranks(all: View, keep: Set<number>): Map<number, number> {
+export function ranks(all: View, keep: Set<number>): Map<number, number> {
   const rank = new Map([...keep].map((i) => [i, 0]));
   const links = all.links.filter((l) => keep.has(l.from) && keep.has(l.to));
   for (let round = 0, moved = true; moved && round < keep.size; round++) {
@@ -116,18 +116,19 @@ const URGENT: Status[] = ['failed', 'stale', 'blocked'];
  * Puts tables in cells and shows the ones that matter most in each: trouble first, then what most others depend
  * on. The rest folds into a last tile that keeps their links.
  */
-function fold(
+export function fold(
   all: View,
   kind: View['kind'],
   keep: Iterable<number>,
-  place: (t: Tile) => [cell: string, column: number],
+  /** Its cell, and how many of that cell are shown until someone asks for more, when that is less than usual. */
+  place: (t: Tile) => [cell: string, column: number, most?: number],
   { slots, opened, first, pinned, ahead }: Room,
   guests = new Set<number>(),
 ): View {
-  const cells = new Map<string, { column: number; list: Tile[] }>();
+  const cells = new Map<string, { column: number; most: number; list: Tile[] }>();
   for (const i of keep) {
-    const [cell, column] = place(all.tiles[i]);
-    if (!cells.has(cell)) cells.set(cell, { column, list: [] });
+    const [cell, column, most = slots] = place(all.tiles[i]);
+    if (!cells.has(cell)) cells.set(cell, { column, most, list: [] });
     cells.get(cell)!.list.push(all.tiles[i]);
   }
   const urgency = (t: Tile) => {
@@ -139,7 +140,7 @@ function fold(
 
   const tiles: Tile[] = [];
   const at = new Map<number, number>();
-  for (const [cell, { column, list }] of cells) {
+  for (const [cell, { column, most, list }] of cells) {
     list.sort(
       (a, b) =>
         Number(guests.has(a.index)) - Number(guests.has(b.index)) ||
@@ -147,7 +148,8 @@ function fold(
         b.feeds - a.feeds ||
         a.index - b.index,
     );
-    const room = slots * (1 + 3 * (opened.get(cell) ?? 0));
+    const times = opened.get(cell) ?? 0;
+    const room = times ? slots * (1 + 3 * times) : most;
     const shown = list.length > room ? list.slice(0, room - 1) : list;
     const hidden = list.slice(shown.length);
     const pin = hidden.findIndex((t) => t.key === pinned);
@@ -156,10 +158,10 @@ function fold(
     for (const t of shown) {
       at.set(t.index, tiles.length);
       const guest = guests.has(t.index);
-      const label = kind === 'follow' ? t.name : short.get(t)!;
+      const label = kind === 'follow' || kind === 'path' ? t.name : short.get(t)!;
       tiles.push({ ...t, label, index: tiles.length, guest, cell, column, in: [], out: [] });
     }
-    if (list.length <= slots) continue;
+    if (list.length <= most) continue;
     for (const t of hidden) at.set(t.index, tiles.length);
     tiles.push(moreTile(tiles.length, cell, column, list[0], hidden));
   }

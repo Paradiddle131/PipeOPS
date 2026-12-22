@@ -13,13 +13,15 @@ interface Props {
   picture: Picture;
   painter: Painter;
   top: number;
+  /** How much of the bottom a card covers. */
+  low: number;
   onDomain: (domain: string) => void;
   onStage: (column: number) => void;
 }
 const LANE_WIDTH = 116;
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
-export function Labels({ all, view, picture, painter, top, onDomain, onStage }: Props) {
+export function Labels({ all, view, picture, painter, top, low, onDomain, onStage }: Props) {
   const lanes = useRef<HTMLDivElement>(null);
   const stages = useRef<HTMLDivElement>(null);
   const { vertical } = picture;
@@ -56,10 +58,11 @@ export function Labels({ all, view, picture, painter, top, onDomain, onStage }: 
         const above = far ? y + r.height * zoom * 0.4 - 25 : y - 32;
         const high = Math.max(above, top - 24);
         el.classList.toggle('stuck', high > above + 14);
-        place(el, Math.max(x, 2), high, high < bottom - (far ? 10 : 40) && right > 50 && x < width - 20);
+        const free = Math.min(bottom - (far ? 10 : 40), low ? height - low - 26 : height);
+        place(el, Math.max(x, 2), high, high < free && right > 50 && x < width - 20);
       });
     });
-  }, [painter, picture, top]);
+  }, [painter, picture, top, low]);
 
   const inside = useMemo(() => {
     const domains = new Set(view.tiles.filter((t) => !t.guest).map((t) => t.domain));

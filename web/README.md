@@ -1,6 +1,6 @@
 # The canvas
 
-Shows a `graph.json` from the [collector](../collector) as one map of the platform.
+Shows a `graph.json` from the [collector](../collector) as one map.
 
     npm ci
     npm run dev
@@ -9,9 +9,10 @@ Shows a `graph.json` from the [collector](../collector) as one map of the platfo
 
 **Where things are**
 
-- `src/graph/`: reads the file and decides what is shown. `fold` in `views.ts` ranks each group and folds the rest into a "+23 more" tile.
-- `src/canvas/`: `layout.ts` places the tiles and `paint.ts` draws them. Tiles are painted, not elements, so 700 tables stay smooth.
-- `src/trace/`: runs. `timeline.ts` lays one along time for the same painter; `past.ts` joins every run behind a table into one.
+- `src/graph/`: reads the file and decides what is shown. `fold` in `views.ts` makes the "+23 more" tiles.
+- `src/canvas/`: `layout.ts` places the tiles and `paint.ts` draws them. Painted tiles keep 700 tables smooth.
+- `src/trace/`: runs. `timeline.ts` lays one along time; `past.ts` joins every run behind a table into one.
+- `src/columns/`: one column, or one number, back to its source. `path.ts` turns either into a view.
 - `src/panels/`: everything on top of the map. Every control sits in a `Hint`, which says more on hover, focus or a long press.
 - `src/design/`: colours and shapes. Change those to try another look.
 - `src/address.ts`: the view is in the address, for example `#graph=corner-shop&table=<id>&follow=1`.

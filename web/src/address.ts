@@ -13,6 +13,9 @@ export interface Place {
   /** The open run, and how it is shown: on the map, along time, or both, one above the other. */
   run: string | null;
   as: As;
+  /** The column whose way is on show, as `table|column`, or one number that was followed. */
+  column: string | null;
+  value: string | null;
   /** All runs at a glance. */
   runs: boolean;
 }
@@ -29,6 +32,8 @@ function read(): Place {
     after: steps('after'),
     run: q.get('run'),
     as: !q.has('run') ? 'map' : q.has('both') ? 'both' : q.has('time') ? 'time' : 'map',
+    column: q.get('column'),
+    value: q.get('value'),
     runs: q.has('runs'),
   };
 }
@@ -45,6 +50,8 @@ function write(p: Place): string {
   }
   if (p.run) q.set('run', p.run);
   if (p.run && p.as !== 'map') q.set(p.as, '1');
+  if (p.column) q.set('column', p.column);
+  if (p.value) q.set('value', p.value);
   if (p.runs) q.set('runs', '1');
   return `#${q}`;
 }
@@ -69,6 +76,7 @@ export function usePlace() {
     if (depth() > 0) return history.back();
     const now = read();
     if (now.runs) go({ runs: false });
+    else if (now.column || now.value) go({ column: null, value: null, table: null });
     else if (now.as !== 'map') go({ as: 'map' });
     else if (now.run) go({ run: null });
     else go(now.follow ? { follow: false } : { domain: null, table: null });

@@ -12,7 +12,7 @@ import {
 import type { View } from '../graph/types.ts';
 import { extent, NAME, READABLE, type Block, type Box, type Picture } from './layout.ts';
 import type { Frame, TimePicture } from '../trace/timeline.ts';
-import { asBlocks, paint, type Scene } from './paint.ts';
+import { asBlocks, measureAgain, paint, type Scene } from './paint.ts';
 
 export interface Inset {
   top: number;
@@ -66,9 +66,15 @@ export class Painter {
         this.dirty = true;
       });
     select(stage).call(this.zoom).on('dblclick.zoom', null);
-    document.fonts?.ready.then(() => (this.dirty = true));
+    document.fonts?.addEventListener('loadingdone', this.letters);
     this.frameId = requestAnimationFrame(this.tick);
   }
+
+  /** The right letters arrived, which are not as wide as the ones before. */
+  private letters = () => {
+    measureAgain();
+    this.dirty = true;
+  };
 
   get camera() {
     return this.scene!.camera;
@@ -76,6 +82,7 @@ export class Painter {
 
   stop() {
     cancelAnimationFrame(this.frameId);
+    document.fonts?.removeEventListener('loadingdone', this.letters);
     select(this.stage).on('.zoom', null);
     window.lineage?.panes.delete(this.stage);
   }
@@ -153,6 +160,7 @@ export class Painter {
       top: inset.top,
       stretch,
       stageOf: old?.stageOf ?? (() => undefined),
+      nameOf: old?.nameOf ?? ((node) => node),
     };
     const { panes = new Map() } = window.lineage ?? {};
     window.lineage = { scene: this.scene, panes: panes.set(this.stage, this.scene) };
@@ -215,7 +223,11 @@ export class Painter {
     this.fly({ x, y: this.camera.y, zoom: k });
   }
 
-  update(change: Partial<Pick<Scene, 'selected' | 'hovered' | 'lit' | 'hits' | 'run' | 'head' | 'stageOf'>>) {
+  update(
+    change: Partial<
+      Pick<Scene, 'selected' | 'hovered' | 'lit' | 'hits' | 'run' | 'head' | 'stageOf' | 'nameOf'>
+    >,
+  ) {
     if (!this.scene) return;
     Object.assign(this.scene, change);
     this.dirty = true;

@@ -1,0 +1,118 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+import { columnPath, keyOf, valuePath } from '../../src/columns/path.ts';
+import type { ColumnsFile, ValueFile } from '../../src/columns/types.ts';
+import { doubt, neat } from '../../src/columns/words.ts';
+import type { View } from '../../src/graph/types.ts';
+import { example, graph, room } from './helpers.ts';
+
+const shop = graph(
+  [
+    { id: 'till', stage: 'source' },
+    { id: 'raw', stage: 'raw' },
+    { id: 'orders', stage: 'staging' },
+    { id: 'sales', stage: 'mart' },
+    { id: 'old', stage: 'mart', columns_unknown: true },
+    { id: 'board', stage: 'output' },
+  ],
+  ['till>raw', 'raw>orders', 'orders>sales', 'orders>old', 'sales>board'],
+);
+const file: ColumnsFile = {
+  tables: {
+    orders: {
+      from: {
+        amount: [['raw', 'price', 'transformation']],
+        day: [['raw', 'at', 'identity']],
+        '*': [
+          ['raw', 'at', 'window'],
+          ['raw', 'state', 'filter'],
+        ],
+      },
+    },
+    sales: {
+      from: { total: [['orders', 'amount', 'aggregation']], '*': [['orders', 'day', 'group_by']] },
+    },
+  },
+};
+const hops = (view: View, steers = false) =>
+  view.links
+    .filter((l) => steers === l.width < 2)
+    .map((l) => `${view.tiles[l.from].key} > ${view.tiles[l.to].key}`)
+    .sort();
+
+test('a column goes from the system it came from to what is delivered', () => {
+  const view = columnPath(shop, file, 'sales|total', room(10));
+  expect(hops(view)).toEqual([
+    'orders|amount > sales|total',
+    'raw|price > orders|amount',
+    'sales|total > board',
+    'till > raw|price',
+  ]);
+  const how = (key: string) => view.tiles[view.byKey.get(key)!].part!.how;
+  expect(['sales|total', 'orders|amount', 'raw|price'].map(how)).toEqual([
+    'aggregation',
+    'transformation',
+    null,
+  ]);
+});
+
+test('what only decides which rows count folds into one tile per place', () => {
+  const view = columnPath(shop, file, 'sales|total', room(10));
+  const folded = view.tiles.filter((t) => t.more);
+  expect(folded.map((t) => [t.more!.keys.length, t.more!.word])).toEqual([[2, 'conditions']]);
+  const opened = columnPath(shop, file, 'sales|total', {
+    ...room(10),
+    opened: new Map([[folded[0].cell, 1]]),
+  });
+  expect(hops(opened, true)).toContain('raw|state > orders|amount');
+});
+
+test('from its start a column shows all that is made of it, and what nobody could read', () => {
+  const view = columnPath(shop, file, 'raw|price', room(10));
+  expect([...view.byKey.keys()]).toEqual(expect.arrayContaining(['orders|amount', 'sales|total', 'old|?']));
+  expect(view.tiles[view.byKey.get('old|?')!].status).toBe('unknown');
+});
+
+const real = <T>(path: string): T =>
+  JSON.parse(readFileSync(new URL(`../../public/graphs/pplk8s/${path}`, import.meta.url), 'utf8'));
+
+test('every column of the real platform has a way that ends', () => {
+  const all = example('pplk8s');
+  const columns = real<ColumnsFile>('columns.json');
+  for (const t of all.tiles)
+    for (const c of t.node!.columns ?? []) {
+      const view = columnPath(all, columns, keyOf(t.key, c.name), room(10));
+      expect(view.byKey.has(keyOf(t.key, c.name))).toBe(true);
+      for (const l of view.links) expect(l.from).not.toBe(l.to);
+    }
+});
+
+test('rows that came too late for a number carry nothing into it', () => {
+  const all = example('pplk8s');
+  const { values } = real<{ values: { id: string; value?: string }[] }>('values.json');
+  const asked = values.find((v) => v.value === '10743.06')!;
+  const number = real<ValueFile>(`values/${asked.id}.json`);
+  const view = valuePath(all, number, room(10));
+  const late = view.tiles.filter((t) => t.part?.late).map((t) => t.part!.table);
+  expect(late).toEqual(
+    expect.arrayContaining(['warehouse.silver.returns', 'warehouse.ds_source.partner_returns']),
+  );
+  for (const l of view.links) {
+    const from = view.tiles[l.from];
+    if (from.part) expect(l.share).toBe(from.part.late ? 0 : 1);
+  }
+  expect(doubt(number, (t) => t.split('.').pop()!)!.text).toBe(
+    '6 rows of partner_returns came too late for it, now it would be 8,738.19',
+  );
+});
+
+test('numbers get groups of three, and other values stay as they are', () => {
+  expect(['10743.06', '-1234567', '2026-12-20', '0.5', 'NL', null].map(neat)).toEqual([
+    '10,743.06',
+    '-1,234,567',
+    '2026-12-20',
+    '0.5',
+    'NL',
+    'empty',
+  ]);
+});

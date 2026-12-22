@@ -1,3 +1,4 @@
+import { paintPart } from '../columns/paint.ts';
 import type { Link, Stage, Tile, View } from '../graph/types.ts';
 import { markOf, notch, paintTime, ring, unfinished, type Mark, type OnMap } from '../trace/paint.ts';
 import { NAME, SLIM, type Block, type Box, type Picture } from './layout.ts';
@@ -35,6 +36,7 @@ export interface Scene {
   /** How far time is stretched while a run is laid along it. */
   stretch: number;
   stageOf: (node: string) => Stage | undefined;
+  nameOf: (node: string) => string;
 }
 type Curve = [number, number, number, number, number, number, number, number];
 export type Pen = CanvasRenderingContext2D;
@@ -146,7 +148,8 @@ function dots(pen: Pen, { x, y, zoom }: Camera, width: number, height: number) {
 }
 
 function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
-  const { view, boxes, picture, camera, lit, hovered } = scene;
+  const { view, boxes, picture, camera, hovered } = scene;
+  const lit = scene.lit ?? view.kind === 'path';
   const rich = view.links.length <= RICH;
   const near = (l: Link) => l.from === hovered || l.to === hovered;
   for (const l of links) {
@@ -210,9 +213,12 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const live = isLive(scene, t.index);
   const pixel = 1 / camera.zoom;
   const status = mark?.status ?? t.status;
+  /** It came too late for the number, or the number is no longer what its SQL gives. */
+  const late = !!(mark?.behind || t.part?.late || t.part?.step?.cells.some((c) => c.check === 'different'));
   const done = mark?.share ?? 1;
   const failed = !t.more && status === 'failed';
-  const dry = !t.more && (status === 'blocked' || status === 'unknown' || !done);
+  const steers = !!t.part?.steers;
+  const dry = !t.more && (status === 'blocked' || status === 'unknown' || !done || steers);
   const hue = failed ? look.FAILED : look.HUE[t.stage];
   const body = shape(look.plate(t.stage, Math.round(width), Math.round(height)));
   const alpha = strength * (!live ? 0.13 : mark?.absent ? 0.35 : t.guest && !lit ? 0.5 : 1);
@@ -236,7 +242,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   if (t.more || dry) {
     pen.strokeStyle = t.more
       ? look.fade(hue, 0.7)
-      : status !== 'unknown'
+      : status !== 'unknown' && !steers
         ? look.DRY_INK
         : look.fade(hue, 0.75);
     pen.lineWidth = Math.max(2, pixel);
@@ -253,20 +259,20 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   }
   const ink = filled ? look.GROUND : look.INK;
   const full = height > SLIM + 10;
-  const facts = full && !t.more && t.runs.length + t.tests > 0;
+  const path = scene.view.kind === 'path';
+  const facts = full && !path && !t.more && t.runs.length + t.tests > 0;
   const inset = t.stage === 'source' || t.stage === 'output' ? 18 : 12;
   let from = inset - width / 2;
   let to = width / 2 - inset;
   pen.font = `600 ${NAME}px ${look.FONT}`;
-  const text = !t.more ? t.label : t.more.keys.length ? `+${t.more.keys.length} more` : 'Show fewer';
+  const count = t.more?.keys.length;
+  const text = !t.more ? t.label : count ? `+${count} ${t.more.word ?? 'more'}` : 'Show fewer';
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
   const marks =
-    Number(failed || status === 'stale' || broken || !!mark?.behind) +
-    Number(t.guarded) +
-    Number(!!t.node?.stand_in);
+    Number(failed || status === 'stale' || broken || late) + Number(t.guarded) + Number(!!t.node?.stand_in);
   const room = to - from - (t.more ? 0 : 29) - marks * 27;
-  const lines = full ? wrap(pen, text, room) : [cut(pen, text, room)];
-  const top = facts ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
+  const lines = full && !t.part ? wrap(pen, text, room) : [cut(pen, text, room)];
+  const top = facts || (full && t.part) ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
   if (!t.more) {
     line(pen, look.iconOf(t), from, top - 11, 22 / 24, ink);
     from += 29;
@@ -277,7 +283,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     to -= 6;
   };
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
-  else if (status === 'stale' || mark?.behind) sign(CLOCK, ink);
+  else if (status === 'stale' || late) sign(CLOCK, ink);
   if (t.guarded) sign(LOCK, ink);
   if (t.node?.stand_in) sign(FLASK, ink);
 
@@ -288,6 +294,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.textBaseline = 'middle';
     lines.forEach((words, i) => pen.fillText(words, from, top + 1.5 + i * LINE));
   }
+  if (named && full && t.part)
+    paintPart(pen, t, scene.nameOf(t.part.table), { width, height, inset, ink, pixel });
   if (facts) runsAndTests(pen, t, width / 2 - inset, height / 2 - 9, ink, failed);
   pen.restore();
 }
@@ -331,6 +339,8 @@ export function line(
 }
 
 const cuts = new Map<string, string>();
+/** Widths change once the right letters are loaded. */
+export const measureAgain = () => cuts.clear();
 /** Cuts a long name in the middle, because names that look alike differ at the start or at the end. */
 export function cut(pen: Pen, text: string, room: number): string {
   const key = `${Math.round(room)}|${text}`;

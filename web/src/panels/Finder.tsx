@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { STAGE_LABEL, STATUS_LABEL, STATUSES, type View } from '../graph/types.ts';
+import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Tile, type View } from '../graph/types.ts';
 import { Name } from './Cards.tsx';
 import { TileIcon } from './TileIcon.tsx';
 
@@ -12,10 +12,18 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   all: View;
   onFind: (key: string) => void;
+  /** Null when nobody knows what the columns are made of. */
+  onColumn: ((table: string, column: string) => void) | null;
+}
+/** A column that is on its own in what was found, or a table. */
+interface Found {
+  tile: Tile;
+  column?: string;
 }
 
-/** Finds tables by name, domain, layer or state. Failures come first. */
-export function Finder({ open, onOpenChange, all, onFind }: Props) {
+/** Finds tables by name, domain, layer or state, failures first, and then columns by name. */
+export function Finder({ open, onOpenChange, all, onFind, onColumn }: Props) {
+  const what = onColumn ? 'Find a table or a column' : 'Find a table';
   const [words, setWords] = useState('');
   const [at, setAt] = useState(0);
   const [shown, setShown] = useState(SHOWN);
@@ -25,37 +33,50 @@ export function Finder({ open, onOpenChange, all, onFind }: Props) {
     setAt(0);
     setShown(SHOWN);
   }, [open]);
-  const found = useMemo(() => {
+  const found = useMemo((): Found[] => {
     if (!open) return [];
     const parts = words.toLowerCase().split(/\s+/).filter(Boolean);
-    return all.tiles
+    const tables = all.tiles
       .filter((t) => {
         const text = `${t.name} ${t.domain} ${STAGE_LABEL[t.stage]} ${STATUS_LABEL[t.status]}`.toLowerCase();
         return parts.every((p) => text.includes(p));
       })
-      .sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || b.feeds - a.feeds);
-  }, [open, words, all]);
+      .sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || b.feeds - a.feeds)
+      .map((tile) => ({ tile }));
+    if (!onColumn || !parts.length) return tables;
+    const columns = all.tiles.flatMap((tile) =>
+      tile.node!.columns_unknown
+        ? []
+        : (tile.node!.columns ?? []).flatMap(({ name }) => {
+            const [own, text] = [name.toLowerCase(), `${name} ${tile.name}`.toLowerCase()];
+            const fits = parts.every((p) => text.includes(p)) && parts.some((p) => own.includes(p));
+            return fits ? { tile, column: name } : [];
+          }),
+    );
+    return [...tables, ...columns];
+  }, [open, words, all, !onColumn]);
+  const choose = ({ tile, column }: Found) => (column ? onColumn!(tile.key, column) : onFind(tile.key));
 
   function press(e: React.KeyboardEvent) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step) {
       e.preventDefault();
       setAt((i) => Math.max(0, Math.min(Math.min(shown, found.length) - 1, i + step)));
-    } else if (e.key === 'Enter' && found[at]) onFind(found[at].key);
+    } else if (e.key === 'Enter' && found[at]) choose(found[at]);
   }
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="veil" />
         <Dialog.Popup className="finder">
-          <Dialog.Title className="unseen">Find a table</Dialog.Title>
+          <Dialog.Title className="unseen">{what}</Dialog.Title>
           <div className="query">
             <Search size={19} />
             <input
               autoFocus
               autoComplete="off"
-              aria-label="Find a table"
-              placeholder="Find a table"
+              aria-label={what}
+              placeholder={what}
               value={words}
               onKeyDown={press}
               onChange={(e) => {
@@ -69,12 +90,13 @@ export function Finder({ open, onOpenChange, all, onFind }: Props) {
             </Dialog.Close>
           </div>
           <ul>
-            {found.slice(0, shown).map((t, i) => (
-              <li key={t.key}>
-                <button aria-current={i === at} onClick={() => onFind(t.key)}>
-                  <TileIcon tile={t} size={32} />
+            {found.slice(0, shown).map(({ tile, column }, i) => (
+              <li key={`${tile.key}|${column}`}>
+                <button aria-current={i === at} onClick={() => choose({ tile, column })}>
+                  <TileIcon tile={tile} size={32} />
                   <span>
-                    <Name>{t.name}</Name>
+                    <Name>{column ?? tile.name}</Name>
+                    {column && <small>{tile.name}</small>}
                   </span>
                 </button>
               </li>
