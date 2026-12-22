@@ -58,7 +58,7 @@ test('a view of a secret table is kept, and its name is in no link and on no map
   await expect(page.locator('.views')).toBeVisible();
   await expect(page.locator('.kept')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(page.locator('.views')).toHaveCount(0);
+  await expect(page.locator('.views')).toBeHidden();
   await page.keyboard.press('/');
   await page.getByRole('textbox').fill('payroll');
   await expect(page.getByText('Nothing matches')).toBeVisible();
@@ -79,4 +79,22 @@ test('a kept view opens as it was, also after a reload', async ({ page }) => {
   expect(page.url()).toContain('sort=slow');
   await page.goBack();
   await expect(page.getByRole('button', { name: 'Only Sales team' })).toBeHidden();
+});
+
+test('a card says who read a table, and a press shows everything they read', async ({ page }) => {
+  await reload(page, '#graph=made-up-130&only=known:shows+more+than+its+label');
+  const key = await page.evaluate(() => window.lineage!.scene.view.tiles[0].key);
+  await reload(page, `#graph=made-up-130&table=${key}`);
+  await expect(page.locator('.card')).toContainText('Internal, shows');
+  const reader = page.locator('.readers button').first();
+  await reader.hover();
+  await expect(page.locator('.tip')).toContainText('@shop.example');
+  await reader.click();
+  await expect(page.getByRole('button', { name: /^Only .*@shop.example$/ })).toBeVisible();
+  const read = await page.evaluate(() =>
+    window.lineage!.scene.view.tiles.every((t) => t.more || t.access!.reads.length > 0),
+  );
+  expect(read).toBe(true);
+  await page.getByRole('button', { name: 'Keep or share this view' }).click();
+  await expect(page.locator('.views')).toContainText('which not everyone may know');
 });

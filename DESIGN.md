@@ -53,9 +53,9 @@ Only "Holds for any look" stays.
 ## Shapes
 - Round ends are a source, square corners a table, pointed ends a delivery.
 - Streams are wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
-- A cross is failed, a clock late or outdated, a lock restricted, a flask a stand-in, a crossed calendar lacks days.
+- A cross is failed, a clock late, a crossed calendar lacks days, a lock restricted, an open lock mislabelled, a flask a stand-in.
 
 ## Components
 - A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting. A red ring is where a failure began.
-- Thick streams decided how long it took. Zooming stretches time only. The map above holds its tables.
+- Thick streams decided how long it took. Zooming stretches time only.
 - Following a number: an outlined tile only picks rows, a struck number is outdated.

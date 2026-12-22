@@ -30,7 +30,9 @@ function toTile(n: GraphNode, index: number, late?: LateFile, runs?: Run[], gap?
     domain: n.domain ? tidy(n.domain) : 'Other',
     status:
       late && !['failed', 'blocked'].includes(n.status) ? (stuck(late) ? 'blocked' : 'stale') : n.status,
-    guarded: !!n.restricted || GUARDED.has(n.sensitivity) || GUARDED.has(n.sensitivity_inherited),
+    guarded:
+      !!n.restricted ||
+      GUARDED.has(n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity),
     tests: n.tests_run ?? 0,
     failedTests: n.tests_failed ?? 0,
     runs: (

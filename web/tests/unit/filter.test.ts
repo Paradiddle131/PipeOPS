@@ -72,3 +72,16 @@ test('what is withheld from someone does not count as missing', () => {
     [],
   );
 });
+
+test('a value that all tables have is not offered, unless it is what someone asked for', () => {
+  const small = graph(
+    [
+      { id: 'a', stage: 'mart', owner: 'Ann' },
+      { id: 'b', stage: 'mart', owner: 'Bo' },
+    ],
+    [],
+  );
+  expect(choices(small, [], 'stage')).toEqual([]);
+  expect(choices(small, rules('stage:mart'), 'stage')).toHaveLength(1);
+  expect(choices(small, [], 'owner')).toHaveLength(2);
+});

@@ -71,6 +71,8 @@ export default {
     'by-owner': { path: '#graph=made-up-700&by=owner&sort=slow' },
     'by-layer': { path: '#graph=made-up-700&by=none&sort=large' },
     'keep-view': { path: '#graph=made-up-700&only=owner:Sales+team', act: async (page) => { await page.getByRole('button', { name: 'Keep or share this view' }).click(); await page.getByRole('button', { name: 'Keep', exact: true }).click() } },
+    'closed-to': { path: '#graph=made-up-130&only=-closed:internal' },
+    'shows-more': { low: true, path: '#graph=made-up-130&only=known:shows+more+than+its+label', act: async (page) => { await page.evaluate(() => { location.hash += '&table=' + encodeURIComponent(window.lineage.scene.view.tiles[0].key) }); await page.locator('.card').waitFor() } },
     'lost-link': { path: '#graph=corner-shop&table=~gone' },
     narrowed: { path: '#graph=made-up-700&only=owner:Sales+team&only=-stage:raw' },
     runs: { path: '#graph=made-up-700&runs=1' },
