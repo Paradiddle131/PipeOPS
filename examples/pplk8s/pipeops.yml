@@ -63,3 +63,14 @@ stand_ins:
   exposure.pplk8s.sales_agent: "Declared in dbt. No such agent exists."
   exposure.pplk8s.marketing_automation: "Declared in dbt. No such job exists."
   exposure.pplk8s.partner_outreach_automation: "Declared in dbt. Nobody is contacted."
+
+# Which file loads what, for changes outside dbt. The first rule that fits a file counts.
+code:
+  - {file: "airflow/include/pplk8s/elt.py", runs: [sales_elt, marketing_elt, customer_actions_elt, partner_outreach_elt, recruitment_elt, call_transcripts_elt]}
+  - {file: "services/el-factory/src/el_factory/sources/synthetic.py", writes: [ds:ds_source.synthetic_customers, ds:ds_source.synthetic_orders]}
+  - {file: "services/el-factory/src/el_factory/sources/marketing.py", writes: [ds:ds_source.synthetic_campaigns, ds:ds_source.synthetic_ad_spend, ds:ds_source.synthetic_leads, ds:ds_source.synthetic_bookings, ds:ds_source.synthetic_campaign_budgets]}
+  - {file: "services/el-factory/src/el_factory/sources/partner_outreach.py", writes: [ds:ds_source.synthetic_partners, ds:ds_source.synthetic_partner_contacts, ds:ds_source.synthetic_outreach_messages, ds:ds_source.synthetic_outreach_replies]}
+  - {file: "services/el-factory/src/el_factory/sources/recruitment.py", writes: "ds:ds_source.synthetic_applications"}
+  - {file: "services/el-factory/src/el_factory/sources/open_meteo.py", writes: "ds:ds_source.open_meteo_hourly_weather"}
+  - {file: "services/el-factory/src/el_factory/sources/tlc.py", writes: [ds:ds_source.tlc_yellow, ds:ds_source.tlc_green]}
+  - {file: "services/el-factory/src/el_factory/sources/{entity}.py", writes: "ds:ds_source.synthetic_{entity}"}

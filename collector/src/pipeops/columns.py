@@ -41,9 +41,9 @@ class Project:
         self.types: dict[str, dict[str, str]] = {}
         self.built: dict[str, list[str]] = {}  # The columns its SQL gives, once `follow` has read it.
         self.ephemeral: dict[str, str] = {}
-        self.unique = _unique(manifest["nodes"].values())
+        self.unique = unique_columns(manifest["nodes"].values())
         tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in dbt.TABLES}
-        for item in _parents_first({**manifest["sources"], **tables}):
+        for item in parents_first({**manifest["sources"], **tables}):
             at = dbt.address(item)
             found = described.get(item["unique_id"], {}).get("columns", {})
             if at not in self.items or item["resource_type"] != "source":
@@ -78,7 +78,7 @@ def _compiled(runs: list[dict[str, Any]]) -> dict[str, list[str]]:
     return found
 
 
-def _unique(nodes: Iterable[dict[str, Any]]) -> dict[str, list[str]]:
+def unique_columns(nodes: Iterable[dict[str, Any]]) -> dict[str, list[str]]:
     """The fewest columns that a test says are unique, by the dbt id of the table."""
     found: dict[str, list[str]] = {}
     for node in nodes:
@@ -92,7 +92,7 @@ def _unique(nodes: Iterable[dict[str, Any]]) -> dict[str, list[str]]:
     return found
 
 
-def _parents_first(items: dict[str, dict[str, Any]]) -> Iterator[dict[str, Any]]:
+def parents_first(items: dict[str, dict[str, Any]]) -> Iterator[dict[str, Any]]:
     done: set[str] = set()
 
     def visit(key: str) -> Iterator[dict[str, Any]]:

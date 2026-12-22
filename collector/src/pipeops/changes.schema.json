@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PipeOPS changes",
+  "description": "What changed the tables of graph.json, newest first: everything that landed on the main branch, and open pull requests. For graphs/shop.json it is graphs/shop/changes.json. Changes that touch nothing on the map are left out, and authors are never named.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": "1" },
+    "platform": { "type": "string" },
+    "generated_at": { "$ref": "#/$defs/time" },
+    "audience": { "enum": ["public", "internal", "confidential", "secret"] },
+    "changes": { "type": "array", "items": { "$ref": "#/$defs/change" } }
+  },
+  "required": ["schema_version", "platform", "generated_at", "audience", "changes"],
+  "additionalProperties": false,
+  "$defs": {
+    "time": { "type": "string", "format": "date-time" },
+    "node": { "type": "string", "description": "The id of a node in graph.json" },
+    "change": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "state": { "enum": ["merged", "open"], "description": "merged: it is on the main branch, with or without a pull request" },
+        "draft": { "const": true },
+        "title": { "type": "string" },
+        "number": { "type": "integer", "description": "Of the pull request" },
+        "url": { "type": "string" },
+        "commit": { "type": "string" },
+        "at": { "$ref": "#/$defs/time", "description": "When it landed. For an open pull request, when it last changed" },
+        "checks": {
+          "type": "object",
+          "properties": {
+            "state": { "enum": ["ok", "failed", "running"] },
+            "ran": { "type": "integer", "minimum": 1 },
+            "failed": { "type": "array", "items": { "type": "string" } },
+            "url": { "type": "string" }
+          },
+          "required": ["state", "ran", "failed"],
+          "additionalProperties": false,
+          "description": "Missing when nothing checked it"
+        },
+        "touches": { "type": "array", "items": { "$ref": "#/$defs/touch" }, "description": "Tables whose own code it changes" },
+        "runs": { "type": "array", "items": { "type": "string" }, "description": "Pipelines whose own code it changes, by the name of their runs" },
+        "adds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "name": { "type": "string" }, "reads": { "type": "array", "items": { "$ref": "#/$defs/node" } } },
+            "required": ["name", "reads"],
+            "additionalProperties": false
+          },
+          "description": "New tables that are not on the map"
+        },
+        "breaks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "node": { "$ref": "#/$defs/node" }, "from": { "$ref": "#/$defs/node" }, "column": { "type": "string" } },
+            "required": ["node", "from", "column"],
+            "additionalProperties": false
+          },
+          "description": "node still reads a column that is gone from the other table"
+        },
+        "reaches": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "Only for an open pull request: what comes after it and may hold other data, nearest first" },
+        "first_run": {
+          "type": "object",
+          "properties": {
+            "trace": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+            "at": { "$ref": "#/$defs/time" },
+            "sure": { "enum": ["known", "likely"], "description": "known: it ran exactly this code. likely: the first run after it with other code" }
+          },
+          "required": ["trace", "at", "sure"],
+          "additionalProperties": false,
+          "description": "The first run with it. Missing when it landed before the first run we know"
+        },
+        "not_yet": { "const": true, "description": "It landed, but every run since still used the old code, or there was none" },
+        "restricted": { "const": true, "description": "It also changes something this audience may not see" }
+      },
+      "required": ["id", "state", "at"],
+      "additionalProperties": false
+    },
+    "touch": {
+      "type": "object",
+      "properties": {
+        "node": { "$ref": "#/$defs/node" },
+        "how": {
+          "enum": ["query", "macro", "setting", "seed", "load", "project", "config", "new", "removed"],
+          "description": "macro and setting: a shared piece of code that its query uses. seed: the rows in the repository. load: what brings it in. project: it is made from the project's own descriptions. config: only how or when it is built"
+        },
+        "sure": { "enum": ["known", "likely", "guess"], "description": "known: the compiled queries were compared. likely: the text differs, so the data may still be the same" },
+        "via": { "type": "string", "description": "The macro or setting that changed" },
+        "columns": { "type": "array", "items": { "type": "string" }, "description": "Columns made in another way. `*`: other rows. Missing when nobody compared the queries" }
+      },
+      "required": ["node", "how", "sure"],
+      "additionalProperties": false
+    }
+  }
+}

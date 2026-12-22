@@ -15,7 +15,7 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-Beside it are each column's origin and every run. `collector/src/pipeops/*.schema.json` describe the files.
+Beside it are each column's origin and every run. `collector/src/pipeops/*.schema.json` describe them.
 
 For your project, point `--dbt` at its `target` folder. `manifest.json` is enough.
 
@@ -41,6 +41,7 @@ Only this command reads data, never writing personal values.
 | Lists of files (`--files`) | which deliveries arrived: JSON from `gcloud`, `aws` or `rclone` |
 | [DataHub](https://docs.datahub.com/integrations) (`--datahub`) | Superset, Tableau, Fivetran: `datahub ingest` with a `file` sink |
 | Power BI (`--powerbi`) | pages and measures: `.pbix`, `.pbit`, `.pbip` folders |
+| Git, GitHub | what changed a table: `--repo`, `--github` |
 | `pipeops.yml` | what no tool reports |
 
 ## pipeops.yml

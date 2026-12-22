@@ -12,7 +12,7 @@ from .graph import ConfigError, Graph, file_name, find
 from .openlineage import Job
 
 
-def _pattern(task: str) -> re.Pattern[str]:
+def shaped(task: str) -> re.Pattern[str]:
     seen: set[str] = set()
 
     def field(match: re.Match[str]) -> str:
@@ -73,7 +73,7 @@ def add_files(jobs: list[Job], graph: Graph) -> None:
 def connect(jobs: list[Job], tables: Graph, config: Config) -> list[Job]:
     """Add the tables to each job's outputs. Returns the jobs, and the ones that never started."""
     jobs = sorted(jobs + _never_started(jobs), key=lambda j: j.start)
-    rules = [(_pattern(rule["task"]), rule) for rule in config.jobs]
+    rules = [(shaped(rule["task"]), rule) for rule in config.jobs]
     for job in jobs:
         name = f"{job.name}[{job.label}]" if job.label else job.name
         for pattern, rule in rules:

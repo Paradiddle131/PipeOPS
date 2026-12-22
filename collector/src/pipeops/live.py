@@ -222,7 +222,7 @@ def follow(args: Namespace, collect: Collect) -> int:
 
 def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
     folder: Path = args.out.with_suffix("")
-    has = {"runs": "traces", "columns": "columns", "values": "values"}
+    has = {"runs": "traces", "columns": "columns", "values": "values", "changes": "changes"}
 
     class Handler(SimpleHTTPRequestHandler):
         """The page, and in `graphs/` what was collected."""
