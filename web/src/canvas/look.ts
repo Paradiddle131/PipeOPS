@@ -14,7 +14,7 @@ import {
 } from 'simple-icons';
 import { STAGES, type Stage, type Tile } from '../graph/types.ts';
 
-export { outline } from '../design/shapes';
+export { outline, plate } from '../design/shapes';
 
 /**
  * What the painted canvas needs from the look: the tokens of src/design/tokens.css, and an icon as a path.
@@ -27,7 +27,6 @@ export const GROUND = token('ground');
 export const DOT = token('ground-dot');
 export const INK = token('ink');
 export const FAILED = token('failed');
-export const FAILED_TEXT = token('failed-text');
 export const DRY = token('dry');
 export const DRY_INK = token('dry-ink');
 export const FONT = token('font');
@@ -41,9 +40,6 @@ export function mix(a: string, b: string, t = 0.5): string {
     .map((v, i) => Math.round(v + (to[i] - v) * t))
     .join(',')})`;
 }
-
-/** Length of each outline, for spacing one dash per test. */
-export const around = (stage: Stage) => (stage === 'source' ? 239 : stage === 'output' ? 247 : 273);
 
 /** Icons are paths on a 24 by 24 box. A `solid` one is a real logo and is filled; the rest are drawn as lines. */
 export interface Icon {

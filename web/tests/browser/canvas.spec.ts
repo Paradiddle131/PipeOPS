@@ -17,9 +17,14 @@ const look = (page: Page) =>
 const spot = (page: Page, which: 'failed' | 'more' | 'any' = 'failed') =>
   page.evaluate((which) => {
     const { view, boxes, camera } = window.lineage!.scene;
-    const t = view.tiles.find((t) => which === 'any' || (which === 'more' ? t.more : t.status === 'failed'))!;
-    const b = boxes[t.index];
-    return { key: t.key, x: b.x * camera.zoom + camera.x, y: b.y * camera.zoom + camera.y };
+    const places = view.tiles
+      .filter((t) => which === 'any' || (which === 'more' ? t.more : t.status === 'failed'))
+      .map((t) => {
+        const b = boxes[t.index];
+        return { key: t.key, x: b.x * camera.zoom + camera.x, y: b.y * camera.zoom + camera.y };
+      });
+    // a large map runs on past the edge of a phone
+    return places.find((p) => p.x > 5 && p.x < innerWidth - 5 && p.y > 130 && p.y < innerHeight - 100)!;
   }, which);
 /** Waits until the camera has stopped moving. */
 async function settle(page: Page) {
@@ -111,6 +116,60 @@ test('hovering says more about tiles, names and buttons', async ({ page }) => {
   await expect(tip).toContainText('Fit the whole map');
 });
 
+for (const [device, size] of Object.entries({ desktop: { width: 1440, height: 860 }, phone: PHONE.viewport }))
+  for (const graph of ['corner-shop', 'made-up-130', 'made-up-700'])
+    test(`${graph} opens with a readable name on every table on a ${device}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.addInitScript(() => {
+        const painted: { text: string; px: number }[] = [];
+        Object.assign(window, { painted });
+        const fill = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
+          const px =
+            (parseFloat(this.font.match(/([\d.]+)px/)![1]) * this.getTransform().a) / devicePixelRatio;
+          painted.push({ text, px });
+          fill.call(this, text, x, y);
+        };
+      });
+      await open(page, `#graph=${graph}`);
+      const { smallest, unnamed, seen } = await page.evaluate(() => {
+        const { painted } = window as unknown as { painted: { text: string; px: number }[] };
+        const { view, boxes, camera } = window.lineage!.scene;
+        const starts = new Set(painted.map((p) => p.text.slice(0, 3)));
+        const seen = view.tiles.filter((t) => {
+          const [x, y] = [
+            boxes[t.index].x * camera.zoom + camera.x,
+            boxes[t.index].y * camera.zoom + camera.y,
+          ];
+          return x > 0 && y > 0 && x < innerWidth && y < innerHeight;
+        });
+        return {
+          seen: seen.length,
+          smallest: Math.min(...painted.map((p) => p.px)),
+          unnamed: seen.filter((t) => !t.more && !starts.has(t.label.slice(0, 3))).map((t) => t.name),
+        };
+      });
+      expect(seen).toBeGreaterThan(8);
+      expect(smallest).toBeGreaterThan(10.9);
+      expect(unnamed).toEqual([]);
+    });
+
+test('from far away a group is one block, and a press on it goes back in', async ({ page }) => {
+  await open(page, '#graph=made-up-700');
+  const near = await look(page);
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 120);
+  await settle(page);
+  expect((await look(page)).zoom).toBeLessThan(near.zoom * 0.7);
+  const { x, y } = await spot(page);
+  await page.mouse.move(x, y);
+  await expect(page.locator('.tip')).toContainText('Press to go there');
+  await page.mouse.click(x, y);
+  await settle(page);
+  expect((await look(page)).zoom).toBeGreaterThan(near.zoom);
+  expect((await look(page)).selected).toBeNull();
+});
+
 test('nothing moves on its own', async ({ page }) => {
   await open(page);
   const picture = () => page.locator('.stage canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
@@ -139,9 +198,9 @@ const watch = (page: Page) =>
       seen.frames++;
       for (const t of view.tiles) {
         if (t.status !== 'ok' || t.more) continue;
-        const { x, y, size } = boxes[t.index];
-        const px = Math.round((x - size * 0.32) * camera.zoom + camera.x);
-        const py = Math.round((y - size * 0.1) * camera.zoom + camera.y);
+        const { x, y, width, height } = boxes[t.index];
+        const px = Math.round((x - width * 0.2) * camera.zoom + camera.x);
+        const py = Math.round((y - height * 0.38) * camera.zoom + camera.y);
         if (px < 2 || py < 2 || px > innerWidth - 2 || py > innerHeight - 2) continue;
         const i = 4 * (py * innerWidth + px);
         if (data[i] + data[i + 1] + data[i + 2] < 150) seen.missing++;

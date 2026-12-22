@@ -84,14 +84,16 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
   const inWindow = (b) => b.right > 0 && b.bottom > 0 && b.left < innerWidth && b.top < innerHeight
   const tiles = scene.filter(inWindow), names = painted.filter(inWindow)
   for (const t of names) if (t.px < minText - 0.05) found.push({ rule: 'text-too-small', where: paintedName(t), why: `${t.px.toFixed(1)}px on screen, the floor is ${minText}px` })
-  for (const t of names) if (t.left < 0 || t.right > innerWidth) found.push({ rule: 'name-off-the-edge', where: paintedName(t), why: 'cut off by the side of the window' })
-  for (const el of document.querySelectorAll(parts.titles)) if (seen(el)) for (const t of names) if (over(t, el.getBoundingClientRect(), 3)) found.push({ rule: 'names-overlap', where: paintedName(t), why: `runs into the title ${name(el)}` })
+  // a large map runs on past the edge of the window, so a name may be cut off where its tile is
+  const holds = (tile, t) => t.left > tile.left - 2 && t.right < tile.right + 2 && t.top > tile.top - 6 && t.bottom < tile.bottom + 6
+  for (const t of names) if ((t.left < 0 || t.right > innerWidth) && !tiles.some((tile) => holds(tile, t))) found.push({ rule: 'name-off-the-edge', where: paintedName(t), why: 'cut off by the side of the window' })
+  for (const el of document.querySelectorAll(parts.titles)) if (seen(el) && getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)') for (const t of names) if (over(t, el.getBoundingClientRect(), 3)) found.push({ rule: 'names-overlap', where: paintedName(t), why: `runs into the title ${name(el)}` })
   tiles.forEach((a, i) => { for (const b of tiles.slice(i + 1)) if (over(a, b, 1)) found.push({ rule: 'tiles-overlap', where: `tile "${a.name}"`, why: `covers "${b.name}"` }) })
   names.forEach((a, i) => { for (const b of names.slice(i + 1)) if (over(a, b, 2)) found.push({ rule: 'names-overlap', where: paintedName(a), why: `runs into "${b.text}"` }) })
   const main = document.querySelector('main')
   if (main && main.innerText.trim().length < 20) add('empty-state-missing', main, 'say what is missing and what to do next')
 
-  // The opening view is a graph, not a page of text. Limits were set by measuring looks the owner rejected and kept.
+  // The opening view is a graph, not a page of text. The names on tiles don't count. Limits were set by measuring looks the owner rejected and kept.
   if (graphFirst) {
     const W = innerWidth, H = innerHeight, across = W >> 2, inked = new Uint8Array(across * (H >> 2))
     const c = document.querySelector(parts.canvas)?.getBoundingClientRect()
@@ -101,9 +103,10 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
       const range = document.createRange(); range.selectNodeContents(n)
       for (const r of range.getClientRects()) for (let y = Math.max(0, r.top) >> 2; y < Math.min(H, r.bottom) >> 2; y++) for (let x = Math.max(0, r.left) >> 2; x < Math.min(W, r.right) >> 2; x++) inked[y * across + x] = 1
     }
-    for (const r of names) for (let y = Math.max(0, r.top) >> 2; y < Math.min(H, r.bottom) >> 2; y++) for (let x = Math.max(0, r.left) >> 2; x < Math.min(W, r.right) >> 2; x++) inked[y * across + x] = 1
+    for (const r of names.filter((t) => !tiles.some((tile) => holds(tile, t)))) for (let y = Math.max(0, r.top) >> 2; y < Math.min(H, r.bottom) >> 2; y++) for (let x = Math.max(0, r.left) >> 2; x < Math.min(W, r.right) >> 2; x++) inked[y * across + x] = 1
     const text = inked.reduce((a, x) => a + x, 0) / inked.length, limit = W < 600 ? 0.1 : 0.05
     if (share < graphFirst) add('graph-not-first', page, `the canvas fills ${Math.round(share * 100)}% of the window, at least ${graphFirst * 100}%`)
+    for (const tile of tiles) if (tile.left >= 0 && tile.right <= innerWidth && !names.some((t) => holds(tile, t))) found.push({ rule: 'tile-without-name', where: `tile "${tile.name}"`, why: 'nobody should have to hover to learn what it is' })
     if (text > limit) add('text-heavy', page, `text covers ${(text * 100).toFixed(1)}% of the window, at most ${limit * 100}%`)
   }
 

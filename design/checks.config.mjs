@@ -22,8 +22,8 @@ export default {
   painted() {
     const { view, boxes, camera } = window.lineage.scene, rect = document.querySelector('.stage').getBoundingClientRect()
     const scene = boxes.map((b, i) => {
-      const x = b.x * camera.zoom + camera.x + rect.left, y = b.y * camera.zoom + camera.y + rect.top, half = (b.size * camera.zoom) / 2
-      return { name: view.tiles[i].name, left: x - half, right: x + half, top: y - half, bottom: y + half }
+      const x = b.x * camera.zoom + camera.x + rect.left, y = b.y * camera.zoom + camera.y + rect.top, wide = (b.width * camera.zoom) / 2, high = (b.height * camera.zoom) / 2
+      return { name: view.tiles[i].name, left: x - wide, right: x + wide, top: y - high, bottom: y + high }
     })
     return { scene, painted: window.painted }
   },

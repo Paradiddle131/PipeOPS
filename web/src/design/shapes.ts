@@ -26,5 +26,17 @@ const HEXAGON =
 /** The outline says what a thing is: circle for a source, square for a table, hexagon for a delivery. */
 export const outline = (stage: Stage) => (stage === 'source' ? CIRCLE : stage === 'output' ? HEXAGON : SQUARE)
 
+/** The same three outlines around a name, with the middle at 0, 0: round ends, square corners, pointed ends. */
+export function plate(stage: Stage, width: number, height: number): string {
+  const [x, y] = [width / 2, height / 2]
+  if (stage === 'output') {
+    const tip = Math.min(y * 0.6, 18)
+    return `M${tip - x} ${-y}H${x - tip}L${x} 0L${x - tip} ${y}H${tip - x}L${-x} 0z`
+  }
+  const r = stage === 'source' ? Math.min(y, 26) : 8
+  const arc = (dx: number, dy: number) => `a${r} ${r} 0 0 1 ${dx * r} ${dy * r}`
+  return `M${r - x} ${-y}H${x - r}${arc(1, 1)}V${y - r}${arc(-1, 1)}H${r - x}${arc(-1, -1)}V${r - y}${arc(1, -1)}z`
+}
+
 /** Ribbon width for a table's row count: ten times the rows adds one unit. Unknown counts get a thin ribbon. */
 export const ribbonWidth = (rows?: number) => (rows ? Math.max(2, Math.min(8, Math.log10(Math.max(rows, 10)))) : 2)
