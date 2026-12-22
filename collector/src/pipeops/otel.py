@@ -81,6 +81,11 @@ def collect(files: list[Path]) -> Spans:
             if not span.left_out:
                 about = _describe(span) | {"key": span.key, "parent": _parent(span, run)}
                 spans[span.key] = _together(spans[span.key], about) if span.key in spans else about
+        if run and run not in spans:  # Airflow sends a run's own span only when the run has ended.
+            first = next(s for s in members if s.is_airflow)
+            spans[run] = _span(first, first.about["airflow.dag_id"], "pipeline", "airflow", "unknown") | {
+                "key": run, "id": None, "parent": None, "end": None, "attributes": {}, "pod": None,
+            }  # fmt: skip
         for span in members:
             if span.links and span.key in spans:
                 before = [raw[at].key for at in span.links if at in raw]

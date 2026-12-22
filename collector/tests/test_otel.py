@@ -161,3 +161,11 @@ FILLED = f'create table {NEW} (n int); insert into {NEW} select 1 from "db"."raw
 )
 def test_a_statement_in_a_few_words(statement, name, reads, writes):
     assert sql.describe(statement, "db") == (name, reads, writes)
+
+
+def test_a_run_that_has_not_ended_still_holds_its_tasks(trace):
+    trace.task("load", 1, 10, "e" * 16)
+    trace.task("build", 11, 20, "e" * 16)
+    spans = by_name(trace)
+    assert (spans["shop"]["status"], spans["shop"]["end"]) == ("unknown", None)
+    assert spans["load"]["above"] == spans["build"]["above"] == "shop"
