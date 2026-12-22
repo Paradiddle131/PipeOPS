@@ -243,7 +243,7 @@ class Replay:
         """Whichever step is ready takes the next free thread, in the order of the night itself."""
         ran = sorted(ran, key=lambda s: s.start)
         began = self.start[whole]
-        needs = {s: [b for b in s.before if b.end is not None and b.start < s.start] for s in ran}
+        needs = {s: [b for b in s.before if b.seconds is not None and b.start < s.start] for s in ran}
         waiting = {s: len(needs[s]) for s in ran}
         then = defaultdict(list)
         for step in ran:
