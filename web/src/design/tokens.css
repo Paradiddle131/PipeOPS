@@ -1,0 +1,22 @@
+/* Written by design/tokens.mjs from DESIGN.md. Change it there. */
+:root {
+  --ground: #0c1118;
+  --ground-dot: #1e2836;
+  --panel: #151d28;
+  --line: #2a3747;
+  --ink: #eef3f8;
+  --ink-2: #9fb0c2;
+  --source: #4aa8ff;
+  --raw: #6f8fb5;
+  --staging: #d98a54;
+  --intermediate: #b8c8d8;
+  --mart: #f2c14b;
+  --output: #3fd0a4;
+  --failed: #ff4b5c;
+  --dry: #3a4759;
+  --dry-ink: #8b9bae;
+  --on-tile: #0c1118;
+  --drop: #ffffff;
+  --shade: #000000;
+  --font: 'Barlow Semi Condensed', system-ui, sans-serif;
+}
