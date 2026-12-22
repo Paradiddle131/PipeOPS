@@ -4,15 +4,17 @@ import type { As } from '../address.ts';
 import type { Stage } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
-import type { Cause, Run } from './types.ts';
-import { about, clock, day, missing, origin, SURE, took, when } from './words.ts';
+import type { Cause, Run, Spent } from './types.ts';
+import { SpentBar } from './Spent.tsx';
 import { Wall } from './Wall.tsx';
+import { about, clock, day, littleWork, missing, origin, SURE, took, when } from './words.ts';
 
 interface Props {
   run: Run;
-  /** Why it failed, and how long it usually takes. Both arrive with its steps. */
+  /** Why it failed or cannot go on, how long it usually takes and what its time went to. These arrive with its steps. */
   causes: Cause[];
   usual?: number;
+  spent: Spent[];
   /** Runs of the same pipeline, newest first. */
   others: Run[];
   as: As;
@@ -45,6 +47,7 @@ export function Strip(props: Props) {
     run,
     causes,
     usual,
+    spent,
     others,
     as,
     tall,
@@ -87,7 +90,7 @@ export function Strip(props: Props) {
           </Hint>
         </div>
       )}
-      {run.cause && <Why key={run.id} first={run.cause} {...{ causes, onCause }} />}
+      {run.cause && <Why key={run.id} first={run.cause} {...{ causes, failed, onCause }} />}
       <Hint side="top" tip={older ? `The ${one} before: ${about(older)}` : `No earlier ${one} is known`}>
         <button
           className="step"
@@ -105,6 +108,7 @@ export function Strip(props: Props) {
             <b>{run.name}</b>
             <span>{run.past ? origin(run.past) : about(run)}</span>
             {usual !== undefined && <span>Usually takes {took(usual)}</span>}
+            {spent.length > 0 && <SpentBar spent={spent} />}
           </>
         }
       >
@@ -118,7 +122,7 @@ export function Strip(props: Props) {
               ? clock(head)
               : run.past
                 ? `As of ${day(run.past.asOf)}`
-                : `${when(run)}, ${took(length)}${odd ? `, usually ${took(usual!)}` : ''}`}
+                : `${when(run)}, ${took(length)}${odd ? `, usually ${took(usual!)}` : littleWork(spent)}`}
           </span>
         </button>
       </Hint>
@@ -175,21 +179,25 @@ export function Strip(props: Props) {
 function Why({
   first,
   causes,
+  failed,
   onCause,
 }: {
   first: Pick<Cause, 'text' | 'sure'>;
   causes: Cause[];
+  /** Otherwise it is what a run that is still going waits for. */
+  failed: boolean;
   onCause: (cause: Cause) => void;
 }) {
   const [at, setAt] = useState(0);
   const cause = causes[at];
+  const Waiting = STATUS_ICON.blocked;
   const { text, sure } = cause ?? first;
   const show = (next: number) => {
     setAt(next);
     onCause(causes[next]);
   };
   return (
-    <div className="why">
+    <div className={failed ? 'why' : 'why late'}>
       <Hint
         side="top"
         tip={
@@ -200,6 +208,7 @@ function Why({
         }
       >
         <button onClick={() => cause && onCause(cause)}>
+          {!failed && <Waiting size={15} />}
           <span>
             {SURE[sure]}
             {text}
@@ -207,7 +216,7 @@ function Why({
         </button>
       </Hint>
       {causes.length > 1 && (
-        <Hint side="top" tip="Press for the next failure">
+        <Hint side="top" tip={failed ? 'Press for the next failure' : 'Press for what else it waits for'}>
           <button className="rest" onClick={() => show((at + 1) % causes.length)}>
             {at + 1} of {causes.length}
           </button>

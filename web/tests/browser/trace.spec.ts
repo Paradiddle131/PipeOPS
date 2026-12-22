@@ -278,3 +278,12 @@ test('what comes late says when, and leads to what holds it up', async ({ page }
   await page.goBack();
   await expect(page.locator('.card')).toContainText('dbt_build of supply_daily waited 28 min to start');
 });
+
+test('a run that mostly waits says so, and shows where its time went', async ({ page }) => {
+  await page.goto('/#graph=pplk8s&runs=1');
+  await page.locator('.run').nth(5).click();
+  const name = page.getByRole('region', { name: 'Open run' }).locator('.which');
+  await expect(name).toContainText(/only \d+ s on tables/);
+  await name.hover();
+  await expect(page.locator('.spent')).toContainText('Waiting for a free place');
+});

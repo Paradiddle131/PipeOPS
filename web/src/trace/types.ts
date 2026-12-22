@@ -59,7 +59,7 @@ export interface SpanFile {
   after?: LinkFile[];
   log?: { url?: string; tail?: string[] };
 }
-/** Why a run failed: the span that did, and the table where it began, often further upstream. */
+/** Why a run failed, or what a run that is going waits for: the span that did, and the table where it began, often further upstream. */
 export interface Cause {
   span: string;
   trace?: string;
@@ -75,6 +75,14 @@ export interface Change {
   what: 'slower' | 'growing' | 'queue' | 'event' | 'everything' | 'retry' | 'rows' | 'code';
   usual?: number;
   now?: number;
+  /** For retries: why the first tries failed. */
+  text?: string;
+  sure?: Cause['sure'];
+}
+/** What the time of a run went to. All parts together are its length. */
+export interface Spent {
+  what: 'build' | 'test' | 'load' | 'start' | 'stop' | 'schedule' | 'queue' | 'event' | 'retry' | 'other';
+  seconds: number;
 }
 export interface TraceFile {
   generated_at: string;
@@ -85,6 +93,7 @@ export interface TraceFile {
     usual_s?: number;
     causes?: Cause[];
     held_up?: string[];
+    spent?: Spent[];
     slow_path?: { span: string; trace?: string }[];
     changes?: (Change & { trace?: string })[];
   };
@@ -172,6 +181,8 @@ export interface Trace {
   /** Tables that have not read the newest data yet, with the table that has it. */
   behind: Map<string, string>;
   changes: Map<string, Change[]>;
+  /** The longest part is in front. */
+  spent: Spent[];
   /** How long this pipeline usually takes, in milliseconds. Missing while too few runs are known. */
   usual?: number;
 }

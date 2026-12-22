@@ -1,4 +1,4 @@
-import type { Cause, Change, LateFile, Past, Run, State } from './types.ts';
+import type { Cause, Change, LateFile, Past, Run, Spent, State } from './types.ts';
 
 /** 0.4 s, 48 s, 12 min 5 s, 3 h 20 min. */
 export function took(ms: number): string {
@@ -35,15 +35,36 @@ export const when = (r: Run) => (r.dataOf === undefined ? day(r.start) : `Data o
 export const SURE: Record<Cause['sure'], string> = { known: '', likely: 'Likely: ', guess: 'A guess: ' };
 
 /** What was not as usual, in a few words. */
-export function unusual({ what, usual, now }: Change): string | undefined {
+export function unusual({ what, usual, now, text, sure }: Change): string | undefined {
   if (what === 'code') return 'Its code is not the one of the runs before';
   if (usual === undefined || now === undefined) return;
   if (what === 'slower') return `Usually takes ${took(usual * 1000)}`;
   if (what === 'growing') return `Grew from ${took(usual * 1000)} to ${took(now * 1000)} over the last runs`;
   if (what === 'queue' || what === 'event') return `Usually waits ${took(usual * 1000)}`;
   if (what === 'rows') return `${now.toLocaleString('en-GB')} rows, usually ${usual.toLocaleString('en-GB')}`;
-  if (what === 'retry') return `Took ${now} tries, usually ${usual}`;
+  if (what === 'retry')
+    return `Took ${now} tries, usually ${usual}${text ? `. ${SURE[sure ?? 'known']}${text}` : ''}`;
   return `Everything took ${now} times as long as usual`;
+}
+
+/** What the time of a run can go to. */
+export const SPENT: Record<Spent['what'], { name: string; look: 'work' | 'aside' | 'waits' | 'lost' }> = {
+  build: { name: 'Building tables', look: 'work' },
+  load: { name: 'Loading data', look: 'work' },
+  test: { name: 'Testing', look: 'work' },
+  other: { name: 'Tasks without a table', look: 'aside' },
+  start: { name: 'Containers starting', look: 'waits' },
+  stop: { name: 'Containers stopping', look: 'waits' },
+  schedule: { name: 'Choosing the next step', look: 'waits' },
+  queue: { name: 'Waiting for a free place', look: 'waits' },
+  event: { name: 'Waiting for data', look: 'waits' },
+  retry: { name: 'Tries that failed', look: 'lost' },
+};
+/** How much of a run went to tables, when that is less than half of it. */
+export function littleWork(spent: Spent[]): string {
+  const sum = (list: Spent[]) => list.reduce((all, s) => all + s.seconds, 0);
+  const work = sum(spent.filter((s) => SPENT[s.what].look === 'work'));
+  return work && work < sum(spent) / 2 ? `, only ${took(work * 1000)} on tables` : '';
 }
 
 export const RAN: Record<State, string> = {
@@ -67,4 +88,4 @@ export const missing = ({ node, behind }: Past) => {
 export const about = (r: Run) =>
   r.past
     ? `written ${day(r.end)}`
-    : `${r.dataOf === undefined ? '' : `${when(r)}. Started `}${day(r.start)}, ${RAN[r.status]} ${r.status === 'running' ? 'for' : 'after'} ${took(r.end - r.start)}`;
+    : `${r.dataOf === undefined ? '' : `${when(r)}. Started `}${day(r.start)}, ${r.status === 'running' ? 'has been running for' : `${RAN[r.status]} after`} ${took(r.end - r.start)}`;

@@ -154,7 +154,10 @@ export function readPast(all: View, runs: Run[], id: string): Trace | null {
     if (write) for (const s of [spanId(write), write.run.id]) slow.add(s);
     else if (i === 0) slow.add('shown');
   }
-  return { run, root, byId, slow, behind, tests: new Map(), causes: [], held: new Set(), changes: new Map() };
+  return {
+    ...{ run, root, byId, slow, behind },
+    ...{ tests: new Map(), causes: [], held: new Set(), changes: new Map(), spent: [] },
+  };
 }
 
 const toSpan = (s: Partial<Span> & Pick<Span, 'id' | 'name' | 'kind'>): Span => ({

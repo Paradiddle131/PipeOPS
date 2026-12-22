@@ -4,7 +4,8 @@ import type { Box } from '../../src/canvas/layout.ts';
 import { runView } from '../../src/graph/views.ts';
 import { readRuns, readTrace } from '../../src/trace/load.ts';
 import { stack, timeline, walkAlong } from '../../src/trace/timeline.ts';
-import type { ListFile, SpanFile, TraceFile } from '../../src/trace/types.ts';
+import type { ListFile, SpanFile, Spent, TraceFile } from '../../src/trace/types.ts';
+import { littleWork, unusual } from '../../src/trace/words.ts';
 import { example, graph } from './helpers.ts';
 
 const SCREENS = { desktop: { width: 1392, height: 668 }, phone: { width: 374, height: 528 } };
@@ -193,4 +194,30 @@ test('bricks of a small picture never overlap', () => {
     const own = places.filter(([, r]) => r === row).map(([v]) => v);
     for (const [i, v] of own.slice(1).entries()) expect(v.start! + 1).toBeGreaterThanOrEqual(own[i].end!);
   }
+});
+
+test('a run that spends less than half of its time on tables says so', () => {
+  const spent = (build: number): Spent[] => [
+    { what: 'queue', seconds: 60 },
+    { what: 'build', seconds: build },
+    { what: 'test', seconds: 5 },
+  ];
+  expect(littleWork(spent(20))).toBe(', only 25 s on tables');
+  expect(littleWork(spent(80))).toBe('');
+  expect(littleWork([])).toBe('');
+});
+
+test('the parts of a run add up to its length', () => {
+  for (const run of runsOf('pplk8s')) {
+    const { spent } = open('pplk8s', run.id);
+    const sum = spent.reduce((all, s) => all + s.seconds * 1000, 0);
+    expect(Math.abs(sum - (run.end - run.start))).toBeLessThan(1500);
+  }
+});
+
+test('a retry says why its first tries failed', () => {
+  const text = 'time_spine does not exist';
+  expect(unusual({ span: 'a', what: 'retry', usual: 1, now: 3, text, sure: 'likely' })).toBe(
+    'Took 3 tries, usually 1. Likely: time_spine does not exist',
+  );
 });
