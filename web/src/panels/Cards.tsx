@@ -1,4 +1,4 @@
-import { Lock, Route, X } from 'lucide-react';
+import { FlaskConical, Lock, Route, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { HUE } from '../canvas/look.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
@@ -77,6 +77,12 @@ export function TableCard(props: TableProps) {
             <p>
               <Lock size={13} />
               {node.restricted ? 'Contents hidden' : node.sensitivity_inherited}
+            </p>
+          )}
+          {node.stand_in && (
+            <p>
+              <FlaskConical size={13} />
+              {node.stand_in}
             </p>
           )}
         </div>

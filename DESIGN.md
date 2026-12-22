@@ -35,9 +35,9 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 `npm run tokens` in `design/` turns the tokens into CSS. Outlines are in `web/src/design/shapes.ts`.
 
 ## Holds for any look
-- The graph fills the screen, on a phone too. No page header, no list, no text panel before a tap.
+- The graph fills the screen, also on a phone: no header, list or text panel before a tap.
 - Nothing glows or moves on its own. Motion only answers a tap, a hover or a zoom.
-- Hovering anything pressable shows one more line about it. On a phone a tap does.
+- Hovering anything pressable says more about it. On a phone a tap does.
 - Show state with shape, fill or width before adding a word, and never with colour alone.
 - Every table on screen carries its name, at least 11px high. A long one is cut in the middle, full on hover.
 - Too far to read, a group is one block with its count.
@@ -47,13 +47,13 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 
 ## Colors
 - Stage: source blue, raw slate, bronze, silver, gold, delivered green. A new category gets an icon or a place, not a colour.
-- Red is the thing that failed, never what waits on it.
+- Red is what failed, never what waits on it.
 - No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline is not known.
 
 ## Shapes
 - Round ends are a source, square corners a table, pointed ends a delivery.
 - Streams are 2 to 8 units, wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
-- A cross is failed, a clock late, a lock restricted.
+- A cross is failed, a clock late, a lock restricted, a flask a stand-in.
 
 ## Components
 - A run keeps its colours: a notch says when, its bar's length how long.
