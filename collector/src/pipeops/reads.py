@@ -1,0 +1,260 @@
+"""Who read which columns, from the queries a warehouse logged.
+
+Takes Postgres's own log (`log_destination = jsonlog`, `log_statement = all`) and BigQuery's list of jobs
+(`INFORMATION_SCHEMA.JOBS` as JSON). The SQL of a query tells which columns it showed, and which it only
+counted or filtered on. What dbt and other pipelines read to fill a known table is lineage, and left out.
+"""
+
+import gzip
+import json
+import re
+from collections import Counter
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from sqlglot import exp, parse_one
+from sqlglot.errors import SqlglotError
+
+from .columns import Project, Query, table_of
+from .graph import CARRIES, NUMBER, ROWS, Graph, parse_time, table_address
+from .values import personal_columns
+
+LOGGED = re.compile(r"^(?:duration: [\d.]+ ms +)?(?:statement|execute [^:]*): ", re.DOTALL)
+COMMENT = re.compile(r"^\s*(?:/\*.*?\*/|--[^\n]*\n)\s*", re.DOTALL)
+CURSOR = re.compile(r"^\s*declare\s.*?\scursor\s.*?for\s+", re.IGNORECASE | re.DOTALL)
+COPY = re.compile(r"^\s*copy\s+(?:\((?P<query>.*)\)|(?P<table>[^\s(]+)\s*(?:\((?P<columns>[^)]*)\))?)\s+to\s",
+                  re.IGNORECASE | re.DOTALL)  # fmt: skip
+READS = re.compile(r"^\s*\(*\s*(?:select|with|create|insert|merge)\b", re.IGNORECASE)
+FROM_DBT = re.compile(r'"app": "dbt"')
+REFUSED = re.compile(r"permission denied for (?:table|view|materialized view|relation) \"?([^\s\"]+)")
+
+
+@dataclass
+class Asked:
+    """One query as it was logged."""
+
+    who: str
+    at: str
+    sql: str
+    database: str = ""
+    through: str = ""
+    refused: str | None = None
+
+
+@dataclass
+class Shown:
+    """What one query showed: by table, the columns whose values came out."""
+
+    tables: dict[str, set[str]] = field(default_factory=dict)
+    into: str | None = None
+    exported: bool = False
+
+
+@dataclass
+class Read:
+    """All that one account read from one table."""
+
+    days: Counter[str] = field(default_factory=Counter)
+    first: str = ""
+    last: str = ""
+    columns: set[str] = field(default_factory=set)
+    through: set[str] = field(default_factory=set)
+    copied_to: set[str] = field(default_factory=set)
+    exported: int = 0
+    refused: int = 0
+
+
+def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str] = ()) -> dict[str, Any]:
+    """The readers of every table. `own` are the accounts pipelines use."""
+    reader = _Reader(graph, project)
+    found: dict[tuple[str, str], Read] = {}
+    unclear, times = 0, []
+    for asked in sorted(_asked(files), key=lambda a: a.at):
+        if asked.who in own or FROM_DBT.search(asked.sql):
+            continue
+        times.append(asked.at)
+        if asked.refused:
+            shown = Shown({at: set() for at in [reader.place(asked.refused, asked.database)] if at})
+        elif (shown := reader.shown(asked)) is None:
+            unclear += 1
+            continue
+        for at, columns in shown.tables.items():
+            read = found.setdefault((asked.who, at), Read())
+            read.first, read.last = read.first or asked.at, asked.at
+            read.through |= {asked.through} - {""}
+            if asked.refused:
+                read.refused += 1
+                continue
+            read.days[asked.at[:10]] += 1
+            read.columns |= columns
+            read.exported += shown.exported
+            read.copied_to |= {shown.into} - {None}
+    personal = personal_columns(graph)
+    reads = [_told(who, at, read, personal) for (who, at), read in sorted(found.items())]
+    span = {"since": times[0], "until": times[-1]} if times else {}
+    return {**span, "reads": reads, "unclear": unclear}
+
+
+def given(graph: Graph) -> list[dict[str, Any]]:
+    """Every report and file that can show personal data, and who gets it after that."""
+    personal, parents = personal_columns(graph), graph.parents()
+    onward: dict[str, list[str]] = {}
+    for source, target in graph.edges:
+        onward.setdefault(source, []).append(target)
+    out = []
+    for at, node in graph.nodes.items():
+        shows = sorted((p, c["name"]) for p in parents[at] for c in graph.nodes[p]["columns"])
+        if node["stage"] == "output" and (found := [list(place) for place in shows if place in personal]):
+            out.append({"node": at, "personal": found, "to": sorted(onward.get(at, []))})
+    return out
+
+
+def _told(who: str, at: str, read: Read, personal: set[tuple[str, str]]) -> dict[str, Any]:
+    more = {
+        "personal": sorted(c for c in read.columns if (at, c) in personal), "through": sorted(read.through),
+        "copied_to": sorted(read.copied_to), "exported": read.exported, "refused": read.refused,
+    }  # fmt: skip
+    return {
+        "who": who, "table": at, "columns": sorted(read.columns), "days": dict(read.days),
+        "first": read.first, "last": read.last, **{k: v for k, v in more.items() if v},
+    }  # fmt: skip
+
+
+def _asked(files: list[Path]) -> Iterator[Asked]:
+    for path in files:
+        with gzip.open(path, "rt") if path.suffix == ".gz" else path.open() as lines:
+            records: list[dict[str, Any]] = []
+            for line in lines:
+                if line.strip():
+                    record = json.loads(line)  # One per line, or all in one list, as `bq` prints them.
+                    records += record if isinstance(record, list) else [record]
+        if any("error_severity" in r for r in records):
+            yield from _postgres(records)
+        else:
+            yield from _bigquery(records)
+
+
+def _postgres(records: list[dict[str, Any]]) -> Iterator[Asked]:
+    last: dict[str, Asked] = {}  # By session: a query is logged before anybody knows whether it works.
+    for r in records:
+        if not r.get("user"):
+            continue
+        message, session = r["message"], r["session_id"]
+        if r["error_severity"] in ("ERROR", "FATAL"):
+            asked = last.pop(session, None)
+            if table := REFUSED.search(message):
+                asked = asked or _from_postgres(r, r.get("statement", ""))
+                # The message has no schema, but the query does.
+                named = re.search(rf"[\w.\"]*\b{re.escape(table[1])}\b", asked.sql)
+                asked.refused = named[0] if named else table[1]
+                yield asked
+        elif logged := LOGGED.match(message):
+            if session in last:
+                yield last.pop(session)
+            last[session] = _from_postgres(r, message[logged.end() :])
+    yield from last.values()
+
+
+def _from_postgres(r: dict[str, Any], sql: str) -> Asked:
+    at = parse_time(r["timestamp"].replace(" UTC", "+00:00")).isoformat(timespec="seconds")
+    return Asked(r["user"], at, sql, r.get("dbname", ""), r.get("application_name", ""))
+
+
+def _bigquery(records: list[dict[str, Any]]) -> Iterator[Asked]:
+    for r in records:
+        if not r.get("query") or r.get("state", "DONE") != "DONE":
+            continue
+        at = str(r["creation_time"]).replace(" UTC", "+00:00")
+        at = parse_time(at if re.search(r"[+-]\d\d:\d\d$|Z$", at) else f"{at}+00:00").isoformat(
+            timespec="seconds"
+        )
+        asked = Asked(r["user_email"], at, r["query"], r.get("project_id", ""))
+        if error := r.get("error_result"):
+            table = re.search(r"Access Denied: Table ([^\s:]+:[^\s:]+)", str(error))
+            if not table:
+                continue
+            asked.refused = table[1].replace(":", ".")
+        yield asked
+
+
+class _Reader:
+    """Works out what a query showed. The same text always shows the same."""
+
+    def __init__(self, graph: Graph, project: Project):
+        self.graph, self.project = graph, project
+        self.known: dict[tuple[str, str], Shown | None] = {}
+        self.by_name: dict[str, list[str]] = {}
+        for at in graph.nodes:
+            self.by_name.setdefault(at.rsplit(".", 1)[-1], []).append(at)
+
+    def place(self, name: str, database: str) -> str | None:
+        """The table a query means, which often leaves out the database, and sometimes the schema."""
+        at = table_address(*name.split("."))
+        if at.count(".") == 1:
+            at = f"{database.lower()}.{at}"
+        elif "." not in at and len(same := self.by_name.get(at, [])) == 1:
+            [at] = same
+        return at if at in self.graph.nodes else None
+
+    def shown(self, asked: Asked) -> Shown | None:
+        """None when the query can't be read."""
+        key = (asked.database, asked.sql)
+        if key not in self.known:
+            try:
+                self.known[key] = self._read(asked)
+            except (SqlglotError, KeyError, ValueError, RecursionError):
+                self.known[key] = None
+        return self.known[key]
+
+    def _read(self, asked: Asked) -> Shown:
+        sql = asked.sql
+        while comment := COMMENT.match(sql):
+            sql = sql[comment.end() :]
+        sql, exported = CURSOR.sub("", sql).strip().rstrip(";"), False
+        if copy := COPY.match(sql):
+            exported = True
+            sql = copy["query"] or f"select {copy['columns'] or '*'} from {copy['table']}"
+        if not READS.match(sql):
+            return Shown()
+        tree, into = parse_one(sql, dialect=self.project.dialect), None
+        if isinstance(tree, exp.Create | exp.Insert | exp.Merge):
+            target = tree.find(exp.Table)
+            into = table_of(target) if target else None
+            if into and into.count(".") == 1:
+                into = f"{asked.database.lower()}.{into}"
+            if target and self._ours(target, asked.database):
+                return Shown()
+            tree = tree.args.get("using") if isinstance(tree, exp.Merge) else tree.expression
+            tree = tree.unnest() if isinstance(tree, exp.Subquery) else tree
+            if not isinstance(tree, exp.Query):
+                return Shown()
+        shown = Shown(into=into, exported=exported)
+        here = {cte.alias.lower() for cte in tree.find_all(exp.CTE)}
+        for table in tree.find_all(exp.Table):
+            if (table.db or table.name.lower() not in here) and (at := self._at(table, asked.database)):
+                shown.tables[at] = set()
+                for part, name in zip(("catalog", "db", "this"), at.split("."), strict=False):
+                    table.set(part, exp.to_identifier(name))
+        if shown.tables:
+            self._columns(tree, shown)
+        return shown
+
+    def _at(self, table: exp.Table, database: str) -> str | None:
+        return self.place(".".join(p for p in (table.catalog, table.db, table.name) if p), database)
+
+    def _ours(self, table: exp.Table, database: str) -> bool:
+        """A table of the platform, or the one dbt builds next to it before it swaps them."""
+        name = table_of(table)
+        return bool(self.place(name, database) or self.place(re.sub(r"__dbt_\w+$", "", name), database))
+
+    def _columns(self, tree: exp.Expression, shown: Shown) -> None:
+        for count in list(tree.find_all(exp.Count)):  # How many addresses there are shows none of them.
+            count.replace(exp.Count(this=exp.Star()))
+        query = Query(tree.sql(dialect=self.project.dialect), self.project, "")
+        for i in range(len(query.names)):
+            for (at, name), how in query.value(i).items():
+                total = how == "aggregation" and NUMBER.search(self.project.types.get(at, {}).get(name, ""))
+                if at in shown.tables and how in CARRIES and not total and name[0] not in f"{ROWS}_":
+                    shown.tables[at].add(name)  # What starts with _ is a loader's own.

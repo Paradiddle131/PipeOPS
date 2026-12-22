@@ -1,11 +1,13 @@
 import json
 
+import pytest
 from conftest import NOW, make_graph
 
 from pipeops import status
-from pipeops.audience import WITHHELD, for_audience
+from pipeops.audience import for_audience, traces_for_audience
 from pipeops.config import Config
 from pipeops.output import document, dump
+from pipeops.text import WITHHELD
 
 
 def view(nodes, edges, clearance="internal"):
@@ -53,3 +55,59 @@ def test_the_example_hides_its_secret_tables_everywhere(shop):
     for node in secret:
         assert node["id"] not in text
         assert node["name"] not in text
+
+
+HIDDEN = {
+    **SECRET, "name": "fct_salaries", "dbt_id": "model.hr.fct_salaries", "file": "models/hr/fct_pay_scale.sql"
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "reads db.hr.salary_facts",
+        'from "db"."hr"."salary_facts"',
+        "See FCT_SALARIES.",
+        "not_null_fct_salaries_amount",
+        "Copied from the fct salaries table",
+        "models/hr/fct_pay_scale.sql line 3",
+        "x" * 190 + " fct_salar",
+        "x" * 190 + ' from "db"."hr"."salary_f…',
+    ],
+)
+def test_no_way_to_write_a_secret_name_gets_through(said):
+    end = {**OPEN, "description": said, "columns": [{"name": "id", "description": said, "formula": said}]}
+    text = json.dumps(view({"db.hr.salary_facts": HIDDEN, "end": end}, []).nodes["end"])
+    assert WITHHELD in text
+    assert not any(part in text.lower() for part in ("salar", "pay_scale"))
+
+
+def test_a_longer_name_that_is_shown_is_left_alone():
+    nodes = {"db.a.orders": {**SECRET, "name": "orders"}, "db.a.fct_orders": {**OPEN, "name": "fct_orders"}}
+    nodes["end"] = {**OPEN, "description": "Joins fct_orders with orders."}
+    assert view(nodes, []).nodes["end"]["description"] == f"Joins fct_orders with {WITHHELD}."
+
+
+def test_the_name_of_a_test_does_not_give_a_secret_table_away():
+    graph = make_graph({"db.hr.salary_facts": HIDDEN, "end": OPEN}, [])
+    status.apply(graph, [], Config(), NOW)
+    span = {"id": "b", "parent": "a", "kind": "test", "status": "ok", "checks": ["end"]}
+    span["name"] = span["step"] = "relationships_end_id__ref_fct_salaries_"
+    spans = [{"id": "a", "name": "nightly", "step": "nightly", "kind": "pipeline", "status": "ok"}, span]
+    run = {"summary": {"id": "t"}, "spans": spans}
+    assert "salaries" not in json.dumps(traces_for_audience([run], graph, "internal"))
+
+
+def test_whatever_happens_to_a_secret_table_the_cut_graph_stays_the_same(shop):
+    before = dump(document(for_audience(shop, "internal"), "shop", NOW, "internal"))
+    for node in shop.nodes.values():
+        if node["sensitivity"] == "secret":
+            node |= {
+                "rows": 7,
+                "status": "failed",
+                "owner": "Someone",
+                "domain": "x",
+                "columns": [],
+                "tags": [],
+            }
+    assert dump(document(for_audience(shop, "internal"), "shop", NOW, "internal")) == before

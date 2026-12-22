@@ -5,10 +5,10 @@ Secret: the table and its name go. Paths through it stay as links marked `restri
 how many steps they hide.
 """
 
-import re
 from typing import Any
 
 from .graph import SENSITIVITY, Graph
+from .text import Names
 from .traces import summarise
 
 CONFIDENTIAL_FIELDS = (
@@ -20,7 +20,6 @@ CONFIDENTIAL_SPAN_FIELDS = (
     "writes", "checks", "after", "seen_by",
 )  # fmt: skip
 SIDES = ("reads", "writes", "checks")
-WITHHELD = "[withheld]"
 
 
 def level(node: dict[str, Any]) -> str:
@@ -40,7 +39,11 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             node = {k: node.get(k) for k in CONFIDENTIAL_FIELDS} | {"restricted": True, "columns": []}
         elif node.get("system") in secret:
             node = {k: v for k, v in node.items() if k != "system"}
-        out.nodes[at] = _scrub(node, names)
+        if carries := [c for c in node.get("carries", []) if above.isdisjoint((c["table"], c["from"][0]))]:
+            node = node | {"carries": carries}
+        else:
+            node = {k: v for k, v in node.items() if k != "carries"}
+        out.nodes[at] = _scrub(node, names, own=("id", "name", "dbt_id"))
 
     children: dict[str, list[str]] = {}
     for source, target in graph.edges:
@@ -70,11 +73,14 @@ def above_clearance(graph: Graph, clearance: str) -> set[str]:
     return {at for at, n in graph.nodes.items() if SENSITIVITY[level(n)] > SENSITIVITY[clearance]}
 
 
-def _withheld(graph: Graph, clearance: str) -> tuple[set[str], set[str], re.Pattern[str] | None]:
+def _withheld(graph: Graph, clearance: str) -> tuple[set[str], set[str], Names | None]:
     """The tables this audience may not open, those it may not know about, and the names to cut from text."""
     above = above_clearance(graph, clearance)
     secret = {at for at in above if level(graph.nodes[at]) == "secret"}
-    return above, secret, _names([graph.nodes[at] for at in secret])
+    if not secret:
+        return above, secret, None
+    seen = [n for at, n in graph.nodes.items() if at not in secret]
+    return above, secret, Names([graph.nodes[at] for at in secret], seen)
 
 
 def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: str) -> list[dict[str, Any]]:
@@ -96,7 +102,7 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
         touched = {at for s in trace["spans"] for side in SIDES for at in s.get(side, [])}
         if not spans or (touched and touched <= secret):
             continue
-        cut = summarise(about, _scrub(spans, names, "spans"))
+        cut = summarise(about, _scrub(spans, names))
         if len(spans) < len(trace["spans"]):
             cut["summary"]["restricted"] = True
         out.append(cut)
@@ -137,24 +143,14 @@ def _first_visible(start: str, children: dict[str, list[str]], secret: set[str])
     return found
 
 
-def _names(nodes: list[dict[str, Any]]) -> re.Pattern[str] | None:
-    """Text such as a neighbour's description or error message may still mention a secret table."""
-    names = {str(n[k]) for n in nodes for k in ("id", "dbt_id", "name") if n.get(k)}
-    if not names:
-        return None
-    longest_first = sorted(names, key=len, reverse=True)
-    return re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, longest_first)) + r")(?!\w)", re.IGNORECASE)
-
-
-def _scrub(value: Any, names: re.Pattern[str] | None, field: str = "") -> Any:
-    if names is None or field in ("id", "name", "dbt_id"):  # A visible table keeps its own name.
+def _scrub(value: Any, names: Names | None, field: str = "", own: tuple[str, ...] = ("id",)) -> Any:
+    """`own` are fields that hold the names of what is shown itself."""
+    if names is None or field in own or field in SIDES:
         return value
     if isinstance(value, str):
-        return names.sub(WITHHELD, value)
+        return names.cut(value)
     if isinstance(value, dict):
-        return {k: _scrub(v, names, k) for k, v in value.items()}
-    if field in SIDES:  # Ids of tables that were left in.
-        return value
+        return {k: _scrub(v, names, k, own) for k, v in value.items()}
     if isinstance(value, list):
-        return [_scrub(v, names) for v in value]
+        return [_scrub(v, names, "", own) for v in value]
     return value

@@ -265,6 +265,27 @@
               "additionalProperties": false
             }
           },
+          "carries": {
+            "type": "array",
+            "description": "Its columns that show values of a table with a stricter label, the strictest first. Only for readers who may open that table",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": { "type": "string", "description": "Itself, or for a report the table it shows" },
+                "column": { "type": "string" },
+                "from": {
+                  "type": "array",
+                  "prefixItems": [{ "type": "string" }, { "type": "string" }],
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "The stricter table and its column"
+                },
+                "level": { "enum": ["internal", "confidential", "secret"] }
+              },
+              "required": ["table", "column", "from", "level"],
+              "additionalProperties": false
+            }
+          },
           "columns_unknown": {
             "const": true,
             "description": "Its SQL could not be read, so nothing is known about where its columns come from"

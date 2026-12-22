@@ -106,7 +106,8 @@ export class Painter {
 
   /**
    * Puts a new picture on screen, where every table travels from its old place to the new one. With `steady`, the
-   * first table of that cell stays put on screen and the rest makes room around it. When `still`, nothing travels.
+   * first table of that cell stays put on screen and the rest makes room around it. A layer keeps its corner, so that
+   * its name stays under the pointer. When `still`, nothing travels.
    * A run along time starts at the `inset`, and the map comes back where it was.
    */
   show(
@@ -132,12 +133,13 @@ export class Painter {
       if (stretch > 1) picture.boxes = time.at(stretch);
     } else if (other && this.left) camera = this.left;
     if (old) {
-      const anchor = !time && !other && steady && view.tiles.find((t) => t.cell === steady);
-      const before = anchor ? old.view.byKey.get(anchor.key) : undefined;
       const shift = { x: 0, y: 0 };
-      if (anchor && before !== undefined) {
-        shift.x = picture.boxes[anchor.index].x - old.boxes[before].x;
-        shift.y = picture.boxes[anchor.index].y - old.boxes[before].y;
+      if (steady && !time && !other) {
+        const corner = (of: Picture) => of.regions.find((r) => r.stage === steady);
+        const first = view.tiles.find((t) => t.cell === steady);
+        const to = corner(picture) ?? (first && picture.boxes[first.index]);
+        const was = corner(old.picture) ?? (first && old.boxes[old.view.byKey.get(first.key) ?? -1]);
+        if (to && was) [shift.x, shift.y] = [to.x - was.x, to.y - was.y];
         camera = { ...camera, x: camera.x - shift.x * camera.zoom, y: camera.y - shift.y * camera.zoom };
       }
       for (const t of view.tiles) {
@@ -309,12 +311,12 @@ export class Painter {
   frame(tiles: Iterable<number>, inset: Inset, main?: number, camera = this.camera) {
     const { picture, width, height } = this.scene!;
     const area = extent([...tiles].map((i) => picture.boxes[i]));
-    const margin = 30;
-    const free = {
-      width: width - inset.left - inset.right - 2 * margin,
-      height: height - inset.top - inset.bottom - 2 * margin,
-    };
     const least = Math.min(camera.zoom, READABLE / NAME);
+    const [wide, high] = [width - inset.left - inset.right, height - inset.top - inset.bottom];
+    const margin = 30;
+    // a long path needs all the room there is
+    const side = area.width * least > wide - 2 * margin ? 4 : margin;
+    const free = { width: wide - 2 * side, height: high - 2 * margin };
     const zoom = Math.max(least, Math.min(camera.zoom, free.width / area.width, free.height / area.height));
     if (main !== undefined) {
       // when not all of it fits, then the main one, and after it as much as there is room for
@@ -328,14 +330,14 @@ export class Painter {
       [area.y, area.height] = from(area.y, area.height, centre.y, centre.height, free.height);
     }
     const middle = { x: (width / 2 - camera.x) / camera.zoom, y: (height / 2 - camera.y) / camera.zoom };
-    const slide = (start: number, size: number, low: number, room: number) =>
+    const slide = (start: number, size: number, low: number, room: number, margin: number) =>
       start > low - margin && start + size < low + room + margin
         ? 0
         : Math.min(Math.max(start, low), low + room - size) - start;
     let x = width / 2 - middle.x * zoom;
     let y = height / 2 - middle.y * zoom;
-    x += slide(area.x * zoom + x, area.width * zoom, inset.left + margin, free.width);
-    y += slide(area.y * zoom + y, area.height * zoom, inset.top + margin, free.height);
+    x += slide(area.x * zoom + x, area.width * zoom, inset.left + side, free.width, side);
+    y += slide(area.y * zoom + y, area.height * zoom, inset.top + margin, free.height, margin);
     this.fly({ x, y, zoom });
   }
 

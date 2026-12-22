@@ -122,11 +122,10 @@ export function LineageCanvas(props: Props) {
       const before = cameras.current.get(now);
       if (before) painter.fly(before, 0);
       else painter.fit(inset, true, view.centre);
-    } else if (turned)
-      painter.frame(
-        view.tiles.filter((t) => t.cell === turned).map((t) => t.index),
-        inset,
-      );
+    } else {
+      const cell = view.tiles.filter((t) => t.cell === turned).map((t) => t.index);
+      if (cell.length) painter.frame(cell, inset);
+    }
   }, [picture, screen, painter]);
 
   useEffect(() =>
@@ -289,7 +288,7 @@ export function LineageCanvas(props: Props) {
       </div>
       {picture && painter && (
         <Labels
-          {...{ all, view, picture, painter, top: inset.top }}
+          {...{ all, view, picture, painter, top: inset.top, end: inset.bottom }}
           low={!wide && selected !== null ? inset.bottom : 0}
           onDomain={props.onDomain}
           onStage={props.onStage}

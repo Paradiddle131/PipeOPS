@@ -49,6 +49,15 @@ export function gist(text: string): string {
   return line.length > 117 ? `${line.slice(0, 90).replace(/\s+\S*$/, '')}…` : line;
 }
 
+/** What of a reason is new after the one next to it. Nothing, when it is the same one again. */
+export function unlike(text: string, last = ''): string {
+  const [now, was] = [text.split(' '), last.split(' ')];
+  let [start, end] = [0, 0];
+  while (start < now.length && now[start] === was[start]) start++;
+  while (end < now.length - start && now.at(-1 - end) === was.at(-1 - end)) end++;
+  return start + end > now.length / 2 ? now.slice(start, now.length - end).join(' ') : text;
+}
+
 /** How sure the collector is about why a run failed. */
 export const SURE: Record<Cause['sure'], string> = { known: '', likely: 'Likely: ', guess: 'A guess: ' };
 

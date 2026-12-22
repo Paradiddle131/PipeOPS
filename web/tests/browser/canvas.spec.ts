@@ -148,11 +148,15 @@ test('a "+20" tile opens in place, and folds again', async ({ page }) => {
   await expect.poll(async () => (await look(page)).count).toBe(before.count);
 });
 
-test('a stage name opens every group of that stage', async ({ page }) => {
+test('a stage name opens every group of that stage, and stays where it was', async ({ page }) => {
   await open(page, '#graph=made-up-700');
   const before = (await look(page)).count;
-  await page.getByRole('button', { name: 'Silver' }).click();
+  const name = page.getByRole('button', { name: 'Silver' });
+  const { x, y } = (await name.boundingBox())!;
+  await name.click();
   await expect.poll(async () => (await look(page)).count).toBeGreaterThan(before + 50);
+  const now = (await name.boundingBox())!;
+  expect(Math.hypot(now.x - x, now.y - y)).toBeLessThan(2);
 });
 
 test('hovering says more about tiles, names and buttons', async ({ page }) => {

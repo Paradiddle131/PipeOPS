@@ -22,7 +22,7 @@ from sqlglot.errors import SqlglotError
 from . import history, origins
 from .audience import above_clearance
 from .columns import Project
-from .graph import CARRIES, ROWS, ConfigError, Graph, find, parse_time
+from .graph import CARRIES, NUMBER, ROWS, ConfigError, Graph, find, parse_time
 from .warehouse import Ask, CannotAsk
 
 Cell = dict[str, Any]
@@ -41,8 +41,10 @@ PERSONAL = re.compile(
     r"|(first|last|full|family|contact|customer|person|employee)_?name|surname)(_|$)",
     re.IGNORECASE,
 )
+PEOPLE = re.compile(  # A `name` in such a table is a person's.
+    r"(^|_)(customer|client|person|people|contact|employee|candidate|applicant|patient|member|user|lead)s?(_|$)"
+)
 LOADED = re.compile(r"load|sync|extract|ingest", re.IGNORECASE)
-NUMBER = re.compile(r"int|numeric|decimal|double|float|real|number", re.IGNORECASE)
 
 
 class Trail:
@@ -359,7 +361,7 @@ def personal_columns(graph: Graph) -> set[tuple[str, str]]:
         (at, c["name"])
         for at, n in graph.nodes.items()
         for c in n["columns"]
-        if c.get("pii") or PERSONAL.search(c["name"])
+        if c.get("pii") or PERSONAL.search(c["name"]) or (c["name"] == "name" and PEOPLE.search(n["name"]))
     }
     types = {(at, c["name"]): c.get("type", "") for at, n in graph.nodes.items() for c in n["columns"]}
     up, down = defaultdict(set), defaultdict(set)

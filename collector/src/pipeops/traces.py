@@ -19,6 +19,7 @@ from typing import Any
 from . import dbt, keys, waits
 from .graph import Graph, parse_time
 from .openlineage import Job
+from .text import without_values
 
 Span = dict[str, Any]
 Spans = dict[str, Span]  # by key
@@ -53,6 +54,8 @@ def collect(
     for key, span in spans.items():
         span["id"] = span.get("id") or _short_id(key)
         span["status_reason"] = _short(span.get("status_reason"))
+        if tail := (span.get("log") or {}).get("tail"):
+            span["log"] = span["log"] | {"tail": [without_values(line) for line in tail]}
         for side in ("reads", "writes", "checks"):
             span[side] = [at for at in span.get(side, []) if at in known]
     traces = _trees(spans)
@@ -353,7 +356,9 @@ def _drop_echoes(spans: Spans) -> None:
 
 
 def _short(reason: str | None) -> str | None:
-    return reason and reason.split("\nremote_pod:")[0][:500]  # Airflow adds the whole description of a pod.
+    return (
+        reason and without_values(reason.split("\nremote_pod:")[0])[:500]
+    )  # Airflow adds the whole description of a pod.
 
 
 def _move_into_pods(spans: Spans) -> None:
