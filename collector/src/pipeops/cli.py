@@ -52,6 +52,7 @@ from .output import (
 )
 from .past import Past
 from .repo import Repo
+from .suspects import Suspects
 from .warehouse import CannotAsk
 
 
@@ -267,7 +268,9 @@ def _write(
     full, runs_seen, _ = _build(args, now, heard)
     hidden = above_clearance(full, args.audience)
     runs, stay = past.join(runs_seen, hidden, args.audience) if past else (runs_seen, set())
-    changed = _changes(args, full, runs_seen, past) if args.repo else None
+    changed, codes = _changes(args, full, runs_seen, past) if args.repo else (None, {})
+    if changed is not None:
+        changed = changes_for_audience(changed, full, args.audience, Config.load(args.config).unlabelled)
     graph = for_audience(full, args.audience)
     domains.infer(graph)
     doc = document(graph, args.platform, now, args.audience)
@@ -275,13 +278,13 @@ def _write(
     write_columns(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     keep_values(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     runs_shown = traces_for_audience(runs, full, args.audience)
-    found = {**add_answers(runs_shown, graph, heard or now), "gaps": find_gaps(runs_shown, graph)}
+    suspects = Suspects(changed or [], codes, graph)
+    answers = add_answers(runs_shown, graph, heard or now, suspects)
+    found = {**answers, "gaps": find_gaps(runs_shown, graph)}
     write_traces(args.out.with_suffix(""), runs_shown, found, args.platform, now, args.audience, stay)
     seen = full.access | {"closed": closed(full)}
     write_access(args.out.with_suffix(""), seen, args.platform, now, args.audience)
     given = {"platform": args.platform, "audience": args.audience, "file": str(args.out)}
-    if changed is not None:
-        changed = changes_for_audience(changed, full, args.audience, Config.load(args.config).unlabelled)
     write_changes(args.out.with_suffix(""), changed, args.platform, now, args.audience)
     if past is None or past.given != set(graph.nodes):  # Once for each set of tables, not every few seconds.
         given |= {"sha256": record.fingerprint(args.out), "tables": len(graph.nodes), "cut": len(hidden)}
@@ -315,7 +318,7 @@ def _versions(args: argparse.Namespace) -> int:
 
 def _changes(
     args: argparse.Namespace, full: Graph, runs_seen: list[dict[str, Any]], past: Past | None
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], dict]:
     """Reading the history takes long, so `live` does it again only when the code moved."""
     files = [p for p in (args.dbt / "manifest.json", args.github, args.versions) if p]
     moved = (Repo(args.repo).git("show-ref"), *(p.stat().st_mtime_ns for p in files))
@@ -329,7 +332,7 @@ def _changes(
         history = past.history
     found = [dict(change) for change in history[1]]
     changes.first_runs(found, runs_seen, history[2])
-    return found
+    return found, history[2]
 
 
 def _reader(args: argparse.Namespace, graph: Graph, pipelines: set[str], config: Config) -> changes.Changes:

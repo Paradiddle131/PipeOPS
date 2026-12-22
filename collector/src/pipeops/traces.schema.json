@@ -182,6 +182,12 @@
       },
       "additionalProperties": false
     },
+    "suspects": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1,
+      "description": "Ids from changes.json: what runs took up since this last went well and reaches what failed, the nearest first"
+    },
     "problem": {
       "type": "object",
       "properties": {
@@ -194,6 +200,7 @@
         "began": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "Where it began, often further upstream than what failed" },
         "failed": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "The tables that failed" },
         "held_up": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What stayed old because of it, up to dashboards and files" },
+        "changes": { "$ref": "#/$defs/suspects" },
         "times": {
           "type": "array",
           "items": {
@@ -267,7 +274,8 @@
         "kind": { "$ref": "#/$defs/kind" },
         "sure": { "$ref": "#/$defs/sure" },
         "text": { "type": "string" },
-        "quote": { "type": "string", "description": "What the tool said" }
+        "quote": { "type": "string", "description": "What the tool said" },
+        "changes": { "$ref": "#/$defs/suspects" }
       },
       "required": ["span", "kind", "sure", "text"],
       "additionalProperties": false

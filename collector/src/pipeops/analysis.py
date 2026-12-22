@@ -6,13 +6,14 @@ at it, `guess` when it is only the usual suspect.
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import combinations
 from statistics import median
 from typing import Any
 
 from .graph import CARRIES, Graph
 from .replay import NEARBY, NEVER, Night, Part, Replay, Step
+from .suspects import Suspects
 
 # The first pattern that fits a message names the kind of failure.
 MESSAGES = {
@@ -52,6 +53,7 @@ class Cause:
     missing: str | None = None  # the column or table a message says is not there
     column: str | None = None  # that holds the bad data
     changed: bool = False  # whether its code did
+    changes: list[str] = field(default_factory=list)  # that can have broken it, the nearest first
     by_hand: bool = False  # whether somebody stopped it, whatever else was wrong
     said: Step | None = None  # the span inside the step whose message explains it
     quote: str = ""
@@ -186,8 +188,10 @@ def _code(step: Step) -> str | None:
 
 
 class Analysis:
-    def __init__(self, traces: list[dict[str, Any]], graph: Graph, now: float = NEVER):
-        self.night, self.graph, self.now = Night(traces), graph, now
+    def __init__(
+        self, traces: list[dict[str, Any]], graph: Graph, now: float = NEVER, suspects: Suspects | None = None
+    ):
+        self.night, self.graph, self.now, self.suspects = Night(traces), graph, now, suspects
         self.history = History(self.night)
         self.parents = graph.parents()
         self.children: dict[str, list[str]] = defaultdict(list)
@@ -281,9 +285,17 @@ class Analysis:
             return cause("known" if clear else "guess" if kind == "unknown" else "likely")
         if kind == "permission" and (named := self._named(line, own)):
             return cause("known", named)
-        if changed := self._changed_code(step, own):
+        changed, changes = self._changed_code(step, own), []
+        if self.suspects and (good := next(iter(self.history.before(step)), None)):
+            looked_at = {at: None for at in step.span.get("reads", [])} | {own: self._column(step, line, own)}
+            if found := self.suspects.of(step, good, looked_at, self._writer):
+                changed, changes = found[0][1], [change for change, _ in found]
+            elif changed and self.suspects.explained(changed, step, good, self._writer):
+                changed = None  # The code did change, but nothing that this step looks at.
+        if changed:
             certain = changed == own and kind in ("schema", "code", "contract")
-            return replace(cause("known" if certain else "likely", changed, changed=True), kind="code")
+            by_code = cause("known" if certain else "likely", changed, changed=True, changes=changes)
+            return replace(by_code, kind="code")
         if kind == "code":
             return cause("likely", own)
         gone = re.search(r'column "?(?:\w+\.)?(\w+)"? does not exist|unrecognized name: (\w+)', line, re.I)
@@ -339,9 +351,10 @@ class Analysis:
         about = [at for at in (own, *self.parents.get(own, [])) if at in self.graph.nodes]
         columns = {c["name"] for at in about for c in self.graph.nodes[at]["columns"]}
         words = set(re.findall(r"\w+", text))
-        named = [
-            c for c in columns if c in words or re.search(rf"(^|_){re.escape(c)}(_|$)", step.span["name"])
-        ]
+        name = step.span["name"]
+        for at in about:  # Tests are called after their table too, and its name can hold that of a column.
+            name = name.replace((self.graph.nodes[at].get("dbt_id") or at).split(".")[-1], "")
+        named = [c for c in columns if c in words or re.search(rf"(^|_){re.escape(c)}(_|$)", name)]
         return max(named, key=len, default=None)
 
     def _came_from(self, own: str, column: str | None) -> list[tuple[str, str | None]]:
