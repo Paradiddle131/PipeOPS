@@ -209,9 +209,9 @@ export class Painter {
     const time = this.scene!.picture as TimePicture;
     const { left, right } = this.room;
     const free = this.scene!.width - left - right;
-    const most = (time.trace.run.end - time.trace.run.start) / Math.max(1, to - from);
-    const k = Math.max(1, Math.min(MOST, most * 0.9));
-    const x = left + free / 2 - time.x((from + to) / 2, k) * time.zoom;
+    const part = (time.x(to, 1) - time.x(from, 1)) * time.zoom;
+    const k = Math.max(1, Math.min(MOST, (free / Math.max(1, part)) * 0.9));
+    const x = left + free / 2 - ((time.x(from, k) + time.x(to, k)) / 2) * time.zoom;
     this.fly({ x, y: this.camera.y, zoom: k });
   }
 
@@ -245,7 +245,12 @@ export class Painter {
       all.height = bottom - all.y;
     }
     const free = { width: width - inset.left - inset.right, height: height - inset.top - inset.bottom };
-    const whole = Math.min(1.3, free.width / all.width, free.height / all.height);
+    // a table or two would fill the screen
+    const whole = Math.min(
+      picture.boxes.length < 6 ? 0.9 : 1.3,
+      free.width / all.width,
+      free.height / all.height,
+    );
     const zoom = readable ? Math.max(whole, READABLE / NAME) : whole;
     const x = inset.left + Math.max(0, free.width - all.width * zoom) / 2 - all.x * zoom;
     const y = inset.top + Math.max(0, free.height - all.height * zoom) / 2 - all.y * zoom;
@@ -299,7 +304,8 @@ export class Painter {
     const y = (clientY - area.top - camera.y) / camera.zoom;
     if (asBlocks(this.scene) > 0.5) return null;
     let best: number | null = null;
-    let nearest = 8 / camera.zoom;
+    // along time the rows are close together, and the name of a task is right above its first bar
+    let nearest = (this.scene.view.kind === 'time' ? 2 : 8) / camera.zoom;
     boxes.forEach((b, i) => {
       const outside = Math.max(Math.abs(x - b.x) - b.width / 2, Math.abs(y - b.y) - b.height / 2);
       if (outside < nearest) [best, nearest] = [i, outside];

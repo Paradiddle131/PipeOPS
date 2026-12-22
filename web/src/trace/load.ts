@@ -3,20 +3,25 @@ import type { Change, ListFile, Run, Span, SpanFile, SummaryFile, Trace, TraceFi
 const ms = (at?: string) => (at ? Date.parse(at) : undefined);
 
 function toRun(file: SummaryFile, made: number): Run {
-  const visits = file.tables.map((t) => {
+  const timed = <T extends { start?: string; end?: string }>(t: T) => {
     const start = ms(t.start);
     return { ...t, start, end: ms(t.end) ?? (start && made) };
-  });
+  };
+  const visits = file.tables.map(timed);
   const start = ms(file.start) ?? ms(file.queued_at) ?? made;
+  const from = file.data_from?.slice(0, 10);
   return {
     id: file.id,
     name: file.name,
     status: file.status,
     reason: file.status_reason,
     trigger: file.trigger?.kind,
+    cause: file.cause,
+    dataOf: from && from !== new Date(start).toISOString().slice(0, 10) ? Date.parse(from) : undefined,
     start,
     end: ms(file.end) ?? Math.max(start, made),
     spans: file.spans,
+    steps: (file.steps ?? []).map(timed).map((s) => ({ ...s, waits: s.kind === 'wait' })),
     visits: new Map(visits.map((v) => [v.node, v])),
   };
 }

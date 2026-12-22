@@ -39,12 +39,14 @@ TESTS = {  # What dbt's own tests say, by the start of their names, when the col
 
 
 def add_answers(traces: list[dict[str, Any]], graph: Graph, now: datetime) -> list[dict[str, Any]]:
-    """Put `analysis` in every run. Returns what will probably arrive late."""
+    """Put `analysis` in every run and its first cause in the summary. Returns what will probably be late."""
     analysis = Analysis(traces, graph)
     for trace in traces:
         run = analysis.night.roots[trace["summary"]["id"]]
         if answers := _answers(analysis, run):
             trace["analysis"] = answers
+            if causes := answers.get("causes"):
+                trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure")}
     return [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())]
 
 

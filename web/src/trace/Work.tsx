@@ -4,7 +4,7 @@ import type { Box } from '../canvas/layout.ts';
 import type { Status, Tile } from '../graph/types.ts';
 import { Beside, Counts, plural, State } from '../panels/Tips.tsx';
 import type { Run, Span, Trace, Visit } from './types.ts';
-import { about, clock, RAN, took } from './words.ts';
+import { about, clock, RAN, took, unusual } from './words.ts';
 
 /** The last runs of one table as bars, taller when slower. A press opens that run. */
 export function Visits({
@@ -60,15 +60,32 @@ export function Visits({
 
 const ROWS = 5;
 
+/** What went wrong in a step: what the collector found there says more than what the scheduler says. */
+function reasonOf(trace: Trace, span: Span): string | undefined {
+  const inside = (id: string) => {
+    for (let up = trace.byId.get(id); up; up = up.parent) if (up === span) return true;
+    return false;
+  };
+  const cause = trace.causes.find((c) => !c.trace && inside(c.span));
+  return cause ? (cause.quote ?? cause.text) : span.reason;
+}
+
 /** What happened to one table in the open run, piece by piece along its own time. */
 export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: string }) {
   const visit = trace.run.visits.get(node);
   const main = visit && trace.byId.get(visit.span);
   if (!main) return null;
   const tests = trace.tests.get(node) ?? [];
-  const reason = [main, ...tests, ...main.children].find((s) => s.status === 'failed' && s.reason)?.reason;
+  const broken = [main, ...tests, ...main.children].find((s) => s.status === 'failed' && s.reason);
+  const reason = broken && reasonOf(trace, broken);
   if (main.start === undefined)
-    return <p className="facts">Did not start, because something before it failed.</p>;
+    return (
+      <p className="facts">
+        {main.status === 'skipped'
+          ? 'Not needed in this run.'
+          : 'Did not start, because something before it failed.'}
+      </p>
+    );
   const tries = main.children.filter((s) => s.kind === 'attempt');
   const parts = [...(tries.length ? tries : [main]), ...tests].filter((s) => s.start !== undefined);
   const from = Math.min(main.queued ?? main.start, main.start);
@@ -128,10 +145,15 @@ export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: st
   );
 }
 
+const oddities = (trace: Trace, span: Span) =>
+  (trace.changes.get(span.id) ?? []).map(unusual).filter((text) => text !== undefined);
+
 /** A step that writes no table, such as a check that waits for a file. */
 export function StepCard({ trace, id, onClose }: { trace: Trace; id: string; onClose: () => void }) {
   const span = trace.byId.get(id);
   if (!span) return null;
+  const reason = reasonOf(trace, span);
+  const odd = oddities(trace, span);
   return (
     <>
       <div className="head">
@@ -147,10 +169,17 @@ export function StepCard({ trace, id, onClose }: { trace: Trace; id: string; onC
           <X size={20} />
         </button>
       </div>
-      {span.reason && <p className="reason">{span.reason}</p>}
+      {reason && <p className="reason">{reason}</p>}
+      {odd.map((text) => (
+        <p className="facts" key={text}>
+          {text}
+        </p>
+      ))}
     </>
   );
 }
+
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** The facts of one bar in the open run. */
 export function WorkTip({ tile, trace, at }: { tile: Tile; trace: Trace; at: Box }) {
@@ -167,16 +196,20 @@ export function WorkTip({ tile, trace, at }: { tile: Tile; trace: Trace; at: Box
   const tests = visit ? (trace.tests.get(tile.key) ?? []) : [];
   const failed = tests.filter((t) => t.status === 'failed');
   const waited = span.start === undefined ? 0 : span.start - (span.queued ?? span.start);
-  const reason = span.reason ?? failed[0]?.reason;
+  const reason = reasonOf(trace, span) ?? failed[0]?.reason;
   return (
     <Beside at={at}>
       <b>{tile.name}</b>
       <State status={tile.status}>
         {span.start === undefined
-          ? 'Did not start'
+          ? sentence(RAN[span.status])
           : `${took(span.end! - span.start)}, from ${clock(span.start)}`}
       </State>
+      {span.kind === 'wait' && <span>Only waiting, no work in this time</span>}
       {waited > 500 && <span>Waited {took(waited)} before that</span>}
+      {oddities(trace, span).map((text) => (
+        <span key={text}>{text}</span>
+      ))}
       {span.rows !== undefined && <span>{plural(span.rows, 'row')}</span>}
       {tests.length > 0 && (
         <span>
@@ -201,7 +234,8 @@ export function TaskTip({ span, at }: { span: Span; at: Box }) {
     else busy.push([s.start!, s.end!]);
   }
   const idle = span.end! - span.start! - busy.reduce((sum, [a, b]) => sum + b - a, 0);
-  const waits = span.children.filter((s) => (s.kind === 'wait' || s.kind === 'pod') && s.start !== undefined);
+  const waiting = (s: Span): Span[] => (s.kind === 'wait' ? [s] : s.children.flatMap(waiting));
+  const waits = waiting(span).filter((s) => s.start !== undefined && s.end! - s.start > 500);
   return (
     <Beside at={at}>
       <b>{span.name}</b>

@@ -28,7 +28,7 @@ export function Wall({ run, stageOf, head = null, span }: Props) {
     const pen = canvas.current!.getContext('2d')!;
     pen.scale(density, density);
     const period = { from: run.start, to: run.start + (span ?? run.end - run.start) };
-    paintWall(pen, [...run.visits.values()], period, width, height, stageOf, head);
+    paintWall(pen, [...run.visits.values()], period, width, height, stageOf, head, run.steps);
   }, [size, run, head, span, stageOf]);
   return <canvas ref={canvas} aria-hidden="true" />;
 }

@@ -44,6 +44,24 @@ export function mix(a: string, b: string, t = 0.5): string {
     .join(',')})`;
 }
 
+const hatches = new Map<string, CanvasPattern>();
+/** Diagonal lines, for time in which nothing was done. */
+export function hatch(pen: CanvasRenderingContext2D, colour: string): CanvasPattern {
+  const known = hatches.get(colour);
+  if (known) return known;
+  const [size, sharp] = [9, 4];
+  const tile = Object.assign(document.createElement('canvas'), { width: size * sharp, height: size * sharp });
+  const lines = tile.getContext('2d')!;
+  lines.scale(sharp, sharp);
+  lines.strokeStyle = colour;
+  lines.lineWidth = 2;
+  for (const x of [-size, 0, size]) lines.stroke(new Path2D(`M${x - 1} ${size + 1}L${x + size + 1} -1`));
+  const pattern = pen.createPattern(tile, 'repeat')!;
+  pattern.setTransform(new DOMMatrix().scale(1 / sharp));
+  hatches.set(colour, pattern);
+  return pattern;
+}
+
 /** Icons are paths on a 24 by 24 box. A `solid` one is a real logo and is filled; the rest are drawn as lines. */
 export interface Icon {
   path: string;
@@ -79,6 +97,7 @@ const DRAWN = {
   bucket: 'M4 6h16l-2 14H6z M4 6c0-1.5 3.6-2.5 8-2.5S20 4.5 20 6',
   boxes: 'M8 3h8v7H8z M3 13h8v7H3z M13 13h8v7h-8z',
   step: 'M4 12h13 M11.5 6l6 6-6 6',
+  wait: 'M7 3h10 M7 21h10 M8 3v4l4 5-4 5v4 M16 3v4l-4 5 4 5v4',
 };
 const BY_KIND: Record<string, keyof typeof DRAWN> = {
   database: 'drum',
@@ -96,6 +115,7 @@ const BY_KIND: Record<string, keyof typeof DRAWN> = {
   dashboard: 'bars',
   snapshot: 'camera',
   step: 'step',
+  wait: 'wait',
 };
 const BY_STAGE: Record<Stage, keyof typeof DRAWN> = {
   source: 'drum',

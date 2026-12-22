@@ -31,6 +31,7 @@ import { Steps } from './panels/Steps.tsx';
 import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, Tie } from './trace/Both.tsx';
 import { markOf, type OnMap } from './trace/paint.ts';
+import type { Cause } from './trace/types.ts';
 import { Runs } from './trace/Runs.tsx';
 import { Strip } from './trace/Strip.tsx';
 import { timeline, walkAlong } from './trace/timeline.ts';
@@ -61,9 +62,9 @@ const NOTHING: ReadonlySet<string> = new Set();
 const isWide = () => innerWidth >= 760;
 const isTall = () => innerHeight > innerWidth;
 /** What the controls leave for a run along time, and for the map of its tables when that is above it. */
-const timeRoom = (wide: boolean, high: number, top: number) => ({
+const timeRoom = (wide: boolean, high: number, top: number, low: number) => ({
   width: innerWidth - (wide ? 48 : 16),
-  height: high - top - (wide ? 92 : 132),
+  height: high - top - low,
 });
 const TOP = { alone: 100, below: 40 };
 const partRoom = ({ width, height }: Screen) => ({ width: width - 48, height: Math.max(80, height - 116) });
@@ -122,6 +123,8 @@ export function App() {
   const [moment, setMoment] = useState<{ run: string; at: number | null }>({ run: '', at: null });
   const head = moment.run === run?.id ? moment.at : null;
   const roomy = wide && high >= TALL;
+  // the open run takes a line more when it says why it failed
+  const low = (wide ? 92 : 132) + (run?.cause ? (wide ? 34 : 48) : 0);
   const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
   const [along, both] = [as !== 'map', as === 'both'];
   const [share, setShare] = useState(EVEN);
@@ -157,25 +160,28 @@ export function App() {
         ? timeline(
             trace!,
             all!,
-            both ? timeRoom(wide, high * (1 - share), TOP.below) : timeRoom(wide, high, TOP.alone),
+            both ? timeRoom(wide, high * (1 - share), TOP.below, low) : timeRoom(wide, high, TOP.alone, low),
             cells,
           )
         : null,
-    [along, both, both && share, trace, all, wide, high, cells],
+    [along, both, both && share, trace, all, wide, high, low, cells],
   );
   const onMap = useMemo((): OnMap | null => {
     if (!run) return null;
     const slow = trace ? [...run.visits.values()].filter((v) => trace.slow.has(v.span)) : [];
-    return { run, head, slow: new Set(slow.map((v) => v.node)) };
+    const origin = new Set(trace?.causes.flatMap((c) => c.node ?? []));
+    return { run, head, origin, held: trace?.held ?? NOTHING, slow: new Set(slow.map((v) => v.node)) };
   }, [run, trace, head]);
   const pinned = both && table && !timed!.view.byKey.has(table) ? table : null;
   const part = useMemo(() => {
     if (!both) return null;
-    const whole = { run: run!, head: null, slow: NOTHING };
+    const { origin } = onMap!;
+    const whole = { ...onMap!, head: null };
     const tiles = all!.tiles.map((t) => ({ ...t, status: markOf(whole, t).status }));
     const slots = rowsFor(partRoom({ width: innerWidth, height: high * share }));
     const ahead = new Set(timed!.view.tiles.map((t) => t.key));
-    return runView({ ...all!, tiles }, run!.visits, { slots, opened: cells, first: filter, pinned, ahead });
+    const ran = new Map([...run!.visits.keys(), ...origin].map((key) => [key, true]));
+    return runView({ ...all!, tiles }, ran, { slots, opened: cells, first: filter, pinned, ahead });
   }, [timed, both, run, cells, filter, pinned]);
   const view = part ?? timed?.view ?? map;
   const stageOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.stage, [all]);
@@ -216,6 +222,16 @@ export function App() {
       (left.length ? left : folded).map((t) => t.cell),
       !left.length,
     );
+  };
+  /** To the table where a failure began, or to the step that failed when it is not about a table. */
+  const showCause = ({ node, span }: Cause) => {
+    if (node && all!.byKey.has(node)) {
+      const there = as === 'both' || (as === 'time' && timed!.view.byKey.has(node));
+      return go({ table: node, as: there ? as : 'map' }, true);
+    }
+    let step = trace!.byId.get(span);
+    while (step?.parent && step.parent !== trace!.root) step = step.parent;
+    if (step) go({ table: `step#${step.id}`, as: as === 'both' ? as : 'time' }, true);
   };
   const pick = (key: string | null) => go({ table: key }, !!key && follow);
   const open = (t: Tile) => {
@@ -258,26 +274,26 @@ export function App() {
 
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
-    const low = run ? (wide ? 92 : 132) : 76;
+    const bottom = run ? low : 76;
     if (both) return { top: TOP.alone, right: card ? 336 : 24, bottom: 16, left: 24 };
     if (timed)
       return {
         top: TOP.alone,
         right: wide && card ? 336 : wide ? 24 : 8,
-        bottom: !wide && card ? 430 : low,
+        bottom: !wide && card ? 430 : bottom,
         left: wide ? 24 : 8,
       };
     if (!wide) return { top: follow ? 74 : lanes ? 122 : 88, right: 6, bottom: card ? 284 : low, left: 6 };
     return {
       top: follow ? 76 : lanes && tall ? 136 : 100,
       right: card ? 336 : 24,
-      bottom: low,
+      bottom,
       left: lanes && !tall ? 134 : 24,
     };
-  }, [wide, tall, follow, !!card, view?.kind, !!run, both]);
+  }, [wide, tall, follow, !!card, view?.kind, !!run, both, low]);
   const insetBelow = useMemo(
-    () => ({ top: TOP.below, right: card ? 336 : 24, bottom: 92, left: 24 }),
-    [!!card],
+    () => ({ top: TOP.below, right: card ? 336 : 24, bottom: low, left: 24 }),
+    [!!card, low],
   );
 
   if (problem) return <p className="notice">{problem}</p>;
@@ -392,6 +408,9 @@ export function App() {
       {run && (wide || !card) && (
         <Strip
           {...{ run, as, tall: roomy, head, stageOf }}
+          causes={trace?.causes ?? []}
+          usual={trace?.usual}
+          onCause={showCause}
           others={runs.filter((r) => r.name === run.name)}
           onHead={(at) => setMoment({ run: run.id, at })}
           onRun={(id) => go({ run: id })}

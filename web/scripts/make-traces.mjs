@@ -114,8 +114,13 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest }) {
     const top = add(root, task, 'task', { tool: 'airflow', queued_at: now, start: began });
     if (previous) top.after = [{ span: previous.id, why: 'order' }];
     because.set(top, last(spans.filter((s) => because.has(s) && s.kind !== 'task')));
-    const pod = began + (5 + random() * 12) * SECOND;
-    add(top, 'start container', 'pod', { tool: 'kubernetes', start: began, end: pod });
+    let pod = began + (5 + random() * 12) * SECOND;
+    add(top, 'start container', 'wait', { tool: 'kubernetes', start: began, end: pod });
+    if (task === 'dbt_build') {
+      const parsed = pod + (0.5 + odd()) * Math.min(24, nodes.length) * SECOND;
+      add(top, 'dbt starts up', 'wait', { tool: 'dbt', start: pod, end: parsed });
+      pod = parsed;
+    }
     const count = own.size > 200 ? 16 : own.size > 60 ? 8 : 4;
     const threads = Array(count).fill(pod);
     const busy = Array(count);
@@ -239,6 +244,10 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest }) {
     failed: spans.filter((s) => s.status === 'failed').length,
     tables,
   };
+  summary.steps = spans
+    .filter((s) => s.parent === root.id)
+    .map(({ name, kind, status, start, end }) => ({ name, kind, status, start, end }));
+  if (causes.length) summary.cause = { text: causes[0].text, sure: causes[0].sure };
   const held = new Set(causes.map((c) => spans.find((s) => s.id === c.span).writes[0]));
   for (const id of held) for (const e of graph.edges) if (e.from === id) held.add(e.to);
   const analysis = {

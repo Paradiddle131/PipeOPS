@@ -37,16 +37,16 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 ## Holds for any look
 - The graph fills the screen, also on a phone: no header, list or text panel before a tap.
 - Nothing glows or moves on its own. Motion only answers a tap, a hover or a zoom.
-- Hovering anything pressable says more about it. On a phone a tap does.
-- Show state with shape, fill or width before adding a word, and never with colour alone.
-- Every table on screen carries its name, at least 11px high. A long one is cut in the middle, full on hover.
+- Hovering anything pressable says more. On a phone a tap does.
+- Show state with shape, fill or width before a word, never with colour alone.
+- Every table on screen carries its name, at least 11px high, cut in the middle, full on hover.
 - Too far to read, a group is one block with its count.
 - Wide screens flow left to right, tall ones down. A long group ends in a "+12" tile that opens the rest.
 - Say failed, waiting, late, not known. Not known never looks healthy.
 - A new fact goes on an existing mark first.
 
 ## Colors
-- Stage: source blue, raw slate, bronze, silver, gold, delivered green. A new category gets an icon or a place, not a colour.
+- Stage: source blue, raw slate, bronze, silver, gold, delivered green. A new category gets an icon or a place.
 - Red is what failed, never what waits on it.
 - No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline is not known.
 
@@ -56,6 +56,6 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 - A cross is failed, a clock late, a lock restricted, a flask a stand-in.
 
 ## Components
-- A run keeps its colours: a notch says when, its bar's length how long.
+- A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting. A red ring is where a failure began.
 - Thick streams decided how long it took. Zooming stretches time only.
-- Above its time, the map holds only its tables.
+- Above time, the map holds only its tables.

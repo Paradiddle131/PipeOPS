@@ -528,14 +528,45 @@ select.pill {
   bottom: calc(14px + var(--safe-bottom));
   translate: -50% 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   width: min(980px, calc(100vw - 24px));
-  height: 64px;
-  padding: 0 10px 0 6px;
+  padding: 9px 10px 9px 6px;
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--panel);
+}
+/* why the run failed, over its full width */
+.why {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px 0 40px;
+}
+.why button {
+  min-height: 30px;
+  color: var(--failed-text);
+  font-weight: 600;
+  text-align: start;
+}
+.why button span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+.why button:hover {
+  color: var(--ink);
+}
+.why .rest {
+  flex: none;
+  color: var(--ink-2);
+  font-weight: 500;
 }
 .strip .step {
   display: grid;
@@ -554,7 +585,7 @@ select.pill {
 .which {
   display: grid;
   flex: none;
-  max-width: 200px;
+  max-width: 300px;
   padding-right: 10px;
   text-align: start;
   line-height: 1.2;
@@ -790,15 +821,28 @@ select.pill {
 }
 
 @media (max-width: 759px) {
+  .why {
+    height: 48px;
+    padding-inline: 12px;
+  }
+  .why button span {
+    -webkit-line-clamp: 2;
+  }
   .strip {
-    flex-wrap: wrap;
     bottom: calc(10px + var(--safe-bottom));
     width: calc(100vw - 16px);
-    height: auto;
     padding: 6px 8px 10px;
   }
   .which {
     flex: 1;
+    min-width: 0;
+    padding-right: 0;
+  }
+  .which span {
+    white-space: normal;
+  }
+  .strip .step {
+    width: 32px;
   }
   .wall {
     order: 1;

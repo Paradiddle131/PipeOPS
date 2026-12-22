@@ -10,8 +10,12 @@ export interface SummaryFile {
   start?: string;
   end?: string;
   trigger?: { kind: string; trace?: string };
+  /** Start of the period whose data it handled. */
+  data_from?: string;
+  cause?: Pick<Cause, 'text' | 'sure'>;
   spans: number;
   failed: number;
+  steps?: { name: string; kind: string; status: State; start?: string; end?: string }[];
   tables: { node: string; span: string; status: State; start?: string; end?: string; rows?: number }[];
 }
 export interface ListFile {
@@ -84,6 +88,12 @@ export interface Visit extends Period {
   status: State;
   rows?: number;
 }
+/** One task of a run, or something the run waited for. */
+export interface Step extends Period {
+  name: string;
+  waits: boolean;
+  status: State;
+}
 /** One run of a pipeline. */
 export interface Run {
   id: string;
@@ -91,9 +101,14 @@ export interface Run {
   status: State;
   reason?: string;
   trigger?: string;
+  /** Why it failed, in one sentence. */
+  cause?: SummaryFile['cause'];
+  /** The day whose data it handled, when that is another day than the one it ran on. */
+  dataOf?: number;
   start: number;
   end: number;
   spans: number;
+  steps: Step[];
   visits: Map<string, Visit>;
 }
 /** One piece of work in a run. */

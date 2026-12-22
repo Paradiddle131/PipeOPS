@@ -4,7 +4,7 @@ import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import { plural } from '../panels/Tips.tsx';
 import type { Run } from './types.ts';
-import { about, day } from './words.ts';
+import { about, SURE, when } from './words.ts';
 import { Wall } from './Wall.tsx';
 
 interface Props {
@@ -24,7 +24,7 @@ export function Runs({ runs, stageOf, slots, onRun }: Props) {
     const trouble = (list: Run[]) => Number(list[0].status === 'failed');
     return [...by].sort(([, a], [, b]) => trouble(b) - trouble(a) || b[0].start - a[0].start);
   }, [runs]);
-  const Failed = STATUS_ICON.failed;
+  const [Failed, Waiting] = [STATUS_ICON.failed, STATUS_ICON.blocked];
   // with few pipelines there is room for larger pictures
   const most = pipelines.length < 3 ? 3 : Math.max(3, ...pipelines.map(([, list]) => list.length));
   const across = Math.min(slots, most);
@@ -50,6 +50,7 @@ export function Runs({ runs, stageOf, slots, onRun }: Props) {
                     <>
                       <b>{r.name}</b>
                       <span>{about(r)}</span>
+                      {r.cause && <span>{SURE[r.cause.sure] + r.cause.text}</span>}
                       <span>
                         {plural(r.visits.size, 'table')}, {plural(r.spans, 'step')}
                       </span>
@@ -65,7 +66,8 @@ export function Runs({ runs, stageOf, slots, onRun }: Props) {
                     <Wall run={r} stageOf={stageOf} span={longest} />
                     <span>
                       {r.status === 'failed' && <Failed size={14} />}
-                      {day(r.start)}
+                      {(r.status === 'queued' || r.status === 'running') && <Waiting size={14} />}
+                      {when(r)}
                     </span>
                   </button>
                 </Hint>

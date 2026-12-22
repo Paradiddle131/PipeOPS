@@ -572,11 +572,20 @@ def summarise(about: dict[str, Any], spans: list[Span]) -> dict[str, Any]:
         for at in span.get("checks", []):
             if at in tables and span["status"] == "failed":
                 tables[at]["status"] = "failed"
+    tasks = {s["id"]: s for s in spans if s.get("parent") == root["id"] and s["kind"] in ("task", "wait")}
+    tries = [
+        s | {"name": tasks[at]["name"]}
+        for s in spans
+        if s["kind"] == "attempt" and (at := s.get("parent")) in tasks
+    ]
+    retried = {s["parent"] for s in tries}
+    steps = [s for at, s in tasks.items() if at not in retried] + tries
     summary = {
         **about,
         **{k: root[k] for k in ("name", "status", "status_reason", "queued_at", "start", "end") if k in root},
         "spans": len(spans),
         "failed": sum(s["status"] == "failed" for s in spans),
+        "steps": [{k: s[k] for k in ("name", "kind", "status", "start", "end") if k in s} for s in steps],
         "tables": list(tables.values()),
     }
     return {"summary": summary, "spans": spans}

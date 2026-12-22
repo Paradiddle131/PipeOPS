@@ -1,4 +1,4 @@
-import type { Run, State } from './types.ts';
+import type { Cause, Change, Run, State } from './types.ts';
 
 /** 0.4 s, 48 s, 12 min 5 s, 3 h 20 min. */
 export function took(ms: number): string {
@@ -21,15 +21,33 @@ const CLOCK = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-dig
 export const day = (ms: number) => DAY.format(ms).replace(',', '');
 export const clock = (ms: number) => CLOCK.format(ms);
 
+const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+/** When it ran, or for which day, as many runs for different days can start at once. */
+export const when = (r: Run) => (r.dataOf === undefined ? day(r.start) : `Data of ${DATE.format(r.dataOf)}`);
+
+/** How sure the collector is about why a run failed. */
+export const SURE: Record<Cause['sure'], string> = { known: '', likely: 'Likely: ', guess: 'A guess: ' };
+
+/** What was not as usual, in a few words. */
+export function unusual({ what, usual, now }: Change): string | undefined {
+  if (what === 'code') return 'Its code is not the one of the runs before';
+  if (usual === undefined || now === undefined) return;
+  if (what === 'slower') return `Usually takes ${took(usual * 1000)}`;
+  if (what === 'queue' || what === 'event') return `Usually waits ${took(usual * 1000)}`;
+  if (what === 'rows') return `${now.toLocaleString('en-GB')} rows, usually ${usual.toLocaleString('en-GB')}`;
+  if (what === 'retry') return `Took ${now} tries, usually ${usual}`;
+  return `Everything took ${now} times as long as usual`;
+}
+
 export const RAN: Record<State, string> = {
   ok: 'passed',
   failed: 'failed',
   blocked: 'waited on a failure',
-  skipped: 'was not meant to run',
+  skipped: 'was not needed',
   queued: 'has not started yet',
   running: 'is still running',
   unknown: 'did not say how it ended',
 };
 /** One line about a run. */
 export const about = (r: Run) =>
-  `${day(r.start)}, ${RAN[r.status]} ${r.status === 'running' ? 'for' : 'after'} ${took(r.end - r.start)}`;
+  `${r.dataOf === undefined ? '' : `${when(r)}. Started `}${day(r.start)}, ${RAN[r.status]} ${r.status === 'running' ? 'for' : 'after'} ${took(r.end - r.start)}`;

@@ -11,6 +11,12 @@ export interface Bar {
   from: number;
   start: number;
   end: number;
+  /** When nothing was done for it: its machine or its tool was still starting up. */
+  idle: [from: number, to: number][];
+  /** It only waited, for all of its time. */
+  waits: boolean;
+  /** How much of it a name can stand on, 0 to 1: its first try, and nothing when much of it was idle. */
+  solid: number;
   /** Map units its name needs, and whether that goes before the bar because the run ends there. */
   name: number;
   before: boolean;
@@ -30,10 +36,14 @@ export interface TimePicture extends Picture {
   trace: Trace;
   from: number;
   zoom: number;
+  /** Map units a second takes where nothing is folded. */
+  perSecond: number;
   bars: Bar[];
   frames: Frame[];
   /** From a bar to the task that waited for it. */
   joins: { from: number; frame: number }[];
+  /** Long periods in which nothing was done, drawn shorter than they were. */
+  folds: Period[];
   height: number;
   /** Map units from the start of the run, with time stretched `k` times. */
   x(ms: number, k: number): number;
@@ -67,28 +77,67 @@ const HELD = 2;
 /** The least room they get, for two or three of them side by side. */
 const ENOUGH = 620;
 const APART = 8;
+/** A period without work folds when it is longer than this share of the run, and than this many milliseconds. */
+const PAUSE = { share: 0.2, least: 20_000 };
+/** The least width of a folded period on screen, for its length in words. */
+const FOLDED = 84;
 /** The least a tile needs that stands for others. */
 const FOLD = 150;
 /** The largest a name gets when there is room to spare. */
 const ROOMY = 0.68;
 
 /** Work that belongs to something else: it shows in the bar or the card of its table, not as a bar of its own. */
-const DETAIL = new Set(['test', 'unit_test', 'wait', 'pod', 'operation', 'query', 'attempt']);
+const DETAIL = new Set(['test', 'unit_test', 'pod', 'operation', 'query', 'attempt']);
 const STATUS: Record<Span['status'], Status> = {
   ok: 'ok',
   failed: 'failed',
   blocked: 'blocked',
-  skipped: 'blocked',
+  skipped: 'unknown',
   queued: 'blocked',
   running: 'ok',
   unknown: 'unknown',
 };
 
-/** The spans below `span` that get a bar: those that write a table, and steps that hold nothing else. */
+/** Waiting shorter than this share of its task says nothing. */
+const BRIEF = 0.04;
+const waits = (s: Span) => s.kind === 'wait';
+
+/** The spans below `span` that get a bar: those that write a table, waiting before them, and steps that hold nothing else. */
 function bars(span: Span): Span[] {
+  if (waits(span)) return [span];
   const inside = span.children.flatMap(bars);
-  if (inside.length) return inside;
+  if (inside.some((s) => !waits(s))) return inside;
   return span.writes.length || !DETAIL.has(span.kind) ? [span] : [];
+}
+const waitsIn = (span: Span): Span[] => span.children.flatMap((c) => (waits(c) ? [c] : waitsIn(c)));
+/** Every time a task was tried, when that was more than once. */
+export const triesOf = (span: Span): Span[] =>
+  span.children.filter((c) => c.kind === 'attempt' && c.start !== undefined);
+const long = (s: Span) => (s.start === undefined ? 0 : s.end! - s.start);
+
+/** What stays of a time line once long periods without work are drawn shorter. */
+function fold(
+  run: Period,
+  busy: Period[],
+  share: number,
+): { folds: Period[]; length: number; at: (ms: number) => number } {
+  const [from, to] = [run.start!, run.end!];
+  const gaps: Period[] = [];
+  let done = from;
+  for (const p of [...busy, { start: to, end: to }].sort((a, b) => a.start! - b.start!)) {
+    if (p.start! - done > Math.max(PAUSE.least, (to - from) * PAUSE.share))
+      gaps.push({ start: done, end: p.start });
+    done = Math.max(done, p.end!);
+  }
+  const worked = to - from - gaps.reduce((sum, g) => sum + g.end! - g.start!, 0);
+  const short = (worked * share) / (1 - share * gaps.length);
+  const folds = worked > 0 ? gaps : [];
+  const at = (ms: number) =>
+    folds.reduce((left, { start, end }) => {
+      const inside = Math.max(0, Math.min(ms, end!) - start!);
+      return left - inside * (1 - short / (end! - start!));
+    }, ms - from);
+  return { folds, length: Math.max(1, at(to)), at };
 }
 
 const TESTS = new Set(['test', 'unit_test']);
@@ -102,7 +151,6 @@ export function timeline(
   opened: ReadonlyMap<string, number>,
 ): { view: View; picture: TimePicture } {
   const { run, byId } = trace;
-  const length = Math.max(1, run.end - run.start);
 
   /** When something that never started would have: once what it waited for was over. */
   const known = new Map<Span, number>();
@@ -122,31 +170,49 @@ export function timeline(
   for (const top of [...trace.root.children].sort((a, b) => (a.start ?? turn(a)) - (b.start ?? turn(b)))) {
     const spans = bars(top);
     if (!spans.length) continue;
-    const framed = spans[0] !== top;
+    const tests = testsIn(top);
+    const work = spans.filter((s) => !waits(s));
+    // a task around a single step is one bar, and shows how little of its time that step took
+    const alone = work.length === 1 && work[0] !== top && !tests.length ? work[0] : undefined;
+    const framed = spans[0] !== top && !alone;
     if (framed || !blocks.length || blocks[blocks.length - 1].span)
       blocks.push({ span: framed ? top : undefined, items: [], held: [], tests: [] });
     const block = blocks[blocks.length - 1];
-    for (const span of spans) (span.start === undefined ? block.held : block.items).push(toItem(span));
-    if (framed) block.tests.push(...testsIn(top).map(toItem));
+    for (const span of alone ? [alone] : spans) {
+      if (framed && waits(span) && long(span) < long(top) * BRIEF) continue;
+      (span.start === undefined ? block.held : block.items).push(toItem(span, alone && top));
+    }
+    if (framed) block.tests.push(...tests.map((t) => toItem(t)));
   }
-  function toItem(span: Span): Item {
+  /** `task` is there when the bar stands for all of the task around the step. */
+  function toItem(span: Span, task?: Span): Item {
     const node = span.writes.find((n) => all.byKey.has(n));
     const known = node === undefined ? undefined : all.tiles[all.byKey.get(node)!];
     // a table can be worked on twice in one run, and the map means the last time
     const main = node !== undefined && run.visits.get(node)?.span === span.id;
     const key = main ? node : `${node ?? 'step'}#${span.id}`;
     const visit = main ? run.visits.get(node)! : undefined;
-    const start = span.start ?? turn(span);
+    const outer = task?.start === undefined ? span : task;
+    const start = outer.start ?? turn(span);
     const name = known?.name ?? span.name;
     // what waits for a test waits for the table it checks
-    if (!TESTS.has(span.kind)) barOf.set(span, key);
+    if (!TESTS.has(span.kind)) for (const s of [span, outer]) barOf.set(s, key);
     return {
       key,
       span,
       tests: main ? (trace.tests.get(node) ?? []) : [],
-      from: Math.max(run.start, Math.min(span.queued ?? start, start)),
+      from: Math.max(run.start, Math.min(outer.queued ?? start, start)),
       start,
-      end: span.end ?? start,
+      end: outer.end ?? start,
+      idle:
+        outer === span
+          ? waitsIn(span).map((s) => [s.start ?? start, s.end ?? start])
+          : [
+              [start, span.start ?? start],
+              [span.end ?? start, outer.end ?? start],
+            ],
+      waits: waits(span),
+      solid: 1,
       name: Math.min(26, name.length) * 11.4,
       before: false,
       shift: 0,
@@ -168,8 +234,20 @@ export function timeline(
     };
   }
 
+  const started = trace.root.children.filter((s) => !waits(s) && s.start !== undefined);
+  const worked = started.flatMap((s) => (triesOf(s).length ? triesOf(s) : [s]));
+  const line = fold(run, worked, Math.max(0.1, FOLDED / screen.width));
   const wideAt = (zoom: number) => screen.width / zoom;
-  const need = (zoom: number) => blocks.map((b) => pack(b.items, wideAt(zoom), length, run.start).rows);
+  /** How far into the picture a moment is, 0 to 1. */
+  const along = (ms: number) => line.at(ms) / line.length;
+  const share = (from: number, to: number) => along(to) - along(from);
+  for (const i of blocks.flatMap((b) => b.items)) {
+    const [first] = triesOf(i.span);
+    const whole = share(i.start, i.end) || 1;
+    const idle = i.idle.reduce((sum, [from, to]) => sum + share(from, to), 0);
+    i.solid = idle / whole > 0.1 ? 0 : first ? share(i.start, first.end!) / whole : 1;
+  }
+  const need = (zoom: number) => blocks.map((b) => pack(b.items, wideAt(zoom), along).rows);
   const least = READABLE / NAME;
   const room = (zoom: number, rows: number) =>
     screen.height / zoom -
@@ -184,7 +262,7 @@ export function timeline(
   function stand({ held, span }: Block, zoom: number): [Item | string, at: number, size: number][][] {
     if (!held.length) return [];
     const wide = wideAt(zoom);
-    const long = ((span?.end ?? run.end) - Math.max(run.start, span?.start ?? run.start)) / length;
+    const long = share(Math.max(run.start, span?.start ?? run.start), span?.end ?? run.end);
     const width = Math.min(wide, Math.max(long * wide, ENOUGH)) - 2 * APART;
     const times = opened.get(`held ${blocks.findIndex((b) => b.held === held)}`) ?? 0;
     const most = HELD * (1 + 3 * times);
@@ -209,12 +287,16 @@ export function timeline(
       put(item, size);
       shown++;
     }
-    if (shown < order.length || times) put(`+${order.length - shown} waiting`, FOLD);
+    if (shown < order.length || times)
+      put(
+        `+${order.length - shown} ${order[shown]?.tile.status === 'unknown' ? 'skipped' : 'waiting'}`,
+        FOLD,
+      );
     return lines;
   }
   let zoom = [ROOMY, 0.6, 0.52].find((z) => room(z, total(need(z))) >= 0) ?? least;
   const wide = wideAt(zoom);
-  const x = (ms: number, k: number) => ((ms - run.start) / length) * wide * k;
+  const x = (ms: number, k: number) => along(ms) * wide * k;
 
   // what does not fit folds: every task gets rows by how many it needs
   const wanted = need(zoom);
@@ -238,7 +320,7 @@ export function timeline(
     );
     const folds = rows < whole;
     const fits = folds && most < whole ? most - 1 : most;
-    const { kept, rows: used } = fits > 0 ? pack(items, wide, length, run.start, fits) : EMPTY;
+    const { kept, rows: used } = fits > 0 ? pack(items, wide, along, fits) : EMPTY;
     for (const [item, at] of kept) {
       row.push(y + at * ROW + SLIM / 2);
       list.push(item);
@@ -252,7 +334,18 @@ export function timeline(
     const end = Math.max(...about.map((i) => i.end));
     row.push(y + SLIM / 2);
     const shift = Math.max(0, x(start, 1) + FOLD - wide);
-    list.push({ tests: [], from: start, start, end, name: FOLD, before: false, shift });
+    list.push({
+      tests: [],
+      from: start,
+      start,
+      end,
+      idle: [],
+      waits: false,
+      solid: 1,
+      name: FOLD,
+      before: false,
+      shift,
+    });
     const all = rest.length === items.length ? '' : '+';
     tiles.push({ ...foldTile(rest, cell, column, `${all}${rest.length} ${what}`), index: tiles.length });
     y += ROW;
@@ -291,7 +384,7 @@ export function timeline(
         `tests ${column}`,
         column,
         0,
-        pack(b.tests, wide, length, run.start).rows,
+        pack(b.tests, wide, along).rows,
         b.tests.length === 1 ? 'test' : 'tests',
       );
     const first = Math.min(...[...b.items, ...b.tests].map((i) => i.from));
@@ -350,9 +443,11 @@ export function timeline(
       trace,
       from: run.start,
       zoom,
+      perSecond: (wide / line.length) * 1000,
       bars: list,
       frames,
       joins,
+      folds: line.folds,
       height: y,
       boxes: at(1),
       x,
@@ -361,12 +456,16 @@ export function timeline(
   };
 }
 
+/** Whether the name can stand on a bar with these edges. */
+export const fits = (bar: Bar, left: number, right: number): boolean =>
+  Math.max(right - left, LEAST) * bar.solid >= bar.name + PAD;
+
 /** From where to where a bar and its name run. A name that does not fit in the bar goes beside it. */
 export function reach(bar: Bar, left: number, right: number): [number, number] {
   const end = Math.max(right, left + LEAST);
   if (!bar.span) return [left - bar.shift, Math.max(end, left + bar.name) - bar.shift];
   if (bar.span.start === undefined) return [left - bar.shift, left - bar.shift + bar.name + PAD];
-  if (end - left >= bar.name + PAD) return [left, end];
+  if (fits(bar, left, right)) return [left, end];
   return bar.before ? [left - bar.name - 10, end] : [left, end + bar.name + 10];
 }
 
@@ -392,8 +491,8 @@ const EMPTY = { kept: new Map<Item, number>(), rows: 0 };
  * Puts bars in as few rows as possible, each close to what it waited for. With too few rows the ones that failed, that
  * decided the length of the run, or that took longest are kept.
  */
-function pack(items: Item[], wide: number, length: number, start: number, most = Infinity) {
-  const x = (ms: number) => ((ms - start) / length) * wide;
+function pack(items: Item[], wide: number, along: (ms: number) => number, most = Infinity) {
+  const x = (ms: number) => along(ms) * wide;
   const side = new Map<Item, [number, number]>();
   for (const i of items) {
     i.before = false;
@@ -430,7 +529,7 @@ function pack(items: Item[], wide: number, length: number, start: number, most =
 
 const step = (span: Span): Omit<Tile, 'key' | 'name' | 'label' | 'status'> => ({
   index: 0,
-  kind: 'step',
+  kind: waits(span) ? 'wait' : 'step',
   stage: 'raw',
   domain: '',
   guarded: false,
@@ -451,7 +550,7 @@ function foldTile(rest: Item[], cell: string, column: number, text: string): Til
   const statuses = new Map<Status, number>();
   for (const { tile } of rest) statuses.set(tile.status, (statuses.get(tile.status) ?? 0) + 1);
   return {
-    ...step({ after: [] } as unknown as Span),
+    ...step({ kind: 'step', after: [] } as unknown as Span),
     kind: 'more',
     key: `more|${cell}`,
     name: rest.length ? text : 'Show fewer',
