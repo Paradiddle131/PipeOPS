@@ -43,7 +43,8 @@
    "queued_when": "2026-12-22T18:00:41.909839Z",
    "start_date": "2026-12-22T18:00:41.996014Z",
    "end_date": "2026-12-22T18:00:48.131203Z",
-   "pool": "default_pool"
+   "pool": "default_pool",
+   "log_url": "http://localhost:8080/dags/load/runs/manual__2026-12-22T18%3A00%3A40.909616%2B00%3A00/tasks/catalog?try_number=1"
   },
   {
    "dag_id": "load",
@@ -57,7 +58,8 @@
    "queued_when": "2026-12-22T18:00:54.129420Z",
    "start_date": "2026-12-22T18:00:54.200123Z",
    "end_date": "2026-12-22T18:00:55.308592Z",
-   "pool": "default_pool"
+   "pool": "default_pool",
+   "log_url": "http://localhost:8080/dags/load/runs/manual__2026-12-22T18%3A00%3A40.909616%2B00%3A00/tasks/publish?try_number=1"
   },
   {
    "dag_id": "load",
@@ -72,7 +74,8 @@
    "queued_when": "2026-12-22T18:00:52.043312Z",
    "start_date": "2026-12-22T18:00:52.104007Z",
    "end_date": "2026-12-22T18:00:53.218082Z",
-   "pool": "default_pool"
+   "pool": "default_pool",
+   "log_url": "http://localhost:8080/dags/load/runs/manual__2026-12-22T18%3A00%3A40.909616%2B00%3A00/tasks/extract/mapped/0?try_number=2"
   },
   {
    "dag_id": "load",
@@ -86,7 +89,12 @@
    "queued_when": "2026-12-22T18:00:48.881239Z",
    "start_date": "2026-12-22T18:00:48.943891Z",
    "end_date": "2026-12-22T18:00:50.101223Z",
-   "pool": "default_pool"
+   "pool": "default_pool",
+   "log_url": "http://localhost:8080/dags/load/runs/manual__2026-12-22T18%3A00%3A40.909616%2B00%3A00/tasks/extract/mapped/0?try_number=1",
+   "log_tail": [
+    "RuntimeError: source did not answer"
+   ],
+   "error": "RuntimeError: source did not answer"
   },
   {
    "dag_id": "load",
@@ -101,7 +109,8 @@
    "queued_when": "2026-12-22T18:00:48.881239Z",
    "start_date": "2026-12-22T18:00:48.951525Z",
    "end_date": "2026-12-22T18:00:50.097428Z",
-   "pool": "default_pool"
+   "pool": "default_pool",
+   "log_url": "http://localhost:8080/dags/load/runs/manual__2026-12-22T18%3A00%3A40.909616%2B00%3A00/tasks/extract/mapped/1?try_number=1"
   },
   {
    "dag_id": "report",
@@ -115,7 +124,12 @@
    "queued_when": "2026-12-22T18:00:56.274586Z",
    "start_date": "2026-12-22T18:00:56.340610Z",
    "end_date": "2026-12-22T18:00:56.464163Z",
-   "pool": "default_pool"
+   "pool": "default_pool",
+   "log_url": "http://localhost:8080/dags/report/runs/asset_triggered__2026-12-22T18%3A00%3A55.338994%2B00%3A00_6c0Fmg4o/tasks/build?try_number=1",
+   "log_tail": [
+    "ValueError: division by zero"
+   ],
+   "error": "ValueError: division by zero"
   },
   {
    "dag_id": "report",
@@ -141,7 +155,8 @@
    "queued_when": "2026-12-22T18:00:56.274586Z",
    "start_date": "2026-12-22T18:00:56.336423Z",
    "end_date": "2026-12-22T18:00:56.490309Z",
-   "pool": "default_pool"
+   "pool": "default_pool",
+   "log_url": "http://localhost:8080/dags/report/runs/asset_triggered__2026-12-22T18%3A00%3A55.338994%2B00%3A00_6c0Fmg4o/tasks/gate?try_number=1"
   },
   {
    "dag_id": "report",
