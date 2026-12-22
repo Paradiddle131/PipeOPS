@@ -151,6 +151,24 @@ def test_a_lost_start_does_not_stop_the_answers():
     assert last(run)["slow_path"]
 
 
+def test_the_time_spent_tells_building_from_everything_around_it():
+    tries = [
+        span(3, "try 1", 5, 15, parent=2, kind="attempt"),
+        span(4, "try 2", 20, 60, parent=2, kind="attempt"),
+    ]
+    pod = span(5, "pod", 22, 58, parent=4, kind="pod")
+    dbt = [
+        span(6, "dbt build", 30, 55, parent=5, kind="command"),
+        span(7, "dbt starts up", 30, 40, parent=6, kind="wait"),
+    ]
+    model = span(8, "sales", 40, 55, parent=6, writes=["mart.sales"])
+    task = span(2, "dbt", 5, 60, kind="task", queued_at=2)
+    found = last(night(0, [task, *tries, pod, *dbt, model], 60))["spent"]
+    assert {x["what"]: x["seconds"] for x in found} == {
+        "start": 20, "build": 15, "retry": 15, "stop": 5, "queue": 3, "schedule": 2,
+    }  # fmt: skip
+
+
 def test_a_cause_the_audience_may_not_see_leaves_no_trace():
     tables = TABLES | {"silver.orders": {"stage": "silver", "sensitivity": "secret"}}
     run = bad(1, "silver.orders is broken")
