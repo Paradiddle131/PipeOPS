@@ -1,933 +1,933 @@
 {
-  "metadata": {
-    "dbt_schema_version": "https://schemas.getdbt.com/dbt/run-results/v6.json",
-    "dbt_version": "1.12.6",
-    "generated_at": "2026-12-22T15:35:55.191473Z",
-    "invocation_id": "f7b4a2e0-401b-493f-8639-22e789c544ec",
-    "invocation_started_at": "2026-12-22T15:35:51.210239Z"
-  },
-  "results": [
+ "metadata": {
+  "dbt_schema_version": "https://schemas.getdbt.com/dbt/run-results/v6.json",
+  "dbt_version": "1.12.6",
+  "generated_at": "2026-12-22T15:35:55.191473Z",
+  "invocation_id": "f7b4a2e0-401b-493f-8639-22e789c544ec",
+  "invocation_started_at": "2026-12-22T15:35:51.210239Z"
+ },
+ "results": [
+  {
+   "status": "success",
+   "timing": [
     {
-      "status": "success",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:53.902907Z",
-          "completed_at": "2026-12-22T15:35:53.989263Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:53.994559Z",
-          "completed_at": "2026-12-22T15:35:54.159071Z"
-        }
-      ],
-      "thread_id": "Thread-3 (worker)",
-      "execution_time": 0.26515769958496094,
-      "adapter_response": {
-        "_message": "CREATE VIEW",
-        "code": "CREATE VIEW",
-        "rows_affected": -1
-      },
-      "message": "CREATE VIEW",
-      "failures": null,
-      "unique_id": "model.corner_shop.stg_orders",
-      "compiled": true,
-      "compiled_code": "select order_id, customer_id, order_date, amount, status from \"platform_small\".\"raw\".\"orders\"",
-      "relation_name": "\"platform_small\".\"staging\".\"stg_orders\"",
-      "batch_results": null,
-      "overload_results": null
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:53.902907Z",
+     "completed_at": "2026-12-22T15:35:53.989263Z"
     },
     {
-      "status": "success",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:53.915610Z",
-          "completed_at": "2026-12-22T15:35:53.990572Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.000325Z",
-          "completed_at": "2026-12-22T15:35:54.154820Z"
-        }
-      ],
-      "thread_id": "Thread-4 (worker)",
-      "execution_time": 0.24912619590759277,
-      "adapter_response": {
-        "_message": "CREATE VIEW",
-        "code": "CREATE VIEW",
-        "rows_affected": -1
-      },
-      "message": "CREATE VIEW",
-      "failures": null,
-      "unique_id": "model.corner_shop.stg_products",
-      "compiled": true,
-      "compiled_code": "select product_id, name, unit_cost from \"platform_small\".\"raw\".\"products\"",
-      "relation_name": "\"platform_small\".\"staging\".\"stg_products\"",
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "success",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:53.885316Z",
-          "completed_at": "2026-12-22T15:35:53.913141Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:53.926907Z",
-          "completed_at": "2026-12-22T15:35:54.173352Z"
-        }
-      ],
-      "thread_id": "Thread-2 (worker)",
-      "execution_time": 0.29644131660461426,
-      "adapter_response": {
-        "_message": "CREATE VIEW",
-        "code": "CREATE VIEW",
-        "rows_affected": -1
-      },
-      "message": "CREATE VIEW",
-      "failures": null,
-      "unique_id": "model.corner_shop.stg_order_lines",
-      "compiled": true,
-      "compiled_code": "select line_id, order_id, product_id, quantity from \"platform_small\".\"raw\".\"order_lines\"",
-      "relation_name": "\"platform_small\".\"staging\".\"stg_order_lines\"",
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "success",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:53.897624Z",
-          "completed_at": "2026-12-22T15:35:53.906237Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:53.906829Z",
-          "completed_at": "2026-12-22T15:35:54.176863Z"
-        }
-      ],
-      "thread_id": "Thread-1 (worker)",
-      "execution_time": 0.30510616302490234,
-      "adapter_response": {
-        "_message": "CREATE VIEW",
-        "code": "CREATE VIEW",
-        "rows_affected": -1
-      },
-      "message": "CREATE VIEW",
-      "failures": null,
-      "unique_id": "model.corner_shop.stg_customers",
-      "compiled": true,
-      "compiled_code": "select customer_id, full_name, email, country from \"platform_small\".\"raw\".\"customers\"",
-      "relation_name": "\"platform_small\".\"staging\".\"stg_customers\"",
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.195881Z",
-          "completed_at": "2026-12-22T15:35:54.230906Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.231676Z",
-          "completed_at": "2026-12-22T15:35:54.301994Z"
-        }
-      ],
-      "thread_id": "Thread-4 (worker)",
-      "execution_time": 0.12583470344543457,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.not_null_stg_orders_amount.2546645448",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\n\n\nselect amount\nfrom \"platform_small\".\"staging\".\"stg_orders\"\nwhere amount is null\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.222663Z",
-          "completed_at": "2026-12-22T15:35:54.249224Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.250048Z",
-          "completed_at": "2026-12-22T15:35:54.357325Z"
-        }
-      ],
-      "thread_id": "Thread-2 (worker)",
-      "execution_time": 0.1641712188720703,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.not_null_stg_orders_order_id.81cfe2fe64",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\n\n\nselect order_id\nfrom \"platform_small\".\"staging\".\"stg_orders\"\nwhere order_id is null\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.275013Z",
-          "completed_at": "2026-12-22T15:35:54.294512Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.302740Z",
-          "completed_at": "2026-12-22T15:35:54.361005Z"
-        }
-      ],
-      "thread_id": "Thread-1 (worker)",
-      "execution_time": 0.1148214340209961,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.unique_stg_orders_order_id.e3b841c71a",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\nselect\n    order_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"staging\".\"stg_orders\"\nwhere order_id is not null\ngroup by order_id\nhaving count(*) > 1\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.330319Z",
-          "completed_at": "2026-12-22T15:35:54.362594Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.364094Z",
-          "completed_at": "2026-12-22T15:35:54.407782Z"
-        }
-      ],
-      "thread_id": "Thread-4 (worker)",
-      "execution_time": 0.09856247901916504,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.not_null_stg_products_unit_cost.5e22fcb2d1",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\n\n\nselect unit_cost\nfrom \"platform_small\".\"staging\".\"stg_products\"\nwhere unit_cost is null\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "success",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.205106Z",
-          "completed_at": "2026-12-22T15:35:54.229792Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.258265Z",
-          "completed_at": "2026-12-22T15:35:54.437589Z"
-        }
-      ],
-      "thread_id": "Thread-3 (worker)",
-      "execution_time": 0.24654769897460938,
-      "adapter_response": {
-        "_message": "CREATE VIEW",
-        "code": "CREATE VIEW",
-        "rows_affected": -1
-      },
-      "message": "CREATE VIEW",
-      "failures": null,
-      "unique_id": "model.corner_shop.stg_till",
-      "compiled": true,
-      "compiled_code": "select a as till, b as sale_date, cast(c as numeric) as amount from \"platform_small\".\"raw\".\"till_export\"",
-      "relation_name": "\"platform_small\".\"staging\".\"stg_till\"",
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.390147Z",
-          "completed_at": "2026-12-22T15:35:54.405932Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.409488Z",
-          "completed_at": "2026-12-22T15:35:54.457624Z"
-        }
-      ],
-      "thread_id": "Thread-2 (worker)",
-      "execution_time": 0.0773918628692627,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.not_null_stg_order_lines_line_id.81d382368b",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\n\n\nselect line_id\nfrom \"platform_small\".\"staging\".\"stg_order_lines\"\nwhere line_id is null\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.417952Z",
-          "completed_at": "2026-12-22T15:35:54.442373Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.442955Z",
-          "completed_at": "2026-12-22T15:35:54.488974Z"
-        }
-      ],
-      "thread_id": "Thread-1 (worker)",
-      "execution_time": 0.08807945251464844,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.unique_stg_order_lines_line_id.c89cd883ec",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\nselect\n    line_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"staging\".\"stg_order_lines\"\nwhere line_id is not null\ngroup by line_id\nhaving count(*) > 1\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.448725Z",
-          "completed_at": "2026-12-22T15:35:54.469512Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.472632Z",
-          "completed_at": "2026-12-22T15:35:54.533482Z"
-        }
-      ],
-      "thread_id": "Thread-4 (worker)",
-      "execution_time": 0.11382794380187988,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.not_null_stg_customers_customer_id.e2cfb1f9aa",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\n\n\nselect customer_id\nfrom \"platform_small\".\"staging\".\"stg_customers\"\nwhere customer_id is null\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.476152Z",
-          "completed_at": "2026-12-22T15:35:54.486976Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.489638Z",
-          "completed_at": "2026-12-22T15:35:54.548767Z"
-        }
-      ],
-      "thread_id": "Thread-3 (worker)",
-      "execution_time": 0.08522415161132812,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.unique_stg_customers_customer_id.c7614daada",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\nselect\n    customer_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"staging\".\"stg_customers\"\nwhere customer_id is not null\ngroup by customer_id\nhaving count(*) > 1\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "success",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.510039Z",
-          "completed_at": "2026-12-22T15:35:54.517802Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.518481Z",
-          "completed_at": "2026-12-22T15:35:54.607273Z"
-        }
-      ],
-      "thread_id": "Thread-2 (worker)",
-      "execution_time": 0.09962034225463867,
-      "adapter_response": {
-        "_message": "SELECT 300",
-        "code": "SELECT",
-        "rows_affected": 300
-      },
-      "message": "SELECT 300",
-      "failures": null,
-      "unique_id": "model.corner_shop.int_order_costs",
-      "compiled": true,
-      "compiled_code": "select l.order_id, sum(l.quantity * p.unit_cost) as cost from \"platform_small\".\"staging\".\"stg_order_lines\" l join \"platform_small\".\"staging\".\"stg_products\" p using (product_id) group by 1",
-      "relation_name": "\"platform_small\".\"intermediate\".\"int_order_costs\"",
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.613516Z",
-          "completed_at": "2026-12-22T15:35:54.633148Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.634275Z",
-          "completed_at": "2026-12-22T15:35:54.662306Z"
-        }
-      ],
-      "thread_id": "Thread-1 (worker)",
-      "execution_time": 0.052962541580200195,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.not_null_int_order_costs_order_id.b342f23e64",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\n\n\nselect order_id\nfrom \"platform_small\".\"intermediate\".\"int_order_costs\"\nwhere order_id is null\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.624969Z",
-          "completed_at": "2026-12-22T15:35:54.644336Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.644966Z",
-          "completed_at": "2026-12-22T15:35:54.679884Z"
-        }
-      ],
-      "thread_id": "Thread-4 (worker)",
-      "execution_time": 0.05924725532531738,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.unique_int_order_costs_order_id.e1a26fd002",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\nselect\n    order_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"intermediate\".\"int_order_costs\"\nwhere order_id is not null\ngroup by order_id\nhaving count(*) > 1\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "success",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.689902Z",
-          "completed_at": "2026-12-22T15:35:54.692941Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.693701Z",
-          "completed_at": "2026-12-22T15:35:54.736317Z"
-        }
-      ],
-      "thread_id": "Thread-2 (worker)",
-      "execution_time": 0.04937863349914551,
-      "adapter_response": {
-        "_message": "SELECT 200",
-        "code": "SELECT",
-        "rows_affected": 200
-      },
-      "message": "SELECT 200",
-      "failures": null,
-      "unique_id": "model.corner_shop.int_paid_orders",
-      "compiled": true,
-      "compiled_code": "select o.order_id, o.customer_id, o.order_date, o.amount, coalesce(c.cost, 0) as cost from \"platform_small\".\"staging\".\"stg_orders\" o left join \"platform_small\".\"intermediate\".\"int_order_costs\" c using (order_id) where o.status = 'paid'",
-      "relation_name": "\"platform_small\".\"intermediate\".\"int_paid_orders\"",
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.745736Z",
-          "completed_at": "2026-12-22T15:35:54.775894Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.777524Z",
-          "completed_at": "2026-12-22T15:35:54.800172Z"
-        }
-      ],
-      "thread_id": "Thread-1 (worker)",
-      "execution_time": 0.060408830642700195,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.not_null_int_paid_orders_order_id.f6f0263bb5",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\n\n\nselect order_id\nfrom \"platform_small\".\"intermediate\".\"int_paid_orders\"\nwhere order_id is null\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.765410Z",
-          "completed_at": "2026-12-22T15:35:54.785573Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.786332Z",
-          "completed_at": "2026-12-22T15:35:54.814076Z"
-        }
-      ],
-      "thread_id": "Thread-4 (worker)",
-      "execution_time": 0.052642107009887695,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.unique_int_paid_orders_order_id.1071908308",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\nselect\n    order_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"intermediate\".\"int_paid_orders\"\nwhere order_id is not null\ngroup by order_id\nhaving count(*) > 1\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "success",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.835491Z",
-          "completed_at": "2026-12-22T15:35:54.843513Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.847628Z",
-          "completed_at": "2026-12-22T15:35:54.934090Z"
-        }
-      ],
-      "thread_id": "Thread-1 (worker)",
-      "execution_time": 0.1023259162902832,
-      "adapter_response": {
-        "_message": "SELECT 14",
-        "code": "SELECT",
-        "rows_affected": 14
-      },
-      "message": "SELECT 14",
-      "failures": null,
-      "unique_id": "model.corner_shop.daily_sales",
-      "compiled": true,
-      "compiled_code": "select s.sale_date, s.web, coalesce(t.till, 0) as till from (select order_date as sale_date, sum(amount) as web from \"platform_small\".\"intermediate\".\"int_paid_orders\" group by 1) s left join (select sale_date, sum(amount) as till from \"platform_small\".\"staging\".\"stg_till\" group by 1) t using (sale_date)",
-      "relation_name": "\"platform_small\".\"marts\".\"daily_sales\"",
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "no-op",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.955961Z",
-          "completed_at": "2026-12-22T15:35:54.955973Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.960415Z",
-          "completed_at": "2026-12-22T15:35:54.960433Z"
-        }
-      ],
-      "thread_id": "Thread-4 (worker)",
-      "execution_time": 0.012365102767944336,
-      "adapter_response": {},
-      "message": "NO-OP",
-      "failures": 0,
-      "unique_id": "exposure.corner_shop.sales_dashboard",
-      "compiled": null,
-      "compiled_code": null,
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "success",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.829930Z",
-          "completed_at": "2026-12-22T15:35:54.839634Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.844296Z",
-          "completed_at": "2026-12-22T15:35:54.943053Z"
-        }
-      ],
-      "thread_id": "Thread-2 (worker)",
-      "execution_time": 0.12538766860961914,
-      "adapter_response": {
-        "_message": "SELECT 40",
-        "code": "SELECT",
-        "rows_affected": 40
-      },
-      "message": "SELECT 40",
-      "failures": null,
-      "unique_id": "model.corner_shop.customer_value",
-      "compiled": true,
-      "compiled_code": "select c.customer_id, c.full_name, c.email, c.country, count(o.order_id) as orders, coalesce(sum(o.amount), 0) as revenue from \"platform_small\".\"staging\".\"stg_customers\" c left join \"platform_small\".\"intermediate\".\"int_paid_orders\" o using (customer_id) group by 1, 2, 3, 4",
-      "relation_name": "\"platform_small\".\"marts\".\"customer_value\"",
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "success",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.840340Z",
-          "completed_at": "2026-12-22T15:35:54.851962Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:54.854831Z",
-          "completed_at": "2026-12-22T15:35:54.959596Z"
-        }
-      ],
-      "thread_id": "Thread-3 (worker)",
-      "execution_time": 0.144852876663208,
-      "adapter_response": {
-        "_message": "SELECT 14",
-        "code": "SELECT",
-        "rows_affected": 14
-      },
-      "message": "SELECT 14",
-      "failures": null,
-      "unique_id": "model.corner_shop.daily_margin",
-      "compiled": true,
-      "compiled_code": "select order_date as margin_date, sum(amount - cost) as margin from \"platform_small\".\"intermediate\".\"int_paid_orders\" group by 1",
-      "relation_name": "\"platform_small\".\"marts\".\"daily_margin\"",
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "no-op",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:55.012535Z",
-          "completed_at": "2026-12-22T15:35:55.012575Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:55.018713Z",
-          "completed_at": "2026-12-22T15:35:55.018728Z"
-        }
-      ],
-      "thread_id": "Thread-2 (worker)",
-      "execution_time": 0.014745473861694336,
-      "adapter_response": {},
-      "message": "NO-OP",
-      "failures": 0,
-      "unique_id": "exposure.corner_shop.file_mailing_list",
-      "compiled": null,
-      "compiled_code": null,
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "no-op",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:55.016598Z",
-          "completed_at": "2026-12-22T15:35:55.016606Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:55.017379Z",
-          "completed_at": "2026-12-22T15:35:55.017398Z"
-        }
-      ],
-      "thread_id": "Thread-3 (worker)",
-      "execution_time": 0.012557506561279297,
-      "adapter_response": {},
-      "message": "NO-OP",
-      "failures": 0,
-      "unique_id": "exposure.corner_shop.margin_report",
-      "compiled": null,
-      "compiled_code": null,
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.990075Z",
-          "completed_at": "2026-12-22T15:35:55.007262Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:55.013407Z",
-          "completed_at": "2026-12-22T15:35:55.072484Z"
-        }
-      ],
-      "thread_id": "Thread-4 (worker)",
-      "execution_time": 0.10605406761169434,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.unique_daily_sales_sale_date.d86b354e5d",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\nselect\n    sale_date as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"marts\".\"daily_sales\"\nwhere sale_date is not null\ngroup by sale_date\nhaving count(*) > 1\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:54.980043Z",
-          "completed_at": "2026-12-22T15:35:55.001839Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:55.008902Z",
-          "completed_at": "2026-12-22T15:35:55.077910Z"
-        }
-      ],
-      "thread_id": "Thread-1 (worker)",
-      "execution_time": 0.12875127792358398,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.not_null_daily_sales_sale_date.b84599fe62",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\n\n\nselect sale_date\nfrom \"platform_small\".\"marts\".\"daily_sales\"\nwhere sale_date is null\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:55.037355Z",
-          "completed_at": "2026-12-22T15:35:55.054417Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:55.065589Z",
-          "completed_at": "2026-12-22T15:35:55.109728Z"
-        }
-      ],
-      "thread_id": "Thread-2 (worker)",
-      "execution_time": 0.09609341621398926,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.not_null_customer_value_customer_id.1ee4d9770f",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\n\n\nselect customer_id\nfrom \"platform_small\".\"marts\".\"customer_value\"\nwhere customer_id is null\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:55.055437Z",
-          "completed_at": "2026-12-22T15:35:55.073922Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:55.079084Z",
-          "completed_at": "2026-12-22T15:35:55.129417Z"
-        }
-      ],
-      "thread_id": "Thread-3 (worker)",
-      "execution_time": 0.09944939613342285,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.not_null_daily_margin_margin_date.b34d4de66c",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\n\n\nselect margin_date\nfrom \"platform_small\".\"marts\".\"daily_margin\"\nwhere margin_date is null\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:55.097075Z",
-          "completed_at": "2026-12-22T15:35:55.110669Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:55.111397Z",
-          "completed_at": "2026-12-22T15:35:55.156538Z"
-        }
-      ],
-      "thread_id": "Thread-4 (worker)",
-      "execution_time": 0.06493639945983887,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.unique_customer_value_customer_id.b0904f19ee",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\nselect\n    customer_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"marts\".\"customer_value\"\nwhere customer_id is not null\ngroup by customer_id\nhaving count(*) > 1\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
-    },
-    {
-      "status": "pass",
-      "timing": [
-        {
-          "name": "compile",
-          "started_at": "2026-12-22T15:35:55.114376Z",
-          "completed_at": "2026-12-22T15:35:55.126856Z"
-        },
-        {
-          "name": "execute",
-          "started_at": "2026-12-22T15:35:55.132189Z",
-          "completed_at": "2026-12-22T15:35:55.166835Z"
-        }
-      ],
-      "thread_id": "Thread-1 (worker)",
-      "execution_time": 0.06568050384521484,
-      "adapter_response": {
-        "_message": "SELECT 1",
-        "code": "SELECT",
-        "rows_affected": 1
-      },
-      "message": null,
-      "failures": 0,
-      "unique_id": "test.corner_shop.unique_daily_margin_margin_date.4baf7e8bf4",
-      "compiled": true,
-      "compiled_code": "\n    \n    \n\nselect\n    margin_date as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"marts\".\"daily_margin\"\nwhere margin_date is not null\ngroup by margin_date\nhaving count(*) > 1\n\n\n",
-      "relation_name": null,
-      "batch_results": null,
-      "overload_results": null
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:53.994559Z",
+     "completed_at": "2026-12-22T15:35:54.159071Z"
     }
-  ],
-  "elapsed_time": 1.7260115146636963,
-  "args": {
-    "which": "build"
+   ],
+   "thread_id": "Thread-3 (worker)",
+   "execution_time": 0.26515769958496094,
+   "adapter_response": {
+    "_message": "CREATE VIEW",
+    "code": "CREATE VIEW",
+    "rows_affected": -1
+   },
+   "message": "CREATE VIEW",
+   "failures": null,
+   "unique_id": "model.corner_shop.stg_orders",
+   "compiled": true,
+   "compiled_code": "select order_id, customer_id, order_date, amount, status from \"platform_small\".\"raw\".\"orders\"",
+   "relation_name": "\"platform_small\".\"staging\".\"stg_orders\"",
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:53.915610Z",
+     "completed_at": "2026-12-22T15:35:53.990572Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.000325Z",
+     "completed_at": "2026-12-22T15:35:54.154820Z"
+    }
+   ],
+   "thread_id": "Thread-4 (worker)",
+   "execution_time": 0.24912619590759277,
+   "adapter_response": {
+    "_message": "CREATE VIEW",
+    "code": "CREATE VIEW",
+    "rows_affected": -1
+   },
+   "message": "CREATE VIEW",
+   "failures": null,
+   "unique_id": "model.corner_shop.stg_products",
+   "compiled": true,
+   "compiled_code": "select product_id, name, unit_cost from \"platform_small\".\"raw\".\"products\"",
+   "relation_name": "\"platform_small\".\"staging\".\"stg_products\"",
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:53.885316Z",
+     "completed_at": "2026-12-22T15:35:53.913141Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:53.926907Z",
+     "completed_at": "2026-12-22T15:35:54.173352Z"
+    }
+   ],
+   "thread_id": "Thread-2 (worker)",
+   "execution_time": 0.29644131660461426,
+   "adapter_response": {
+    "_message": "CREATE VIEW",
+    "code": "CREATE VIEW",
+    "rows_affected": -1
+   },
+   "message": "CREATE VIEW",
+   "failures": null,
+   "unique_id": "model.corner_shop.stg_order_lines",
+   "compiled": true,
+   "compiled_code": "select line_id, order_id, product_id, quantity from \"platform_small\".\"raw\".\"order_lines\"",
+   "relation_name": "\"platform_small\".\"staging\".\"stg_order_lines\"",
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:53.897624Z",
+     "completed_at": "2026-12-22T15:35:53.906237Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:53.906829Z",
+     "completed_at": "2026-12-22T15:35:54.176863Z"
+    }
+   ],
+   "thread_id": "Thread-1 (worker)",
+   "execution_time": 0.30510616302490234,
+   "adapter_response": {
+    "_message": "CREATE VIEW",
+    "code": "CREATE VIEW",
+    "rows_affected": -1
+   },
+   "message": "CREATE VIEW",
+   "failures": null,
+   "unique_id": "model.corner_shop.stg_customers",
+   "compiled": true,
+   "compiled_code": "select customer_id, full_name, email, country from \"platform_small\".\"raw\".\"customers\"",
+   "relation_name": "\"platform_small\".\"staging\".\"stg_customers\"",
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.195881Z",
+     "completed_at": "2026-12-22T15:35:54.230906Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.231676Z",
+     "completed_at": "2026-12-22T15:35:54.301994Z"
+    }
+   ],
+   "thread_id": "Thread-4 (worker)",
+   "execution_time": 0.12583470344543457,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.not_null_stg_orders_amount.2546645448",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\n\n\nselect amount\nfrom \"platform_small\".\"staging\".\"stg_orders\"\nwhere amount is null\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.222663Z",
+     "completed_at": "2026-12-22T15:35:54.249224Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.250048Z",
+     "completed_at": "2026-12-22T15:35:54.357325Z"
+    }
+   ],
+   "thread_id": "Thread-2 (worker)",
+   "execution_time": 0.1641712188720703,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.not_null_stg_orders_order_id.81cfe2fe64",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\n\n\nselect order_id\nfrom \"platform_small\".\"staging\".\"stg_orders\"\nwhere order_id is null\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.275013Z",
+     "completed_at": "2026-12-22T15:35:54.294512Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.302740Z",
+     "completed_at": "2026-12-22T15:35:54.361005Z"
+    }
+   ],
+   "thread_id": "Thread-1 (worker)",
+   "execution_time": 0.1148214340209961,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.unique_stg_orders_order_id.e3b841c71a",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\nselect\n    order_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"staging\".\"stg_orders\"\nwhere order_id is not null\ngroup by order_id\nhaving count(*) > 1\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.330319Z",
+     "completed_at": "2026-12-22T15:35:54.362594Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.364094Z",
+     "completed_at": "2026-12-22T15:35:54.407782Z"
+    }
+   ],
+   "thread_id": "Thread-4 (worker)",
+   "execution_time": 0.09856247901916504,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.not_null_stg_products_unit_cost.5e22fcb2d1",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\n\n\nselect unit_cost\nfrom \"platform_small\".\"staging\".\"stg_products\"\nwhere unit_cost is null\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.205106Z",
+     "completed_at": "2026-12-22T15:35:54.229792Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.258265Z",
+     "completed_at": "2026-12-22T15:35:54.437589Z"
+    }
+   ],
+   "thread_id": "Thread-3 (worker)",
+   "execution_time": 0.24654769897460938,
+   "adapter_response": {
+    "_message": "CREATE VIEW",
+    "code": "CREATE VIEW",
+    "rows_affected": -1
+   },
+   "message": "CREATE VIEW",
+   "failures": null,
+   "unique_id": "model.corner_shop.stg_till",
+   "compiled": true,
+   "compiled_code": "select a as till, b as sale_date, cast(c as numeric) as amount from \"platform_small\".\"raw\".\"till_export\"",
+   "relation_name": "\"platform_small\".\"staging\".\"stg_till\"",
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.390147Z",
+     "completed_at": "2026-12-22T15:35:54.405932Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.409488Z",
+     "completed_at": "2026-12-22T15:35:54.457624Z"
+    }
+   ],
+   "thread_id": "Thread-2 (worker)",
+   "execution_time": 0.0773918628692627,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.not_null_stg_order_lines_line_id.81d382368b",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\n\n\nselect line_id\nfrom \"platform_small\".\"staging\".\"stg_order_lines\"\nwhere line_id is null\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.417952Z",
+     "completed_at": "2026-12-22T15:35:54.442373Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.442955Z",
+     "completed_at": "2026-12-22T15:35:54.488974Z"
+    }
+   ],
+   "thread_id": "Thread-1 (worker)",
+   "execution_time": 0.08807945251464844,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.unique_stg_order_lines_line_id.c89cd883ec",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\nselect\n    line_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"staging\".\"stg_order_lines\"\nwhere line_id is not null\ngroup by line_id\nhaving count(*) > 1\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.448725Z",
+     "completed_at": "2026-12-22T15:35:54.469512Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.472632Z",
+     "completed_at": "2026-12-22T15:35:54.533482Z"
+    }
+   ],
+   "thread_id": "Thread-4 (worker)",
+   "execution_time": 0.11382794380187988,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.not_null_stg_customers_customer_id.e2cfb1f9aa",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\n\n\nselect customer_id\nfrom \"platform_small\".\"staging\".\"stg_customers\"\nwhere customer_id is null\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.476152Z",
+     "completed_at": "2026-12-22T15:35:54.486976Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.489638Z",
+     "completed_at": "2026-12-22T15:35:54.548767Z"
+    }
+   ],
+   "thread_id": "Thread-3 (worker)",
+   "execution_time": 0.08522415161132812,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.unique_stg_customers_customer_id.c7614daada",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\nselect\n    customer_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"staging\".\"stg_customers\"\nwhere customer_id is not null\ngroup by customer_id\nhaving count(*) > 1\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.510039Z",
+     "completed_at": "2026-12-22T15:35:54.517802Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.518481Z",
+     "completed_at": "2026-12-22T15:35:54.607273Z"
+    }
+   ],
+   "thread_id": "Thread-2 (worker)",
+   "execution_time": 0.09962034225463867,
+   "adapter_response": {
+    "_message": "SELECT 300",
+    "code": "SELECT",
+    "rows_affected": 300
+   },
+   "message": "SELECT 300",
+   "failures": null,
+   "unique_id": "model.corner_shop.int_order_costs",
+   "compiled": true,
+   "compiled_code": "select l.order_id, sum(l.quantity * p.unit_cost) as cost from \"platform_small\".\"staging\".\"stg_order_lines\" l join \"platform_small\".\"staging\".\"stg_products\" p using (product_id) group by 1",
+   "relation_name": "\"platform_small\".\"intermediate\".\"int_order_costs\"",
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.613516Z",
+     "completed_at": "2026-12-22T15:35:54.633148Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.634275Z",
+     "completed_at": "2026-12-22T15:35:54.662306Z"
+    }
+   ],
+   "thread_id": "Thread-1 (worker)",
+   "execution_time": 0.052962541580200195,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.not_null_int_order_costs_order_id.b342f23e64",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\n\n\nselect order_id\nfrom \"platform_small\".\"intermediate\".\"int_order_costs\"\nwhere order_id is null\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.624969Z",
+     "completed_at": "2026-12-22T15:35:54.644336Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.644966Z",
+     "completed_at": "2026-12-22T15:35:54.679884Z"
+    }
+   ],
+   "thread_id": "Thread-4 (worker)",
+   "execution_time": 0.05924725532531738,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.unique_int_order_costs_order_id.e1a26fd002",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\nselect\n    order_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"intermediate\".\"int_order_costs\"\nwhere order_id is not null\ngroup by order_id\nhaving count(*) > 1\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.689902Z",
+     "completed_at": "2026-12-22T15:35:54.692941Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.693701Z",
+     "completed_at": "2026-12-22T15:35:54.736317Z"
+    }
+   ],
+   "thread_id": "Thread-2 (worker)",
+   "execution_time": 0.04937863349914551,
+   "adapter_response": {
+    "_message": "SELECT 200",
+    "code": "SELECT",
+    "rows_affected": 200
+   },
+   "message": "SELECT 200",
+   "failures": null,
+   "unique_id": "model.corner_shop.int_paid_orders",
+   "compiled": true,
+   "compiled_code": "select o.order_id, o.customer_id, o.order_date, o.amount, coalesce(c.cost, 0) as cost from \"platform_small\".\"staging\".\"stg_orders\" o left join \"platform_small\".\"intermediate\".\"int_order_costs\" c using (order_id) where o.status = 'paid'",
+   "relation_name": "\"platform_small\".\"intermediate\".\"int_paid_orders\"",
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.745736Z",
+     "completed_at": "2026-12-22T15:35:54.775894Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.777524Z",
+     "completed_at": "2026-12-22T15:35:54.800172Z"
+    }
+   ],
+   "thread_id": "Thread-1 (worker)",
+   "execution_time": 0.060408830642700195,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.not_null_int_paid_orders_order_id.f6f0263bb5",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\n\n\nselect order_id\nfrom \"platform_small\".\"intermediate\".\"int_paid_orders\"\nwhere order_id is null\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.765410Z",
+     "completed_at": "2026-12-22T15:35:54.785573Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.786332Z",
+     "completed_at": "2026-12-22T15:35:54.814076Z"
+    }
+   ],
+   "thread_id": "Thread-4 (worker)",
+   "execution_time": 0.052642107009887695,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.unique_int_paid_orders_order_id.1071908308",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\nselect\n    order_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"intermediate\".\"int_paid_orders\"\nwhere order_id is not null\ngroup by order_id\nhaving count(*) > 1\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.835491Z",
+     "completed_at": "2026-12-22T15:35:54.843513Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.847628Z",
+     "completed_at": "2026-12-22T15:35:54.934090Z"
+    }
+   ],
+   "thread_id": "Thread-1 (worker)",
+   "execution_time": 0.1023259162902832,
+   "adapter_response": {
+    "_message": "SELECT 14",
+    "code": "SELECT",
+    "rows_affected": 14
+   },
+   "message": "SELECT 14",
+   "failures": null,
+   "unique_id": "model.corner_shop.daily_sales",
+   "compiled": true,
+   "compiled_code": "select s.sale_date, s.web, coalesce(t.till, 0) as till from (select order_date as sale_date, sum(amount) as web from \"platform_small\".\"intermediate\".\"int_paid_orders\" group by 1) s left join (select sale_date, sum(amount) as till from \"platform_small\".\"staging\".\"stg_till\" group by 1) t using (sale_date)",
+   "relation_name": "\"platform_small\".\"marts\".\"daily_sales\"",
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "no-op",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.955961Z",
+     "completed_at": "2026-12-22T15:35:54.955973Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.960415Z",
+     "completed_at": "2026-12-22T15:35:54.960433Z"
+    }
+   ],
+   "thread_id": "Thread-4 (worker)",
+   "execution_time": 0.012365102767944336,
+   "adapter_response": {},
+   "message": "NO-OP",
+   "failures": 0,
+   "unique_id": "exposure.corner_shop.sales_dashboard",
+   "compiled": null,
+   "compiled_code": null,
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.829930Z",
+     "completed_at": "2026-12-22T15:35:54.839634Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.844296Z",
+     "completed_at": "2026-12-22T15:35:54.943053Z"
+    }
+   ],
+   "thread_id": "Thread-2 (worker)",
+   "execution_time": 0.12538766860961914,
+   "adapter_response": {
+    "_message": "SELECT 40",
+    "code": "SELECT",
+    "rows_affected": 40
+   },
+   "message": "SELECT 40",
+   "failures": null,
+   "unique_id": "model.corner_shop.customer_value",
+   "compiled": true,
+   "compiled_code": "select c.customer_id, c.full_name, c.email, c.country, count(o.order_id) as orders, coalesce(sum(o.amount), 0) as revenue from \"platform_small\".\"staging\".\"stg_customers\" c left join \"platform_small\".\"intermediate\".\"int_paid_orders\" o using (customer_id) group by 1, 2, 3, 4",
+   "relation_name": "\"platform_small\".\"marts\".\"customer_value\"",
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.840340Z",
+     "completed_at": "2026-12-22T15:35:54.851962Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:54.854831Z",
+     "completed_at": "2026-12-22T15:35:54.959596Z"
+    }
+   ],
+   "thread_id": "Thread-3 (worker)",
+   "execution_time": 0.144852876663208,
+   "adapter_response": {
+    "_message": "SELECT 14",
+    "code": "SELECT",
+    "rows_affected": 14
+   },
+   "message": "SELECT 14",
+   "failures": null,
+   "unique_id": "model.corner_shop.daily_margin",
+   "compiled": true,
+   "compiled_code": "select order_date as margin_date, sum(amount - cost) as margin from \"platform_small\".\"intermediate\".\"int_paid_orders\" group by 1",
+   "relation_name": "\"platform_small\".\"marts\".\"daily_margin\"",
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "no-op",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:55.012535Z",
+     "completed_at": "2026-12-22T15:35:55.012575Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:55.018713Z",
+     "completed_at": "2026-12-22T15:35:55.018728Z"
+    }
+   ],
+   "thread_id": "Thread-2 (worker)",
+   "execution_time": 0.014745473861694336,
+   "adapter_response": {},
+   "message": "NO-OP",
+   "failures": 0,
+   "unique_id": "exposure.corner_shop.file_mailing_list",
+   "compiled": null,
+   "compiled_code": null,
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "no-op",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:55.016598Z",
+     "completed_at": "2026-12-22T15:35:55.016606Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:55.017379Z",
+     "completed_at": "2026-12-22T15:35:55.017398Z"
+    }
+   ],
+   "thread_id": "Thread-3 (worker)",
+   "execution_time": 0.012557506561279297,
+   "adapter_response": {},
+   "message": "NO-OP",
+   "failures": 0,
+   "unique_id": "exposure.corner_shop.margin_report",
+   "compiled": null,
+   "compiled_code": null,
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.990075Z",
+     "completed_at": "2026-12-22T15:35:55.007262Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:55.013407Z",
+     "completed_at": "2026-12-22T15:35:55.072484Z"
+    }
+   ],
+   "thread_id": "Thread-4 (worker)",
+   "execution_time": 0.10605406761169434,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.unique_daily_sales_sale_date.d86b354e5d",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\nselect\n    sale_date as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"marts\".\"daily_sales\"\nwhere sale_date is not null\ngroup by sale_date\nhaving count(*) > 1\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:54.980043Z",
+     "completed_at": "2026-12-22T15:35:55.001839Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:55.008902Z",
+     "completed_at": "2026-12-22T15:35:55.077910Z"
+    }
+   ],
+   "thread_id": "Thread-1 (worker)",
+   "execution_time": 0.12875127792358398,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.not_null_daily_sales_sale_date.b84599fe62",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\n\n\nselect sale_date\nfrom \"platform_small\".\"marts\".\"daily_sales\"\nwhere sale_date is null\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:55.037355Z",
+     "completed_at": "2026-12-22T15:35:55.054417Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:55.065589Z",
+     "completed_at": "2026-12-22T15:35:55.109728Z"
+    }
+   ],
+   "thread_id": "Thread-2 (worker)",
+   "execution_time": 0.09609341621398926,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.not_null_customer_value_customer_id.1ee4d9770f",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\n\n\nselect customer_id\nfrom \"platform_small\".\"marts\".\"customer_value\"\nwhere customer_id is null\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:55.055437Z",
+     "completed_at": "2026-12-22T15:35:55.073922Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:55.079084Z",
+     "completed_at": "2026-12-22T15:35:55.129417Z"
+    }
+   ],
+   "thread_id": "Thread-3 (worker)",
+   "execution_time": 0.09944939613342285,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.not_null_daily_margin_margin_date.b34d4de66c",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\n\n\nselect margin_date\nfrom \"platform_small\".\"marts\".\"daily_margin\"\nwhere margin_date is null\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:55.097075Z",
+     "completed_at": "2026-12-22T15:35:55.110669Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:55.111397Z",
+     "completed_at": "2026-12-22T15:35:55.156538Z"
+    }
+   ],
+   "thread_id": "Thread-4 (worker)",
+   "execution_time": 0.06493639945983887,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.unique_customer_value_customer_id.b0904f19ee",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\nselect\n    customer_id as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"marts\".\"customer_value\"\nwhere customer_id is not null\ngroup by customer_id\nhaving count(*) > 1\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-22T15:35:55.114376Z",
+     "completed_at": "2026-12-22T15:35:55.126856Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-22T15:35:55.132189Z",
+     "completed_at": "2026-12-22T15:35:55.166835Z"
+    }
+   ],
+   "thread_id": "Thread-1 (worker)",
+   "execution_time": 0.06568050384521484,
+   "adapter_response": {
+    "_message": "SELECT 1",
+    "code": "SELECT",
+    "rows_affected": 1
+   },
+   "message": null,
+   "failures": 0,
+   "unique_id": "test.corner_shop.unique_daily_margin_margin_date.4baf7e8bf4",
+   "compiled": true,
+   "compiled_code": "\n    \n    \n\nselect\n    margin_date as unique_field,\n    count(*) as n_records\n\nfrom \"platform_small\".\"marts\".\"daily_margin\"\nwhere margin_date is not null\ngroup by margin_date\nhaving count(*) > 1\n\n\n",
+   "relation_name": null,
+   "batch_results": null,
+   "overload_results": null
   }
+ ],
+ "elapsed_time": 1.7260115146636963,
+ "args": {
+  "which": "build"
+ }
 }

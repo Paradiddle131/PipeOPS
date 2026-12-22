@@ -95,12 +95,16 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
 def _visible_spans(spans: list[dict[str, Any]], above: set[str], secret: set[str]) -> list[dict[str, Any]]:
     gone, out = set(), []
     for span in spans:  # Parents come first, so what is inside a hidden span is hidden too.
-        touches = {at for side in SIDES for at in span.get(side, [])}
-        if touches & secret or span.get("parent") in gone:
+        reads, writes, checks = (set(span.get(side, [])) for side in SIDES)
+        if span.get("parent") in gone or (writes or reads | checks) & secret:
             gone.add(span["id"])
             continue
-        if touches & above:
+        if (reads | writes | checks) & above:
             span = {k: v for k, v in span.items() if k in CONFIDENTIAL_SPAN_FIELDS} | {"restricted": True}
+            if left := sorted(reads - secret):
+                span["reads"] = left
+            else:
+                span.pop("reads", None)
             if span["kind"] == "test":  # A test is named after the column it checks.
                 span |= {"name": "test", "step": span["step"].rsplit("/", 1)[0] + "/test"}
         out.append(dict(span))
