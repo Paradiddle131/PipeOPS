@@ -1,6 +1,6 @@
 import { NAME, SLIM, type Box } from '../canvas/layout.ts';
 import * as look from '../canvas/look.ts';
-import { cut, isLive, line, onScreen, type Pen, type Scene } from '../canvas/paint.ts';
+import { ASIDE, cut, isLive, line, onScreen, type Pen, type Scene } from '../canvas/paint.ts';
 import type { Status, Tile } from '../graph/types.ts';
 import { fits, LEAST, PAD, triesOf, type Bar, type Frame, type Piece, type TimePicture } from './timeline.ts';
 import type { Run, State, Visit } from './types.ts';
@@ -251,7 +251,8 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
   const span = b.span!;
   const hue = hueOf(t);
   const pixel = 1 / camera.zoom;
-  const alpha = isLive(scene, t.index) ? 1 : 0.15;
+  const live = isLive(scene, t.index);
+  const alpha = live ? 1 : 0.15;
   const [top, left] = [box.y - SLIM / 2, x(b.start)];
   const right = Math.max(x(b.end), left + LEAST);
   const ran = span.start !== undefined;
@@ -319,11 +320,13 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
     pen.stroke(body);
     pen.globalAlpha = alpha;
   }
+  const words = live ? 1 : ASIDE;
+  pen.globalAlpha = words;
   pen.font = `600 ${NAME}px ${look.FONT}`;
   pen.textAlign = 'left';
   pen.textBaseline = 'middle';
   const text = cut(pen, t.label, b.name + 6);
-  const on = ran && inside && !b.waits;
+  const on = live && ran && inside && !b.waits;
   pen.fillStyle = on ? look.GROUND : ran ? look.mix(look.INK, hue, 0.25) : look.INK_2;
   if (inside || !ran) {
     // a long bar keeps its name on screen while time is stretched
@@ -340,10 +343,10 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
     const wide = pen.measureText(text).width;
     const from = b.before ? left - 8 - wide : right + 8;
     // ribbons pass behind a name
-    pen.globalAlpha = alpha * 0.72;
+    pen.globalAlpha = words * 0.72;
     pen.fillStyle = look.PANEL;
     pen.fillRect(from - 3, top + 4, wide + 6, SLIM - 8);
-    pen.globalAlpha = alpha;
+    pen.globalAlpha = words;
     pen.fillStyle = look.mix(look.INK, hue, 0.25);
     pen.fillText(text, from, box.y + 1.5);
   }

@@ -78,7 +78,60 @@ test('a double click follows a table, and Escape climbs out', async ({ page }) =
   await page.mouse.dblclick(x, y);
   await expect.poll(async () => (await look(page)).kind).toBe('follow');
   await page.keyboard.press('Escape');
+  await expect(page.locator('.card')).toBeHidden();
+  expect((await look(page)).kind).toBe('follow');
+  await page.keyboard.press('Escape');
   await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+});
+
+test('another table can be read while one is followed', async ({ page }) => {
+  await open(page);
+  const { x, y } = await spot(page);
+  await page.mouse.dblclick(x, y);
+  await expect.poll(async () => (await look(page)).kind).toBe('follow');
+  await settle(page);
+  const { count, selected } = await look(page);
+  const other = await page.evaluate(() => {
+    const { view, boxes, camera } = window.lineage!.scene;
+    const t = view.tiles.find((t) => !t.more && t.index !== view.centre)!;
+    return { x: boxes[t.index].x * camera.zoom + camera.x, y: boxes[t.index].y * camera.zoom + camera.y };
+  });
+  await page.mouse.click(other.x, other.y);
+  await expect.poll(async () => (await look(page)).selected).not.toBe(selected);
+  expect((await look(page)).count).toBe(count);
+  await page.getByRole('button', { name: 'Follow' }).click();
+  await expect(page.getByRole('button', { name: 'Follow' })).toBeHidden();
+  await page.goBack();
+  await expect.poll(async () => (await look(page)).count).toBe(count);
+});
+
+test('the map can be dragged by the name of a domain, but not off the screen', async ({ page }) => {
+  await open(page);
+  const { width, height, x, y } = (await page.getByRole('button', { name: 'Finance' }).boundingBox())!;
+  const before = await look(page);
+  const drag = async (far: number) => {
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2 + far, y + height / 2 + far / 3, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(120);
+  expect((await look(page)).x).toBeCloseTo(before.x + 120, 0);
+  expect((await look(page)).kind).toBe('lanes');
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 100);
+  await page.mouse.down();
+  await page.mouse.move(1400, 800, { steps: 3 });
+  await page.mouse.up();
+  await page.mouse.move(100, 100);
+  await page.mouse.down();
+  await page.mouse.move(1400, 800, { steps: 3 });
+  await page.mouse.up();
+  const left = await page.evaluate(() => {
+    const { boxes, camera, width } = window.lineage!.scene;
+    return width - Math.min(...boxes.map((b) => (b.x - b.width / 2) * camera.zoom + camera.x));
+  });
+  expect(left).toBeGreaterThan(60);
 });
 
 test('a "+20" tile opens in place, and folds again', async ({ page }) => {
@@ -265,6 +318,19 @@ test('search finds a table by part of its name and opens where it lives', async 
   await page.getByRole('textbox', { name: 'Find a table' }).fill('stg shipments');
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await look(page)).selected).toMatch(/^stg_supply__shipments/);
+});
+
+test('search remembers the words and gives the keyboard back', async ({ page }) => {
+  await open(page, '#graph=made-up-130');
+  const words = page.getByRole('textbox', { name: 'Find a table' });
+  await page.keyboard.press('/');
+  await words.fill('ledger');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Find a table' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(words).toHaveValue('ledger');
+  await page.keyboard.type('sales');
+  await expect(words).toHaveValue('sales');
 });
 
 test('an address opens the same view again', async ({ page }) => {

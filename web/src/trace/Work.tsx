@@ -153,11 +153,26 @@ const oddities = (trace: Trace, span: Span) =>
   (trace.changes.get(span.id) ?? []).map(unusual).filter((text) => text !== undefined);
 
 /** A step that writes no table, such as a check that waits for a file. */
-export function StepCard({ trace, id, onClose }: { trace: Trace; id: string; onClose: () => void }) {
+export function StepCard({
+  trace,
+  id,
+  runs,
+  onRun,
+  onClose,
+}: {
+  trace: Trace;
+  id: string;
+  runs: Run[];
+  onRun: (id: string) => void;
+  onClose: () => void;
+}) {
   const span = trace.byId.get(id);
   if (!span) return null;
   const reason = reasonOf(trace, span);
   const odd = oddities(trace, span);
+  const links = [span, ...span.children].flatMap((s) => s.after);
+  const others = runs.filter((r) => r.id !== trace.run.id && links.some((l) => l.trace === r.id));
+  const verb = span.kind === 'wait' && span.status === 'ok' ? 'Waited' : `${sentence(RAN[span.status])} in`;
   return (
     <>
       <div className="head">
@@ -169,13 +184,35 @@ export function StepCard({ trace, id, onClose }: { trace: Trace; id: string; onC
           <p className={span.status}>
             {span.start === undefined
               ? sentence(RAN[span.status])
-              : `${sentence(RAN[span.status])} in ${took(span.end! - span.start)}`}
+              : `${verb} ${took(span.end! - span.start)}`}
           </p>
         </div>
         <button className="close" onClick={onClose} aria-label="Close">
           <X size={20} />
         </button>
       </div>
+      {others.length > 0 && (
+        <div className="times">
+          {others.map((r) => (
+            <Hint
+              key={r.id}
+              side="top"
+              tip={
+                <>
+                  <b>{span.kind === 'wait' ? 'It waited for this run' : 'It came after this run'}</b>
+                  <span>{about(r)}</span>
+                  <small>Press to open it</small>
+                </>
+              }
+            >
+              <button onClick={() => onRun(r.id)}>
+                <ChartGantt size={16} />
+                {r.name}
+              </button>
+            </Hint>
+          ))}
+        </div>
+      )}
       {reason && <Reason text={reason} />}
       {odd.map((text) => (
         <p className="facts" key={text}>

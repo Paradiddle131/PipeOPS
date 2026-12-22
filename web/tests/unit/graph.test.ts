@@ -88,7 +88,7 @@ test('asking for more shows more, and at the end offers to fold again', () => {
 test('a filtered state comes to the front, and a table someone looked for is always there', () => {
   const all = example('made-up-700');
   const hidden = platformView(all, room(8)).tiles.find((t) => t.more?.keys.length)!.more!.keys[0];
-  expect(platformView(all, room(8, { pinned: hidden })).byKey.has(hidden)).toBe(true);
+  expect(platformView(all, room(8, { pinned: [hidden] })).byKey.has(hidden)).toBe(true);
   const late = platformView(all, room(8, { first: new Set(['stale']) }));
   const shown = late.tiles.filter((t) => t.status === 'stale').length;
   expect(shown).toBe(all.tiles.filter((t) => t.status === 'stale').length);
