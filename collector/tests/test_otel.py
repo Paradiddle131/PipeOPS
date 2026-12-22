@@ -172,3 +172,11 @@ def test_a_run_that_has_not_ended_still_holds_its_tasks(trace):
     spans = by_name(trace)
     assert (spans["shop"]["status"], spans["shop"]["end"]) == ("unknown", None)
     assert spans["load"]["above"] == spans["build"]["above"] == "shop"
+
+
+def test_a_task_stopped_while_it_waits_elsewhere_holds_that_wait(trace):
+    about = {"airflow.task_instance.map_index": 1, "airflow.task_instance.try_number": 1}
+    trace.span("trigger.arrival", 1, 90, "e" * 16, **RUN, **about, **{"airflow.task_id": "arrival"})
+    spans = by_name(trace)
+    assert (spans["deferred"]["above"], spans["arrival"]["above"]) == ("arrival", "shop")
+    assert (spans["arrival"]["key"], spans["arrival"]["status"]) == (f"{RUN_KEY}/arrival[1]#1", "unknown")

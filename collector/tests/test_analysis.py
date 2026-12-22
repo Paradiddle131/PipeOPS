@@ -160,6 +160,21 @@ def test_a_wait_that_goes_on_for_longer_than_ever_names_what_it_waits_for():
     )
 
 
+def test_a_run_may_have_waited_for_one_that_is_still_going():
+    def report(day, seconds):
+        wait = span(2, "wait for orders", 5, 21, kind="wait", step="report/wait")
+        wait["after"] = [{"trace": good(day)["summary"]["id"], "span": f"{4:016x}", "why": "data"}]
+        tell = span(3, "tell", 21, 21 + seconds, 2, step="report/tell")
+        return night(day, [wait, tell], 21 + seconds, name="report", begin=5)
+
+    usual = [run for day in range(3) for run in (good(day), report(day, 4))]
+    still = good(3)
+    still["spans"][0]["status"] = "running"
+    del still["spans"][0]["end"]
+    (change,) = last(*usual, still, report(3, 34))["changes"]
+    assert (change["what"], change["added_s"]) == ("slower", 30)
+
+
 def test_without_anything_to_go_on_it_says_it_is_a_guess():
     (cause,) = last(good(0), bad(1, "something odd"))["causes"]
     assert (cause["node"], cause["kind"], cause["sure"]) == ("silver.orders", "unknown", "guess")

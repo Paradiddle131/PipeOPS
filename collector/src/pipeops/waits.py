@@ -15,7 +15,7 @@ from typing import Any
 
 from .graph import parse_time
 
-ENOUGH = 4  # runs in which it really waited
+ENOUGH = 4  # different moments that ended a real wait. Runs that all went on at once tell as much as one.
 REALLY = 0.1  # Shorter than this share of its longest wait means that everything was there already.
 AT_THE_END = 0.25  # The other task ends in this last part of the wait,
 ALMOST_ALWAYS = 0.9  # in this share of the runs.
@@ -46,13 +46,13 @@ def learn(spans: dict[str, Span]) -> None:
     for step, runs in waits.items():
         longest = max(end - start for start, end, _ in runs)
         asked = set().union(*(tables[span["key"]] for *_, span in runs))
-        seen: dict[str, list[tuple[float, float]]] = defaultdict(list)
+        seen: dict[str, list[tuple[float, float, float]]] = defaultdict(list)
         real = [(start, end) for start, end, _ in runs if end - start > REALLY * longest]
-        for start, end in real if len(real) >= ENOUGH else []:
+        for start, end in real:
             during = tasks[bisect_right(ends, start) : bisect_right(ends, end)]
             last = {t["step"]: at for _, at, t in during if pipeline[t["key"]] != step.split("/")[0]}
             for name, at in last.items():
-                seen[name].append((at - start, end - at))
+                seen[name].append((start, at, end))
         fits = {name: _distance(v) for name, v in seen.items() if _releases(v, len(real))}
         same_table = {t["step"] for *_, t in tasks if t["step"] in fits and tables[t["key"]] & asked}
         if fits:
@@ -63,10 +63,11 @@ def learn(spans: dict[str, Span]) -> None:
                     span["after"].append({"key": could[done - 1][1], "why": "data", "derived": True})
 
 
-def _releases(seen: list[tuple[float, float]], runs: int) -> bool:
-    before, after = [b for b, _ in seen], [a for _, a in seen]
-    near = median(a / (b + a) for b, a in seen) <= AT_THE_END
-    return near and len(seen) >= ALMOST_ALWAYS * runs and _spread(after) <= _spread(before) / 2
+def _releases(seen: list[tuple[float, float, float]], runs: int) -> bool:
+    before, after = [at - start for start, at, _ in seen], [end - at for _, at, end in seen]
+    often = len({at for _, at, _ in seen}) >= ENOUGH and len(seen) >= ALMOST_ALWAYS * runs
+    near = median((end - at) / (end - start) for start, at, end in seen) <= AT_THE_END
+    return often and near and _spread(after) <= _spread(before) / 2
 
 
 def _spread(values: list[float]) -> float:
@@ -75,5 +76,5 @@ def _spread(values: list[float]) -> float:
     return sorted(abs(v - middle) for v in values)[int(len(values) * 0.7)]
 
 
-def _distance(seen: list[tuple[float, float]]) -> float:
-    return sum(log(max(1e-3, after / (before + after))) for before, after in seen)
+def _distance(seen: list[tuple[float, float, float]]) -> float:
+    return sum(log(max(1e-3, (end - at) / (end - start))) for start, at, end in seen)
