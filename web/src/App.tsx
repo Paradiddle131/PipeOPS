@@ -1,4 +1,4 @@
-import { ArrowLeft, ChartGantt, ChevronsUpDown, Maximize, Search } from 'lucide-react';
+import { ArrowLeft, ChartGantt, ChevronsUpDown, Maximize, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePlace, type As } from './address.ts';
 import type { Painter } from './canvas/Painter.ts';
@@ -50,6 +50,9 @@ import { isPast, pastId, readPast, versions } from './trace/past.ts';
 import type { Cause, LateFile } from './trace/types.ts';
 import { Holds, holdsOf } from './trace/Holds.tsx';
 import { Runs, type Left } from './trace/Runs.tsx';
+import { isLost, tells, veil } from './views/veil.ts';
+import { nameFor } from './views/name.ts';
+import { Views } from './panels/Views.tsx';
 import { Strip } from './trace/Strip.tsx';
 import { timeline, walkAlong } from './trace/timeline.ts';
 import { StepCard } from './trace/Work.tsx';
@@ -109,12 +112,12 @@ async function readJson<T>(path: string): Promise<T> {
 }
 
 export function App() {
-  const { place, go, back } = usePlace();
+  const { place: written, go, back, cover } = usePlace();
   const [sources, setSources] = useState<Source[]>([]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const asks = place.only.join('\n');
-  const rules = useMemo(() => place.only.flatMap((r) => fromText(r) ?? []), [asks]);
+  const asks = written.only.join('\n');
+  const rules = useMemo(() => written.only.flatMap((r) => fromText(r) ?? []), [asks]);
   const asking = new Set(rules.filter((r) => isState(r)).map((r) => r.value));
   /** Keeps the rules of the other kind: a state dims the rest of the map, all others take it away. */
   const setFilter = (states: Set<Status>) =>
@@ -137,7 +140,7 @@ export function App() {
     return () => removeEventListener('resize', measure);
   }, []);
 
-  const wanted = place.graph || sources[0]?.id;
+  const wanted = written.graph || sources[0]?.id;
   useEffect(() => {
     if (!wanted) return;
     let current = true;
@@ -149,17 +152,26 @@ export function App() {
     return () => void (current = false);
   }, [wanted]);
 
-  const { domain, table, before, after } = place;
   const known = sources.length > 0;
   const source = sources.find((s) => s.id === wanted);
-  const wantedRun = place.column || place.value ? null : place.run;
-  const single = useRuns(source?.runs && wanted, wantedRun);
+  const single = useRuns(source?.runs && wanted, written.column || written.value ? null : written.run);
   const { runs, late, ready } = single;
   // the runs know what will come late, and a map that opens before them would change under someone's eyes
   const all = useMemo(
     () => (loaded && loaded.id === wanted && known && ready ? readGraph(loaded.file, late, runs) : undefined),
     [loaded, wanted, known, ready, late, runs],
   );
+  const veiled = useMemo(() => all && veil(all), [all]);
+  /** Where someone is, with codes turned back into the tables they stand for. */
+  const place = useMemo(() => veiled?.find(written) ?? written, [veiled, written]);
+  useEffect(() => {
+    if (!veiled) return;
+    cover.current = veiled.hide;
+    // an address that still has the name of a secret table loses it
+    go({});
+  }, [veiled]);
+  const { domain, table, before, after } = place;
+  const wantedRun = place.column || place.value ? null : place.run;
   const { asked, columns, number } = useColumns(source, place.column, place.value);
   const followed = number ? keyOf(number.asked.table, number.asked.column) : columns && place.column;
   /** The column on show, once what it is made of is known. */
@@ -494,6 +506,17 @@ export function App() {
       </button>
     </Hint>
   );
+  const views = veiled && !place.runs && (
+    <Views
+      key={`${wanted} for ${loaded!.file.audience}`}
+      shelf={`${wanted} for ${loaded!.file.audience}`}
+      name={nameFor(place, all!, run?.name) || (source?.name ?? '')}
+      place={veiled.hide({ ...place, graph: wanted! })}
+      tells={tells(place, all!)}
+      fits={(kept) => !isLost(veiled.find(kept), all!)}
+      onOpen={(kept) => go(kept, true)}
+    />
+  );
   if (problem) return <p className="notice">{problem}</p>;
   return (
     <main>
@@ -586,6 +609,17 @@ export function App() {
           onRun={(id) => go({ runs: false, run: id, as: 'time' }, true)}
         />
       )}
+      {all && isLost(place, all) && (
+        <p className="lost" role="status">
+          This link points at something that is not on this map
+          <button
+            aria-label="Close this message"
+            onClick={() => go({ table: null, follow: null, column: null, value: null })}
+          >
+            <X size={18} />
+          </button>
+        </p>
+      )}
       <div className={under ? 'top two' : 'top'}>
         {(follow || inDomain || place.runs || column) && (
           <Hint tip="Back to where you came from (Esc)">
@@ -631,6 +665,7 @@ export function App() {
             onSort={(next) => go({ sort: next })}
           />
         )}
+        {wide && views}
         {wide && fit}
         <Hint tip="Find a table by name, domain, layer or state (/)">
           <button
@@ -805,6 +840,7 @@ export function App() {
               </button>
             </Hint>
           )}
+          {!wide && views}
           {!wide && fit}
         </div>
       )}

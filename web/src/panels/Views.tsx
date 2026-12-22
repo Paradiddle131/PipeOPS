@@ -1,0 +1,141 @@
+import { Popover } from '@base-ui/react/popover';
+import { Bookmark, Check, Link, Lock, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import type { Place } from '../address.ts';
+import { useKept } from './Grip.tsx';
+import { Hint } from './Hint.tsx';
+
+interface Kept {
+  name: string;
+  place: Place;
+  picture: string;
+}
+interface Props {
+  /** One list per platform and per clearance, on this device only. */
+  shelf: string;
+  /** What is on show, in a few words. */
+  name: string;
+  /** Its address, without the names of secret tables. */
+  place: Place;
+  /** Words in the address that only secret tables have. */
+  tells: string[];
+  /** Whether this map still has what a view is about. */
+  fits: (place: Place) => boolean;
+  onOpen: (place: Place) => void;
+}
+const SHOWN = 6;
+const SMALL = { width: 192, height: 108 };
+
+/** The map as it is now, small. */
+function picture(): string {
+  const map = document.querySelector<HTMLCanvasElement>('.stage canvas');
+  if (!map) return '';
+  const small = Object.assign(document.createElement('canvas'), SMALL);
+  const scale = Math.max(SMALL.width / map.width, SMALL.height / map.height);
+  const [width, height] = [map.width * scale, map.height * scale];
+  const pen = small.getContext('2d')!;
+  pen.imageSmoothingQuality = 'high';
+  pen.drawImage(map, (SMALL.width - width) / 2, (SMALL.height - height) / 2, width, height);
+  return small.toDataURL('image/webp', 0.8);
+}
+
+/** Keeps what is on show to come back to, and copies a link to it. */
+export function Views({ shelf, name, place, tells, fits, onOpen }: Props) {
+  const [kept, setKept] = useKept<Kept[]>(`views of ${shelf}`, []);
+  const [words, setWords] = useState('');
+  const [all, setAll] = useState(false);
+  const [copied, setCopied] = useState<'no' | 'yes' | 'by hand'>('no');
+  const link = useRef<HTMLInputElement>(null);
+  const here = kept.filter((k) => fits(k.place));
+  const shown = all ? here : here.slice(0, SHOWN);
+
+  const save = () => {
+    const next = { name: words.trim() || name, place, picture: picture() };
+    setKept([next, ...kept.filter((k) => k.name !== next.name)]);
+    setWords('');
+  };
+  const copy = () =>
+    navigator.clipboard.writeText(location.href).then(
+      () => setCopied('yes'),
+      () => {
+        // a page inside another one may not write to the clipboard
+        setCopied('by hand');
+        requestAnimationFrame(() => link.current?.select());
+      },
+    );
+  return (
+    <Popover.Root onOpenChange={() => setCopied('no')}>
+      <Hint tip="Keep or share this view">
+        <Popover.Trigger className="pill square" aria-label="Keep or share this view">
+          <Bookmark size={19} />
+        </Popover.Trigger>
+      </Hint>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={8} className="over">
+          <Popover.Popup className="arrange views">
+            <Popover.Title className="unseen">Keep or share this view</Popover.Title>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                save();
+              }}
+            >
+              <input
+                aria-label="Name of this view"
+                placeholder={name}
+                value={words}
+                onChange={(e) => setWords(e.target.value)}
+              />
+              <Hint tip="Keep it on this device">
+                <button className="chip" type="submit">
+                  <Bookmark size={16} />
+                  Keep
+                </button>
+              </Hint>
+              <Hint tip="Copy a link that opens this view. Secret tables are codes in it">
+                <button className="chip" type="button" onClick={copy}>
+                  {copied === 'yes' ? <Check size={16} /> : <Link size={16} />}
+                  {copied === 'yes' ? 'Copied' : 'Link'}
+                </button>
+              </Hint>
+            </form>
+            {copied === 'by hand' && (
+              <input ref={link} readOnly aria-label="Link to this view" value={location.href} />
+            )}
+            {tells.length > 0 && (
+              <small className="state">
+                <Lock size={14} />
+                <span>The link says “{tells.join('”, “')}”, which only secret tables have</span>
+              </small>
+            )}
+            {shown.length > 0 && (
+              <ul>
+                {shown.map((k) => (
+                  <li key={k.name}>
+                    <Popover.Close className="kept" onClick={() => onOpen(k.place)}>
+                      <img src={k.picture} alt="" />
+                      <span>{k.name}</span>
+                    </Popover.Close>
+                    <Hint tip="Forget this view">
+                      <button
+                        aria-label={`Forget ${k.name}`}
+                        onClick={() => setKept(kept.filter((other) => other !== k))}
+                      >
+                        <X size={16} />
+                      </button>
+                    </Hint>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {here.length > shown.length && (
+              <button className="chip" onClick={() => setAll(true)}>
+                +{here.length - shown.length} more
+              </button>
+            )}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}

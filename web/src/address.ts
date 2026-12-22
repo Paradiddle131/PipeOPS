@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** What is on screen, kept in the address, so any view can be shared and the browser's back button works. */
 export type As = 'map' | 'time' | 'both';
@@ -73,6 +73,8 @@ const depth = () => (history.state as { depth?: number } | null)?.depth ?? 0;
 
 export function usePlace() {
   const [place, setPlace] = useState(read);
+  /** What has to happen to a place before it is written down. */
+  const cover = useRef((place: Place) => place);
   useEffect(() => {
     const sync = () => setPlace(read());
     addEventListener('popstate', sync);
@@ -81,8 +83,8 @@ export function usePlace() {
   /** `deeper` adds a step to go back to. Without it the current step is replaced. */
   const go = useCallback((change: Partial<Place>, deeper = false) => {
     const next = { ...read(), ...change };
-    if (deeper) history.pushState({ depth: depth() + 1 }, '', write(next));
-    else history.replaceState({ depth: depth() }, '', write(next));
+    if (deeper) history.pushState({ depth: depth() + 1 }, '', write(cover.current(next)));
+    else history.replaceState({ depth: depth() }, '', write(cover.current(next)));
     setPlace(next);
   }, []);
   const back = useCallback(() => {
@@ -94,5 +96,5 @@ export function usePlace() {
     else if (now.run) go({ run: null });
     else go(now.follow ? { follow: null } : { domain: null, table: null });
   }, [go]);
-  return { place, go, back };
+  return { place, go, back, cover };
 }

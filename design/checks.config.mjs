@@ -70,6 +70,8 @@ export default {
     arrange: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Group and sort' }).click() },
     'by-owner': { path: '#graph=made-up-700&by=owner&sort=slow' },
     'by-layer': { path: '#graph=made-up-700&by=none&sort=large' },
+    'keep-view': { path: '#graph=made-up-700&only=owner:Sales+team', act: async (page) => { await page.getByRole('button', { name: 'Keep or share this view' }).click(); await page.getByRole('button', { name: 'Keep', exact: true }).click() } },
+    'lost-link': { path: '#graph=corner-shop&table=~gone' },
     narrowed: { path: '#graph=made-up-700&only=owner:Sales+team&only=-stage:raw' },
     runs: { path: '#graph=made-up-700&runs=1' },
     'runs-open': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.unfold').nth(1).click() },
