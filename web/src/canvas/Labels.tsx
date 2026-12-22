@@ -16,6 +16,8 @@ interface Props {
   top: number;
   /** How much of the bottom a card covers. */
   low: number;
+  /** What covers the map from below. */
+  end: number;
   onDomain: (domain: string) => void;
   onStage: (column: number) => void;
   /** Without a width the stage is as wide as it is by itself. */
@@ -24,7 +26,7 @@ interface Props {
 const LANE = { x: 8, width: 116, small: 32 };
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
-export function Labels({ all, view, picture, painter, top, low, onDomain, onStage, onWidth }: Props) {
+export function Labels({ all, view, picture, painter, top, low, end, onDomain, onStage, onWidth }: Props) {
   const lanes = useRef<HTMLDivElement>(null);
   const stages = useRef<HTMLDivElement>(null);
   const edges = useRef<HTMLDivElement>(null);
@@ -73,7 +75,9 @@ export function Labels({ all, view, picture, painter, top, low, onDomain, onStag
           const free = !small || !plates[i].some((t) => scene.lit?.has(t) && hides(t));
           // names of stages stay just above here, and an icon does not go under them
           const least = small ? top + 8 + high / 2 : top;
-          place(el, LANE.x, middle - high / 2, free && middle > least && middle < height - 30);
+          // a narrow screen has the strip of a run below them from edge to edge
+          const most = height - (width < 1100 ? end + high / 2 : 30);
+          place(el, LANE.x, middle - high / 2, free && middle > least && middle < most);
         }
       });
       picture.regions.forEach((r, i) => {
@@ -92,7 +96,7 @@ export function Labels({ all, view, picture, painter, top, low, onDomain, onStag
         place(edges.current?.children[i], right - 12, high + 1, seen && right < width);
       });
     });
-  }, [painter, picture, top, low]);
+  }, [painter, picture, top, low, end]);
 
   const inside = useMemo(() => {
     const domains = new Set(view.tiles.filter((t) => !t.guest).map((t) => t.domain));

@@ -309,12 +309,12 @@ export class Painter {
   frame(tiles: Iterable<number>, inset: Inset, main?: number, camera = this.camera) {
     const { picture, width, height } = this.scene!;
     const area = extent([...tiles].map((i) => picture.boxes[i]));
-    const margin = 30;
-    const free = {
-      width: width - inset.left - inset.right - 2 * margin,
-      height: height - inset.top - inset.bottom - 2 * margin,
-    };
     const least = Math.min(camera.zoom, READABLE / NAME);
+    const [wide, high] = [width - inset.left - inset.right, height - inset.top - inset.bottom];
+    const margin = 30;
+    // a long path needs all the room there is
+    const side = area.width * least > wide - 2 * margin ? 4 : margin;
+    const free = { width: wide - 2 * side, height: high - 2 * margin };
     const zoom = Math.max(least, Math.min(camera.zoom, free.width / area.width, free.height / area.height));
     if (main !== undefined) {
       // when not all of it fits, then the main one, and after it as much as there is room for
@@ -328,14 +328,14 @@ export class Painter {
       [area.y, area.height] = from(area.y, area.height, centre.y, centre.height, free.height);
     }
     const middle = { x: (width / 2 - camera.x) / camera.zoom, y: (height / 2 - camera.y) / camera.zoom };
-    const slide = (start: number, size: number, low: number, room: number) =>
+    const slide = (start: number, size: number, low: number, room: number, margin: number) =>
       start > low - margin && start + size < low + room + margin
         ? 0
         : Math.min(Math.max(start, low), low + room - size) - start;
     let x = width / 2 - middle.x * zoom;
     let y = height / 2 - middle.y * zoom;
-    x += slide(area.x * zoom + x, area.width * zoom, inset.left + margin, free.width);
-    y += slide(area.y * zoom + y, area.height * zoom, inset.top + margin, free.height);
+    x += slide(area.x * zoom + x, area.width * zoom, inset.left + side, free.width, side);
+    y += slide(area.y * zoom + y, area.height * zoom, inset.top + margin, free.height, margin);
     this.fly({ x, y, zoom });
   }
 
