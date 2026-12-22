@@ -183,7 +183,7 @@ export class Painter {
     const stretch = Math.max(1, transform.k);
     const { left, right, top, bottom } = this.room;
     const within = (n: number, low: number, high: number) => Math.max(Math.min(low, high), Math.min(high, n));
-    const long = time.x(time.trace.run.end, stretch) * time.zoom;
+    const long = time.x(time.to, stretch) * time.zoom;
     scene.camera = {
       x: within(transform.x, width - right - long, left),
       y: within(zooms ? camera.y : transform.y, height - bottom - time.height * time.zoom, top),
