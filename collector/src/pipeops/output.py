@@ -9,7 +9,8 @@ from typing import Any
 
 import jsonschema
 
-from .graph import Graph
+from .graph import SENSITIVITY, Graph
+from .values import personal_columns
 
 SCHEMA_VERSION = "1"
 INTERNAL_FIELDS = ("run", "last_success", "address", "source_name")
@@ -68,6 +69,42 @@ def write_traces(
     for trace in traces:
         path = folder / "traces" / f"{trace['summary']['id']}.json"
         path.write_text(dump({**head, **trace}, "traces"))
+
+
+def write_value(folder: Path, found: dict[str, Any], platform: str, now: datetime, audience: str) -> Path:
+    """One followed value in its own file, and in the list of them, newest first."""
+    head = _head(platform, now, audience)
+    path = folder / "values" / f"{found['id']}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(dump({**head, **found}, "values"))
+    listed = {"id": found["id"], "at": head["generated_at"], **found["asked"]}
+    (folder / "values.json").write_text(dump({**head, "values": [listed, *_values(folder)]}, "values"))
+    return path
+
+
+def _values(folder: Path) -> list[dict[str, Any]]:
+    path = folder / "values.json"
+    return json.loads(path.read_text())["values"] if path.exists() else []
+
+
+def keep_values(folder: Path, graph: Graph, platform: str, now: datetime, audience: str) -> None:
+    """Keep the values followed earlier, except those that show what today's audience may not see."""
+    kept, personal = [], personal_columns(graph)
+    for listed in _values(folder):
+        path = folder / "values" / f"{listed['id']}.json"
+        doc = json.loads(path.read_text())
+        tables = [graph.nodes.get(step["table"]) for step in doc["steps"]]
+        shown = {(s["table"], s["column"]) for s in doc["steps"] if not s.get("personal")}
+        shown |= {(s["table"], name) for s in doc["steps"] for cell in s["cells"] for name in cell["row"]}
+        same = SENSITIVITY[doc["audience"]] <= SENSITIVITY[audience]
+        if same and not shown & personal and all(node and not node.get("restricted") for node in tables):
+            kept.append(listed)
+        else:
+            path.unlink()
+    if kept or (folder / "values.json").exists():
+        (folder / "values.json").write_text(
+            dump({**_head(platform, now, audience), "values": kept}, "values")
+        )
 
 
 def schema(name: str = "graph") -> dict[str, Any]:

@@ -1,9 +1,10 @@
 # Working on PipeOPS
 
-PipeOPS shows an entire data platform on one canvas. It reads metadata and runs nothing.
+PipeOPS shows an entire data platform on one canvas. It reads metadata and runs nothing. Only
+`pipeops value` reads data, for one value.
 
 - `graph.json` and `traces.json` are the contract between the collector and the canvas. Change their
-  schemas in `collector/src/pipeops/` in the same pull request as the code that needs it.
+  schemas in `collector/src/pipeops/` with the code that needs it.
 - A new source of metadata is a new reader in `collector/`. It must not change the canvas.
 - Every new idea has to fit a card type, an overlay, a filter, a panel section or an outgoing link.
   If it fits none, leave it out.

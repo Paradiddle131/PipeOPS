@@ -35,35 +35,61 @@ class Project:
         catalog = json.loads(path.read_text()) if (path := target / "catalog.json").exists() else {}
         described = {**catalog.get("nodes", {}), **catalog.get("sources", {})}
         self.dialect: str = manifest["metadata"].get("adapter_type") or ""
-        self.ran = {node: sql for doc in dbt.in_order(runs) for node, sql in _compiled(doc)}
+        self.ran = _compiled(dbt.in_order(runs))
         self.items: dict[str, dict[str, Any]] = {}
         self.columns: dict[str, list[str]] = {}
+        self.types: dict[str, dict[str, str]] = {}
+        self.built: dict[str, list[str]] = {}  # The columns its SQL gives, once `follow` has read it.
         self.ephemeral: dict[str, str] = {}
+        self.unique = _unique(manifest["nodes"].values())
         tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in dbt.TABLES}
         for item in _parents_first({**manifest["sources"], **tables}):
             at = dbt.address(item)
-            names = described.get(item["unique_id"], {}).get("columns", {})
+            found = described.get(item["unique_id"], {}).get("columns", {})
             if at not in self.items or item["resource_type"] != "source":
                 self.items[at] = item
-            if names:
-                self.columns[at] = [n.lower() for n in names]
+            if found:
+                self.columns[at] = [n.lower() for n in found]
+                self.types[at] = {n.lower(): c["type"] for n, c in found.items() if c.get("type")}
             if (item.get("config") or {}).get("materialized") == "ephemeral":
                 self.ephemeral[item["name"]] = at
 
-    def sql(self, at: str) -> str | None:
+    def versions(self, at: str) -> list[str]:
+        """Its SQL, the last to run first. An incremental table can hold rows of more than one."""
         item = self.items.get(at, {})
-        sql = self.ran.get(item.get("unique_id")) or item.get("compiled_code") or ""
-        sql = sql.strip().rstrip(";")
-        stamp = (item.get("config") or {}).get("updated_at")
-        if sql and item["resource_type"] == "snapshot" and stamp:
-            return SNAPSHOT.format(sql=sql, stamp=stamp)
-        return sql or None
+        config = item.get("config") or {}
+        found = self.ran.get(item.get("unique_id")) or [item.get("compiled_code") or ""]
+        if config.get("materialized") != "incremental":
+            found = found[:1]
+        found = [sql for text in found if (sql := text.strip().rstrip(";"))]
+        if item.get("resource_type") == "snapshot" and (stamp := config.get("updated_at")):
+            return [SNAPSHOT.format(sql=sql, stamp=stamp) for sql in found]
+        return found
 
 
-def _compiled(doc: dict[str, Any]) -> Iterator[tuple[str, str]]:
-    for result in doc["results"]:
-        if result["status"] == "success" and result.get("compiled_code"):
-            yield result["unique_id"], result["compiled_code"]
+def _compiled(runs: list[dict[str, Any]]) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
+    for doc in reversed(runs):
+        for result in doc["results"]:
+            if result["status"] == "success" and (sql := result.get("compiled_code")):
+                known = found.setdefault(result["unique_id"], [])
+                if sql not in known:
+                    known.append(sql)
+    return found
+
+
+def _unique(nodes: Iterable[dict[str, Any]]) -> dict[str, list[str]]:
+    """The fewest columns that a test says are unique, by the dbt id of the table."""
+    found: dict[str, list[str]] = {}
+    for node in nodes:
+        test = node.get("test_metadata") or {}
+        if node["resource_type"] == "test" and "unique" in test.get("name", ""):
+            told = test.get("kwargs") or {}
+            names = told.get("combination_of_columns") or told.get("columns") or [told.get("column_name")]
+            table = dbt.tested(node)
+            if all(names) and (table not in found or len(names) < len(found[table])):
+                found[table] = names
+    return found
 
 
 def _parents_first(items: dict[str, dict[str, Any]]) -> Iterator[dict[str, Any]]:
@@ -90,7 +116,7 @@ def follow(graph: Graph, project: Project) -> dict[str, str]:
         if node is None or item["resource_type"] in ("source", "seed"):
             continue
         try:
-            query = Query(project.sql(at), project, at)
+            query = Query(next(iter(project.versions(at)), None), project, at)
             links = {(*o, at, ROWS, how) for o, how in query.rows().items()}
             for i, name in enumerate(query.names):
                 if not name.startswith("_"):  # What a loader adds.
@@ -100,6 +126,7 @@ def follow(graph: Graph, project: Project) -> dict[str, str]:
             failed[at] = " ".join(re.sub(r"\x1b\[\d*m", "", str(error)).split())
             continue
         found[at] = links
+        project.built[at] = query.names
         project.columns.setdefault(at, query.names)  # The catalog may be older than the project.
         told = {c["name"]: c for c in node["columns"]}
         for i, name in enumerate(query.names):
@@ -255,8 +282,13 @@ class Query:
 
     def origins(self, scope: Scope, column: exp.Column) -> Uses:
         source, at = None, scope
-        if not column.table and len(scope.selected_sources) == 1:
-            [(_, source)] = scope.selected_sources.values()
+        if not column.table:
+            # ORDER BY may use the name of an output column.
+            named = [s.alias_or_name.lower() for s in scope.expression.selects]
+            if column.name.lower() in named and column.find_ancestor(exp.Order, exp.Select).key == "order":
+                return self.value(named.index(column.name.lower()), scope)
+            if len(scope.selected_sources) == 1:
+                [(_, source)] = scope.selected_sources.values()
         while source is None and at is not None:  # A subquery may name a table of the query around it.
             source, at = at.sources.get(column.table), at.parent
         name = column.name.lower()

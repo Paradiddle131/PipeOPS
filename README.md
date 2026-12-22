@@ -3,7 +3,7 @@
 One map of an entire data platform: source systems, raw tables, dbt models, dashboards and files
 sent to others.
 
-PipeOPS runs nothing. It joins what your tools already report into one graph, which the [canvas](web/README.md)
+It joins what your tools already report into one graph, which the [canvas](web/README.md)
 draws.
 
 ## Try the collector
@@ -21,7 +21,15 @@ Beside it, `graph/columns.json` says what each column is made of, `graph/traces.
 `graph/traces/` holds their steps.
 
 For your own project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
-`catalog.json`, `sources.json` and `run_results.json` add column types, freshness and results.
+
+## Follow one number
+
+```sh
+pipeops value ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
+```
+
+With the options of `collect`, this goes back to the source rows of one number, the loads that brought them
+and, with `--repo`, the commits behind it. Only this command reads data, and never writes personal values.
 
 ## What it reads
 
@@ -34,7 +42,7 @@ For your own project, point `--dbt` at its `target` folder. Only `manifest.json`
 | Kubernetes (`--pods`) | what a pod waited for and why it died: `kubectl get pods,events -w -o json` |
 | `pipeops.yml` | what no tool reports, such as where a file goes after delivery |
 
-Tables are matched on their address, `database.schema.table`. `seen_by` records who reported each one.
+Tables are matched on their address, `database.schema.table`.
 
 ## pipeops.yml
 
