@@ -1,0 +1,99 @@
+export type State = 'ok' | 'failed' | 'blocked' | 'skipped' | 'queued' | 'running' | 'unknown';
+
+/** What the canvas reads of traces.json and traces/<id>.json, as they arrive. */
+export interface SummaryFile {
+  id: string;
+  name: string;
+  status: State;
+  status_reason?: string;
+  queued_at?: string;
+  start?: string;
+  end?: string;
+  trigger?: { kind: string; trace?: string };
+  spans: number;
+  failed: number;
+  tables: { node: string; span: string; status: State; start?: string; end?: string; rows?: number }[];
+}
+export interface ListFile {
+  generated_at: string;
+  traces: SummaryFile[];
+}
+export interface LinkFile {
+  trace?: string;
+  span?: string;
+  why: 'data' | 'order' | 'trigger' | 'retry';
+  node?: string;
+}
+export interface SpanFile {
+  id: string;
+  parent?: string;
+  name: string;
+  kind: string;
+  status: State;
+  status_reason?: string;
+  queued_at?: string;
+  start?: string;
+  end?: string;
+  writes?: string[];
+  checks?: string[];
+  rows?: number;
+  after?: LinkFile[];
+  log?: { url?: string; tail?: string[] };
+}
+export interface TraceFile {
+  generated_at: string;
+  summary: SummaryFile;
+  spans: SpanFile[];
+}
+
+/** Times are milliseconds. Something still running ends when the file was made. */
+export interface Period {
+  /** Missing when it never started. */
+  start?: number;
+  end?: number;
+}
+/** What one run did to one table. */
+export interface Visit extends Period {
+  node: string;
+  span: string;
+  status: State;
+  rows?: number;
+}
+/** One run of a pipeline. */
+export interface Run {
+  id: string;
+  name: string;
+  status: State;
+  reason?: string;
+  trigger?: string;
+  start: number;
+  end: number;
+  spans: number;
+  visits: Map<string, Visit>;
+}
+/** One piece of work in a run. */
+export interface Span extends Period {
+  id: string;
+  name: string;
+  kind: string;
+  status: State;
+  reason?: string;
+  /** It waited from here until it started. */
+  queued?: number;
+  parent?: Span;
+  children: Span[];
+  writes: string[];
+  checks: string[];
+  rows?: number;
+  after: LinkFile[];
+  log?: SpanFile['log'];
+}
+export interface Trace {
+  run: Run;
+  root: Span;
+  byId: Map<string, Span>;
+  /** Tests by the table they check. */
+  tests: Map<string, Span[]>;
+  /** Spans that decided how long the run took: speed up any other and it ends at the same time. */
+  slow: Set<string>;
+}
