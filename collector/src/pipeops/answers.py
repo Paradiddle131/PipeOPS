@@ -194,16 +194,20 @@ def _excuse(graph: Graph, late: Late, now: float) -> str:
     if not late.why:
         return "Everything runs slower than usual"
     what, step = late.why
-    name, was, usual = shown(step).span["name"], _spell(late.was), _spell(late.normally)
+    step, was = shown(step), _spell(late.was)
+    name = step.span["name"]
+    if step.parent and step.span["kind"] in ("task", "command"):  # Every pipeline has a "dbt_build".
+        name += f" of {root(step).span['name']}"
+    usually = f", usually {_spell(late.normally)}" if late.normally >= 1 else ""
     if what == "not started":
         return f"{name} should have started {_spell(now - late.normally)} ago"
     if what == "began":
         return f"{name} started {_spell(late.was - late.normally)} late"
     if what == "waited":
-        return f"{name} waited {was} to start, usually {usual}"
+        return f"{name} waited {was} to start{usually}"
     if step.end is None or step.end > now:
-        return f"{name} has been running for {_spell(now - step.start)}, usually {usual}"
-    return f"{name} took {was}, usually {usual}"
+        return f"{name} has been running for {_spell(now - step.start)}{usually}"
+    return f"{name} took {was}{usually}"
 
 
 def _spell(seconds: float) -> str:
