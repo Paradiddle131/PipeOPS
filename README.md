@@ -3,8 +3,8 @@
 One map of an entire data platform: source systems, raw tables, dbt models, dashboards and the files
 you send to others.
 
-PipeOPS runs nothing. Airflow, dbt and your BI tool keep their jobs. It reads what they already
-report and joins it into one lineage graph. The [canvas](web/README.md) draws it.
+PipeOPS runs nothing. It reads what Airflow, dbt and your BI tool already report and joins it into one
+graph. The [canvas](web/README.md) draws it.
 
 ## Try the collector
 
