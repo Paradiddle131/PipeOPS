@@ -68,8 +68,8 @@ Without a label, a table takes the strictest level it is built from.
 `--audience internal` writes a graph for people without clearance:
 
 - Confidential tables keep their name, owner and state, not their contents.
-- Secret tables disappear, and so do their names in other text. A path through them stays, marked
+- Secret tables disappear, also from other text. A path through them stays, marked
   `restricted`.
 
-Without it, the files hold everything, also who read what. Never publish that. `pipeops log`
-shows which files were made for whom.
+Without it, the files hold everything, also who read what: never publish that. `pipeops log`
+shows what was made for whom.
