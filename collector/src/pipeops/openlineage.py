@@ -27,6 +27,7 @@ class Job:
     outputs: set[str] = field(default_factory=set)
     rows: int | None = None
     facets: dict[str, Any] = field(default_factory=dict)  # of the job and the run together
+    source: str = "openlineage"
 
 
 @dataclass

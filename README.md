@@ -3,8 +3,8 @@
 One map of an entire data platform: source systems, raw tables, dbt models, dashboards and the files
 you send to others.
 
-PipeOPS runs nothing. Airflow, dbt and your BI tool keep their jobs. It reads what they already
-report and joins it into one lineage graph. The [canvas](web/README.md) draws it.
+PipeOPS runs nothing. It reads what Airflow, dbt and your BI tool already report and joins it into one
+graph. The [canvas](web/README.md) draws it.
 
 ## Try the collector
 
@@ -17,8 +17,7 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-Beside the graph it writes what ran: `graph/traces.json` lists the runs, `graph/traces/` holds each one step
-by step. `--runs` takes the dbt results of any number of days.
+It also writes what ran: `graph/traces.json` lists the runs and `graph/traces/` holds each one step by step.
 
 For your own project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
 `catalog.json`, `sources.json` and `run_results.json` add column types, freshness and results.
@@ -29,6 +28,7 @@ For your own project, point `--dbt` at its `target` folder. Only `manifest.json`
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, dashboards declared as exposures |
 | OpenLineage events | what runs outside dbt: loads from source systems, file deliveries, links between columns |
+| Airflow's API | every task and try, and how long it waited: `pipeops airflow <url>`, then `--airflow` |
 | `pipeops.yml` | what no tool reports, such as where a file goes after delivery |
 
 Tables are matched on their address, `database.schema.table`. `seen_by` records who reported each one.

@@ -93,20 +93,21 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
 
 
 def _visible_spans(spans: list[dict[str, Any]], above: set[str], secret: set[str]) -> list[dict[str, Any]]:
-    gone, out = set(), []
-    for span in spans:  # Parents come first, so what is inside a hidden span is hidden too.
+    gone, inside, out = set(), set(), []
+    for span in spans:  # Parents come first, so a span also gets the rules of the one it is in.
         reads, writes, checks = (set(span.get(side, [])) for side in SIDES)
         if span.get("parent") in gone or (writes or reads | checks) & secret:
             gone.add(span["id"])
             continue
-        if (reads | writes | checks) & above:
+        if (reads | writes | checks) & above or span.get("parent") in inside:
+            inside.add(span["id"])
             span = {k: v for k, v in span.items() if k in CONFIDENTIAL_SPAN_FIELDS} | {"restricted": True}
             if left := sorted(reads - secret):
                 span["reads"] = left
             else:
                 span.pop("reads", None)
-            if span["kind"] == "test":  # A test is named after the column it checks.
-                span |= {"name": "test", "step": span["step"].rsplit("/", 1)[0] + "/test"}
+            if span["kind"] in ("test", "query"):  # Named after the column it checks, or after its SQL.
+                span |= {"name": span["kind"], "step": f"{span['step'].rsplit('/', 1)[0]}/{span['kind']}"}
         out.append(dict(span))
     return out
 

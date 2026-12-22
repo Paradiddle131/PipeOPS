@@ -1,9 +1,10 @@
 import json
+from pathlib import Path
 
 import pytest
 from conftest import EXAMPLE
 
-from pipeops import openlineage, traces
+from pipeops import airflow, openlineage, traces
 from pipeops.audience import traces_for_audience
 from pipeops.cli import main
 
@@ -143,3 +144,55 @@ def test_a_link_to_a_hidden_step_does_not_say_where_it_leads(collect, shop):
     build = spans(report)["build"]
     assert build["after"] == [{"why": "data", "restricted": True}]
     assert "reads" not in build
+
+
+@pytest.fixture
+def recorded(tmp_path) -> dict[str, dict]:
+    """Two runs saved from a real Airflow: `load` retried one task, and what it published started `report`."""
+    (tmp_path / "manifest.json").write_text(json.dumps({"nodes": {}, "sources": {}}))
+    jobs = airflow.collect([Path(__file__).parent / "airflow.json"])
+    return {t["summary"]["name"]: t for t in traces.collect(jobs, tmp_path, [], set())}
+
+
+def test_airflows_own_records_tell_waiting_from_working(recorded):
+    extract = spans(recorded["load"])["extract[orders]"]
+    assert extract["queued_at"] < extract["start"] < extract["end"]
+    assert spans(recorded["load"])["try 1"]["status"] == "failed"
+
+
+def test_every_copy_of_a_mapped_task_is_waited_for(recorded):
+    load = spans(recorded["load"])
+    waited_for = {a["span"] for a in load["publish"]["after"]}
+    assert waited_for == {load["extract[orders]"]["id"], load["extract[customers]"]["id"]}
+
+
+def test_tasks_that_never_ran_say_why(recorded):
+    report = spans(recorded["report"])
+    assert (report["send"]["status"], report["optional"]["status"]) == ("blocked", "skipped")
+    assert "start" not in report["send"]
+    assert report["send"]["after"] == [{"span": report["build"]["id"], "why": "order"}]
+
+
+def test_a_run_started_by_data_names_the_run_that_published_it(recorded):
+    trigger = recorded["report"]["summary"]["trigger"]
+    assert trigger == {"kind": "data", "trace": recorded["load"]["summary"]["id"]}
+
+
+def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to():
+    def task(name: str, start: int, end: int) -> openlineage.Job:
+        about = {"dagRun": {"dag_id": "shop", "run_id": name}, "task": {"task_id": "dbt"}}
+        times = (f"2026-12-22T15:{minute}:00Z" for minute in (start, end))
+        job = openlineage.Job(
+            f"airflow:shop/{name}/dbt", "shop.dbt", "shop", "AIRFLOW", None, *times, "COMPLETE"
+        )
+        job.outputs, job.facets = {"platform_small.staging.stg_orders"}, {"airflow": about}
+        return job
+
+    def roots(*jobs: openlineage.Job) -> list[str]:
+        known = {"platform_small.staging.stg_orders"}
+        found = traces.collect(list(jobs), EXAMPLE / "dbt", [EXAMPLE / "dbt" / "run_results.json"], known)
+        return sorted(t["summary"]["name"] for t in found)
+
+    around, later = task("around", 30, 40), task("later", 50, 55)
+    assert roots(around, later) == ["dbt", "dbt"]
+    assert roots(around, task("beside", 31, 41)) == ["dbt", "dbt", "dbt build"]
