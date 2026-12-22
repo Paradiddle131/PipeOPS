@@ -300,12 +300,15 @@ export class Painter {
     this.fly({ x, y, zoom });
   }
 
-  /** On a phone the zoom stays; the map only slides when the card would cover the tapped tile. */
+  /** On a phone the zoom stays; the map only slides when the tile is off the screen or under the card. */
   reveal(index: number, inset: Inset) {
-    const { picture, height, camera } = this.scene!;
-    const y = picture.boxes[index].y * camera.zoom + camera.y;
-    const lowest = height - inset.bottom - 60;
-    if (y > lowest) this.fly({ ...camera, y: camera.y - (y - lowest) });
+    const { picture, width, height, camera } = this.scene!;
+    const box = picture.boxes[index];
+    const [x, y] = [box.x * camera.zoom + camera.x, box.y * camera.zoom + camera.y];
+    const half = (box.width * camera.zoom) / 2 + 8;
+    const over = Math.max(0, y - (height - inset.bottom - 60));
+    const aside = Math.max(0, x + half - width) - Math.max(0, half - x);
+    if (over || aside) this.fly({ ...camera, x: camera.x - aside, y: camera.y - over });
   }
 
   tileAt(clientX: number, clientY: number): number | null {

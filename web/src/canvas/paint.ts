@@ -1,6 +1,7 @@
 import { paintPart } from '../columns/paint.ts';
 import type { Link, Stage, Tile, View } from '../graph/types.ts';
 import { markOf, notch, paintTime, ring, unfinished, type Mark, type OnMap } from '../trace/paint.ts';
+import { hour } from '../trace/words.ts';
 import { NAME, SLIM, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
 
@@ -270,7 +271,9 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
   const marks =
     Number(failed || status === 'stale' || broken || late) + Number(t.guarded) + Number(!!t.node?.stand_in);
-  const room = to - from - (t.more ? 0 : 29) - marks * 27;
+  const free = to - from - (t.more ? 0 : 29) - marks * 27;
+  const due = !mark && !t.more && t.late?.expected && free > 160 ? hour(t.late.expected) : '';
+  const room = due ? free - 54 : free;
   const lines = full && !t.part ? wrap(pen, text, room) : [cut(pen, text, room)];
   const top = facts || (full && t.part) ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
   if (!t.more) {
@@ -282,6 +285,15 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     line(pen, { path }, to, top - 10.5, 21 / 24, colour, 3);
     to -= 6;
   };
+  if (named && due) {
+    pen.globalAlpha = alpha * named;
+    pen.fillStyle = ink;
+    pen.textAlign = 'right';
+    pen.textBaseline = 'middle';
+    pen.fillText(due, to, top + 1.5);
+    pen.globalAlpha = alpha;
+    to -= 54;
+  }
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
   else if (status === 'stale' || late) sign(CLOCK, ink);
   if (t.guarded) sign(LOCK, ink);

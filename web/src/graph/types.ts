@@ -1,4 +1,5 @@
 import type { Part } from '../columns/types.ts';
+import type { LateFile } from '../trace/types.ts';
 import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
 
 export type { Stage, Status };
@@ -95,6 +96,8 @@ export interface Tile {
   in: number[];
   out: number[];
   node?: GraphNode;
+  /** It will probably come later than usual. */
+  late?: LateFile;
   more?: More;
   /** It stands for one column of its table. */
   part?: Part;

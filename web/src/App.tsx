@@ -37,7 +37,8 @@ import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, Tie } from './trace/Both.tsx';
 import { markOf, type OnMap } from './trace/paint.ts';
 import { isPast, pastId, readPast, versions } from './trace/past.ts';
-import type { Cause } from './trace/types.ts';
+import type { Cause, LateFile } from './trace/types.ts';
+import { Holds, holdsOf } from './trace/Holds.tsx';
 import { Runs } from './trace/Runs.tsx';
 import { Strip } from './trace/Strip.tsx';
 import { timeline, walkAlong } from './trace/timeline.ts';
@@ -61,7 +62,7 @@ interface Chosen {
 }
 interface Loaded {
   id: string;
-  all: View;
+  file: GraphFile;
 }
 /** Tables shown per stage of one domain before the rest folds away. */
 const SLOTS = { wide: 10, phone: 6 };
@@ -118,24 +119,28 @@ export function App() {
     let current = true;
     setProblem(null);
     readJson<GraphFile>(`./graphs/${encodeURIComponent(wanted)}.json`).then(
-      (file) => current && setLoaded({ id: wanted, all: readGraph(file) }),
+      (file) => current && setLoaded({ id: wanted, file }),
       (e: Error) => current && setProblem(e.message),
     );
     return () => void (current = false);
   }, [wanted]);
 
-  const all = loaded?.id === wanted ? loaded?.all : undefined;
   const { domain, table, before, after } = place;
   const source = sources.find((s) => s.id === wanted);
+  const wantedRun = place.column || place.value ? null : place.run;
+  const single = useRuns(source?.runs && wanted, wantedRun);
+  const { runs, late, ready } = single;
+  // the runs know what will come late, and a map that opens before them would change under someone's eyes
+  const all = useMemo(
+    () => (loaded?.id === wanted && ready ? readGraph(loaded!.file, late) : undefined),
+    [loaded, wanted, ready, late],
+  );
   const { asked, columns, number } = useColumns(source, place.column, place.value);
   const followed = number ? keyOf(number.asked.table, number.asked.column) : columns && place.column;
   /** The column on show, once what it is made of is known. */
   const column = followed && all?.byKey.has(partOf(followed)[0]) ? followed : null;
   const follow = !column && place.follow && !!table && !!all?.byKey.has(table);
   const inDomain = !column && !!domain && !!all?.tiles.some((t) => t.domain === domain);
-  const wantedRun = column ? null : place.run;
-  const single = useRuns(source?.runs && wanted, wantedRun);
-  const { runs } = single;
   // the open run can also stand for all runs that led to what is in one table
   const past = useMemo(
     () => (all && isPast(wantedRun) ? readPast(all, runs, wantedRun!) : null),
@@ -269,6 +274,23 @@ export function App() {
     while (step?.parent && step.parent !== trace!.root) step = step.parent;
     if (step) go({ table: `step#${step.id}`, as: as === 'both' ? as : 'time' }, true);
   };
+  // what holds something up is found once its run is there
+  const [sought, setSought] = useState<LateFile | null>(null);
+  const showHold = (late: LateFile) => {
+    if (!runs.some((r) => r.id === late.trace)) return;
+    setSought(late);
+    setFilter(new Set());
+    go({ run: late.trace!, as: roomy ? 'both' : 'time', table: null, follow: false }, true);
+  };
+  useEffect(() => {
+    if (!sought || !timed || trace?.run.id !== sought.trace) return;
+    setSought(null);
+    // a task of many steps has no bar of its own, and then the run as a whole shows it best
+    for (let s = trace!.byId.get(sought.span!); s && s.parent; s = s.parent) {
+      const key = [`step#${s.id}`, ...s.writes].find((k) => timed.view.byKey.has(k));
+      if (key) return go({ table: key });
+    }
+  }, [sought, timed, trace]);
   const pick = (key: string | null) => go({ table: key }, !!key && follow);
   const open = (t: Tile) => {
     if (t.more) {
@@ -318,6 +340,7 @@ export function App() {
     return () => seen.disconnect();
   }, []);
   const covered = card && !wide ? cardHigh + 16 : 0;
+  const holds = useMemo(() => holdsOf(counted.filter((t) => filter.has(t.status))), [counted, filter]);
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
     const bottom = run || column ? low : 76;
@@ -473,6 +496,7 @@ export function App() {
                   : null
               }
               onNumber={(id) => go({ value: id, column: null, table: null }, true)}
+              onHold={showHold}
               onStep={(key) => (follow ? go({ table: key, follow: true }, true) : pick(key))}
               onClose={follow && !timed ? back : () => pick(null)}
             />
@@ -510,6 +534,9 @@ export function App() {
           onDoubt={(t, c) => pick(keyOf(t, c))}
           onClose={() => go({ column: null, value: null, table: null }, true)}
         />
+      )}
+      {!run && !column && !card && holds.length > 0 && (
+        <Holds holds={holds} most={wide ? 3 : 2} onHold={showHold} />
       )}
       {!run && !column && (wide || !card) && (
         <div className="dock">

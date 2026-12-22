@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { readRuns, readTrace } from './load.ts';
-import type { Run, Trace } from './types.ts';
+import { readLate, readRuns, readTrace } from './load.ts';
+import type { LateFile, Run, Trace } from './types.ts';
 
-const NONE: Run[] = [];
+const NONE = { runs: [] as Run[], late: new Map<string, LateFile>() };
 
 export async function read(path: string) {
   const answer = await fetch(path);
@@ -12,18 +12,18 @@ export async function read(path: string) {
 
 /** The runs of a platform, and every span of the open one. `graph` is empty for a platform without traces. */
 export function useRuns(graph: string | undefined, open: string | null) {
-  const [list, setList] = useState({ graph: '', runs: NONE });
+  const [list, setList] = useState({ graph: '', ...NONE });
   const [trace, setTrace] = useState<Trace | null>(null);
   useEffect(() => {
     if (!graph) return;
     let current = true;
     read(`./graphs/${encodeURIComponent(graph)}/traces.json`).then(
-      (file) => current && setList({ graph, runs: readRuns(file) }),
-      () => current && setList({ graph, runs: NONE }),
+      (file) => current && setList({ graph, runs: readRuns(file), late: readLate(file) }),
+      () => current && setList({ graph, ...NONE }),
     );
     return () => void (current = false);
   }, [graph]);
-  const runs = list.graph === graph ? list.runs : NONE;
+  const { runs, late } = list.graph === graph ? list : NONE;
   const run = runs.find((r) => r.id === open) ?? null;
   useEffect(() => {
     if (!run) return;
@@ -34,5 +34,11 @@ export function useRuns(graph: string | undefined, open: string | null) {
     );
     return () => void (current = false);
   }, [graph, run]);
-  return { runs, run, trace: run && trace?.run.id === run.id ? trace : null };
+  return {
+    runs,
+    late,
+    ready: !graph || list.graph === graph,
+    run,
+    trace: run && trace?.run.id === run.id ? trace : null,
+  };
 }

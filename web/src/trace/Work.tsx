@@ -24,7 +24,7 @@ export function Visits({
     const visit = run.visits.get(node);
     return visit ? [[run, visit]] : [];
   });
-  const last = seen.slice(0, 14).reverse();
+  const last = seen.slice(0, 10).reverse();
   const size = (v: Visit) => (v.end ?? 0) - (v.start ?? 0);
   const slowest = Math.max(1, ...last.map(([, v]) => size(v)));
   return (
