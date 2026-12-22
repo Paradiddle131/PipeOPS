@@ -28,6 +28,7 @@ STATUS = {
 STARTED_BY = {"scheduled": "schedule", "asset_triggered": "data", "backfill": "backfill"}
 DBT_NODES = ("model.", "seed.", "snapshot.", "test.")
 TESTS = "+tests"
+START_UP = "dbt starts up"
 ATTEMPT = "#"
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
@@ -216,8 +217,9 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
             spans[f"{command}/{unique}"]["after"] = [
                 {"key": f"{command}/{test}", "why": "order"} for test in gates.get(unique, [])
             ]
-        starts = [s["start"] for k, s in spans.items() if k.startswith(command + "/") and s["start"]]
-        states = {s["status"] for k, s in spans.items() if k.startswith(command + "/")}
+        inside = [s for s in spans.values() if s["parent"] == command]
+        start = about.get("invocation_started_at")
+        first = min((s["start"] for s in inside if s["start"]), default=None)
         spans[command] = {
             "key": command,
             "id": _short_id(command),
@@ -226,11 +228,17 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
             "name": f"dbt {(doc.get('args') or {}).get('which', 'run')}",
             "kind": "command",
             "tool": "dbt",
-            "status": "failed" if "failed" in states else "ok",
-            "start": about.get("invocation_started_at") or min(starts, default=None),
+            "status": "failed" if any(s["status"] == "failed" for s in inside) else "ok",
+            "start": start or first,
             "end": about["generated_at"],
             "seen_by": ["dbt"],
         }
+        if start and first:  # Reading the project can take longer than building the tables.
+            key = f"{command}/{START_UP}"
+            spans[key] = {
+                "key": key, "id": _short_id(key), "parent": command, "name": START_UP, "kind": "wait",
+                "tool": "dbt", "status": "ok", "start": start, "end": first, "seen_by": ["dbt"],
+            }  # fmt: skip
     return spans
 
 
