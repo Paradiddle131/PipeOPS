@@ -360,7 +360,8 @@ def _move_into_pods(spans: Spans) -> None:
     """What ran in a pod belongs in it, also when it was killed before it could say who started it."""
     for span in spans.values():
         pod, above = None if span["kind"] == "pod" else span.get("pod"), spans.get(span.get("parent"), {})
-        if span["tool"] != "airflow" and pod and above.get("pod") != pod and keys.pod(pod) in spans:
+        inside = above.get("pod") == pod and above.get("tool") != "airflow"  # Tasks carry the name too.
+        if span["tool"] != "airflow" and pod and not inside and keys.pod(pod) in spans:
             span["parent"] = keys.pod(pod)
 
 

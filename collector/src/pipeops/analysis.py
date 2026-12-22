@@ -74,7 +74,7 @@ def _queued(step: Step) -> float:
 
 
 def _waited(step: Step) -> float:
-    return step.seconds if step.span["kind"] == "wait" else 0.0
+    return step.seconds if step.waits else 0.0
 
 
 class History:
@@ -141,7 +141,7 @@ def tried_again(step: Step) -> bool:
 def _piece(step: Step) -> Step:
     """The model, test, load or task a span is part of."""
     outer = around(step)
-    known = [s for s in outer if s.span.get("writes") or s.span.get("checks") or s.span["kind"] == "wait"]
+    known = [s for s in outer if s.span.get("writes") or s.span.get("checks") or s.waits]
     return next(iter(known + [s for s in outer if s.span["kind"] == "task"]), step)
 
 
@@ -214,7 +214,7 @@ class Analysis:
         def cause(sure: str, node: str | None = None, **more: Any) -> Cause:
             return Cause(step, kind, sure, node, said=said, quote=line, **more)
 
-        if step.span["kind"] == "wait" and kind in ("unreachable", "unknown"):
+        if step.waits and kind in ("unreachable", "unknown"):
             return self._never_came(step) or cause("guess")
 
         own = _tables(step)[0] if len(_tables(step)) == 1 else None

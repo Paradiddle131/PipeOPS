@@ -156,14 +156,15 @@ def test_the_time_spent_tells_building_from_everything_around_it():
         span(3, "try 1", 5, 15, parent=2, kind="attempt"),
         span(4, "try 2", 20, 60, parent=2, kind="attempt"),
     ]
-    pod = span(5, "pod", 22, 58, parent=4, kind="pod")
+    pods = [span(5, "pod", 22, 56, parent=4, kind="pod"), span(9, "wrap up", 56, 60, parent=4, kind="wait")]
     dbt = [
         span(6, "dbt build", 30, 55, parent=5, kind="command"),
         span(7, "dbt starts up", 30, 40, parent=6, kind="wait"),
     ]
     model = span(8, "sales", 40, 55, parent=6, writes=["mart.sales"])
+    quick = span(10, "11 quick queries", 38, 55, parent=6, kind="query", folded=11)
     task = span(2, "dbt", 5, 60, kind="task", queued_at=2)
-    found = last(night(0, [task, *tries, pod, *dbt, model], 60))["spent"]
+    found = last(night(0, [task, *tries, *pods, *dbt, quick, model], 60))["spent"]
     assert {x["what"]: x["seconds"] for x in found} == {
         "start": 20, "build": 15, "retry": 15, "stop": 5, "queue": 3, "schedule": 2,
     }  # fmt: skip

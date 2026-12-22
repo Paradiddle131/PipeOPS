@@ -127,8 +127,8 @@ def use(part: Part) -> str:
         return "retry"
     if part.why == "queue":
         return "queue"
-    if part.step.span["kind"] == "wait":
-        return "start" if kinds & {"pod", "command"} else "event"
+    if part.step.waits:
+        return "event"
     if "test" in kinds:
         return "test"
     if kinds & {"model", "seed", "snapshot"}:
@@ -137,9 +137,13 @@ def use(part: Part) -> str:
         return "load"
     if kinds == {"pipeline"}:
         return "schedule"
-    if part.step.ran:
-        return "start" if part.end <= min(c.start for c in part.step.ran) else "stop"
-    return "start" if part.step.span["kind"] == "pod" else "other"
+    of = part.step.parent if part.step.span["kind"] == "wait" else part.step
+    work = [c for c in of.ran if c.span["kind"] != "wait"]
+    if work and part.start >= max(c.end for c in work):
+        return "stop"
+    if part.step.span["kind"] in ("wait", "pod") or work and part.end <= min(c.start for c in work):
+        return "start"
+    return "other"
 
 
 def folded(parts: list[Part]) -> list[tuple[Part, int]]:
