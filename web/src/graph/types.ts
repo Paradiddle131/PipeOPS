@@ -20,6 +20,8 @@ export interface GraphNode {
   /** Nobody set the domain; it is the one most of its neighbours have. */
   domain_guessed?: true;
   owner?: string;
+  /** What is not real about it, in one sentence. */
+  stand_in?: string;
   description?: string;
   status: Status;
   status_reason?: string;

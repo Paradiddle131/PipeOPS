@@ -329,6 +329,9 @@ select.pill {
   font-size: 15px;
   color: var(--ink-2);
 }
+.head p svg {
+  flex: none;
+}
 .head p.failed {
   color: var(--failed);
 }

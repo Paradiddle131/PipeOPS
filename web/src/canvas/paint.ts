@@ -54,6 +54,7 @@ const SMALLEST = 11;
 export const CROSS = 'M5 5l14 14M19 5L5 19';
 const CLOCK = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3.500 2.500';
 const LOCK = 'M5 11h14v9.500H5z M8 11V8a4 4 0 0 1 8 0v3';
+const FLASK = 'M8 3h8 M10 3v6L4.700 18a2 2 0 0 0 1.700 3h11.200a2 2 0 0 0 1.700-3L14 9V3 M7.500 14.500h9';
 
 export const isLive = ({ lit, hits }: Scene, i: number) => (!lit || lit.has(i)) && (!hits || hits.has(i));
 
@@ -251,7 +252,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   pen.font = `600 ${NAME}px ${look.FONT}`;
   const text = !t.more ? t.label : t.more.keys.length ? `+${t.more.keys.length} more` : 'Show fewer';
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
-  const marks = Number(failed || status === 'stale' || broken) + Number(t.guarded);
+  const marks =
+    Number(failed || status === 'stale' || broken) + Number(t.guarded) + Number(!!t.node?.stand_in);
   const room = to - from - (t.more ? 0 : 29) - marks * 27;
   const lines = full ? wrap(pen, text, room) : [cut(pen, text, room)];
   const top = facts ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
@@ -267,6 +269,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
   else if (status === 'stale') sign(CLOCK, ink);
   if (t.guarded) sign(LOCK, ink);
+  if (t.node?.stand_in) sign(FLASK, ink);
 
   if (named) {
     pen.globalAlpha = alpha * named;
