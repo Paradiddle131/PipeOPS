@@ -1,0 +1,288 @@
+"""Walk through runs again: what each step waited for, and how long the run takes when a step takes longer.
+
+`Night` indexes every run at once, because a run may wait for another. `Replay` starts the steps again under
+the same rules: after what they waited for, on the same number of threads.
+"""
+
+import re
+from bisect import bisect_right
+from collections import defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from heapq import heapify, heappop, heappush
+from typing import Any
+
+from .graph import parse_time
+
+SAME_MOMENT = 0.05  # Seconds. Tools round and send their times apart.
+NEARBY = 1.0  # A step that ended this shortly before another began may well have released it.
+
+
+@dataclass(eq=False)
+class Step:
+    """One span with its times in seconds, joined to the steps around it."""
+
+    trace: str
+    span: dict[str, Any]
+    parent: "Step | None"
+    start: float | None
+    end: float | None
+    queued: float | None
+    children: list["Step"] = field(default_factory=list)
+    before: list["Step"] = field(default_factory=list)  # in the same parent
+    elsewhere: list["Step"] = field(default_factory=list)  # in another run
+    same_worker: "Step | None" = None
+
+    @property
+    def name(self) -> str:
+        """The same in every run, however often a task had to be tried."""
+        return re.sub(r"/try \d+", "", self.span["step"])
+
+    @property
+    def tried_again(self) -> bool:
+        return any(c.span["kind"] == "attempt" for c in self.children)
+
+    @property
+    def seconds(self) -> float | None:
+        return None if self.start is None or self.end is None else self.end - self.start
+
+    @property
+    def released_by(self) -> "Step | None":
+        known = [
+            s for s in (*self.before, self.same_worker) if s and s.end is not None and s.start < self.start
+        ]
+        return max(known, key=lambda s: s.end, default=None)
+
+    @property
+    def ran(self) -> list["Step"]:
+        return [c for c in self.children if c.start is not None and c.end is not None]
+
+
+@dataclass
+class Part:
+    """A stretch of a run's time and the step it went to. `why` is empty while the step worked."""
+
+    step: Step
+    start: float
+    end: float
+    why: str | None = None
+
+
+def _time(text: str | None) -> float | None:
+    return parse_time(text).timestamp() if text else None
+
+
+class Night:
+    def __init__(self, traces: list[dict[str, Any]]):
+        self.steps: dict[tuple[str, str], Step] = {}
+        self.roots: dict[str, Step] = {}
+        for trace in traces:
+            at = trace["summary"]["id"]
+            for span in trace["spans"]:
+                parent = self.steps.get((at, span.get("parent", "")))
+                times = (_time(span.get(k)) for k in ("start", "end", "queued_at"))
+                step = self.steps[at, span["id"]] = Step(at, span, parent, *times)
+                if parent:
+                    parent.children.append(step)
+                else:
+                    self.roots[at] = step
+        for step in self.steps.values():
+            for link in step.span.get("after", []):
+                other = self.steps.get((link.get("trace", step.trace), link.get("span", "")))
+                if other and other.trace != step.trace:
+                    step.elsewhere.append(other)
+                elif other and other.parent is step.parent:
+                    step.before.append(other)
+            workers = defaultdict(list)
+            for child in step.ran:
+                if worker := child.span.get("worker"):
+                    workers[worker].append(child)
+            for lane in workers.values():
+                lane.sort(key=lambda s: s.start)
+                for first, second in zip(lane, lane[1:], strict=False):
+                    second.same_worker = first
+        self.released: dict[Step, list[Step]] = defaultdict(list)  # what waited for a step
+        self.writers: dict[str, list[Step]] = defaultdict(list)  # of a table, in the order they started
+        for step in self.steps.values():
+            for other in (*step.before, *step.elsewhere):
+                self.released[other].append(step)
+            if step.start is not None:
+                for at in step.span.get("writes", []):
+                    self.writers[at].append(step)
+        for steps in self.writers.values():
+            steps.sort(key=lambda s: s.start)
+        for step in self.steps.values():
+            _guess_missing_links(step.ran)
+
+    def slow_path(self, root: Step) -> list[Part]:
+        """The chain of work and waiting that decided when the run ended. Its parts add up to the run."""
+        parts: list[Part] = []
+        _through(root, root.end, root.start, parts)
+        return _joined(parts[::-1])
+
+
+def _through(step: Step, until: float, since: float, parts: list[Part]) -> None:
+    """From the end of one step back to its start, always to whatever was holding it up."""
+    since, until = max(since, step.start), min(until, step.end)
+    if step.span["kind"] == "wait":
+        ended = [s for s in step.elsewhere if s.end is not None and since < s.end <= until + NEARBY]
+        if ended:
+            other = max(ended, key=lambda s: s.end)
+            _add(parts, step, other.end, until, "event")
+            until = _back(other, min(other.end, until), since, parts)
+        return _add(parts, step, since, until, "event")
+    ran = [c for c in step.ran if c.start < until]
+    if ran:
+        last = max(ran, key=lambda s: s.end)
+        _add(parts, step, last.end, until)  # What it did itself after its last part ended.
+        until = _back(last, min(last.end, until), since, parts, step)
+    _add(parts, step, since, until)
+
+
+def _back(step: Step, until: float, since: float, parts: list[Part], top: Step | None = None) -> float:
+    """From the end of a step to the start of everything that led to it, within `top` or its whole run."""
+    own = False  # Whether only the step's own time before its first part is left.
+    while step and step is not top and until > since:
+        if own:
+            _add(parts, step, max(since, step.start), until)
+        else:
+            _through(step, until, since, parts)
+        until = max(since, min(until, step.start))
+        if step.queued is not None and step.queued < until:
+            _add(parts, step, max(since, step.queued), until, "queue")
+            until = max(since, step.queued)
+        before = step.released_by
+        if before:
+            _add(parts, step.parent or step, max(since, before.end), until, "between")
+            until = max(since, min(until, before.end))
+        own = before is None
+        step = before or step.parent
+    return until
+
+
+def _add(parts: list[Part], step: Step, start: float, end: float, why: str | None = None) -> None:
+    if end > start:
+        parts.append(Part(step, start, end, why))
+
+
+def _guess_missing_links(siblings: list[Step]) -> None:
+    """When nothing a step is known to wait for ended just before it, take whatever else did."""
+    siblings = sorted(siblings, key=lambda s: s.end)
+    ends = [s.end for s in siblings]
+    for step in siblings:
+        at = step.start if step.queued is None else min(step.start, step.queued)
+        last = step.released_by
+        began = max(step.parent.start, last.end if last else 0)
+        if at - began > NEARBY:
+            for other in reversed(siblings[: bisect_right(ends, at + SAME_MOMENT)]):
+                if last and other.end <= last.end:
+                    break
+                if other.start < step.start:
+                    step.before.append(other)
+                    break
+
+
+def _joined(parts: list[Part]) -> list[Part]:
+    out: list[Part] = []
+    for part in parts:
+        if out and out[-1].step is part.step and out[-1].why == part.why:
+            out[-1].end = part.end
+        else:
+            out.append(part)
+    return out
+
+
+class Replay:
+    """Runs a night again with other durations: `seconds` answers for the steps it knows, else None.
+
+    With `now` it runs only what is left of a night. `seen` holds what already started there, by step name,
+    with its start and its end, which for a step still running is the end expected.
+    """
+
+    def __init__(
+        self,
+        seconds: Callable[[Step], float | None],
+        seen: dict[str, tuple[float, float]] | None = None,
+        now: float = float("-inf"),
+        begins: Callable[[Step], float] = lambda root: root.start,
+    ):
+        self.seconds, self.seen, self.now, self.begins = seconds, seen or {}, now, begins
+        self.start: dict[Step, float] = {}
+        self.end: dict[Step, float] = {}
+
+    def finish(self, step: Step) -> float:
+        root = step
+        while root.parent:
+            root = root.parent
+        if root not in self.end:
+            self.end[root] = self.begins(root) + root.seconds  # Two runs that wait for each other end here.
+            self._run(root, self.begins(root))
+        return self.end.get(step, step.end)
+
+    def _run(self, step: Step, start: float) -> float:
+        known = self.seen.get(step.name)
+        self.start[step] = start = known[0] if known else max(start, self.now)
+        given = self.seconds(step)
+        if known and known[1] <= self.now:
+            end = known[1]
+        elif step.span["kind"] == "wait" and step.elsewhere:
+            later = [s for s in step.elsewhere if s.end is not None and s.end > step.start]
+            end = max([start, *(self.finish(s) + max(0, step.end - s.end) for s in later)])
+        elif given is None and (ran := step.ran):
+            end = self._parts(step, ran) + step.end - max(s.end for s in ran)
+        elif known:
+            end = known[1]
+        else:
+            end = start + (step.seconds if given is None else given)
+        self.end[step] = end
+        return end
+
+    def _parts(self, whole: Step, ran: list[Step]) -> float:
+        """Whichever step is ready takes the next free thread, in the order of the night itself."""
+        ran = sorted(ran, key=lambda s: s.start)
+        began = self.start[whole]
+        needs = {s: [b for b in s.before if b.end is not None and b.start < s.start] for s in ran}
+        waiting = {s: len(needs[s]) for s in ran}
+        then = defaultdict(list)
+        for step in ran:
+            for other in needs[step]:
+                then[other].append(step)
+        order = {s: i for i, s in enumerate(ran)}
+        ready: list[tuple[float, int]] = []  # by the time they became ready
+        queue: list[tuple[int, float]] = []  # waiting for a thread, by their turn
+
+        def arrive(step: Step) -> None:
+            heappush(ready, (max((self.end[b] for b in needs[step]), default=began), order[step]))
+
+        def run(step: Step, at: float) -> float:
+            could = [b.end for b in needs[step]] + ([step.same_worker.end] if step.same_worker else [])
+            end = self._run(step, at + step.start - max(could, default=whole.start))
+            for other in then[step]:
+                waiting[other] -= 1
+                if not waiting[other] and other not in started:
+                    arrive(other)
+            return end
+
+        started = {s for s in ran if s.name in self.seen}
+        busy = [(run(s, began), s.span.get("worker")) for s in ran if s in started]
+        lanes = len({s.span["worker"] for s in ran if s.span.get("worker")})
+        threads = sorted(end for end, worker in busy if worker)[-lanes:] if lanes else []
+        threads += [began] * (lanes - len(threads))
+        heapify(threads)
+        for step in ran:
+            if not needs[step] and step not in started:
+                arrive(step)
+        while ready or queue:
+            free = max(threads[0], min(t for _, t in queue)) if queue else ready[0][0]
+            while ready and ready[0][0] <= free:
+                at, i = heappop(ready)
+                if ran[i].span.get("worker"):
+                    heappush(queue, (i, at))
+                else:
+                    run(ran[i], at)
+            if could_start := [q for q in queue if q[1] <= free]:
+                i, at = min(could_start)
+                queue.remove((i, at))
+                heapify(queue)
+                heappush(threads, run(ran[i], max(heappop(threads), at)))
+        return max(self.end[s] for s in ran)

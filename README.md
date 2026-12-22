@@ -1,14 +1,14 @@
 # PipeOPS
 
-One map of an entire data platform: source systems, raw tables, dbt models, dashboards and the files
-you send to others.
+One map of an entire data platform: source systems, raw tables, dbt models, dashboards and files
+sent to others.
 
-PipeOPS runs nothing. It reads what Airflow, dbt and your BI tool already report and joins it into one
-graph. The [canvas](web/README.md) draws it.
+PipeOPS runs nothing. It joins what Airflow, dbt and your BI tool already report into one graph, which the
+[canvas](web/README.md) draws.
 
 ## Try the collector
 
-You need [uv](https://docs.astral.sh/uv/). This builds the graph of the made-up shop in `examples/`:
+With [uv](https://docs.astral.sh/uv/), build the graph of a made-up shop:
 
 ```sh
 cd collector
@@ -17,7 +17,8 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-It also writes what ran: `graph/traces.json` lists the runs and `graph/traces/` holds each one step by step.
+It also writes what ran: `graph/traces.json` lists the runs and `graph/traces/` holds each one step by step,
+with the likely cause of a failure, what it holds up and what made it slow.
 
 For your own project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
 `catalog.json`, `sources.json` and `run_results.json` add column types, freshness and results.
@@ -55,17 +56,17 @@ consumers:
 Label a model with `meta: {sensitivity: secret}` in dbt. The levels are `public`, `internal`,
 `confidential` and `secret`. Without a label, a table takes the strictest level it is built from.
 
-`--audience internal` writes a graph that people without clearance may have:
+`--audience internal` writes a graph for people without clearance:
 
 - Confidential tables keep their name, owner and state, and lose their contents.
-- Secret tables disappear, and their names are removed from other tables' text. A path through them stays
-  as a link marked `restricted`, which does not say how many steps it hides.
+- Secret tables disappear, and so do their names in other text. A path through them stays as a link marked
+  `restricted`, without saying how many steps it hides.
 
-Without `--audience`, the file contains everything. Do not publish that one.
+Without it, the file contains everything. Do not publish that.
 
 ## Layout
 
-- `collector/` is the Python package. `src/pipeops/*.schema.json` describe the files it writes.
+- `collector/` is the Python package. `src/pipeops/*.schema.json` describe its files.
 - `examples/` holds a made-up shop and a lab with real runs.
 
 Apache 2.0 licensed.
