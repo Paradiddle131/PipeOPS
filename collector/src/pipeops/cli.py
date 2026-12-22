@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from . import airflow, dbt, domains, jobs, openlineage, status, traces
+from .answers import add_answers
 from .audience import for_audience, traces_for_audience
 from .config import Config
 from .graph import SENSITIVITY, ConfigError, Graph, parse_time
@@ -78,6 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(dump(doc))
     runs_shown = traces_for_audience(runs_seen, full, args.audience)
+    add_answers(runs_shown, graph)
     write_traces(args.out.with_suffix(""), runs_shown, args.platform, now, args.audience)
     by_status = ", ".join(f"{count} {state}" for state, count in sorted(doc["counts"]["by_status"].items()))
     print(f"{args.out}: {doc['counts']['nodes']} nodes, {doc['counts']['edges']} links ({by_status})")

@@ -258,6 +258,7 @@ def _dbt_span(command: str, result: dict, item: dict, items: dict, parents: list
     rows = (result.get("adapter_response") or {}).get("rows_affected")
     status = "blocked" if result["status"] == "skipped" else STATUS.get(result["status"], "unknown")
     about = items.get(dbt.tested(item)) if test and item else None
+    code = result.get("compiled_code")
     return {
         "key": f"{command}/{unique}",
         "id": _short_id(f"{command}/{unique}"),
@@ -276,6 +277,7 @@ def _dbt_span(command: str, result: dict, item: dict, items: dict, parents: list
         "checks": [dbt.address(about)] if about else [],
         "rows": rows if not test and isinstance(rows, int) and rows > 0 else None,
         "failures": result.get("failures") if test else None,
+        "attributes": {"dbt.code": hashlib.sha256(code.encode()).hexdigest()[:12]} if code else None,
         "seen_by": ["dbt"],
     }
 

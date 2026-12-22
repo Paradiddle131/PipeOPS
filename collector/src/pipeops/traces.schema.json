@@ -76,7 +76,8 @@
         "generated_at": { "$ref": "#/$defs/time" },
         "audience": { "enum": ["public", "internal", "confidential", "secret"] },
         "summary": { "$ref": "#/$defs/summary" },
-        "spans": { "type": "array", "items": { "$ref": "#/$defs/span" }, "description": "Parents before children, then by start" }
+        "spans": { "type": "array", "items": { "$ref": "#/$defs/span" }, "description": "Parents before children, then by start" },
+        "analysis": { "$ref": "#/$defs/analysis" }
       },
       "required": ["schema_version", "platform", "generated_at", "audience", "summary", "spans"],
       "additionalProperties": false
@@ -130,6 +131,71 @@
         "folded": { "type": "integer", "description": "Stands for this many quick queries or operations, from the first to the last" }
       },
       "required": ["id", "name", "step", "kind", "status", "seen_by"],
+      "additionalProperties": false
+    },
+    "analysis": {
+      "type": "object",
+      "description": "What follows from this run and the ones before it. Worked out, not reported by any tool",
+      "properties": {
+        "usual_s": { "$ref": "#/$defs/seconds", "description": "How long this pipeline usually takes. Missing until enough runs are known" },
+        "past_runs": { "$ref": "#/$defs/count", "description": "How many good runs that is based on, 20 at most" },
+        "causes": { "type": "array", "items": { "$ref": "#/$defs/cause" }, "description": "Only on a failed run. The first failure is in front" },
+        "held_up": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What stayed old because of it, nearest first, up to dashboards and files" },
+        "slow_path": { "type": "array", "items": { "$ref": "#/$defs/part" }, "description": "What decided how long the run took. The parts follow each other and cover all of it" },
+        "changes": { "type": "array", "items": { "$ref": "#/$defs/change" }, "description": "What was not as usual, the most costly first" }
+      },
+      "additionalProperties": false
+    },
+    "seconds": { "type": "number", "minimum": 0 },
+    "cause": {
+      "type": "object",
+      "properties": {
+        "span": { "$ref": "#/$defs/span_id", "description": "The span that failed" },
+        "trace": { "$ref": "#/$defs/trace_id", "description": "Missing when it is in the same trace" },
+        "node": { "$ref": "#/$defs/node", "description": "Where it began, often further upstream than what failed" },
+        "kind": {
+          "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "killed", "lost", "missing", "unknown"]
+        },
+        "sure": {
+          "enum": ["known", "likely", "guess"],
+          "description": "known: the tool's own message says so. likely: the lineage or a change in the code points there. guess: only where it showed"
+        },
+        "text": { "type": "string" },
+        "quote": { "type": "string", "description": "What the tool said" }
+      },
+      "required": ["span", "kind", "sure", "text"],
+      "additionalProperties": false
+    },
+    "part": {
+      "type": "object",
+      "properties": {
+        "span": { "$ref": "#/$defs/span_id" },
+        "trace": { "$ref": "#/$defs/trace_id", "description": "Missing when it is in the same trace" },
+        "start": { "$ref": "#/$defs/time" },
+        "end": { "$ref": "#/$defs/time" },
+        "why": {
+          "enum": ["queue", "event", "between"],
+          "description": "Missing while the span worked. queue: it waited for a free slot. event: it waited for something outside. between: the tool took this long to start the next step"
+        },
+        "steps": { "type": "integer", "minimum": 2, "description": "So many small steps inside the span, taken together" }
+      },
+      "required": ["span", "start", "end"],
+      "additionalProperties": false
+    },
+    "change": {
+      "type": "object",
+      "properties": {
+        "span": { "$ref": "#/$defs/span_id" },
+        "trace": { "$ref": "#/$defs/trace_id" },
+        "what": {
+          "enum": ["slower", "queue", "event", "everything", "retry", "rows", "code"],
+          "description": "queue and event: it waited longer. everything: all steps were slower by the same factor. rows: far more or fewer than usual. code: the SQL is not the one of the runs before"
+        },
+        "usual": { "type": "number", "description": "In seconds. For rows and retry a count, for everything 1" },
+        "now": { "type": "number" },
+        "added_s": { "$ref": "#/$defs/seconds", "description": "How much sooner the run would have ended without it" }
+      },
+      "required": ["span", "what"],
       "additionalProperties": false
     },
     "link": {

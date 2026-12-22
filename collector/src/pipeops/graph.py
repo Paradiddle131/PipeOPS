@@ -1,7 +1,7 @@
 """The graph every collector returns and the merge combines."""
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 SENSITIVITY = {"public": 0, "internal": 1, "confidential": 2, "secret": 3}
@@ -61,3 +61,7 @@ def find(reference: str, known: set[str], wanted_by: str) -> str:
     if at not in known:
         raise ConfigError(f"{wanted_by}: nothing in the platform is called {reference}")
     return at
+
+
+def iso(seconds: float) -> str:
+    return datetime.fromtimestamp(seconds, UTC).isoformat(timespec="milliseconds")
