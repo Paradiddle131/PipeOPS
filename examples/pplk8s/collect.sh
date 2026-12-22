@@ -17,5 +17,7 @@ docker run --rm --network pplk8s -v "$out/dbt:/out" --entrypoint sh localhost:50
   dbt --quiet docs generate; dbt --quiet source freshness; cp target/manifest.json target/catalog.json target/sources.json /out/'
 
 cd "$here/../../collector"
+AIRFLOW_USERNAME=${AIRFLOW_USERNAME:-admin} AIRFLOW_PASSWORD=${AIRFLOW_PASSWORD:-admin} \
+  uv run pipeops airflow http://localhost:8080 --out "$out/airflow.json"
 uv run pipeops collect --platform pplk8s --dbt "$out/dbt" --runs "$out"/runs/*.json \
-  --events "$out/openlineage.ndjson" --config "$here/pipeops.yml" --out "$graph"
+  --events "$out/openlineage.ndjson" --airflow "$out/airflow.json" --config "$here/pipeops.yml" --out "$graph"
