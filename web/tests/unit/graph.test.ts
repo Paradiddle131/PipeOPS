@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest';
-import { domainView, followView, pathThrough, platformView, reach, tilesOf } from '../../src/graph/views.ts';
+import {
+  domainView,
+  followView,
+  pathOf,
+  pathThrough,
+  platformView,
+  reach,
+  tilesOf,
+} from '../../src/graph/views.ts';
 import type { Tile } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
 
@@ -130,4 +138,10 @@ test('a name on the map leaves out what its place already says, unless two would
     [],
   );
   expect(platformView(sources, room(10)).tiles.map((t) => t.label)).toEqual(['teams', 'payroll']);
+});
+
+test('one page of a dashboard lights what it reads, and one table of a source what it fills', () => {
+  expect([...pathOf(shop(), 'board', ['fct'])].sort()).toEqual(['board', 'db', 'fct', 'raw', 'stg']);
+  expect(pathOf(shop(), 'db', ['stg'])).toContain('money');
+  expect([...pathOf(shop(), 'board', ['hidden'])]).toEqual(['board']);
 });

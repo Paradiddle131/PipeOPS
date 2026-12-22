@@ -102,6 +102,7 @@ export function paint(pen: Pen, scene: Scene): void {
     );
   const size = NAME * camera.zoom;
   const whole = asBlocks(scene);
+  if (whole < 1) loose(pen, scene, 1 - whole);
   if (whole < 1)
     for (const t of scene.view.tiles)
       if (onScreen(scene, scene.boxes[t.index]))
@@ -205,6 +206,45 @@ function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
     pen.stroke(line);
   }
   pen.setLineDash([]);
+  pen.globalAlpha = 1;
+}
+
+/** A dashed end where something fills or reads a table and nobody told what. */
+function loose(pen: Pen, scene: Scene, strength: number) {
+  const { view, boxes, camera } = scene;
+  const { vertical } = scene.picture;
+  const long = 30;
+  pen.strokeStyle = look.DRY_INK;
+  pen.lineWidth = Math.max(2.5, 1.2 / camera.zoom);
+  for (const t of view.tiles) {
+    if (!t.node || t.more || t.part) continue;
+    const box = boxes[t.index];
+    const half = (vertical ? box.height : box.width) / 2;
+    const live = isLive(scene, t.index);
+    pen.globalAlpha = strength * (live ? 1 : 0.13);
+    for (const [unknown, way] of [
+      [t.node.source_unknown, -1],
+      [t.node.reader_unknown, 1],
+    ] as const) {
+      if (!unknown) continue;
+      const [near, ring] = [(half + 2) * way, (half + long) * way];
+      const at = (along: number): [number, number] =>
+        vertical ? [box.x + box.width * 0.3, box.y + along] : [box.x + along, box.y];
+      // in a stack that is read downwards it would lie on the next table
+      const [x, y] = at(ring);
+      if (vertical && boxes.some((b) => Math.abs(b.x - x) < b.width / 2 && Math.abs(b.y - y) < b.height / 2))
+        continue;
+      pen.setLineDash([6, 5]);
+      pen.beginPath();
+      pen.moveTo(...at(near));
+      pen.lineTo(...at(ring - 6 * way));
+      pen.stroke();
+      pen.setLineDash([]);
+      pen.beginPath();
+      pen.arc(...at(ring), 5, 0, 7);
+      pen.stroke();
+    }
+  }
   pen.globalAlpha = 1;
 }
 

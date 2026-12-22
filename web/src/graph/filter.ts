@@ -39,6 +39,8 @@ export function valuesOf(t: Tile, field: Field): string[] {
     return [
       n?.carries && 'shows more than its label',
       n?.stand_in && 'stand-in',
+      n?.source_unknown && 'source not known',
+      n?.reader_unknown && 'no known reader',
       !n?.owner && 'no owner',
       // what is withheld is not missing
       !n?.restricted && !n?.description && 'no description',

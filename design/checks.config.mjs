@@ -84,6 +84,7 @@ export default {
     'run-along-time': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&time=1') },
     'run-real': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.run').nth(5).click() },
     cause: { path: '#graph=pplk8s&runs=1', act: async (page) => { await page.locator('.run.failed').first().click(); await page.waitForTimeout(300); await page.locator('.why button').first().click() } },
+    'dashboard-page': { low: true, path: '#graph=pplk8s&table=dashboard:superset:1', act: async (page) => { if (await page.locator('.pull').count()) await page.locator('.pull').click(); await page.getByRole('button', { name: 'Returned value' }).click() } },
     'data-card': { low: true, path: '#graph=pplk8s&table=warehouse.exposed.net_sales_daily' },
     'card-with-more': { path: '#graph=pplk8s&table=warehouse.silver.orders', act: async (page) => { if (await page.locator('.pull').count()) return page.locator('.pull').click(); for (let i = 0; i < 4; i++) await page.locator('.edge').press('ArrowLeft') } },
     'data-behind': { path: '#graph=pplk8s&run=of:warehouse.exposed.net_sales_daily&both=1' },

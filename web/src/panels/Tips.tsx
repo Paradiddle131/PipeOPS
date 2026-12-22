@@ -1,4 +1,4 @@
-import { FlaskConical, Lock } from 'lucide-react';
+import { CircleDashed, FlaskConical, Lock } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
@@ -45,11 +45,23 @@ export function State({ status, children }: { status: Status; children: React.Re
   );
 }
 
+/** Where the map stops at this table. */
+function unknownEnds({ node, fed }: Tile): string[] {
+  const said = [
+    node?.source_unknown &&
+      (fed ? 'Also shows something from a source nobody named' : 'Nobody named what fills it'),
+    node?.reads === 0 ? 'Nobody has read it lately' : node?.reader_unknown && 'Nobody named who reads it',
+  ];
+  return said.filter((s): s is string => !!s);
+}
+
 /** The facts about one table that fit in a glance. */
 export function TableFacts({ tile }: { tile: Tile }) {
   const { node, tests, failedTests, status } = tile;
   const facts = [
     node?.rows !== undefined && `${short.format(node.rows)} rows`,
+    node?.files?.last_at &&
+      `${plural(node.files.count, 'file')}, the newest ${ago(node.files.last_at, Date.now())}`,
     node?.last_run_at && `ran ${ago(node.last_run_at, Date.now())}`,
   ].filter(Boolean);
   return (
@@ -73,6 +85,12 @@ export function TableFacts({ tile }: { tile: Tile }) {
       <span>
         Reads from {tile.fed.toLocaleString('en')}, read by {tile.feeds.toLocaleString('en')}
       </span>
+      {unknownEnds(tile).map((said) => (
+        <span className="state" key={said}>
+          <CircleDashed size={14} />
+          <span>{said}</span>
+        </span>
+      ))}
       {facts.length > 0 && <span>{facts.join(', ')}</span>}
       {node?.domain_guessed && <span>{tile.domain}, but that is a guess</span>}
       {node?.stand_in && (

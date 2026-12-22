@@ -12,6 +12,7 @@ With [uv](https://docs.astral.sh/uv/), graph a made-up shop:
 cd collector
 uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --events ../examples/corner_shop/openlineage.ndjson.gz \
+  --powerbi ../examples/corner_shop/powerbi \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 

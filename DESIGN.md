@@ -48,7 +48,7 @@ typography:
 ## Colors
 - Stage: source blue, raw slate, bronze, silver, gold, delivered green. A new one gets an icon or a place.
 - Red is what failed, never what waits on it.
-- No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline is not known.
+- No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline is not known, a dashed end too.
 
 ## Shapes
 - Round ends are a source, square corners a table, pointed ends a delivery.
@@ -57,5 +57,5 @@ typography:
 
 ## Components
 - A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting. A red ring is where a failure began.
-- Thick streams decided how long it took. Zooming stretches time only. The map above holds its tables.
+- Thick streams decided how long it took. Zooming stretches time only.
 - Following a number: an outlined tile only picks rows, a struck number is outdated.

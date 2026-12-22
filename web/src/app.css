@@ -573,6 +573,19 @@ select.pill {
 .columns button:hover {
   border-color: var(--ink-2);
 }
+.parts .unsure {
+  border-style: dashed;
+  border-color: var(--dry-ink);
+}
+.parts [aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ground);
+}
+.parts :disabled {
+  cursor: default;
+  color: var(--ink-2);
+}
 .columns .number {
   background: var(--line);
   font-weight: 600;

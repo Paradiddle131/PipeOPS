@@ -50,9 +50,7 @@ def apply(
         node = graph.nodes[at]
         above = [graph.nodes[p] for p in parents[at]]
         writers = list(wrote.get(at, {}).values())
-        _set_status(
-            node, writers[-1] if writers else None, {p.get("status") for p in above}, config, heard or now
-        )
+        _set_status(node, writers[-1] if writers else None, _states(above), config, heard or now)
         if heard and node["status"] == "ok" and _missed(node, config, now):
             node["status"], node["status_reason"] = "unknown", "due again since Airflow went silent"
         node["history"] = node.get("history") or [_run(job) for job in writers if job.end] or None
@@ -63,6 +61,12 @@ def apply(
         states = {s for p in above for s in (p.get("status"), p.get("upstream_status"))}
         node["upstream_status"] = next((s for s in WORST if s in states), "ok" if above else None)
         _set_sensitivity(node, above, config)
+
+
+def _states(above: list[dict[str, Any]]) -> set[str | None]:
+    """How everything it reads is doing. Nobody checks most sources, so those say nothing beside a table."""
+    told = [p.get("status") for p in above if p["stage"] != "source" or p.get("status") != "unknown"]
+    return set(told or ["unknown"] * bool(above))
 
 
 def _set_status(
