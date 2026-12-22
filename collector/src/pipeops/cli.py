@@ -22,6 +22,8 @@ def build(
     config: Config,
     now: datetime,
     records: list[Path] = (),
+    spans: list[Path] = (),
+    pods: list[Path] = (),
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it."""
     tables = dbt.collect(target, runs, config)
@@ -29,7 +31,7 @@ def build(
     graph = merge(tables, observed, config)
     ran = jobs.connect(observed.jobs + airflow.collect(records), graph, config)
     status.apply(graph, ran, config, now)
-    return graph, traces.collect(ran, target, runs, set(graph.nodes))
+    return graph, traces.collect(ran, target, runs, set(graph.nodes), spans, pods)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -42,6 +44,8 @@ def main(argv: list[str] | None = None) -> int:
         "--events", type=Path, nargs="*", default=[], help="OpenLineage .ndjson or .ndjson.gz"
     )
     collect.add_argument("--airflow", type=Path, nargs="*", default=[], help="files `pipeops airflow` saved")
+    collect.add_argument("--otel", type=Path, nargs="*", default=[], help="OTLP .jsonl or .jsonl.gz")
+    collect.add_argument("--pods", type=Path, nargs="*", default=[], help="pods and events, from kubectl")
     collect.add_argument("--config", type=Path, help="pipeops.yml")
     collect.add_argument("--platform", default="platform", help="name shown on the canvas")
     collect.add_argument(
@@ -68,7 +72,8 @@ def main(argv: list[str] | None = None) -> int:
     runs = args.runs if args.runs is not None else [default_run] if default_run.exists() else []
     now = args.now or datetime.now(UTC)
     try:
-        full, runs_seen = build(args.dbt, runs, args.events, Config.load(args.config), now, args.airflow)
+        config = Config.load(args.config)
+        full, runs_seen = build(args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods)
     except (ConfigError, FileNotFoundError) as error:
         print(f"pipeops: {error}", file=sys.stderr)
         return 1
