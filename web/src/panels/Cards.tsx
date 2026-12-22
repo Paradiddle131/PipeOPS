@@ -1,5 +1,6 @@
-import { ChartGantt, Clock, FlaskConical, History, Lock, Route, X } from 'lucide-react';
+import { ChartGantt, Clock, FlaskConical, History, Route, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Guard, Readers } from '../access/Guard.tsx';
 import { HUE } from '../canvas/look.ts';
 import { Columns } from '../columns/Panels.tsx';
 import type { Asked } from '../columns/types.ts';
@@ -39,6 +40,8 @@ interface TableProps {
   /** Null when nobody knows what its columns are made of. */
   onColumn: ((column: string) => void) | null;
   onNumber: (id: string) => void;
+  /** Shows everything that someone read. */
+  onReader: (who: string) => void;
   /** Shows the runs that led to what is in the table. */
   onPast: () => void;
   /** Shows what keeps it from coming in time. */
@@ -99,12 +102,11 @@ export function TableCard(props: TableProps) {
             {!run && tile.failedTests > 0 && `, ${tile.failedTests} of ${tile.tests} tests`}
             {worked?.start !== undefined && `, ${took(worked.end! - worked.start)}`}
           </p>
-          {tile.guarded && (
-            <p>
-              <Lock size={13} />
-              {node.restricted ? 'Contents hidden' : node.sensitivity_inherited}
-            </p>
-          )}
+          <Guard
+            tile={tile}
+            nameOf={(key) => all.tiles[all.byKey.get(key)!]?.name ?? key}
+            onColumn={props.onColumn}
+          />
           {node.stand_in && (
             <Hint side="left" tip={node.stand_in}>
               <p>
@@ -199,6 +201,7 @@ export function TableCard(props: TableProps) {
             <Neighbours tiles={tile.out.map((i) => all.tiles[i])} onStep={onStep} />
           </div>
         )}
+        {!run && tile.access && <Readers reads={tile.access.reads} onReader={props.onReader} />}
         {!run && (
           <Columns {...{ tile, asked: props.asked, onColumn: props.onColumn, onNumber: props.onNumber }} />
         )}

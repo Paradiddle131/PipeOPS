@@ -99,6 +99,17 @@ def above_clearance(graph: Graph, clearance: str) -> set[str]:
     return {at for at, n in graph.nodes.items() if SENSITIVITY[level(n)] > SENSITIVITY[clearance]}
 
 
+def closed(graph: Graph) -> dict[str, dict[str, list[str]]]:
+    """What each narrower audience can't open, and which of those tables it doesn't know about."""
+    out = {}
+    for clearance in list(SENSITIVITY)[:-1]:
+        above = above_clearance(graph, clearance)
+        hidden = [at for at in above if level(graph.nodes[at]) == "secret"]
+        if above:
+            out[clearance] = {"tables": sorted(above), "hidden": sorted(hidden)}
+    return out
+
+
 def _withheld(graph: Graph, clearance: str) -> tuple[set[str], set[str], Names | None]:
     """The tables this audience may not open, those it may not know about, and the names to cut from text."""
     above = above_clearance(graph, clearance)

@@ -616,6 +616,7 @@ test('lanes by owner and the slowest first, kept in the address', async ({ page 
   await page.getByRole('button', { name: 'Owner' }).click();
   await page.getByRole('button', { name: 'Slowest' }).click();
   await page.keyboard.press('Escape');
+  await expect(page.locator('.arrange')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Finance team' })).toBeVisible();
   const said = () => page.evaluate(() => window.lineage!.scene.view.tiles.filter((t) => t.say).length);
   expect(await said()).toBeGreaterThan(10);

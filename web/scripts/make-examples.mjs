@@ -1,5 +1,6 @@
 // Writes invented platforms to public/graphs, to try the canvas at different sizes. Same size, same tables, every time.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { makeAccess } from './make-access.mjs';
 import { makeTraces } from './make-traces.mjs';
 
 const NOW = Math.floor(Date.now() / 3_600_000) * 3_600_000 - 2 * 3_600_000;
@@ -129,7 +130,7 @@ export function makePlatform(size) {
     schema_version: '1',
     platform: `made up, ${nodes.length} tables`,
     generated_at: new Date(NOW).toISOString(),
-    audience: 'internal',
+    audience: 'secret',
     counts: {
       nodes: nodes.length,
       edges: edges.length,
@@ -170,11 +171,13 @@ const write = (path, content) => writeFileSync(new URL(path, folder), JSON.strin
 for (const size of [130, 700]) {
   const name = `made-up-${size}`;
   const graph = makePlatform(size);
+  const access = makeAccess(graph, randomFrom(size + 1));
   const { list, traces } = makeTraces(graph);
   rmSync(new URL(name, folder), { recursive: true, force: true });
   mkdirSync(new URL(`${name}/traces`, folder), { recursive: true });
   write(`${name}.json`, graph);
   write(`${name}/traces.json`, list);
+  write(`${name}/access.json`, access);
   for (const t of traces) write(`${name}/traces/${t.summary.id}.json`, t);
 }
 JSON.parse(readFileSync(new URL('index.json', folder), 'utf8')); // the list of platforms has to be readable

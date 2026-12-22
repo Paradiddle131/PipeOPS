@@ -17,7 +17,7 @@ interface Props {
   name: string;
   /** Its address, without the names of secret tables. */
   place: Place;
-  /** Words in the address that only secret tables have. */
+  /** Words in the address that not everyone may know. */
   tells: string[];
   /** Whether this map still has what a view is about. */
   fits: (place: Place) => boolean;
@@ -105,7 +105,7 @@ export function Views({ shelf, name, place, tells, fits, onOpen }: Props) {
             {tells.length > 0 && (
               <small className="state">
                 <Lock size={14} />
-                <span>The link says “{tells.join('”, “')}”, which only secret tables have</span>
+                <span>The link says “{tells.join('”, “')}”, which not everyone may know</span>
               </small>
             )}
             {shown.length > 0 && (
