@@ -1,9 +1,11 @@
-import { FlaskConical, Lock, Route, X } from 'lucide-react';
+import { FlaskConical, History, Lock, Route, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { HUE } from '../canvas/look.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
+import { pastOf } from '../trace/past.ts';
 import type { Run, Trace } from '../trace/types.ts';
+import { missing, origin } from '../trace/words.ts';
 import { Visits, Work } from '../trace/Work.tsx';
 import { ago } from './ago.ts';
 import { Hint } from './Hint.tsx';
@@ -37,13 +39,15 @@ interface TableProps {
   run: Run | null;
   trace: Trace | null;
   onRun: (id: string) => void;
+  /** Shows the runs that led to what is in the table. */
+  onPast: () => void;
   onFollow: () => void;
   onStep: (key: string) => void;
   onClose: () => void;
 }
 
 export function TableCard(props: TableProps) {
-  const { tile, all, following, runs, run, trace, onRun, onFollow, onStep, onClose } = props;
+  const { tile, all, following, runs, run, trace, onRun, onPast, onFollow, onStep, onClose } = props;
   const visit = run?.visits.get(tile.key);
   const status = visit && visit.status in STATUS_LABEL ? (visit.status as Status) : tile.status;
   const Icon = STATUS_ICON[status];
@@ -57,6 +61,7 @@ export function TableCard(props: TableProps) {
     };
   }, [all, tile]);
   const facts = [node.owner, node.last_run_at && `ran ${ago(node.last_run_at, Date.now())}`].filter(Boolean);
+  const past = useMemo(() => pastOf(all, runs, tile.key), [all, runs, tile]);
   const tallest = Math.max(0.001, ...tile.runs.map((r) => r.size));
   const visited = runs.some((r) => r.visits.has(tile.key));
   const failedRuns = tile.runs.filter((r) => r.state === 'failed').length;
@@ -105,6 +110,17 @@ export function TableCard(props: TableProps) {
             ))}
           </div>
         )
+      )}
+      {past && run?.past?.node !== tile.key && (
+        <Hint side="top" tip="Press to see how its data got here">
+          <button className="past" onClick={onPast}>
+            <History size={16} />
+            <span>
+              {origin(past)}
+              {past.behind && <small>{missing(past)}</small>}
+            </span>
+          </button>
+        </Hint>
       )}
       {trace && visit && <Work trace={trace} node={tile.key} hue={HUE[tile.stage]} />}
       <div className="beside">

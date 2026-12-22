@@ -246,3 +246,20 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('button', { name: 'Both', exact: true })).toHaveCount(0);
   });
 });
+
+test('a table says how new its data is, and opens the runs it came through', async ({ page }) => {
+  await open(page, '#graph=pplk8s&table=warehouse.exposed.net_sales_daily');
+  await page.getByRole('button', { name: /^As of .*, through 3 runs/ }).click();
+  const strip = page.getByRole('region', { name: 'Open run' });
+  await expect(strip).toContainText('exp_net_sales_daily');
+  await expect.poll(() => page.evaluate(() => window.lineage!.panes.size)).toBe(2);
+  await page.getByRole('button', { name: 'Time', exact: true }).click();
+  await expect.poll(async () => (await look(page)).kind).toBe('time');
+  // newer returns came after it was built
+  await strip.getByRole('button', { name: /^Newer slv_returns came/ }).click();
+  await expect.poll(async () => (await look(page)).name).toBe('slv_returns');
+  await page.goBack();
+  await page.goBack();
+  await expect.poll(async () => (await look(page)).name).toBe('exp_net_sales_daily');
+  await expect(strip).toBeHidden();
+});

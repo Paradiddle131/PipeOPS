@@ -25,6 +25,8 @@ export interface GraphNode {
   description?: string;
   status: Status;
   status_reason?: string;
+  /** How dbt keeps it: `table`, `view`, `incremental`. */
+  materialized?: string;
   last_run_at?: string;
   rows?: number;
   history?: { at: string; state: string; duration_s?: number }[];

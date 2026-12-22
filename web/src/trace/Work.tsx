@@ -196,6 +196,7 @@ export function WorkTip({ tile, trace, at }: { tile: Tile; trace: Trace; at: Box
   const tests = visit ? (trace.tests.get(tile.key) ?? []) : [];
   const failed = tests.filter((t) => t.status === 'failed');
   const waited = span.start === undefined ? 0 : span.start - (span.queued ?? span.start);
+  const { past } = trace.run;
   const reason = reasonOf(trace, span) ?? failed[0]?.reason;
   return (
     <Beside at={at}>
@@ -218,7 +219,14 @@ export function WorkTip({ tile, trace, at }: { tile: Tile; trace: Trace; at: Box
         </span>
       )}
       {reason && <span>{reason}</span>}
-      {trace.slow.has(span.id) && <span>Part of what decided how long the run took</span>}
+      {past && span.parent?.parent && <span>{span.parent.name}</span>}
+      {span.later && <span>Came after it was read, so it is not in {trace.run.name}</span>}
+      {!span.later && trace.behind.has(tile.key) && <span>Newer data is waiting before it</span>}
+      {trace.slow.has(span.id) && (
+        <span>
+          {past ? 'It is only as new as what came this way' : 'Part of what decided how long the run took'}
+        </span>
+      )}
     </Beside>
   );
 }

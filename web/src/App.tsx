@@ -31,6 +31,7 @@ import { Steps } from './panels/Steps.tsx';
 import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, Tie } from './trace/Both.tsx';
 import { markOf, type OnMap } from './trace/paint.ts';
+import { isPast, pastId, readPast, versions } from './trace/past.ts';
 import type { Cause } from './trace/types.ts';
 import { Runs } from './trace/Runs.tsx';
 import { Strip } from './trace/Strip.tsx';
@@ -59,6 +60,7 @@ interface Loaded {
 const SLOTS = { wide: 10, phone: 6 };
 const NONE: ReadonlyMap<string, number> = new Map();
 const NOTHING: ReadonlySet<string> = new Set();
+const NONE_BEHIND: ReadonlyMap<string, string> = new Map();
 const isWide = () => innerWidth >= 760;
 const isTall = () => innerHeight > innerWidth;
 /** What the controls leave for a run along time, and for the map of its tables when that is above it. */
@@ -119,12 +121,20 @@ export function App() {
   const { domain, table, before, after } = place;
   const follow = place.follow && !!table && !!all?.byKey.has(table);
   const inDomain = !!domain && !!all?.tiles.some((t) => t.domain === domain);
-  const { runs, run, trace } = useRuns(sources.find((s) => s.id === wanted)?.runs && wanted, place.run);
+  const single = useRuns(sources.find((s) => s.id === wanted)?.runs && wanted, place.run);
+  const { runs } = single;
+  // the open run can also stand for all runs that led to what is in one table
+  const past = useMemo(
+    () => (all && isPast(place.run) ? readPast(all, runs, place.run!) : null),
+    [all, runs, place.run],
+  );
+  const run = past?.run ?? single.run;
+  const trace = past ?? single.trace;
   const [moment, setMoment] = useState<{ run: string; at: number | null }>({ run: '', at: null });
   const head = moment.run === run?.id ? moment.at : null;
   const roomy = wide && high >= TALL;
-  // the open run takes a line more when it says why it failed
-  const low = (wide ? 92 : 132) + (run?.cause ? (wide ? 34 : 48) : 0);
+  // the open run takes a line more when it says why it failed, or what is missing
+  const low = (wide ? 92 : 132) + (run?.cause || run?.past?.behind ? (wide ? 34 : 48) : 0);
   const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
   const [along, both] = [as !== 'map', as === 'both'];
   const [share, setShare] = useState(EVEN);
@@ -170,7 +180,14 @@ export function App() {
     if (!run) return null;
     const slow = trace ? [...run.visits.values()].filter((v) => trace.slow.has(v.span)) : [];
     const origin = new Set(trace?.causes.flatMap((c) => c.node ?? []));
-    return { run, head, origin, held: trace?.held ?? NOTHING, slow: new Set(slow.map((v) => v.node)) };
+    return {
+      run,
+      head,
+      origin,
+      held: trace?.held ?? NOTHING,
+      behind: trace?.behind ?? NONE_BEHIND,
+      slow: new Set(slow.map((v) => v.node)),
+    };
   }, [run, trace, head]);
   const pinned = both && table && !timed!.view.byKey.has(table) ? table : null;
   const part = useMemo(() => {
@@ -395,6 +412,7 @@ export function App() {
             <TableCard
               {...{ runs, run, trace }}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
+              onPast={() => go({ run: pastId(card.key), as: roomy ? 'both' : 'time', table: null }, true)}
               tile={all.tiles[all.byKey.get(card.key)!]}
               all={all}
               following={follow}
@@ -411,7 +429,8 @@ export function App() {
           causes={trace?.causes ?? []}
           usual={trace?.usual}
           onCause={showCause}
-          others={runs.filter((r) => r.name === run.name)}
+          onTable={(key) => go({ table: key })}
+          others={run.past ? versions(all!, runs, run.past.node) : runs.filter((r) => r.name === run.name)}
           onHead={(at) => setMoment({ run: run.id, at })}
           onRun={(id) => go({ run: id })}
           onAs={(next) =>

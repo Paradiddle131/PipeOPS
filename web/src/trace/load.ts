@@ -74,6 +74,7 @@ export function readTrace(file: TraceFile): Trace {
     slow,
     causes,
     held: new Set(held_up),
+    behind: new Map(),
     changes: changed,
     usual: usual_s && usual_s * 1000,
   };

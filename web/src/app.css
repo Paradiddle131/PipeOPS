@@ -393,6 +393,31 @@ select.pill {
   font-weight: 500;
   color: var(--ink-2);
 }
+/* where its data comes from, and a way there */
+.past {
+  display: flex;
+  gap: 8px;
+  margin: -4px -8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: start;
+}
+.past svg {
+  flex: none;
+  margin-top: 2px;
+}
+.past small {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+}
+.past:hover {
+  background: var(--line);
+  color: var(--ink);
+}
 .act {
   display: flex;
   align-items: center;
@@ -559,6 +584,9 @@ select.pill {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
+}
+.behind button {
+  color: var(--ink);
 }
 .why button:hover {
   color: var(--ink);
