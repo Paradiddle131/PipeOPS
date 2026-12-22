@@ -33,13 +33,14 @@ commits behind it. Only this command reads data, never writing personal values.
 
 | Source | What it adds |
 | --- | --- |
-| dbt files | models, tests, columns, results, owners, dashboards declared as exposures |
-| OpenLineage events | what runs outside dbt: loads from source systems, file deliveries |
+| dbt files | models, tests, columns, results, owners, exposures |
+| OpenLineage events | loads from source systems, file deliveries |
 | Airflow's API | every task and try, and how long it waited: `pipeops airflow <url>`, then `--airflow` |
-| OpenTelemetry (`--otel`) | requests, queries and dbt's steps, from the collector's file exporter |
+| OpenTelemetry (`--otel`) | requests, queries, dbt's steps: the file exporter's output |
 | Kubernetes (`--pods`) | why a pod waited or died: `kubectl get pods -w -o json`, then `events` |
 | Query logs (`--queries`) | who read which columns: Postgres's jsonlog, BigQuery's `JOBS` |
-| `pipeops.yml` | what no tool reports, such as where a file goes after delivery |
+| [DataHub](https://docs.datahub.com/integrations) (`--datahub`) | Superset, Power BI, Tableau, Fivetran: `datahub ingest` with a `file` sink |
+| `pipeops.yml` | what no tool reports |
 
 ## pipeops.yml
 

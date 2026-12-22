@@ -232,6 +232,10 @@
           "little_known": {
             "type": "boolean"
           },
+          "source_unknown": {
+            "const": true,
+            "description": "Some of what it shows comes from a place no tool reports"
+          },
           "stand_in": {
             "type": "string",
             "description": "Present when this is not the real thing: one sentence that says what is used instead"
@@ -321,6 +325,35 @@
             "type": "string",
             "description": "The id of the system that holds this dataset"
           },
+          "parts": {
+            "type": "array",
+            "description": "The charts of a dashboard, or the tables of a source system",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "tables": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Ids of what the chart reads, or of what the table fills"
+                },
+                "source_unknown": {
+                  "const": true
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
           "seen_by": {
             "type": "array",
             "items": {
@@ -328,7 +361,8 @@
                 "dbt",
                 "openlineage",
                 "airflow",
-                "yaml"
+                "yaml",
+                "datahub"
               ]
             }
           }
@@ -364,7 +398,8 @@
                 "dbt",
                 "openlineage",
                 "yaml",
-                "otel"
+                "otel",
+                "datahub"
               ]
             }
           },

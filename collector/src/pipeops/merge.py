@@ -30,26 +30,52 @@ def collect_config(config: Config, known: set[str]) -> Graph:
     return graph
 
 
-def merge(dbt: Graph, events: Events, config: Config) -> Graph:
-    out = Graph()
+def _same_outputs(declared: Graph, found: Graph) -> dict[str, str]:
+    """Dashboards that dbt declares and a dashboard tool reports: the same link, or name and a table."""
+    outputs = {at: n for at, n in declared.nodes.items() if n["stage"] == "output"}
+    reads, declared_reads = found.parents(), declared.parents()
+    same = {}
+    for at, node in found.nodes.items():
+        for known, other in outputs.items() if node.get("tool") else ():
+            linked = node.get("url") and node["url"].rstrip("/") == (other.get("url") or "").rstrip("/")
+            named = node["name"].casefold() == other["name"].casefold()
+            if linked or (named and set(reads[at]) & set(declared_reads[known])):
+                same[at] = known
+    return same
+
+
+def merge(dbt: Graph, events: Events, config: Config, found: Graph | None = None) -> Graph:
+    """`found` is what DataHub's files say."""
+    out, found = Graph(), found or Graph()
     # dbt-ol names an exposure by its dbt id; the dbt reader may have placed it at its delivery address.
     alias = {n["dbt_id"]: at for at, n in dbt.nodes.items() if n.get("dbt_id")}
+
+    alias |= _same_outputs(dbt, found)
+    alias |= {
+        uri_address(s["address"]): f"system:{s['id']}"
+        for s in config.systems
+        if uri_address(s.get("address", "")) in found.nodes
+    }
 
     def place(at: str) -> str:
         return alias.get(at, at)
 
-    known = set(dbt.nodes) | {place(at) for at in events.graph.nodes} | set(alias)
+    known = set(dbt.nodes) | {place(at) for at in [*events.graph.nodes, *found.nodes]} | set(alias)
     written = collect_config(config, known)
 
     # The first source to report a field wins, so this order is the precedence.
-    for part in (written, dbt, events.graph):
+    for part in (written, dbt, found, events.graph):
         for at, node in part.nodes.items():
             target = out.nodes.setdefault(place(at), {"id": place(at), "columns": [], "seen_by": []})
             target["seen_by"] += [s for s in node["seen_by"] if s not in target["seen_by"]]
             for key, value in node.items():
                 if target.get(key) in EMPTY and value not in EMPTY:
                     target[key] = copy.deepcopy(value)
-    for part in (dbt, events.graph, written):
+    for node in out.nodes.values():
+        for inner in node.get("parts", []):
+            if "tables" in inner:
+                inner["tables"] = sorted({place(at) for at in inner["tables"]})
+    for part in (dbt, events.graph, found, written):
         for (source, target), edge in part.edges.items():
             out.link(place(source), place(target), edge["seen_by"], job=edge.get("job"))
 
@@ -58,7 +84,9 @@ def merge(dbt: Graph, events: Events, config: Config) -> Graph:
 
     _place_undeclared(out)
     # The column facet also names a query's own subqueries as tables; those lead nowhere.
-    out.column_edges = {c for c in events.graph.column_edges if c[0] in out.nodes and c[2] in out.nodes}
+    seen = events.graph.column_edges | found.column_edges
+    columns = {(place(a), b, place(c), *rest) for a, b, c, *rest in seen}
+    out.column_edges = {c for c in columns if c[0] in out.nodes and c[2] in out.nodes}
     return out
 
 
@@ -67,7 +95,7 @@ def _place_undeclared(graph: Graph) -> None:
     systems = {uri_address(n["address"]): at for at, n in graph.nodes.items() if n.get("address")}
     read = {source for source, target in graph.edges if not target.startswith("consumer:")}
     for at, node in list(graph.nodes.items()):
-        if not {"dbt", "yaml"}.isdisjoint(node["seen_by"]):
+        if not {"dbt", "yaml", "datahub"}.isdisjoint(node["seen_by"]):
             continue
         details: dict[str, Any] = {"kind": node.get("kind") or "dataset"}
         details["stage"], details["layer"] = (
