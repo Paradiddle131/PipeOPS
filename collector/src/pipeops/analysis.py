@@ -39,7 +39,7 @@ LONG_ENOUGH, GROWN, MOSTLY = (
     9,
     1.3,
     0.4,
-)  # Found most steps that doubled in 20 noisy nights, and 1 in 200 others.
+)  # Found most steps that doubled in 20 noisy nights, and 1 in 140 others.
 
 
 @dataclass
