@@ -16,6 +16,8 @@ colors:
   mart: "#F2C14B"
   output: "#3FD0A4"
   failed: "#FF4B5C"
+  failed-text: "#FF98A2"
+  ring: "#9ED0FF"
   dry: "#3A4759"
   dry-ink: "#8B9BAE"
   on-tile: "#0C1118"
@@ -30,7 +32,7 @@ spacing: { edge: 14px, tile: 84px, target: 44px }
 
 ## Overview
 "Holds for any look" stays. Everything after it, tokens included, may be replaced as a whole.
-`npm run tokens` in `design/` turns the tokens into CSS. The marks are in `web/src/design/`.
+`npm run tokens` in `design/` turns the tokens into CSS. Outlines and stage names are in `web/src/design/shapes.ts`.
 
 ## Holds for any look
 - The graph fills the screen, on a phone too. No page header, no list in its place, no text panel before a tap.

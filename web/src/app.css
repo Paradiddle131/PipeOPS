@@ -1,7 +1,5 @@
 :root {
   color-scheme: dark;
-  --failed-text: #ff98a2;
-  --ring: #9ed0ff;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -412,7 +410,7 @@ select.pill {
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: rgb(5 8 12 / 0.6);
+  background: color-mix(in srgb, var(--shade) 60%, transparent);
 }
 .finder {
   position: fixed;

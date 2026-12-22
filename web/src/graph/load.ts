@@ -1,4 +1,4 @@
-import { ribbonWidth } from '../design/Ribbon';
+import { ribbonWidth } from '../design/shapes';
 import type { GraphFile, GraphNode, Link, Run, Tile, View } from './types.ts';
 
 const RUN_STATE: Record<string, Run['state']> = {
