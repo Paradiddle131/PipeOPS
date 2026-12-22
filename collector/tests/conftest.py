@@ -11,6 +11,11 @@ EXAMPLE = Path(__file__).parents[2] / "examples" / "corner_shop"
 NOW = datetime.fromisoformat("2026-12-22T15:45:26+00:00")
 
 
+@pytest.fixture(autouse=True)
+def log_elsewhere(tmp_path, monkeypatch):
+    monkeypatch.setenv("PIPEOPS_LOG", str(tmp_path / "pipeops.log.jsonl"))
+
+
 @pytest.fixture
 def shop() -> Graph:
     """The example platform, built fresh for each test."""

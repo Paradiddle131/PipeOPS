@@ -44,7 +44,7 @@ commits behind it. Only this command reads data, never writing personal values.
 
 ## pipeops.yml
 
-All optional. [pplk8s](examples/pplk8s/pipeops.yml) also uses `jobs` and `stand_ins`.
+All optional. More in [pplk8s](examples/pplk8s/pipeops.yml).
 
 ```yaml
 stages: {landing: raw, reporting: mart} # your folder names, mapped to a stage
@@ -62,14 +62,15 @@ consumers:
 
 ## Confidential and secret tables
 
-Label a model with `meta: {sensitivity: secret}` in dbt. The levels are `public`, `internal`,
-`confidential` and `secret`. Without a label, a table takes the strictest level it is built from.
+Label a model in dbt with `meta: {sensitivity: secret}`, or `public`, `internal` or `confidential`.
+Without a label, a table takes the strictest level it is built from.
 `collect` names what shows stricter values than its label admits.
 
 `--audience internal` writes a graph for people without clearance:
 
 - Confidential tables keep their name, owner and state, not their contents.
-- Secret tables disappear, and so do their names in other text. A path through them stays, marked
+- Secret tables disappear, also from other text. A path through them stays, marked
   `restricted`.
 
-Without it, the files hold everything, also who read what. Never publish that.
+Without it, the files hold everything, also who read what: never publish that. `pipeops log`
+shows what was made for whom.
