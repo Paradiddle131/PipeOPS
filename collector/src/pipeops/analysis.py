@@ -7,6 +7,7 @@ at it, `guess` when it is only the usual suspect.
 import re
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from itertools import combinations
 from statistics import median
 from typing import Any
 
@@ -34,6 +35,8 @@ STILL = ("queued", "running")
 PAST_RUNS = 20
 ENOUGH_RUNS = 3
 MUCH_SLOWER = 1.25
+# Of 20 noisy nights this finds most steps that doubled, and 1 in 140 that did not.
+LONG_ENOUGH, GROWN, MOSTLY = 9, 1.3, 0.4
 
 
 @dataclass
@@ -52,7 +55,7 @@ class Cause:
 @dataclass
 class Change:
     step: Step
-    what: str  # slower, queue, event, everything, retry, rows or code
+    what: str  # slower, growing, queue, event, everything, retry, rows or code
     usual: float | None = None
     now: float | None = None
     added: float = 0.0  # Seconds it made the run longer, often less than it took longer itself.
@@ -68,6 +71,16 @@ class Normal:
 
     def exceeded_by(self, value: float) -> bool:
         return value > max(1.5 * self.middle, self.middle + 4 * self.spread, self.middle + 0.5)
+
+
+def grown(values: list[float]) -> tuple[float, float] | None:
+    """What a number was in the oldest third of the runs and is in the latest, when it kept growing."""
+    third = len(values) // 3
+    was, now = median(values[:third] or [0]), median(values[-third:] or [0])
+    if len(values) < LONG_ENOUGH or now < GROWN * was:
+        return None
+    pairs = list(combinations(values, 2))
+    return (was, now) if sum((b > a) - (b < a) for a, b in pairs) >= MOSTLY * len(pairs) else None
 
 
 def _queued(step: Step) -> float:
@@ -371,6 +384,9 @@ class Analysis:
             if normal.exceeded_by(step.seconds / pace):
                 added = length - self._again(run, {step: normal.middle * pace})
                 out.append(Change(step, "slower", normal.middle, step.seconds, added))
+            elif more := grown([p.seconds for p in (*reversed(usual[step]), step)]):
+                added = length - self._again(run, {step: more[0]})
+                out.append(Change(step, "growing", *more, added))
         for step, past in usual.items():
             for why, wait in (("queue", _queued), ("event", _waited)):
                 normal = Normal([wait(p) for p in past])

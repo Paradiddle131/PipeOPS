@@ -174,6 +174,14 @@ def test_a_slow_step_counts_only_for_what_it_added():
     assert "changes" not in last(good(0), good(1, rates=30)), "one earlier run is not a habit"
 
 
+def test_a_step_that_takes_a_little_longer_every_time_is_told_before_it_stands_out():
+    nights = [good(day, orders=20 + 2 * day) for day in range(12)]
+    (change,) = last(*nights)["changes"]
+    assert (change["what"], change["usual"], change["now"], change["added_s"]) == ("growing", 23, 39, 19)
+    up_and_down = [good(day, orders=20 + 8 * (day % 2)) for day in range(12)]
+    assert "changes" not in last(*up_and_down)
+
+
 def test_the_slow_path_covers_the_run_and_goes_through_what_it_waited_for():
     wait = span(2, "wait for sales", 5, 27, kind="wait", step="report/wait")
     wait["after"] = [{"trace": good(0)["summary"]["id"], "span": f"{1:016x}", "why": "data"}]

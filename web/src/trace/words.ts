@@ -33,6 +33,7 @@ export function unusual({ what, usual, now }: Change): string | undefined {
   if (what === 'code') return 'Its code is not the one of the runs before';
   if (usual === undefined || now === undefined) return;
   if (what === 'slower') return `Usually takes ${took(usual * 1000)}`;
+  if (what === 'growing') return `Grew from ${took(usual * 1000)} to ${took(now * 1000)} over the last runs`;
   if (what === 'queue' || what === 'event') return `Usually waits ${took(usual * 1000)}`;
   if (what === 'rows') return `${now.toLocaleString('en-GB')} rows, usually ${usual.toLocaleString('en-GB')}`;
   if (what === 'retry') return `Took ${now} tries, usually ${usual}`;

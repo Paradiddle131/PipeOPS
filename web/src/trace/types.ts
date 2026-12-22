@@ -57,7 +57,7 @@ export interface Cause {
 /** Something that was not as usual. Seconds, a count for `rows` and `retry`, a factor for `everything`. */
 export interface Change {
   span: string;
-  what: 'slower' | 'queue' | 'event' | 'everything' | 'retry' | 'rows' | 'code';
+  what: 'slower' | 'growing' | 'queue' | 'event' | 'everything' | 'retry' | 'rows' | 'code';
   usual?: number;
   now?: number;
 }

@@ -306,7 +306,8 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
     // a line under the time it took longer than usual
     if (c.usual === undefined || c.now === undefined || !ran) continue;
     const extra = (c.now - c.usual) * 1000;
-    const until = c.what === 'slower' ? b.end : c.what === 'queue' ? b.start : undefined;
+    const until =
+      c.what === 'slower' || c.what === 'growing' ? b.end : c.what === 'queue' ? b.start : undefined;
     if (until === undefined || extra <= 0) continue;
     pen.fillStyle = look.INK;
     pen.fillRect(x(until - extra), top + SLIM - 5, x(until) - x(until - extra), 5);
