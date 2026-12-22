@@ -31,6 +31,7 @@ from . import (
 from .answers import add_answers
 from .audience import above_clearance, for_audience, traces_for_audience
 from .config import Config
+from .gaps import find_gaps
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
 from .merge import merge
 from .output import document, dump, keep_values, write_access, write_columns, write_traces, write_value
@@ -188,8 +189,8 @@ def _collect(args: argparse.Namespace) -> int:
     write_columns(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     keep_values(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     runs_shown = traces_for_audience(runs_seen, full, args.audience)
-    late = add_answers(runs_shown, graph, now)
-    write_traces(args.out.with_suffix(""), runs_shown, late, args.platform, now, args.audience)
+    found = {"late": add_answers(runs_shown, graph, now), "gaps": find_gaps(runs_shown, graph)}
+    write_traces(args.out.with_suffix(""), runs_shown, found, args.platform, now, args.audience)
     write_access(args.out.with_suffix(""), full.access, args.platform, now, args.audience)
     given = {"platform": args.platform, "audience": args.audience, "file": str(args.out)}
     withheld = len(above_clearance(full, args.audience))

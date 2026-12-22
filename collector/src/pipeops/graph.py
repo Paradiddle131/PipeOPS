@@ -65,6 +65,15 @@ def file_name(path: str) -> str:
     return last if not folders or re.match(r"[^.]", last) else f"{folders[-1]}{last}"
 
 
+def day_in(name: str) -> str | None:
+    """The start of the one day a name is about. A date with a time only says when something was started."""
+    days = {re.sub(r"\D", "", m[0]) for m in DATE.finditer(name) if name[m.end() :][:1] != "T"}
+    try:
+        return f"{datetime.strptime(days.pop(), '%Y%m%d').isoformat()}Z" if len(days) == 1 else None
+    except ValueError:  # The 31st of February.
+        return None
+
+
 def parse_time(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
