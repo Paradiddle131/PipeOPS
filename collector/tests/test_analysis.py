@@ -6,6 +6,7 @@ from conftest import make_graph
 
 from pipeops.answers import add_answers
 from pipeops.audience import for_audience, traces_for_audience
+from pipeops.graph import iso
 from pipeops.late import Habit
 from pipeops.traces import summarise
 
@@ -69,7 +70,7 @@ def bad(day, message, failing=4, **more):
 
 
 def answers(*runs, now=0, clearance="secret", tables=TABLES):
-    """The runs with their answers, and what will be late, `now` seconds after the first night began."""
+    """The runs with their answers and what they say together, `now` seconds after the first night began."""
     tables = {at: {"sensitivity": "public"} | about for at, about in tables.items()}
     graph = make_graph(tables, LINKS)
     for node in graph.nodes.values():
@@ -84,6 +85,14 @@ def answers(*runs, now=0, clearance="secret", tables=TABLES):
 
 def last(*runs, **more):
     return answers(*runs, **more)[0][-1]["analysis"]
+
+
+def late(*runs, **more):
+    return answers(*runs, **more)[1]["late"]
+
+
+def problems(*runs, **more):
+    return answers(*runs, **more)[1]["problems"]
 
 
 def test_a_failed_test_leads_back_to_the_table_the_column_came_from():
@@ -290,6 +299,65 @@ def test_a_cause_the_audience_may_not_see_leaves_no_trace():
     assert "orders" not in str(found["causes"])
 
 
+def at(day, second):
+    return iso((START + timedelta(days=day, seconds=second)).timestamp())
+
+
+def test_a_failure_night_after_night_is_one_problem_until_it_goes_well():
+    gone, broken = "Got 1 result, configured to fail if != 0", {"attributes": {"dbt.code": "b"}}
+    for more in ({}, broken):  # Bad data, and new code whose test fails.
+        bad_nights = [bad(day, gone, failing=5, failures=1) for day in (2, 3)]
+        for run in bad_nights:
+            run["spans"][3] |= more
+        runs = [good(0), good(1), *bad_nights]
+        (problem,) = problems(*runs)
+        (spell,) = problem["times"]
+        assert (spell["since"], spell["last"]) == (at(2, 20), at(3, 20))
+        assert spell["runs"] == [r["summary"]["id"] for r in reversed(bad_nights)]
+        assert "over" not in spell
+        assert (problem["failed"], problem["held_up"]) == (["silver.orders"], ["mart.sales", "board"])
+        (again,) = problems(*runs, good(4), bad(5, gone, failing=5, failures=1) if not more else good(5))
+        assert again["times"][-1]["over"] == at(4, 21)
+        assert (again["id"], len(again["times"])) == (problem["id"], 1 if more else 2)
+
+
+def test_everything_that_asks_the_same_silent_service_is_one_problem():
+    said = "HTTPConnectionPool(host='files.shop.svc.cluster.local', port=80): Max retries exceeded: {}"
+    loads = [
+        span(
+            n,
+            f"load {at}",
+            0,
+            n,
+            kind="load",
+            writes=[f"raw.{at}"],
+            status="failed",
+            status_reason=said.format(at),
+        )
+        for n, at in ((2, "orders"), (3, "rates"))
+    ]
+    asks = [span(2, "ask", 0, 1, kind="task", status="failed", status_reason=said.format("ask"))]
+    other = span(2, "count", 0, 1, kind="task", status="failed", status_reason="TypeError: not a number")
+    found = problems(
+        night(0, loads, 3, status="failed"),
+        night(0, asks, 1, name="report", status="failed"),
+        night(0, [other], 1, name="stock", status="failed"),
+    )
+    assert {p["text"]: len(p["times"][0]["runs"]) for p in found} == {
+        "files did not answer": 2, "An error in the code of count": 1,
+    }  # fmt: skip
+
+
+def test_a_problem_that_another_try_got_over_held_nothing_up():
+    gone = 'relation "mart.rates" does not exist'
+    first = span(3, "try 1", 0, 4, parent=2, kind="attempt", status="failed", status_reason=gone)
+    second = span(4, "try 2", 6, 9, parent=2, kind="attempt")
+    run = night(0, [span(2, "validate", 0, 9, kind="task"), first, second], 9)
+    (problem,) = problems(run)
+    assert problem["times"][0]["over"] == at(0, 9)
+    assert problem["held_up"] == []
+
+
 DAY = 86400
 
 
@@ -308,11 +376,11 @@ def going(day, second, **slow):
 
 def test_a_load_that_takes_too_long_makes_everything_after_it_late():
     usual = [good(day) for day in range(5)]
-    assert answers(*usual, going(5, 9), now=5 * DAY + 9)[1] == []
-    late = answers(*usual, going(5, 40, orders=60), now=5 * DAY + 40)[1]
-    assert [x["node"] for x in late] == ["raw.orders", "silver.orders", "mart.sales", "board"]
-    assert {x["text"] for x in late} == {"load orders has been running for 40 s, usually 10 s"}
-    assert late[1]["usual"] < late[1]["earliest"] <= late[1]["expected"] <= late[1]["latest"]
+    assert late(*usual, going(5, 9), now=5 * DAY + 9) == []
+    found = late(*usual, going(5, 40, orders=60), now=5 * DAY + 40)
+    assert [x["node"] for x in found] == ["raw.orders", "silver.orders", "mart.sales", "board"]
+    assert {x["text"] for x in found} == {"load orders has been running for 40 s, usually 10 s"}
+    assert found[1]["usual"] < found[1]["earliest"] <= found[1]["expected"] <= found[1]["latest"]
 
 
 def test_a_step_that_should_have_started_is_the_reason():
@@ -322,32 +390,32 @@ def test_a_step_that_should_have_started_is_the_reason():
         s["status"] = "queued"
     run["spans"][0]["status"] = "running"
     del run["spans"][0]["end"]
-    late = answers(*[good(day) for day in range(5)], run, now=5 * DAY + 40)[1]
-    assert late[0]["text"] == "orders has waited 30 s to start"
+    found = late(*[good(day) for day in range(5)], run, now=5 * DAY + 40)
+    assert found[0]["text"] == "orders has waited 30 s to start"
 
 
 def test_runs_that_someone_asked_for_are_never_late():
     asked = [good(day) for day in range(5)]
     for run in asked:
         run["summary"]["trigger"]["kind"] = "backfill"
-    assert answers(*asked, now=6 * DAY)[1] == []
+    assert late(*asked, now=6 * DAY) == []
 
 
 def test_what_failed_will_not_come_by_itself():
     failed = bad(5, "Got 2 results, configured to fail if != 0", failing=5, failures=2)
-    late = answers(*[good(day) for day in range(5)], failed, now=5 * DAY + 60)[1]
-    assert {x["node"] for x in late} == {"mart.sales", "board"}
-    assert all("expected" not in x and x["sure"] == "known" for x in late)
-    assert late[0]["text"] == "raw.orders has 2 rows without amount"
+    found = late(*[good(day) for day in range(5)], failed, now=5 * DAY + 60)
+    assert {x["node"] for x in found} == {"mart.sales", "board"}
+    assert all("expected" not in x and x["sure"] == "known" for x in found)
+    assert found[0]["text"] == "raw.orders has 2 rows without amount"
 
 
 def test_a_pipeline_that_did_not_start_is_missed_but_not_on_its_days_off():
     weekdays = [good(day) for day in range(11) if (START + timedelta(days=day)).weekday() < 5]
-    assert answers(*weekdays, now=11 * DAY + 3600)[1] == []
+    assert late(*weekdays, now=11 * DAY + 3600) == []
     assert (START + timedelta(days=11)).weekday() == 5
-    late = answers(*weekdays, now=13 * DAY + 3600)[1]
-    assert late[0]["text"] == "sales should have started 60 min ago"
-    assert "expected" not in late[0]
+    found = late(*weekdays, now=13 * DAY + 3600)
+    assert found[0]["text"] == "sales should have started 60 min ago"
+    assert "expected" not in found[0]
 
 
 def test_a_pipeline_that_stopped_long_ago_is_due_at_its_next_turn():

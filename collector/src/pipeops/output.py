@@ -76,8 +76,8 @@ def write_traces(
 ) -> None:
     """The list of runs in traces.json and each run in its own file, so a page loads only what it shows.
 
-    `found` is what they say together: `late` and `gaps`. Of all runs written before, only those in `stay`
-    stay. An earlier audience may have seen more.
+    `found` is what they say together: `problems`, `late` and `gaps`. Of all runs written before, only those
+    in `stay` stay. An earlier audience may have seen more.
     """
     head = _head(platform, now, audience)
     summaries, stay = [t["summary"] for t in traces], set(stay)
@@ -110,6 +110,17 @@ def write_access(folder: Path, access: dict[str, Any], platform: str, now: datet
         replace(path, dump({**_head(platform, now, audience), **access}, "access"))
     else:
         path.unlink(missing_ok=True)  # From an earlier collect, for others.
+
+
+def write_changes(
+    folder: Path, changes: list[dict[str, Any]] | None, platform: str, now: datetime, audience: str
+) -> None:
+    """What changed the tables, in changes.json. Without a clone (None) there is no file."""
+    path = folder / "changes.json"
+    if changes is None:
+        path.unlink(missing_ok=True)  # From an earlier collect, perhaps for others.
+    else:
+        replace(path, dump({**_head(platform, now, audience), "changes": changes}, "changes"))
 
 
 def write_value(folder: Path, found: dict[str, Any], platform: str, now: datetime, audience: str) -> Path:

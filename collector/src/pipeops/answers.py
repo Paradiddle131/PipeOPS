@@ -3,14 +3,17 @@
 It works on what the audience may see, so nothing it says can give away more than that.
 """
 
+import re
 from collections import defaultdict
+from dataclasses import replace
 from datetime import datetime
 from statistics import median
 from typing import Any
 
-from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root, tries
+from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root, tables, tries
 from .graph import Graph, iso
 from .late import Late, find_late
+from .problems import Failure, Problem, Spell, find_problems
 from .replay import NEVER, Part, Step
 
 SMALL = 0.03  # Parts of the slow path below this share of the run are folded together.
@@ -43,24 +46,32 @@ TESTS = {  # What dbt's own tests say, by the start of their names, when the col
 }
 
 
-def add_answers(traces: list[dict[str, Any]], graph: Graph, now: datetime) -> list[dict[str, Any]]:
-    """Put `analysis` in every run and its first cause in the summary. Returns what will probably be late."""
+def add_answers(traces: list[dict[str, Any]], graph: Graph, now: datetime) -> dict[str, list[dict[str, Any]]]:
+    """Put `analysis` in every run and its first cause in the summary.
+
+    Returns what the runs say together: the `problems`, and what will probably be `late`.
+    """
     analysis = Analysis(traces, graph, now.timestamp())
+    failures: list[Failure] = []
     for trace in traces:
         run = analysis.night.roots[trace["summary"]["id"]]
-        if answers := _answers(analysis, run):
+        if answers := _answers(analysis, run, failures):
             trace["analysis"] = answers
             if causes := answers.get("causes"):
                 trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure")}
-    return [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())]
+    return {
+        "problems": [_problem(analysis, p) for p in find_problems(analysis, failures)],
+        "late": [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())],
+    }
 
 
-def _answers(analysis: Analysis, run: Step) -> dict[str, Any]:
+def _answers(analysis: Analysis, run: Step, failures: list[Failure]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     past = analysis.history.before(run)
     if len(past) >= ENOUGH_RUNS:
         out |= {"usual_s": round(median(p.seconds for p in past), 2), "past_runs": len(past)}
     causes = analysis.causes(run) if run.span["status"] != "ok" else []
+    failures += [Failure(run, c) for c in causes]
     out["causes"] = [_cause(analysis, run, c) for c in causes]
     if run.span["status"] in ("failed", "blocked"):
         out["held_up"] = list(dict.fromkeys(at for c in causes for at in analysis.held_up(c)))
@@ -68,7 +79,10 @@ def _answers(analysis: Analysis, run: Step) -> dict[str, Any]:
         path = analysis.night.slow_path(run)
         out["spent"] = spent(path)
         out["slow_path"] = [_part(run, *p) for p in folded(path)]
-        out["changes"] = [_change(analysis.graph, run, c) for c in analysis.changes(run)[:MOST_CHANGES]]
+        changes = analysis.changes(run)
+        got_through = [c for c in changes if c.cause and c.step.span["status"] == "ok"]
+        failures += [Failure(run, c.cause) for c in got_through]
+        out["changes"] = [_change(analysis.graph, run, c) for c in changes[:MOST_CHANGES]]
     return {k: v for k, v in out.items() if v not in ([], None)}
 
 
@@ -123,6 +137,36 @@ def sentence(graph: Graph, cause: Cause) -> str:
         column=cause.column,
         missing=cause.missing or "A column",
     )
+
+
+def _problem(analysis: Analysis, problem: Problem) -> dict[str, Any]:
+    latest = problem.spells[0]
+    last = latest.failures[-1]
+    said = last.cause.said or last.cause.step
+    text = sentence(analysis.graph, replace(last.cause, by_hand=False))
+    if len({f.cause.step.name for f in latest.failures}) > 1 and problem.who:
+        who = re.sub(r"\.[\w-]+\.svc\b.*", "", problem.who)  # Kubernetes adds where in the cluster it is.
+        text = f"{who} {'did not answer' if problem.kind == 'unreachable' else 'was refused access'}"
+    failed = dict.fromkeys(at for f in latest.failures for at in tables(f.cause.step))
+    # Of a step that failed night after night, the last one says what is still held up.
+    lasting = {f.cause.step.name: f.cause for f in latest.failures if f.run.span["status"] != "ok"}
+    held = dict.fromkeys(at for c in lasting.values() for at in analysis.held_up(c) if at not in failed)
+    return {
+        "id": problem.id, "kind": problem.kind, "sure": last.cause.sure, "text": text,
+        "trace": said.trace, "span": said.span["id"],
+        "began": list(dict.fromkeys(f.cause.node for f in latest.failures if f.cause.node)),
+        "failed": list(failed), "held_up": list(held),
+        "times": [_time(spell) for spell in problem.spells],
+    }  # fmt: skip
+
+
+def _time(spell: Spell) -> dict[str, Any]:
+    return {
+        "since": iso(spell.since),
+        "last": iso(spell.failures[-1].at),
+        **({"over": iso(spell.over)} if spell.over < NEVER else {}),
+        "runs": list(dict.fromkeys(f.run.trace for f in reversed(spell.failures))),
+    }
 
 
 def spent(path: list[Part]) -> list[dict[str, Any]]:

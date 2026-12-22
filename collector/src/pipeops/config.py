@@ -32,6 +32,7 @@ class Config:
     consumers: list[dict[str, Any]] = field(default_factory=list)
     jobs: list[dict[str, Any]] = field(default_factory=list)
     accounts: list[str] = field(default_factory=list)  # that pipelines use to read the warehouse
+    code: list[dict[str, Any]] = field(default_factory=list)
     stand_ins: dict[str, str] = field(default_factory=dict)
 
     @classmethod
@@ -55,6 +56,11 @@ class Config:
         for rule in self.jobs:
             if "task" not in rule or ("writes" in rule) == ("builds" in rule):
                 raise ConfigError(f"{path}: every job needs a task, and either writes or builds: {rule}")
+        for rule in self.code:
+            if "file" not in rule or not ("writes" in rule or "runs" in rule):
+                raise ConfigError(
+                    f"{path}: code needs a file, and the tables it writes or what it runs: {rule}"
+                )
         for entry in self.systems + self.consumers:
             if "id" not in entry or "name" not in entry:
                 raise ConfigError(f"{path}: every system and consumer needs an id and a name: {entry}")

@@ -21,6 +21,11 @@
         "generated_at": { "$ref": "#/$defs/time" },
         "audience": { "enum": ["public", "internal", "confidential", "secret"] },
         "traces": { "type": "array", "items": { "$ref": "#/$defs/summary" }, "description": "Newest first" },
+        "problems": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/problem" },
+          "description": "Failures with one cause are one problem, over all runs. What still goes wrong is in front, then what is over"
+        },
         "late": {
           "type": "array",
           "items": { "$ref": "#/$defs/late" },
@@ -177,6 +182,38 @@
       },
       "additionalProperties": false
     },
+    "problem": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[0-9a-f]{12}$", "description": "The same every time the files are made, and when it comes back" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "sure": { "$ref": "#/$defs/sure" },
+        "text": { "type": "string" },
+        "trace": { "$ref": "#/$defs/trace_id", "description": "The last run it happened in" },
+        "span": { "$ref": "#/$defs/span_id", "description": "The span whose message explains it" },
+        "began": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "Where it began, often further upstream than what failed" },
+        "failed": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "The tables that failed" },
+        "held_up": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What stayed old because of it, up to dashboards and files" },
+        "times": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "since": { "$ref": "#/$defs/time", "description": "Of the first try that failed" },
+              "last": { "$ref": "#/$defs/time" },
+              "over": { "$ref": "#/$defs/time", "description": "When everything that failed was done after all. Missing while that has not happened" },
+              "runs": { "type": "array", "items": { "$ref": "#/$defs/trace_id" }, "description": "Those it happened in, newest first. Some got through with another try" }
+            },
+            "required": ["since", "last", "runs"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "description": "Every time it happened in the runs known here, the latest in front. The other fields are about that one"
+        }
+      },
+      "required": ["id", "kind", "sure", "text", "trace", "span", "began", "failed", "held_up", "times"],
+      "additionalProperties": false
+    },
     "late": {
       "type": "object",
       "properties": {
@@ -218,15 +255,16 @@
     },
     "periods": { "type": "array", "items": { "$ref": "#/$defs/time" }, "description": "Their starts, oldest first" },
     "seconds": { "type": "number", "minimum": 0 },
+    "kind": {
+      "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "image", "killed", "lost", "missing", "stopped", "unknown"]
+    },
     "cause": {
       "type": "object",
       "properties": {
         "span": { "$ref": "#/$defs/span_id", "description": "The span whose message explains it, inside what failed" },
         "trace": { "$ref": "#/$defs/trace_id", "description": "Missing when it is in the same trace" },
         "node": { "$ref": "#/$defs/node", "description": "Where it began, often further upstream than what failed" },
-        "kind": {
-          "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "image", "killed", "lost", "missing", "stopped", "unknown"]
-        },
+        "kind": { "$ref": "#/$defs/kind" },
         "sure": { "$ref": "#/$defs/sure" },
         "text": { "type": "string" },
         "quote": { "type": "string", "description": "What the tool said" }

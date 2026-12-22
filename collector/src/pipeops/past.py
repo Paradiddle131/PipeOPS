@@ -25,6 +25,7 @@ class Past:
         self.said: dict[str, str] = {}
         self.shown_to: str | None = None
         self.given: set[str] | None = None  # The tables on the canvas when that was last written down.
+        self.history: tuple | None = None  # What changed the code, as `cli` read it from the repository.
 
     def join(self, collected: list[Trace], hidden: set[str], audience: str) -> tuple[list[Trace], set[str]]:
         """The runs to publish now, and the older ones that can stay as they were published."""

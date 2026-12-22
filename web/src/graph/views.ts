@@ -208,7 +208,7 @@ export function fold(
     known.share = known.flowing / known.count;
     known.restricted &&= l.restricted;
   }
-  return { ...connect(kind, tiles, [...links.values()]), sorted: !!order };
+  return { ...connect(kind, tiles, [...links.values()]), sorted: !!order, lanes: all.lanes };
 }
 
 function moreTile(index: number, cell: string, column: number, like: Tile, hidden: Tile[]): Tile {

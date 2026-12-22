@@ -2,7 +2,7 @@ import { CircleDashed, FlaskConical, Lock, LockOpen } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
-import { lateness, SURE } from '../trace/words.ts';
+import { holes, lacking, lateness, SURE } from '../trace/words.ts';
 import { labelOf } from '../graph/filter.ts';
 import { tidy } from '../graph/load.ts';
 import { ago } from './ago.ts';
@@ -82,6 +82,11 @@ export function TableFacts({ tile }: { tile: Tile }) {
         </>
       ) : (
         node?.status_reason && <span>{node.status_reason}</span>
+      )}
+      {tile.gap && (
+        <span>
+          {lacking(tile.gap)}: {holes(tile.gap)}
+        </span>
       )}
       <span>
         Reads from {tile.fed.toLocaleString('en')}, read by {tile.feeds.toLocaleString('en')}

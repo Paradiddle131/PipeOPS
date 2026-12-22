@@ -1,5 +1,6 @@
 """The names under which every reader files the same piece of work, so that their spans become one."""
 
+import hashlib
 import re
 
 ATTEMPT = "#"
@@ -27,3 +28,8 @@ def dbt_start(invocation: str) -> str:
 
 def pod(name: str) -> str:
     return f"pod:{name}"
+
+
+def code_name(sql: str) -> str:
+    """A short name for one version of a query, the same wherever it was compiled for the same warehouse."""
+    return hashlib.sha256(sql.encode()).hexdigest()[:12]

@@ -1,0 +1,260 @@
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+from conftest import make_graph
+
+from pipeops.audience import changes_for_audience
+from pipeops.changes import Changes, Sources, first_runs, reach
+from pipeops.config import Config
+from pipeops.keys import code_name
+from pipeops.repo import Repo
+
+ORDERS = "select id, amount, {{ day('at') }} as day from {{ source('raw', 'orders') }}"
+SALES = "select day, sum(amount) as total, count(*) as orders from {{ ref('orders') }} group by day"
+FILES = {
+    "dbt/dbt_project.yml": "name: shop\nvars: {limit: 5}\n",
+    "dbt/macros/dates.sql": "{% macro day(c) %}cast({{ c }} as date){% endmacro %}",
+    "dbt/models/orders.sql": ORDERS,
+    "dbt/models/sales.sql": SALES,
+    "dbt/models/top.sql": "select * from {{ ref('sales') }} limit {{ var('limit') }}",
+    "dbt/models/terms.sql": "{% for m in graph.nodes %}select 1{% endfor %}",
+    "dbt/models/models.yml": "models: [{name: sales, description: Sales}]",
+    "dbt/seeds/zones.csv": "id,name\n1,North\n",
+    "dags/shop_daily.py": "limit = 5\n",
+    "load/till.py": '"""Loads the till."""\npages = 1\n',
+}
+TABLES = {"orders": "model", "sales": "model", "top": "model", "terms": "model", "zones": "seed"}
+
+
+class Shop:
+    def __init__(self, path: Path):
+        self.path, self.versions, self.time = path / "repo", path / "versions", 0
+        self.path.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.commit("Start", **FILES)
+        (path / "manifest.json").write_text(
+            json.dumps({"metadata": {"project_name": "shop", "adapter_type": "postgres"}})
+        )
+        nodes = {f"w.s.{n}": {"dbt_id": f"{kind}.shop.{n}"} for n, kind in TABLES.items()}
+        links = [("w.raw.orders", "w.s.orders"), ("w.s.orders", "w.s.sales"), ("w.s.sales", "w.s.top")]
+        self.graph = make_graph({"w.raw.orders": {"stage": "raw"}, **nodes}, links)
+        self.github, self.config = {}, Config(code=[{"file": "load/{what}.py", "writes": "ds:raw.orders"}])
+
+    def git(self, *command: str) -> str:
+        self.time += 60
+        when = f"2026-12-20T10:{self.time // 60:02}:00+00:00"
+        env = {
+            "GIT_COMMITTER_DATE": when,
+            "GIT_AUTHOR_DATE": when,
+            "HOME": str(self.path),
+            "PATH": "/usr/bin:/bin",
+        }
+        who = ["-c", "user.name=Someone", "-c", "user.email=someone@example.com"]
+        done = subprocess.run(["git", *who, *command], cwd=self.path, env=env, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        return done.stdout.strip()
+
+    def commit(self, message: str, **files: str | None) -> str:
+        for name, text in files.items():
+            path = self.path / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.unlink() if text is None else path.write_text(text)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def compile(self, commit: str, **queries: str) -> None:
+        """What `dbt compile` would have written for the dbt folder of this commit."""
+        nodes = {
+            f"model.shop.{name}": {
+                "unique_id": f"model.shop.{name}", "resource_type": "model", "name": name, "alias": name,
+                "database": "w", "schema": "s", "compiled_code": sql, "columns": {}, "config": {},
+                "depends_on": {"nodes": []},
+            }
+            for name, sql in queries.items()
+        }  # fmt: skip
+        folder = self.versions / self.git("rev-parse", f"{commit}:dbt")
+        folder.mkdir(parents=True)
+        about = {"project_name": "shop", "adapter_type": "postgres"}
+        (folder / "manifest.json").write_text(json.dumps({"metadata": about, "nodes": nodes, "sources": {}}))
+
+    def reader(self) -> Changes:
+        sources = Sources(Repo(self.path), self.github, self.versions, "main")
+        return Changes(sources, self.path.parent, self.graph, {"shop_daily"}, self.config)
+
+    def touched(self) -> dict[str, dict]:
+        """By the last change, which table is touched and how."""
+        return {t["node"].split(".")[-1]: t for t in self.reader().collect()[0].get("touches", [])}
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Shop:
+    return Shop(tmp_path)
+
+
+def test_a_change_to_a_query_touches_its_own_table_only(repo: Shop):
+    repo.commit("Count less", **{"dbt/models/sales.sql": SALES.replace("count(*)", "count(id)")})
+    assert repo.touched() == {"sales": {"node": "w.s.sales", "how": "query", "sure": "likely"}}
+
+
+def test_comments_and_layout_touch_nothing(repo: Shop):
+    repo.commit("Say more", **{"dbt/models/sales.sql": "-- By day.\n" + SALES.replace(" from", "\n  from")})
+    assert repo.reader().collect() == []
+
+
+def test_a_macro_touches_the_tables_that_use_it(repo: Shop):
+    macro = "{% macro day(c) %}cast({{ c }} at time zone 'UTC' as date){% endmacro %}"
+    repo.commit("Days in UTC", **{"dbt/macros/dates.sql": macro})
+    assert repo.touched() == {
+        "orders": {"node": "w.s.orders", "how": "macro", "sure": "likely", "via": "day"}
+    }
+
+
+def test_a_setting_touches_the_tables_that_read_it(repo: Shop):
+    repo.commit("Show ten", **{"dbt/dbt_project.yml": "name: shop\nvars: {limit: 10}\n"})
+    assert repo.touched()["top"]["via"] == "limit"
+    assert list(repo.touched()) == ["top"]
+
+
+def test_a_seed_and_what_is_made_from_the_whole_project(repo: Shop):
+    repo.commit("South", **{"dbt/seeds/zones.csv": "id,name\n1,South\n"})
+    assert repo.touched()["zones"]["how"] == "seed"
+    repo.commit("Describe", **{"dbt/models/models.yml": "models: [{name: sales, description: Sales by day}]"})
+    assert repo.touched() == {"terms": {"node": "w.s.terms", "how": "project", "sure": "guess"}}
+
+
+def test_settings_with_braces_in_them_are_not_the_query(repo: Shop):
+    config = "{{ config(tags=['a'], post_hook=\"{{ grant() }}\") }}\n"
+    repo.commit("Grant", **{"dbt/models/sales.sql": config + SALES})
+    assert repo.touched()["sales"]["how"] == "config"
+
+
+def test_files_outside_dbt_name_a_pipeline_or_a_table(repo: Shop):
+    repo.commit("Run more", **{"dags/shop_daily.py": "limit = 6\n"})
+    assert repo.reader().collect()[0]["runs"] == ["shop_daily"]
+    repo.commit("Load more", **{"load/till.py": "pages = 2\n"})
+    assert repo.touched()["orders"] == {"node": "w.raw.orders", "how": "load", "sure": "likely"}
+    before = len(repo.reader().collect())
+    repo.commit("Explain", **{"load/till.py": '"""Loads the till, page by page."""\npages = 2  # Two.\n'})
+    assert len(repo.reader().collect()) == before
+
+
+def test_compiled_queries_say_which_columns_and_drop_what_gives_the_same(repo: Shop):
+    old = {
+        "orders": "select id, amount from w.raw.orders",
+        "sales": "with x as (select * from w.s.orders) select id, sum(amount) as total from x group by id",
+        "top": "select id from w.s.orders where id > 1 and amount > 0",
+    }
+    start = repo.git("rev-parse", "HEAD")
+    new = repo.commit("Tidy", **{"dbt/macros/dates.sql": "{% macro day(c) %}{{ c }}::date{% endmacro %}",
+                                 "dbt/models/sales.sql": SALES + " "})  # fmt: skip
+    repo.compile(start, **old)
+    renamed = old["sales"].replace(" x ", " orders ").replace("from x", "from orders")
+    repo.compile(new, orders="select id, amount * 2 as amount from w.raw.orders", sales=renamed,
+                 top="select id from w.s.orders where (amount > 0) and id > 1")  # fmt: skip
+    assert repo.touched() == {
+        "orders": {"node": "w.s.orders", "how": "macro", "sure": "known", "via": "day", "columns": ["amount"]}
+    }
+
+
+def test_a_left_join_on_a_unique_key_only_brings_columns(repo: Shop):
+    old = "select o.id, o.amount from w.raw.orders as o"
+    totals = "(select id, max(day) as day from w.raw.days group by id)"
+    start = repo.git("rev-parse", "HEAD")
+    new = repo.commit("Add the day", **{"dbt/models/orders.sql": ORDERS + " limit 9"})
+    repo.compile(start, orders=old)
+    repo.compile(
+        new,
+        orders=f"select o.id, o.amount, d.day from w.raw.orders as o left join {totals} as d on d.id = o.id",
+    )
+    assert repo.touched()["orders"]["columns"] == ["day"]
+
+
+def test_an_open_pull_request_shows_what_it_reaches_adds_and_breaks(repo: Shop):
+    base = repo.git("rev-parse", "HEAD")
+    repo.git("checkout", "-q", "-b", "feature")
+    head = repo.commit("Rename", **{"dbt/models/orders.sql": ORDERS.replace("amount", "amount as euros"),
+                                    "dbt/models/late.sql": "select 1 from {{ ref('orders') }}"})  # fmt: skip
+    repo.git("checkout", "-q", "main")
+    repo.compile(
+        base, orders="select id, amount from w.raw.orders", sales="select sum(amount) as t from w.s.orders"
+    )
+    repo.compile(head, orders="select id, amount as euros from w.raw.orders",
+                 sales="select sum(amount) as t from w.s.orders",
+                 late="select 1 as one from w.s.orders")  # fmt: skip
+    repo.graph.column_edges = {("w.s.orders", "amount", "w.s.sales", "t", "aggregation")}
+    pull = {"number": 7, "title": "Rename", "state": "open", "updated_at": "2026-12-21T10:00:00Z", "url": "u"}
+    repo.github = {"pulls": [{**pull, "head": head, "base": base, "checks": {"state": "failed", "ran": 2}}]}
+    [change] = repo.reader().collect()
+    assert (change["id"], change["state"], change["checks"]["state"]) == ("pull-7", "open", "failed")
+    assert change["reaches"] == ["w.s.sales", "w.s.top"]
+    assert change["adds"] == [{"name": "late", "reads": ["w.s.orders"]}]
+    assert change["breaks"] == [{"node": "w.s.sales", "from": "w.s.orders", "column": "amount"}]
+
+
+def test_a_merge_is_one_change_with_its_number_and_title(repo: Shop):
+    repo.git("checkout", "-q", "-b", "feature")
+    for limit in (6, 7):
+        repo.commit("Step", **{"dbt/dbt_project.yml": f"name: shop\nvars: {{limit: {limit}}}\n"})
+    repo.git("checkout", "-q", "main")
+    repo.git(
+        "merge", "-q", "--no-ff", "-m", "Merge pull request #12 from me/feature\n\nShow seven", "feature"
+    )
+    [change] = repo.reader().collect()
+    assert (change["number"], change["title"]) == (12, "Show seven")
+
+
+def test_reach_follows_only_the_changed_columns():
+    graph = make_graph({n: {} for n in "abcd"}, [("a", "b"), ("a", "c"), ("b", "d")])
+    graph.column_edges = {
+        ("a", "x", "b", "x", "identity"), ("a", "y", "c", "y", "identity"), ("b", "x", "d", "*", "filter"),
+    }  # fmt: skip
+    assert reach(graph, {"a": ["x"]}) == ["a", "b", "d"]
+    assert reach(graph, {"a": ["*"]}) == ["a", "b", "c", "d"]
+
+
+def ran(number: int, minute: int, sql: str) -> dict:
+    span = {"status": "ok", "start": f"2026-12-20T12:{minute:02}:00Z", "writes": ["t"]}
+    return {
+        "summary": {"id": f"{number:032}"},
+        "spans": [{**span, "attributes": {"dbt.code": code_name(sql)}}],
+    }
+
+
+def test_a_merge_counts_as_live_only_when_a_run_has_its_code():
+    change = {"id": "c", "commit": "c", "state": "merged", "at": "2026-12-20T12:10:00Z",
+              "touches": [{"node": "t", "how": "query"}]}  # fmt: skip
+    runs = [ran(1, 0, "old"), ran(2, 20, "old")]
+    waiting, live, guessed = dict(change), dict(change), dict(change)
+    codes = {("c", "t"): (code_name("old"), code_name("new"))}
+    first_runs([waiting], runs, codes)
+    assert waiting["not_yet"] and "first_run" not in waiting
+    first_runs([live], [*runs, ran(3, 40, "new")], codes)
+    assert live["first_run"]["trace"].endswith("3") and live["first_run"]["sure"] == "known"
+    first_runs([guessed], [*runs, ran(3, 40, "new")], {})
+    assert guessed["first_run"]["sure"] == "likely"
+
+
+def test_a_change_to_a_withheld_table_loses_its_title():
+    labels = {"sensitivity_inherited": "public"}
+    graph = make_graph(
+        {"open": {"sensitivity": "public", **labels}, "pay": {"sensitivity": "secret", **labels}}, []
+    )
+    touches = [
+        {"node": "open", "how": "query", "sure": "likely"},
+        {"node": "pay", "how": "query", "sure": "likely"},
+    ]
+    both = {"id": "1", "title": "Bonus for managers", "url": "u", "touches": touches}
+    mentions = {"id": "2", "title": "Join pay later", "touches": touches[:1]}
+    only = {"id": "3", "title": "Raise", "touches": touches[1:]}
+    adds = {"id": "4", "title": "Add fines", "adds": [{"name": "fines", "reads": []}], "touches": touches[:1]}
+    shown = changes_for_audience([both, mentions, only, adds], graph, "internal", "confidential")
+    assert [c["id"] for c in shown] == ["1", "2", "4"]
+    assert (
+        "Bonus" not in json.dumps(shown)
+        and "pay" not in json.dumps(shown)
+        and "fines" not in json.dumps(shown)
+    )
+    assert shown[0]["restricted"] and shown[1]["title"] == "Join [withheld] later"

@@ -1,4 +1,4 @@
-import type { Cause, Change, LateFile, Past, Run, Spent, State } from './types.ts';
+import type { Cause, Change, Gap, LateFile, Past, Run, Spent, State } from './types.ts';
 
 /** 0.4 s, 48 s, 12 min 5 s, 3 h 20 min. */
 export function took(ms: number): string {
@@ -32,6 +32,37 @@ export const due = ({ expected, earliest }: LateFile) =>
   expected ? hour(expected) : earliest ? `after ${hour(earliest)}` : 'not coming';
 
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' });
+const NUMBER = new Intl.DateTimeFormat('en-GB', { day: 'numeric', timeZone: 'UTC' });
+const HOLES = 4;
+
+/** The first and last of every stretch of periods that are not there, or the only one. */
+export function stretches({ due, lacks }: Gap): number[][] {
+  const found: number[][] = [];
+  due.forEach((at, i) => {
+    if (!lacks.has(at)) return;
+    if (i && lacks.has(due[i - 1])) found.at(-1)![1] = at;
+    else found.push([at]);
+  });
+  return found;
+}
+/** The same in words: 22–25, 27–30 Nov. */
+export function holes(gap: Gap, found = stretches(gap)): string {
+  const { every } = gap;
+  const shown = found.slice(0, HOLES);
+  const ends = shown.flat();
+  const say = (at: number) => {
+    if (every !== 'day') return every === 'month' ? MONTH.format(at) : day(at);
+    const next = ends[ends.indexOf(at) + 1];
+    // the month is said once for all days in it
+    return next && MONTH.format(next) === MONTH.format(at) ? NUMBER.format(at) : DATE.format(at);
+  };
+  const more = found.length - shown.length;
+  return shown.map((ends) => ends.map(say).join('–')).join(', ') + (more ? ` and ${more} more times` : '');
+}
+/** 8 of 32 days missing. */
+export const lacking = ({ every, due, lacks }: Gap) => `${lacks.size} of ${due.length} ${every}s missing`;
+
 /** When it ran, or for which day, as many runs for different days can start at once. */
 export const when = (r: Run) => (r.dataOf === undefined ? day(r.start) : `Data of ${DATE.format(r.dataOf)}`);
 

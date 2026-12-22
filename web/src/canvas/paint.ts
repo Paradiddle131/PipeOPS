@@ -55,6 +55,8 @@ export function shape(d: string): Path2D {
 const SMALLEST = 11;
 /** Marks on a 24 by 24 box, drawn as lines. */
 export const CROSS = 'M5 5l14 14M19 5L5 19';
+const LEFT_OUT =
+  'M16 2v3 M8 2v3 M3 9h18 M17 16l5 5 M17 21l5-5 M21 12V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8';
 const CLOCK = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3.500 2.500';
 const LOCK = 'M5 11h14v9.500H5z M8 11V8a4 4 0 0 1 8 0v3';
 const OPEN = 'M5 11h14v9.500H5z M8 11V7a4 4 0 0 1 7.500-1.900';
@@ -317,6 +319,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const loose = !!t.node?.carries;
   const marks =
     Number(failed || status === 'stale' || broken || late) +
+    Number(!!t.gap && !mark) +
     Number(t.guarded || loose) +
     Number(!!t.node?.stand_in);
   const free = to - from - (t.more ? 0 : 29) - marks * 27;
@@ -347,6 +350,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   }
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
   else if (status === 'stale' || late) sign(CLOCK, ink);
+  if (t.gap && !mark) sign(LEFT_OUT, ink);
   if (t.guarded || loose) sign(loose ? OPEN : LOCK, ink);
   if (t.node?.stand_in) sign(FLASK, ink);
 
