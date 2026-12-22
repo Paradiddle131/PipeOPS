@@ -23,8 +23,7 @@ export function Facets({ all, rules, words, onRules }: Props) {
     () =>
       FIELDS.filter((f) => f !== 'status' && f !== 'text')
         .map((field) => ({ field, list: choices(all, rules, field) }))
-        // a field in which all tables are the same tells nothing apart
-        .filter(({ list }) => list.length > 1 || (list[0] && list[0].count < all.tiles.length)),
+        .filter(({ list }) => list.length > 0),
     [all, rules],
   );
   const text = words.toLowerCase();

@@ -1,5 +1,5 @@
 import type { Place } from '../address.ts';
-import { fromText, passes, wordFor, type Rule } from '../graph/filter.ts';
+import { fromText, labelOf, passes, wordFor, type Rule } from '../graph/filter.ts';
 import type { Tile, View } from '../graph/types.ts';
 
 /**
@@ -18,9 +18,7 @@ function code(text: string): string {
   return MARK + (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 
-/** The rule of the collector: a label someone gave counts, and without one, what the table is built from. */
-export const isSecret = ({ node }: Tile) =>
-  (node?.sensitivity === 'unclassified' ? node.sensitivity_inherited : node?.sensitivity) === 'secret';
+export const isSecret = (t: Tile) => !!t.node && labelOf(t) === 'secret';
 
 /** A table, or `table|column`, or a run of `of:table@run`. */
 const PLACES = ['table', 'follow', 'column', 'run'] as const;
@@ -67,12 +65,12 @@ export function isLost(place: Place, all: View): boolean {
   });
 }
 
-/** Words in the address that say something about secret tables and nothing else. No code can stand for those. */
+/** Words in the address that name a colleague, or that only secret tables have. No code can stand for those. */
 export function tells(place: Place, all: View): string[] {
   const rules: Rule[] = place.only.flatMap((r) => fromText(r) ?? []);
   if (place.domain) rules.push({ field: 'domain', value: place.domain });
   return rules.flatMap((rule) => {
     const found = all.tiles.filter((t) => passes(t, [{ ...rule, not: undefined }]));
-    return found.length && found.every(isSecret) ? wordFor(rule) : [];
+    return rule.field === 'reader' || (found.length && found.every(isSecret)) ? wordFor(rule) : [];
   });
 }

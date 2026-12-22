@@ -4,8 +4,9 @@ import pytest
 from conftest import NOW, make_graph
 
 from pipeops import status
-from pipeops.audience import for_audience, traces_for_audience
+from pipeops.audience import closed, for_audience, traces_for_audience
 from pipeops.config import Config
+from pipeops.graph import SENSITIVITY
 from pipeops.output import document, dump
 from pipeops.text import WITHHELD
 
@@ -111,3 +112,14 @@ def test_whatever_happens_to_a_secret_table_the_cut_graph_stays_the_same(shop):
                 "tags": [],
             }
     assert dump(document(for_audience(shop, "internal"), "shop", NOW, "internal")) == before
+
+
+def test_what_is_closed_to_an_audience_is_what_its_own_graph_lacks(shop):
+    said = closed(shop)
+    assert "secret" not in said
+    for clearance in list(SENSITIVITY)[:-1]:
+        cut = for_audience(shop, clearance).nodes
+        hidden = set(shop.nodes) - set(cut)
+        contents = {at for at, node in cut.items() if node.get("restricted")}
+        assert set(said[clearance]["hidden"]) == hidden
+        assert set(said[clearance]["tables"]) == hidden | contents
