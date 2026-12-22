@@ -404,7 +404,7 @@ const SECONDS = time({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
 function axis(
   pen: Pen,
   { camera, width, stretch, top: room }: Scene,
-  { from, x, trace, folds, perSecond: flat }: TimePicture,
+  { from, to, x, folds, perSecond: flat }: TimePicture,
 ) {
   const pixel = 1 / camera.zoom;
   const perSecond = flat * stretch * camera.zoom;
@@ -426,7 +426,7 @@ function axis(
     return middle;
   });
   pen.fillStyle = look.INK_2;
-  for (let ms = Math.ceil(from / step) * step; ms <= trace.run.end; ms += step) {
+  for (let ms = Math.ceil(from / step) * step; ms <= to; ms += step) {
     const on = place(ms);
     if (on < 28 || on > width - 28 || folds.some((f) => ms > f.start! && ms < f.end!)) continue;
     if (middles.some((m) => Math.abs(m - on) < 64)) continue;

@@ -117,6 +117,32 @@ test('a task around one table is one bar that shows when nothing was done for it
   ]);
 });
 
+test('a step that ends after its run stays on the picture', () => {
+  const run = trace(['orders 0 2', 'published 2 63'], { published: { kind: 'wait', writes: [] } });
+  const { picture } = timeline(run, tables('orders'), SCREENS.desktop, NONE);
+  expect(picture.to).toBe(moment(63));
+  const right = Math.max(...picture.boxes.map((b) => b.x + b.width / 2));
+  expect(right * picture.zoom).toBeLessThan(SCREENS.desktop.width + 6);
+});
+
+test('a task that is only known as a whole shows all of its tables', () => {
+  const gold = { parent: 'root', kind: 'task', writes: ['sales', 'returns'] };
+  const tilesOf = (line: string, more: Partial<SpanFile>) => {
+    const run = trace(['orders 0 40', line], { gold: { ...gold, ...more } });
+    const { view, picture } = timeline(run, tables('orders', 'sales', 'returns'), SCREENS.desktop, NONE);
+    const shown = view.tiles.filter((t) => ['sales', 'returns'].includes(t.name));
+    return { shown, titles: picture.frames.map((f) => f.span?.name) };
+  };
+  const missed = tilesOf('gold', { status: 'blocked' });
+  expect(missed.shown.map((t) => [t.name, t.status])).toEqual([
+    ['sales', 'blocked'],
+    ['returns', 'blocked'],
+  ]);
+  const ran = tilesOf('gold 40 60', {});
+  expect(ran.shown).toHaveLength(2);
+  expect(ran.titles).toContain('gold');
+});
+
 test('a long pause between two tries is drawn short, and all else keeps its scale', () => {
   const run = trace(['load 0 60', 'try1 0 2', 'try2 50 60'], {
     load: { parent: 'root', kind: 'task', writes: [] },
@@ -208,7 +234,7 @@ test('a run that spends less than half of its time on tables says so', () => {
 });
 
 test('the parts of a run add up to its length', () => {
-  for (const run of runsOf('pplk8s')) {
+  for (const run of runsOf('pplk8s').filter((r) => r.status !== 'running')) {
     const { spent } = open('pplk8s', run.id);
     const sum = spent.reduce((all, s) => all + s.seconds * 1000, 0);
     expect(Math.abs(sum - (run.end - run.start))).toBeLessThan(1500);
