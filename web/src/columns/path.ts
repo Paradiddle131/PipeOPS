@@ -130,7 +130,7 @@ export function valuePath(all: View, { asked, steps }: ValueFile, room: Room): V
     if (!missed.has(c)) {
       missed.set(c, false);
       const from = (c.from ?? []).map((f) => cells.get(f.cell)).filter((f) => !!f);
-      missed.set(c, !!c.late || (c !== root && from.length > 0 && from.every(isLate)));
+      missed.set(c, c.late === true || (c !== root && from.length > 0 && from.every(isLate)));
     }
     return missed.get(c)!;
   };

@@ -110,7 +110,8 @@
         "value": { "type": ["string", "null"], "description": "What the table holds. Missing when it is personal, and for `*`" },
         "loaded": { "type": "object", "description": "What the loader wrote next to a raw row", "additionalProperties": { "type": "string" } },
         "run": { "$ref": "#/$defs/run", "description": "The load that brought this row" },
-        "late": { "const": true, "description": "It arrived after the table asked about was built, so the value there does not include it" },
+        "late": { "enum": [true, "maybe"], "description": "It was loaded after the table asked about was built, so the value there does not include it. maybe: it could have been there before, and the sums do not tell" },
+        "again": { "const": true, "description": "It was loaded again after that table was built, which had it already" },
         "check": {
           "enum": ["same", "different", "gone"],
           "description": "Does the SQL still give this value? different or gone: its sources or its code changed since it was built"

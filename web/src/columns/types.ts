@@ -35,8 +35,10 @@ export interface Cell {
   value?: string | null;
   loaded?: Record<string, string>;
   run?: Where;
-  /** It arrived after the number was built, so it is not in there. */
-  late?: true;
+  /** It was loaded after the number was built, so it is not in there, or maybe not. */
+  late?: true | 'maybe';
+  /** It was loaded again after the number was built, which had it already. */
+  again?: true;
   check?: 'same' | 'different' | 'gone';
   now?: string | null;
   from?: { cell: number; part?: string; times?: number }[];

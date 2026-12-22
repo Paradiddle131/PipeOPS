@@ -450,6 +450,11 @@ select.pill {
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
+.cells small {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
 /* where its data comes from, and a way there */
 .past {
   display: flex;
