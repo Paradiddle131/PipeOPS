@@ -59,18 +59,21 @@ def write_columns(folder: Path, graph: Graph, platform: str, now: datetime, audi
 def write_traces(
     folder: Path,
     traces: list[dict[str, Any]],
-    late: list[dict[str, Any]],
+    found: dict[str, list[dict[str, Any]]],
     platform: str,
     now: datetime,
     audience: str,
 ) -> None:
-    """The list of runs in traces.json and each run in its own file, so a page loads only what it shows."""
+    """The list of runs in traces.json and each run in its own file, so a page loads only what it shows.
+
+    `found` is what they say together: `late` and `gaps`.
+    """
     head = _head(platform, now, audience)
     (folder / "traces").mkdir(parents=True, exist_ok=True)
     for old in (folder / "traces").glob("[0-9a-f]" * 32 + ".json"):  # An earlier audience may have seen more.
         old.unlink()
     summaries = [t["summary"] for t in traces]
-    (folder / "traces.json").write_text(dump({**head, "traces": summaries, "late": late}, "traces"))
+    (folder / "traces.json").write_text(dump({**head, "traces": summaries, **found}, "traces"))
     for trace in traces:
         path = folder / "traces" / f"{trace['summary']['id']}.json"
         path.write_text(dump({**head, **trace}, "traces"))

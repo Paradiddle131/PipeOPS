@@ -25,6 +25,11 @@
           "type": "array",
           "items": { "$ref": "#/$defs/late" },
           "description": "What will probably not be there at its usual time, the first one due in front. Only pipelines with three good runs at regular times are watched: a table that is not listed may still be late"
+        },
+        "gaps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gap" },
+          "description": "What pipelines left out. Only those with five periods in a steady rhythm are judged: one that is not listed may still have gaps"
         }
       },
       "required": ["schema_version", "platform", "generated_at", "audience", "traces"],
@@ -40,7 +45,7 @@
         "queued_at": { "$ref": "#/$defs/time" },
         "start": { "$ref": "#/$defs/time" },
         "end": { "$ref": "#/$defs/time" },
-        "data_from": { "$ref": "#/$defs/time", "description": "Start of the period whose data it handled" },
+        "data_from": { "$ref": "#/$defs/time", "description": "Start of the period whose data it handled, or the day in the name of the file that started it" },
         "data_to": { "$ref": "#/$defs/time" },
         "trigger": { "$ref": "#/$defs/trigger" },
         "spans": { "$ref": "#/$defs/count" },
@@ -188,6 +193,30 @@
       "required": ["node", "usual", "sure", "text"],
       "additionalProperties": false
     },
+    "gap": {
+      "type": "object",
+      "properties": {
+        "pipeline": { "type": "string" },
+        "every": { "enum": ["month", "day", "hour"], "description": "The unit that names one period" },
+        "none": { "$ref": "#/$defs/periods", "description": "No run handled them" },
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "node": { "$ref": "#/$defs/node" },
+              "lacks": { "$ref": "#/$defs/periods" }
+            },
+            "required": ["node", "lacks"],
+            "additionalProperties": false
+          },
+          "description": "Tables that nothing was written to for some periods, because no run came or it failed. Only those to which each run adds its own part: what is built anew every time is whole again after the next good run"
+        }
+      },
+      "required": ["pipeline", "every", "none", "tables"],
+      "additionalProperties": false
+    },
+    "periods": { "type": "array", "items": { "$ref": "#/$defs/time" }, "description": "Their starts, oldest first" },
     "seconds": { "type": "number", "minimum": 0 },
     "cause": {
       "type": "object",

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import dbt, keys, waits
-from .graph import Graph, parse_time
+from .graph import Graph, day_in, parse_time
 from .openlineage import Job
 from .text import without_values
 
@@ -115,7 +115,7 @@ def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
         started_by = STARTED_BY.get(run.get("run_type"), run.get("run_type") or "unknown")
         span |= {
             "queued_at": run.get("queued_at") or run.get("run_after"),
-            "data_from": run.get("data_interval_start"),
+            "data_from": run.get("data_interval_start") or day_in(run["run_id"]),
             "data_to": run.get("data_interval_end"),
             "trigger": {"kind": started_by},
             "attributes": {"airflow.dag_run.run_id": run["run_id"]},
