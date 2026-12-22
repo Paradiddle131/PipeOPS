@@ -102,6 +102,27 @@ def test_changed_code_is_blamed_before_the_data(last):
     assert (cause["node"], cause["kind"], cause["sure"]) == ("silver.orders", "code", "known")
 
 
+def test_a_second_try_that_only_adds_rows_is_not_changed_code(last):
+    run = bad(2, "Got 1 result, configured to fail if != 0", failing=5, failures=1)
+    run["spans"].append(run["spans"][3] | {"id": f"{9:016x}", "attributes": {"dbt.code": "adds rows"}})
+    (cause,) = last(good(0), good(1), run)["causes"]
+    assert (cause["node"], cause["kind"]) == ("raw.orders", "data")
+
+
+def test_the_reason_may_be_deep_inside_a_task_or_only_in_its_log(last):
+    task = {"kind": "task", "status": "failed", "status_reason": "The pod failed.\nmetadata: a page of it"}
+    gone = 'relation "mart.rates" does not exist'
+    query = span(8, "explain", 3, 4, parent=2, kind="query", status="failed", status_reason=gone)
+    log = {"tail": ["Starting", f"Error: {gone}", "Done"]}
+    for spans in ([span(2, "validate", 0, 5, **task), query], [span(2, "validate", 0, 5, log=log, **task)]):
+        (cause,) = last(night(0, spans, 5, status="failed"))["causes"]
+        assert (cause["kind"], cause["sure"]) == ("schema", "known")
+        assert cause["text"] == "mart.rates does not exist"
+        assert cause["quote"].endswith(gone)
+    (cause,) = last(night(0, [span(2, "validate", 0, 5, **task)], 5, status="failed"))["causes"]
+    assert cause["quote"] == "The pod failed."
+
+
 def test_without_anything_to_go_on_it_says_it_is_a_guess(last):
     (cause,) = last(good(0), bad(1, "something odd"))["causes"]
     assert (cause["node"], cause["kind"], cause["sure"]) == ("silver.orders", "unknown", "guess")

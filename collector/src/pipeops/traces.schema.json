@@ -150,7 +150,7 @@
     "cause": {
       "type": "object",
       "properties": {
-        "span": { "$ref": "#/$defs/span_id", "description": "The span that failed" },
+        "span": { "$ref": "#/$defs/span_id", "description": "The span whose message explains it, inside what failed" },
         "trace": { "$ref": "#/$defs/trace_id", "description": "Missing when it is in the same trace" },
         "node": { "$ref": "#/$defs/node", "description": "Where it began, often further upstream than what failed" },
         "kind": {
@@ -193,7 +193,8 @@
         },
         "usual": { "type": "number", "description": "In seconds. For rows and retry a count, for everything 1" },
         "now": { "type": "number" },
-        "added_s": { "$ref": "#/$defs/seconds", "description": "How much sooner the run would have ended without it" }
+        "added_s": { "$ref": "#/$defs/seconds", "description": "How much sooner the run would have ended without it" },
+        "quote": { "type": "string", "description": "What the tool said when the first tries failed" }
       },
       "required": ["span", "what"],
       "additionalProperties": false
