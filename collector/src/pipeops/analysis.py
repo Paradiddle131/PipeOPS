@@ -11,7 +11,7 @@ from statistics import median
 from typing import Any
 
 from .graph import CARRIES, Graph
-from .replay import NEARBY, Night, Part, Replay, Step
+from .replay import NEARBY, NEVER, Night, Part, Replay, Step
 
 # The first pattern that fits a message names the kind of failure.
 MESSAGES = {
@@ -30,6 +30,7 @@ MESSAGES = {
     r"|function .* does not exist|has no attribute|\b(type|key|name|attribute|import|modulenotfound)error\b",
 }
 MOVES = ("load", "delivery", "task", "attempt")  # Spans that bring data in or out, when they touch a table.
+STILL = ("queued", "running")
 PAST_RUNS = 20
 ENOUGH_RUNS = 3
 MUCH_SLOWER = 1.25
@@ -167,8 +168,8 @@ def _code(step: Step) -> str | None:
 
 
 class Analysis:
-    def __init__(self, traces: list[dict[str, Any]], graph: Graph):
-        self.night, self.graph = Night(traces), graph
+    def __init__(self, traces: list[dict[str, Any]], graph: Graph, now: float = NEVER):
+        self.night, self.graph, self.now = Night(traces), graph, now
         self.history = History(self.night)
         self.parents = graph.parents()
         self.children: dict[str, list[str]] = defaultdict(list)
@@ -184,7 +185,7 @@ class Analysis:
     def causes(self, run: Step) -> list[Cause]:
         """One per failure that no other failure explains, the one that started first in front.
 
-        Of a run, or of one try of a task that got through later.
+        Of a run that failed or is still trying, or of one try of a task that got through later.
         """
         early = tried_again(run)
         failed = [s for s in inside(run) if s.span["status"] == "failed" and (early or not tried_again(s))]
@@ -192,9 +193,8 @@ class Analysis:
         pieces: dict[Step, list[Step]] = defaultdict(list)
         for step in sorted(set(failed) - outer, key=_began):
             piece = _piece(step)
-            if (
-                piece.span["status"] == "failed" or early and piece is run.parent
-            ):  # Else the tool got over it.
+            got_over_it = piece.span["status"] == "ok" and not (early and piece is run.parent)
+            if not got_over_it:
                 pieces[piece].append(step)
         broken = {at for piece in pieces for at in _tables(piece)}
         found: dict[tuple, Cause] = {}
@@ -203,7 +203,18 @@ class Analysis:
             if not self._above(own) & (broken - own):
                 cause = self._cause(piece, *_message(leaves, piece))
                 found.setdefault((cause.kind, cause.node or cause.step), cause)
+        for step in inside(run) if run.span["status"] == "running" else []:
+            if self._overdue(step):
+                cause = self._never_came(step) or Cause(step, "missing", "guess", self._usually_brings(step))
+                found.setdefault((cause.kind, cause.node or cause.step), cause)
         return list(found.values())
+
+    def _overdue(self, step: Step) -> bool:
+        """Whether it still waits, and for longer than in any other run."""
+        if not step.waits or step.start is None or step.span["status"] not in STILL:
+            return False
+        others = [s.seconds for s in self.history.steps[step.name] if s.span["status"] == "ok"]
+        return len(others) >= ENOUGH_RUNS and self.now - step.start > max(others)
 
     def _above(self, tables: set[str]) -> set[str]:
         found, stack = set(), list(tables)
@@ -221,7 +232,7 @@ class Analysis:
         def cause(sure: str, node: str | None = None, **more: Any) -> Cause:
             return Cause(step, kind, sure, node, said=said, quote=line, **more)
 
-        if step.waits and kind in ("unreachable", "unknown"):
+        if step.waits and (kind == "unknown" or kind == "unreachable" and said is step):
             return self._never_came(step) or cause("guess")
 
         own = _tables(step)[0] if len(_tables(step)) == 1 else None
@@ -233,7 +244,9 @@ class Analysis:
         if gone and kind == "schema" and not (own and self._changed_code(step, own) == own):
             return cause("known", self._called(gone[1]), missing=gone[1])
         if own is None:
-            return cause("guess" if kind == "unknown" else "likely")
+            return cause(
+                {"unknown": "guess", "unreachable": "known", "permission": "known"}.get(kind, "likely")
+            )
         if kind == "permission" and (named := self._named(line, own)):
             return cause("known", named)
         if changed := self._changed_code(step, own):
@@ -312,23 +325,32 @@ class Analysis:
         return list(found.items()) or [(at, column) for at in same or above]
 
     def _never_came(self, step: Step) -> Cause | None:
-        """A wait that ran out: blame what it waited for, in its own run if there was one."""
+        """A wait that ran out or goes on: blame what it waits for, in its own run if there was one."""
+        until = self.now if step.span["status"] in STILL else step.end
         waited_for = [root(s) for s in step.elsewhere]
         usual = [root(s) for past in self.history.before(step)[:5] for s in past.elsewhere]
         for past in {r.name: r for r in reversed(usual)}.values():
             since = [
                 r
                 for r in self.night.roots.values()
-                if r.name == past.name and past.start < r.start <= step.end
+                if r.name == past.name and past.start < (r.start or 0) <= until
             ]
             if not since:
-                brought = [s for s in inside(past) if s.span["kind"] in MOVES and s.span.get("writes")]
-                return Cause(step, "missing", "likely", brought[0].span["writes"][0] if brought else None)
+                return Cause(step, "missing", "likely", self._brings(past))
             waited_for.append(max(since, key=lambda r: r.start))
         for run in waited_for:
             if run.span["status"] != "ok" and (found := self.causes(run)):
                 return found[0]
         return None
+
+    def _usually_brings(self, step: Step) -> str | None:
+        others = [other for s in self.night.named[step.name] for other in s.elsewhere]
+        return self._brings(root(others[-1])) if others else None
+
+    def _brings(self, run: Step) -> str | None:
+        """The first table a run loads."""
+        loads = [s for s in inside(run) if s.span["kind"] in MOVES and s.span.get("writes")]
+        return loads[0].span["writes"][0] if loads else None
 
     # what was different
 

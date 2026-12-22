@@ -16,7 +16,7 @@ from operator import or_
 from pathlib import Path
 from typing import Any
 
-from . import dbt, keys
+from . import dbt, keys, waits
 from .graph import Graph, parse_time
 from .openlineage import Job
 
@@ -467,6 +467,7 @@ def _link(spans: Spans) -> None:
             source = _source(span, wrote.get(at, []), ends.get(at, []))
             if source and source is not span:
                 span["after"].append({"key": source["key"], "why": "data", "node": at, "derived": True})
+    waits.learn(spans)
 
     runs = defaultdict(list)
     for span in spans.values():
@@ -487,16 +488,16 @@ def _link(spans: Spans) -> None:
 def _drop_implied(spans: list[Span]) -> None:
     """Airflow links a task to every task it takes a value from, also to those another link already covers."""
     inside = {s["key"]: s for s in spans}
-    waits = {key: [x["key"] for x in s["after"] if x["key"] in inside] for key, s in inside.items()}
+    needs = {key: [x["key"] for x in s["after"] if x["key"] in inside] for key, s in inside.items()}
     try:
-        in_order = list(TopologicalSorter(waits).static_order())
+        in_order = list(TopologicalSorter(needs).static_order())
     except CycleError:
         return
     bit = {key: 1 << n for n, key in enumerate(in_order)}
     behind: dict[str, int] = {}
     for key in in_order:
-        implied = reduce(or_, (behind[k] for k in waits[key]), 0)
-        behind[key] = reduce(or_, (bit[k] for k in waits[key]), implied)
+        implied = reduce(or_, (behind[k] for k in needs[key]), 0)
+        behind[key] = reduce(or_, (bit[k] for k in needs[key]), implied)
         links = inside[key]["after"]
         inside[key]["after"] = [x for x in links if x["why"] != "order" or not implied & bit.get(x["key"], 0)]
 
