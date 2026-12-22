@@ -120,6 +120,15 @@ def test_a_second_attempt_sits_beside_the_first_inside_its_task(collect):
     assert found["load"]["summary"]["tables"][0]["status"] == "ok"
 
 
+def test_a_part_of_a_retried_task_keeps_its_name():
+    about = {"trace": "t", "tool": "airflow", "status": "ok", "start": "2026-12-22T00:00:00Z", "writes": []}
+    part = {"key": "q", "name": "query", "parent": "try", "kind": "query", **about}
+    tries = {"key": "try", "name": "try 2", "parent": "task", "kind": "attempt", **about}
+    task = {"key": "task", "name": "load", "parent": None, "kind": "task", **about}
+    ((_, members),) = traces._trees({s["key"]: s for s in (task, tries, part)})
+    assert [s["step"] for s in members] == ["load", "load/try 2", "load/query"]
+
+
 def test_secret_tables_leave_no_name_behind(tmp_path):
     def write(audience):
         out = tmp_path / f"{audience}.json"

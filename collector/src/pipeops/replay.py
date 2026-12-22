@@ -49,7 +49,9 @@ class Step:
     @property
     def released_by(self) -> "Step | None":
         known = [
-            s for s in (*self.before, self.same_worker) if s and s.end is not None and s.start < self.start
+            s
+            for s in (*self.before, self.same_worker)
+            if s and s.seconds is not None and s.start < self.start
         ]
         return max(known, key=lambda s: s.end, default=None)
 

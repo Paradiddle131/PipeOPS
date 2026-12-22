@@ -358,8 +358,9 @@ def _trees(spans: Spans) -> list[tuple[Span, list[Span]]]:
         for span in members:  # The list grows while it is read.
             span["trace"] = trace
             below = sorted(children[span["key"]], key=lambda s: (s.get("start") or "~", s["name"]))
-            for child in below:
-                child["step"] = f"{span['step']}/{child['name']}"
+            step = span["step"].rpartition("/")[0] if span["kind"] == "attempt" else span["step"]
+            for child in below:  # However often a task was tried, its parts keep their name.
+                child["step"] = f"{step}/{child['name']}"
             members += below
             if not span.get("start") and span["status"] not in ("blocked", "skipped", "queued"):
                 span["start"] = min((s["start"] for s in below if s.get("start")), default=None)

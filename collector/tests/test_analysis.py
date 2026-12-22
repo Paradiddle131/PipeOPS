@@ -127,6 +127,12 @@ def test_the_slow_path_covers_the_run_and_goes_through_what_it_waited_for(last):
     assert parts[1]["trace"] == good(0)["summary"]["id"]
 
 
+def test_a_lost_start_does_not_stop_the_answers(last):
+    run = good(0)
+    del run["spans"][1]["start"]
+    assert last(run)["slow_path"]
+
+
 def test_a_cause_the_audience_may_not_see_leaves_no_trace(last):
     tables = TABLES | {"silver.orders": {"stage": "silver", "sensitivity": "secret"}}
     run = bad(1, "silver.orders is broken")
