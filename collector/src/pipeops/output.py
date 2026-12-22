@@ -56,7 +56,12 @@ def write_columns(folder: Path, graph: Graph, platform: str, now: datetime, audi
 
 
 def write_traces(
-    folder: Path, traces: list[dict[str, Any]], platform: str, now: datetime, audience: str
+    folder: Path,
+    traces: list[dict[str, Any]],
+    late: list[dict[str, Any]],
+    platform: str,
+    now: datetime,
+    audience: str,
 ) -> None:
     """The list of runs in traces.json and each run in its own file, so a page loads only what it shows."""
     head = _head(platform, now, audience)
@@ -64,7 +69,7 @@ def write_traces(
     for old in (folder / "traces").glob("[0-9a-f]" * 32 + ".json"):  # An earlier audience may have seen more.
         old.unlink()
     summaries = [t["summary"] for t in traces]
-    (folder / "traces.json").write_text(dump({**head, "traces": summaries}, "traces"))
+    (folder / "traces.json").write_text(dump({**head, "traces": summaries, "late": late}, "traces"))
     for trace in traces:
         path = folder / "traces" / f"{trace['summary']['id']}.json"
         path.write_text(dump({**head, **trace}, "traces"))

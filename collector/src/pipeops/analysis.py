@@ -129,7 +129,7 @@ def around(step: Step) -> list[Step]:
     return found
 
 
-def _tried_again(step: Step) -> bool:
+def tried_again(step: Step) -> bool:
     """An attempt counts only when it was the last one."""
     tries = [s for s in around(step) if s.span["kind"] == "attempt"]
     return any(t is not max(t.parent.children, key=_began) for t in tries)
@@ -180,7 +180,7 @@ class Analysis:
 
     def causes(self, run: Step) -> list[Cause]:
         """One per failure that no other failure explains, the one that started first in front."""
-        failed = [s for s in inside(run) if s.span["status"] == "failed" and not _tried_again(s)]
+        failed = [s for s in inside(run) if s.span["status"] == "failed" and not tried_again(s)]
         outer = {a for s in failed for a in around(s)[1:]}
         pieces: dict[Step, list[Step]] = defaultdict(list)
         for step in sorted(set(failed) - outer, key=_began):
