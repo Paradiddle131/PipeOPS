@@ -152,6 +152,14 @@ def test_a_pod_that_never_came_up_or_was_stopped_is_told_apart_from_a_lost_worke
         assert (cause["text"], cause["sure"]) == (text, "known")
 
 
+def test_airflow_noticing_too_late_that_a_worker_is_gone_is_a_lost_worker():
+    said = "The task instance finished with state failed, but the task instance's state attribute is {}"
+    for state, sure in {"running": "known", "queued": "guess"}.items():  # A queued task never had a worker.
+        task = span(2, "build", 0, 9, kind="task", status="failed", status_reason=said.format(state))
+        (cause,) = last(night(0, [task], 9, status="failed"))["causes"]
+        assert (cause["kind"], cause["sure"]) == ({"known": "killed", "guess": "unknown"}[sure], sure)
+
+
 def test_a_run_that_keeps_trying_says_what_stands_in_its_way():
     wait = span(2, "wait for the file", 0, 5, kind="wait", status="queued")
     ask = span(3, "ask files.example", 1, 2, parent=2, kind="operation", status="failed")

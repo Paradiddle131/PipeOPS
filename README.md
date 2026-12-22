@@ -38,7 +38,7 @@ commits behind it. Only this command reads data, and never writes personal value
 | OpenLineage events | what runs outside dbt: loads from source systems, file deliveries |
 | Airflow's API | every task and try, and how long it waited: `pipeops airflow <url>`, then `--airflow` |
 | OpenTelemetry (`--otel`) | requests, queries and dbt's steps, from the collector's file exporter |
-| Kubernetes (`--pods`) | what a pod waited for and why it died: `kubectl get pods,events -w -o json` |
+| Kubernetes (`--pods`) | why a pod waited or died: `kubectl get pods -w -o json`, then `events` |
 | `pipeops.yml` | what no tool reports, such as where a file goes after delivery |
 
 ## pipeops.yml

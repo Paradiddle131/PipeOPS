@@ -129,15 +129,14 @@ test('dragging through a run fills the map as it happened, and nothing plays by 
 });
 
 test('a press on the reason goes to the table where it began', async ({ page }) => {
-  await open(page, '#graph=pplk8s&runs=1');
-  await page.locator('.run.failed').first().click();
-  await expect.poll(async () => (await look(page)).kind).toBe('time');
-  const reason = page.getByRole('button', { name: 'semantic.time_spine does not exist' });
+  const { traces } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
+  const { id } = traces.find((t: { cause?: { text: string } }) => t.cause?.text.includes('is gone from'));
+  await open(page, `#graph=pplk8s&run=${id}&time=1`);
+  const reason = page.getByRole('button', { name: 'status is gone from synthetic_orders' });
   await reason.hover();
   await expect(page.locator('.tip')).toContainText('Press to go to where it began');
   await reason.click();
-  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
-  await expect(page.locator('.card')).toContainText('time_spine');
+  await expect.poll(async () => (await look(page)).name).toBe('synthetic_orders');
 });
 
 test('all runs at a glance, and into one of them', async ({ page }) => {
@@ -281,7 +280,11 @@ test('what comes late says when, and leads to what holds it up', async ({ page }
 
 test('a run that mostly waits says so, and shows where its time went', async ({ page }) => {
   await page.goto('/#graph=pplk8s&runs=1');
-  await page.locator('.run').nth(5).click();
+  // its loads had one place between them
+  await page
+    .getByRole('button', { name: /^marketing_elt, / })
+    .last()
+    .click();
   const name = page.getByRole('region', { name: 'Open run' }).locator('.which');
   await expect(name).toContainText(/only \d+ s on tables/);
   await name.hover();
