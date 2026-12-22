@@ -92,18 +92,24 @@ test('rows that came too late for a number carry nothing into it', () => {
   const { values } = real<{ values: { id: string; value?: string }[] }>('values.json');
   const asked = values.find((v) => v.value === '10599.03')!;
   const number = real<ValueFile>(`values/${asked.id}.json`);
-  const view = valuePath(all, number, room(10));
-  const late = view.tiles.filter((t) => t.part?.late).map((t) => t.part!.table);
-  expect(late).toEqual(
+  const look = () => {
+    const view = valuePath(all, number, room(10));
+    const late = view.tiles.filter((t) => t.part?.late).map((t) => t.part!.table);
+    const shares = view.links.map((l) => [view.tiles[l.from].part?.table, l.share] as const);
+    return { late, shares: new Map(shares) };
+  };
+  expect(look().late).toEqual([]);
+  expect(look().shares.get('warehouse.silver.returns')).toBeCloseTo(1 / 6);
+  expect(look().shares.get('warehouse.gold.daily_sales')).toBe(1);
+  expect(doubt(number, (t) => t.split('.').pop()!)!.text).toBe(
+    '5 rows of partner_returns came too late for it, now it would be 8,738.19',
+  );
+  const { cells } = number.steps.find((s) => s.table === 'warehouse.ds_source.partner_returns')!;
+  for (const c of cells) c.late = true;
+  expect(look().late).toEqual(
     expect.arrayContaining(['warehouse.silver.returns', 'warehouse.ds_source.partner_returns']),
   );
-  for (const l of view.links) {
-    const from = view.tiles[l.from];
-    if (from.part) expect(l.share).toBe(from.part.late ? 0 : 1);
-  }
-  expect(doubt(number, (t) => t.split('.').pop()!)!.text).toMatch(
-    /[56] rows of partner_returns came too late for it, now it would be 8,738\.19/,
-  );
+  expect(look().shares.get('warehouse.silver.returns')).toBe(0);
 });
 
 test('rows loaded since only count as too late when the number says so', () => {
