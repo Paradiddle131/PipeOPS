@@ -42,7 +42,12 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     collect = commands.add_parser("collect", help="write graph.json")
     collect.add_argument("--dbt", type=Path, required=True, help="dbt target folder, with manifest.json")
-    collect.add_argument("--runs", type=Path, nargs="*", help="run results (default: the one in --dbt)")
+    collect.add_argument(
+        "--runs",
+        type=Path,
+        nargs="*",
+        help="run results (default: the one in --dbt), best as <pod>.run_results.json",
+    )
     collect.add_argument(
         "--events", type=Path, nargs="*", default=[], help="OpenLineage .ndjson or .ndjson.gz"
     )

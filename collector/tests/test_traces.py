@@ -193,9 +193,37 @@ def test_a_run_started_by_data_names_the_run_that_published_it(recorded):
     assert trigger == {"kind": "data", "trace": recorded["load"]["summary"]["id"]}
 
 
-def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to():
-    def task(name: str, start: int, end: int) -> openlineage.Job:
-        about = {"dagRun": {"dag_id": "shop", "run_id": name}, "task": {"task_id": "dbt"}}
+def test_a_failed_task_keeps_its_last_words(recorded):
+    (failed,) = [s for s in spans(recorded["report"]).values() if s["name"] == "build"]
+    assert failed["status_reason"] == "ValueError: division by zero"
+    assert failed["log"]["tail"] == ["ValueError: division by zero"]
+
+
+def test_the_log_of_a_pod_is_told_apart_from_airflows_own():
+    lines = ("::group::Pre Execute", "Filling up", "::endgroup::", "Building pod dbt-1 with")
+    lines += (
+        "[base] \x1b[91mDatabase Error\x1b[0m",
+        "[base]   relation x does not exist",
+        "[base]     ^",
+    ) * 2
+    problem = {"exc_type": "AirflowException", "exc_value": "Pod dbt-1 returned a failure.\nremote_pod: {}"}
+    log = [{"event": line, "level": "info"} for line in lines]
+    log += [{"event": "Task failed with exception", "level": "error", "error_detail": [problem]}]
+    error = "AirflowException: Pod dbt-1 returned a failure."
+    assert airflow.last_words(log) == {
+        "error": error,
+        "log_tail": ["Database Error", "  relation x does not exist", error],
+        "pod": "dbt-1",
+    }
+
+
+def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to(tmp_path):
+    def task(name: str, start: int, end: int, **more) -> openlineage.Job:
+        about = {
+            "dagRun": {"dag_id": "shop", "run_id": name},
+            "task": {"task_id": "dbt"},
+            "taskInstance": more,
+        }
         times = (f"2026-12-22T15:{minute}:00Z" for minute in (start, end))
         job = openlineage.Job(
             f"airflow:shop/{name}/dbt", "shop.dbt", "shop", "AIRFLOW", None, *times, "COMPLETE"
@@ -203,14 +231,18 @@ def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to():
         job.outputs, job.facets = {"platform_small.staging.stg_orders"}, {"airflow": about}
         return job
 
-    def roots(*jobs: openlineage.Job) -> list[str]:
+    def roots(*jobs: openlineage.Job, results: Path = EXAMPLE / "dbt" / "run_results.json") -> list[str]:
         known = {"platform_small.staging.stg_orders"}
-        found = traces.collect(list(jobs), EXAMPLE / "dbt", [EXAMPLE / "dbt" / "run_results.json"], known)
+        found = traces.collect(list(jobs), EXAMPLE / "dbt", [results], known)
         return sorted(t["summary"]["name"] for t in found)
 
     around, later = task("around", 30, 40), task("later", 50, 55)
     assert roots(around, later) == ["dbt", "dbt"]
     assert roots(around, task("beside", 31, 41)) == ["dbt", "dbt", "dbt build"]
+
+    named = tmp_path / "dbt-x1.run_results.json"
+    named.write_text((EXAMPLE / "dbt" / "run_results.json").read_text())
+    assert roots(around, task("beside", 31, 41, pod="dbt-x1"), results=named) == ["dbt", "dbt"]
 
 
 def test_many_quick_queries_show_as_one():

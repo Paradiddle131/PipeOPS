@@ -6,6 +6,8 @@ needs no OpenLineage or OpenTelemetry in Airflow. Records become the same jobs t
 
 import json
 import os
+import re
+import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
@@ -59,7 +61,7 @@ def _task_job(record: dict[str, Any], needs: dict[tuple[str, str], list[str]], r
         run_id=f"airflow:{dag}/{record['dag_run_id']}/{task}/{record['map_index']}#{number}",
         name=f"{dag}.{task}", root=dag, integration="AIRFLOW", label=record.get("rendered_map_index"),
         start=record.get("start_date", ""), end=record.get("end_date"),
-        state=STATES.get(record.get("state"), "QUEUED"),
+        state=STATES.get(record.get("state"), "QUEUED"), error=record.get("error"),
         facets={
             "jobType": {"jobType": "TASK"},
             "airflow": {
@@ -84,6 +86,7 @@ RUN_FIELDS = (
 TASK_FIELDS = (
     "dag_id", "dag_run_id", "task_id", "map_index", "rendered_map_index", "try_number", "state",
     "operator_name", "scheduled_when", "queued_when", "start_date", "end_date", "pool", "log_url",
+    "log_tail", "error", "pod",
 )  # fmt: skip
 EVENT_FIELDS = ("source_dag_id", "source_run_id", "source_task_id", "source_map_index", "timestamp")
 
@@ -91,6 +94,32 @@ EVENT_FIELDS = ("source_dag_id", "source_run_id", "source_task_id", "source_map_
 def _only(fields: tuple[str, ...], record: dict[str, Any]) -> dict[str, Any]:
     """Leave out the rest: a run's settings and a task's arguments may hold credentials."""
     return {k: record[k] for k in fields if record.get(k) is not None}
+
+
+CHATTER = ("py.warnings", "openlineage", "airflow.providers.openlineage", "airflow.dag_processing")
+COLOURS = re.compile(r"\x1b\[[\d;]*m")
+FROM_POD = re.compile(r"^\[[\w-]+\] ")
+ITS_POD = re.compile(r"Building pod (\S+)")
+
+
+def last_words(log: list[dict[str, Any]]) -> dict[str, Any]:
+    """What a failed task said about itself: its error, and its last lines without Airflow's own."""
+    said, error, own = [], None, False
+    for line in log:
+        text = COLOURS.sub("", str(line.get("event") or "")).rstrip()
+        if text.startswith(("::group::", "::endgroup::")):
+            own = text.endswith(("Pre Execute", "Post Execute", "source details"))
+        if text.startswith("::") or own or (line.get("logger") or "").startswith(CHATTER):
+            continue
+        for problem in line.get("error_detail") or []:
+            text = error = f"{problem['exc_type']}: {problem['exc_value']}".split("\n")[0][:300]
+        if re.search(r"\w", FROM_POD.sub("", text)):
+            said.append((text[:300], line.get("level") in ("error", "critical")))
+    if any(FROM_POD.match(text) for text, _ in said):  # The rest is Airflow talking about the pod.
+        said = [(FROM_POD.sub("", text), bad) for text, bad in said if bad or FROM_POD.match(text)]
+    lines = list(dict.fromkeys(text for text, _ in reversed(said)))  # A lost connection repeats them.
+    pod = next((m[1] for line in log if (m := ITS_POD.match(str(line.get("event"))))), None)
+    return {"error": error, "log_tail": lines[11::-1], "pod": pod}
 
 
 class Api:
@@ -114,6 +143,18 @@ class Api:
         request = urllib.request.Request(f"{self.url}/api/v2/{path}?{urlencode(query)}", headers=headers)
         with urllib.request.urlopen(request, timeout=30) as answer:
             return json.load(answer)
+
+    def log(self, path: str, map_index: int) -> list[dict[str, Any]]:
+        try:
+            return self.get(path, full_content="true", map_index=map_index)["content"]
+        except urllib.error.HTTPError:  # Logs are often cleaned up long before the records.
+            return []
+
+    def pod(self, path: str, record: dict[str, Any]) -> str | None:
+        try:
+            return self.get(f"{path}/xcomEntries/pod_name", map_index=record["map_index"])["value"]
+        except urllib.error.HTTPError:  # It has not started one.
+            return None
 
     def every(self, path: str, key: str, **query: Any) -> Iterator[dict[str, Any]]:
         seen = 0
@@ -141,6 +182,11 @@ def fetch(url: str, since: str) -> dict[str, Any]:
                 if attempt.get("try_number"):
                     mapped = task.replace("/", "/mapped/")
                     attempt["log_url"] = f"{page}/{mapped}?try_number={attempt['try_number']}"
+                if attempt.get("state") in ("failed", "up_for_retry"):
+                    where = f"{here}/taskInstances/{quote(record['task_id'])}/logs/{attempt['try_number']}"
+                    attempt |= last_words(api.log(where, record["map_index"]))
+                elif attempt is record and "Pod" in (record.get("operator_name") or ""):
+                    attempt["pod"] = api.pod(f"{here}/taskInstances/{quote(record['task_id'])}", record)
                 records.append(_only(TASK_FIELDS, attempt))
         if run.get("run_type") == "asset_triggered":
             events = api.get(f"{here}/upstreamAssetEvents")["asset_events"]
