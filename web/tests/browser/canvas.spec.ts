@@ -282,6 +282,11 @@ test('the state filter counts what it shows', async ({ page }) => {
   expect(await page.evaluate(() => window.lineage!.scene.hits!.size)).toBeGreaterThan(0);
 });
 
+test('the bare link opens the first platform', async ({ page }) => {
+  await open(page, '');
+  await expect.poll(async () => (await look(page)).count).toBeGreaterThan(0);
+});
+
 test('a platform that cannot be read says so', async ({ page }) => {
   await page.goto('/#graph=nothing-here');
   await expect(page.getByText('could not be read')).toBeVisible();

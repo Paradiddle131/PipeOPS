@@ -126,14 +126,15 @@ export function App() {
   }, [wanted]);
 
   const { domain, table, before, after } = place;
+  const known = sources.length > 0;
   const source = sources.find((s) => s.id === wanted);
   const wantedRun = place.column || place.value ? null : place.run;
   const single = useRuns(source?.runs && wanted, wantedRun);
   const { runs, late, ready } = single;
   // the runs know what will come late, and a map that opens before them would change under someone's eyes
   const all = useMemo(
-    () => (loaded?.id === wanted && ready ? readGraph(loaded!.file, late) : undefined),
-    [loaded, wanted, ready, late],
+    () => (loaded && loaded.id === wanted && known && ready ? readGraph(loaded.file, late) : undefined),
+    [loaded, wanted, known, ready, late],
   );
   const { asked, columns, number } = useColumns(source, place.column, place.value);
   const followed = number ? keyOf(number.asked.table, number.asked.column) : columns && place.column;
