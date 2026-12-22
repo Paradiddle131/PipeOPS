@@ -273,6 +273,22 @@ test('a row of runs opens for large pictures, and folds again', async ({ page })
   expect(await wide()).toBeCloseTo(before, 0);
 });
 
+test('the name of a long row stays in sight, and under the pointer when it folds', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, '#graph=pplk8s&runs=1');
+  const list = page.getByRole('region', { name: 'Runs' });
+  const name = page.locator('.unfold', { hasText: 'finance_daily' });
+  const high = async () => (await name.boundingBox())!.y;
+  const closed = await high();
+  await name.click();
+  expect(await high()).toBeCloseTo(closed, 0);
+  await list.evaluate((el) => (el.scrollTop += 500));
+  const stuck = await high();
+  expect(stuck).toBeGreaterThan(60);
+  await name.click();
+  expect(await high()).toBeCloseTo(stuck, 0);
+});
+
 test('the list of runs is left as it was after a look at one of them', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 500 });
   await open(page, '#graph=pplk8s&runs=1');
