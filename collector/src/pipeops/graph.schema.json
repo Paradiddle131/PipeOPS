@@ -399,6 +399,7 @@
                 "airflow",
                 "yaml",
                 "datahub",
+                "powerbi",
                 "queries"
               ]
             }
@@ -437,6 +438,7 @@
                 "yaml",
                 "otel",
                 "datahub",
+                "powerbi",
                 "queries"
               ]
             }

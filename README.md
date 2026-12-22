@@ -6,7 +6,7 @@ It joins what your tools report into one graph for the [canvas](web/README.md).
 
 ## Try it
 
-With [uv](https://docs.astral.sh/uv/), build the graph of a made-up shop:
+With [uv](https://docs.astral.sh/uv/), graph a made-up shop:
 
 ```sh
 cd collector
@@ -35,16 +35,17 @@ commits behind it. Only this command reads data, never writing personal values.
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, exposures |
 | OpenLineage events | loads from source systems, file deliveries |
-| Airflow's API | every task and try, and how long it waited: `pipeops airflow <url>`, then `--airflow` |
-| OpenTelemetry (`--otel`) | requests, queries, dbt's steps: the file exporter's output |
+| Airflow's API | every try and wait: `pipeops airflow <url>`, then `--airflow` |
+| OpenTelemetry (`--otel`) | requests, queries, dbt's steps: exported files |
 | Kubernetes (`--pods`) | why a pod waited or died: `kubectl get pods -w -o json`, then `events` |
 | Query logs (`--queries`) | who read which columns: Postgres's jsonlog, BigQuery's `JOBS` |
-| [DataHub](https://docs.datahub.com/integrations) (`--datahub`) | Superset, Power BI, Tableau, Fivetran: `datahub ingest` with a `file` sink |
+| [DataHub](https://docs.datahub.com/integrations) (`--datahub`) | Superset, Tableau, Fivetran: `datahub ingest` with a `file` sink |
+| Power BI (`--powerbi`) | pages and measures: `.pbix`, `.pbit`, `.pbip` folders |
 | `pipeops.yml` | what no tool reports |
 
 ## pipeops.yml
 
-All optional. More in [pplk8s](examples/pplk8s/pipeops.yml).
+More in [pplk8s](examples/pplk8s/pipeops.yml).
 
 ```yaml
 stages: {landing: raw, reporting: mart} # your folder names, mapped to a stage
@@ -62,7 +63,7 @@ consumers:
 
 ## Confidential and secret tables
 
-Label a model in dbt with `meta: {sensitivity: secret}`, or `public`, `internal` or `confidential`.
+Label models in dbt: `meta: {sensitivity: secret}`, or `public`, `internal` or `confidential`.
 Without a label, a table takes the strictest level it is built from.
 `collect` names what shows stricter values than its label admits.
 
