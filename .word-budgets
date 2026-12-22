@@ -1,5 +1,5 @@
 # <words> <path or glob>. CI fails a file over its budget, and a budget that went up. Cut before you add.
 220 AGENTS.md
 450 README.md
-650 DESIGN.md
+450 DESIGN.md
 200 *.md
