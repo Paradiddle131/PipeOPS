@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PipeOPS traces",
+  "description": "What happened, beside graph.json, which says what is connected. A trace is one run of a pipeline and everything it set off, in every tool. A span is one piece of that work. For graphs/shop.json the list of traces is graphs/shop/traces.json and each trace is graphs/shop/traces/<id>.json. A missing field means nobody reported it.",
+  "oneOf": [{ "$ref": "#/$defs/list" }, { "$ref": "#/$defs/trace" }],
+  "$defs": {
+    "time": { "type": "string", "format": "date-time" },
+    "trace_id": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The OpenTelemetry trace id, or the root run's OpenLineage id without its dashes" },
+    "span_id": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "Unique within its trace" },
+    "node": { "type": "string", "description": "The id of a node in graph.json" },
+    "count": { "type": "integer", "minimum": 0 },
+    "status": {
+      "enum": ["ok", "failed", "blocked", "skipped", "running", "unknown"],
+      "description": "blocked: did not start because something before it failed. skipped: was not meant to run this time"
+    },
+    "list": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "const": "1" },
+        "platform": { "type": "string" },
+        "generated_at": { "$ref": "#/$defs/time" },
+        "audience": { "enum": ["public", "internal", "confidential", "secret"] },
+        "traces": { "type": "array", "items": { "$ref": "#/$defs/summary" }, "description": "Newest first" }
+      },
+      "required": ["schema_version", "platform", "generated_at", "audience", "traces"],
+      "additionalProperties": false
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/trace_id" },
+        "name": { "type": "string", "description": "The pipeline, the same in every run" },
+        "status": { "$ref": "#/$defs/status" },
+        "status_reason": { "type": "string" },
+        "queued_at": { "$ref": "#/$defs/time" },
+        "start": { "$ref": "#/$defs/time" },
+        "end": { "$ref": "#/$defs/time" },
+        "data_from": { "$ref": "#/$defs/time", "description": "Start of the period whose data it handled" },
+        "data_to": { "$ref": "#/$defs/time" },
+        "trigger": { "$ref": "#/$defs/trigger" },
+        "spans": { "$ref": "#/$defs/count" },
+        "failed": { "$ref": "#/$defs/count", "description": "Spans that failed" },
+        "tables": { "type": "array", "items": { "$ref": "#/$defs/table" }, "description": "What it wrote or should have written" },
+        "restricted": { "const": true, "description": "Part of it is kept from this audience" }
+      },
+      "required": ["id", "name", "status", "spans", "failed", "tables"],
+      "additionalProperties": false
+    },
+    "trigger": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "description": "schedule, manual, data, run, event, backfill" },
+        "trace": { "$ref": "#/$defs/trace_id", "description": "The run that started this one" }
+      },
+      "required": ["kind"],
+      "additionalProperties": false
+    },
+    "table": {
+      "type": "object",
+      "properties": {
+        "node": { "$ref": "#/$defs/node" },
+        "span": { "$ref": "#/$defs/span_id", "description": "The span that wrote it" },
+        "status": { "$ref": "#/$defs/status", "description": "failed also when a test on it failed" },
+        "start": { "$ref": "#/$defs/time" },
+        "end": { "$ref": "#/$defs/time" },
+        "rows": { "$ref": "#/$defs/count" }
+      },
+      "required": ["node", "span", "status"],
+      "additionalProperties": false
+    },
+    "trace": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "const": "1" },
+        "platform": { "type": "string" },
+        "generated_at": { "$ref": "#/$defs/time" },
+        "audience": { "enum": ["public", "internal", "confidential", "secret"] },
+        "summary": { "$ref": "#/$defs/summary" },
+        "spans": { "type": "array", "items": { "$ref": "#/$defs/span" }, "description": "Parents before children, then by start" }
+      },
+      "required": ["schema_version", "platform", "generated_at", "audience", "summary", "spans"],
+      "additionalProperties": false
+    },
+    "span": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/span_id" },
+        "parent": { "$ref": "#/$defs/span_id", "description": "Missing on the root" },
+        "name": { "type": "string" },
+        "step": { "type": "string", "description": "The same for the same work in every run: names from the root down, joined with /" },
+        "kind": {
+          "type": "string",
+          "description": "pipeline, task, attempt (only when a task was tried more than once), command, operation, model, seed, snapshot, test, load, query, delivery, pod, and wait for anything that only waits"
+        },
+        "tool": { "type": "string", "description": "What did the work, such as airflow, dbt or kubernetes" },
+        "worker": { "type": "string", "description": "The thread, pod or slot it ran in. Spans sharing one cannot overlap" },
+        "status": { "$ref": "#/$defs/status" },
+        "status_reason": { "type": "string", "description": "What the tool said, on a failure or a warning" },
+        "warned": { "const": true },
+        "queued_at": { "$ref": "#/$defs/time", "description": "When it could have started. Until start it waited" },
+        "start": { "$ref": "#/$defs/time", "description": "Missing when it never started" },
+        "end": { "$ref": "#/$defs/time" },
+        "reads": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+        "writes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "The table a test is about. A test also reads it" },
+        "rows": { "$ref": "#/$defs/count" },
+        "bytes": { "$ref": "#/$defs/count" },
+        "failures": { "$ref": "#/$defs/count", "description": "Rows that broke a test" },
+        "after": { "type": "array", "items": { "$ref": "#/$defs/link" }, "description": "What had to finish before this could start" },
+        "log": {
+          "type": "object",
+          "properties": {
+            "url": { "type": "string" },
+            "tail": { "type": "array", "items": { "type": "string" }, "description": "The last lines, only when it failed" }
+          },
+          "additionalProperties": false
+        },
+        "attributes": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] },
+          "description": "Anything else, under its OpenTelemetry name, such as k8s.pod.name"
+        },
+        "seen_by": {
+          "type": "array",
+          "items": { "enum": ["otel", "openlineage", "dbt", "airflow", "kubernetes", "logs"] },
+          "description": "logs: nobody reported this span, it was rebuilt from log lines"
+        },
+        "restricted": { "const": true, "description": "The audience may know it ran, not what happened in it" }
+      },
+      "required": ["id", "name", "step", "kind", "status", "seen_by"],
+      "additionalProperties": false
+    },
+    "link": {
+      "type": "object",
+      "properties": {
+        "trace": { "$ref": "#/$defs/trace_id", "description": "Missing when it is in the same trace" },
+        "span": { "$ref": "#/$defs/span_id" },
+        "why": {
+          "enum": ["data", "order", "trigger", "retry"],
+          "description": "data: it wrote a table this one reads. order: the tool was told to wait for it. trigger: it started this one. retry: the attempt before"
+        },
+        "node": { "$ref": "#/$defs/node", "description": "The table that connects them" },
+        "derived": { "const": true, "description": "No tool reported it; it follows from the lineage and the times" },
+        "restricted": { "const": true, "description": "It leads to something kept from this audience" }
+      },
+      "required": ["why"],
+      "additionalProperties": false
+    }
+  }
+}

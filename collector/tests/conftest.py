@@ -20,7 +20,7 @@ def shop() -> Graph:
         [EXAMPLE / "openlineage.ndjson.gz"],
         Config.load(EXAMPLE / "pipeops.yml"),
         NOW,
-    )
+    )[0]
 
 
 def make_graph(nodes: dict[str, dict], edges: list[tuple[str, str]]) -> Graph:
