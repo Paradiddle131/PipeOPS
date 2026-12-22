@@ -178,7 +178,6 @@ def test_the_load_is_found_by_the_name_of_its_run(shop):
 
 
 def test_personal_values_are_never_written(shop):
-    shop.graph.nodes["shop.main.customers"]["columns"][1]["pii"] = True
     assert personal_columns(shop.graph) == {
         ("shop.raw.customers", "email"), ("shop.main.customers", "email"), ("shop.main.daily", "contact")
     }  # fmt: skip
@@ -188,8 +187,13 @@ def test_personal_values_are_never_written(shop):
     assert "value" not in found["asked"]
 
 
+def test_a_column_is_personal_where_somebody_says_so(shop):
+    shop.graph.nodes["shop.main.customers"]["columns"][2]["pii"] = True
+    assert {("shop.raw.customers", "country"), ("shop.main.daily", "country")} <= personal_columns(shop.graph)
+    assert "NL" not in json.dumps(shop.follow("net"))
+
+
 def test_a_personal_column_does_not_name_rows_either(shop):
-    shop.graph.nodes["shop.main.customers"]["columns"][1]["pii"] = True
     found = shop.follow("country", table="shop.main.customers", email="ada@example.com")
     assert found["asked"]["value"] == "NL"
     assert "example.com" not in json.dumps(found).lower()

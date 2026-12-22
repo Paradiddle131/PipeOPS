@@ -33,6 +33,11 @@ MOST_TEXT = 20_000_000  # Characters of origins the warehouse may send for one v
 NOT_A_KEY = ("delete+insert", "insert_overwrite", "microbatch")  # Here unique_key names a group of rows.
 KEEPS_ROWS = ("incremental", "snapshot")  # Rows of an earlier run stay, and nothing says which run it was.
 SNAPSHOT_KEEPS = ("dbt_valid_to", "dbt_scd_id")  # dbt works these out from the versions it saw before.
+PERSONAL = re.compile(
+    r"(^|_)(e?mail|phone|mobile|iban|bsn|ssn|passport|birth|birthday|dob|street|address|ip"
+    r"|(first|last|full|family|contact|customer|person|employee)_?name|surname)(_|$)",
+    re.IGNORECASE,
+)
 LOADED = re.compile(r"load|sync|extract|ingest", re.IGNORECASE)
 NUMBER = re.compile(r"int|numeric|decimal|double|float|real|number", re.IGNORECASE)
 
@@ -136,10 +141,10 @@ class Trail:
         if not columns:
             raise origins.CannotFollow(f"nobody reports the columns of {at}")
         built, label = self.project.built.get(at, columns), self.key(at)
-        if not label:  # What the tables made from it tell their rows apart by. Most first columns are an id.
+        if not label:  # What the tables made from it tell their rows apart by, else the first column alone.
             used = {e for e in self.graph.column_edges if e[0] == at and e[4] in CARRIES}
             label = sorted({e[1] for e in used if e[3] in self.key(e[2])} - {ROWS})
-            label = label or [n for n in columns if not n.startswith("_")][:3]
+            label = label or [n for n in columns if not n.startswith("_")][:1]
         loader = [n for n in columns if n.startswith("_")] if self.is_raw(at) else []
         shown = [n for n in dict.fromkeys([*label, *loader]) if (at, n) not in self.personal]
         return origins.Table(self.key(at) or [n for n in columns if n in built], shown)
@@ -298,8 +303,13 @@ class Trail:
 
 
 def personal_columns(graph: Graph) -> set[tuple[str, str]]:
-    """Columns somebody marked `pii`, those they were copied from, and all that are made from them."""
-    marked = {(at, c["name"]) for at, n in graph.nodes.items() for c in n["columns"] if c.get("pii")}
+    """Columns marked `pii` or named like it, those they were copied from, and all that are made from them."""
+    marked = {
+        (at, c["name"])
+        for at, n in graph.nodes.items()
+        for c in n["columns"]
+        if c.get("pii") or PERSONAL.search(c["name"])
+    }
     types = {(at, c["name"]): c.get("type", "") for at, n in graph.nodes.items() for c in n["columns"]}
     up, down = defaultdict(set), defaultdict(set)
     for source, name, to, column, how in graph.column_edges:
