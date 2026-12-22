@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PipeOPS values",
+  "description": "Single values followed back to their source rows, each because someone asked. For graphs/shop.json the list is graphs/shop/values.json and each value is in graphs/shop/values/<id>.json. These files hold data.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": "1" },
+    "platform": { "type": "string" },
+    "generated_at": { "type": "string", "format": "date-time", "description": "When it was asked. A later answer can differ" },
+    "audience": { "enum": ["public", "internal", "confidential", "secret"] }
+  },
+  "required": ["schema_version", "platform", "generated_at", "audience"],
+  "oneOf": [
+    {
+      "properties": {
+        "values": {
+          "type": "array",
+          "description": "Newest first",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "at": { "type": "string", "format": "date-time" },
+              "table": { "type": "string" },
+              "column": { "type": "string" },
+              "row": { "$ref": "#/$defs/row" },
+              "value": { "type": "string" },
+              "through": { "type": "string" }
+            },
+            "required": ["id", "at", "table", "column", "row"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["values"]
+    },
+    {
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "asked": {
+          "type": "object",
+          "properties": {
+            "table": { "type": "string" },
+            "column": { "type": "string", "description": "`*` when the row itself was followed" },
+            "row": { "$ref": "#/$defs/row" },
+            "value": { "type": "string", "description": "Missing when it is null or personal" },
+            "through": { "type": "string", "description": "The dashboard or file it was asked about" }
+          },
+          "required": ["table", "column", "row"],
+          "additionalProperties": false
+        },
+        "steps": {
+          "type": "array",
+          "description": "One per table and column, each before those it was made from. The first holds the value asked about",
+          "items": { "$ref": "#/$defs/step" }
+        }
+      },
+      "required": ["id", "asked", "steps"]
+    }
+  ],
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "row": {
+      "type": "object",
+      "description": "The columns that tell this row apart. Personal ones are left out",
+      "additionalProperties": { "type": ["string", "null"] }
+    },
+    "run": {
+      "type": "object",
+      "properties": { "trace": { "type": "string" }, "span": { "type": "string" } },
+      "required": ["trace", "span"],
+      "additionalProperties": false
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "table": { "type": "string" },
+        "column": { "type": "string", "description": "`*` stands for the rows themselves, for example when they were counted" },
+        "run": { "$ref": "#/$defs/run", "description": "What filled the table. Missing when several runs did, or nobody reported it" },
+        "code": {
+          "type": "object",
+          "description": "The version of its SQL. Missing when git has no version that says what dbt read",
+          "properties": {
+            "file": { "type": "string" },
+            "commit": { "type": "string" },
+            "at": { "type": "string", "format": "date-time" },
+            "subject": { "type": "string" },
+            "url": { "type": "string" },
+            "newer": { "type": "integer", "description": "Commits that changed the file since" }
+          },
+          "required": ["file", "commit"],
+          "additionalProperties": false
+        },
+        "personal": { "const": true, "description": "It holds personal data, so its values are left out" },
+        "restricted": { "const": true, "description": "It is made from something this audience may not open, so the path ends here" },
+        "ends": {
+          "enum": ["source", "no_sql", "unreadable", "failed"],
+          "description": "Why nothing is behind it. source: a raw table or a seed. no_sql: dbt saved none. unreadable: the SQL does something that cannot be followed. failed: the warehouse refused or took too long"
+        },
+        "cells": { "type": "array", "items": { "$ref": "#/$defs/cell" } }
+      },
+      "required": ["table", "column", "cells"],
+      "additionalProperties": false
+    },
+    "cell": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer", "description": "Unique in this file" },
+        "row": { "$ref": "#/$defs/row" },
+        "value": { "type": ["string", "null"], "description": "What the table holds. Missing when it is personal, and for `*`" },
+        "loaded": { "type": "object", "description": "What the loader wrote next to a raw row", "additionalProperties": { "type": "string" } },
+        "run": { "$ref": "#/$defs/run", "description": "The load that brought this row" },
+        "late": { "const": true, "description": "It arrived after the table asked about was built, so the value there does not include it" },
+        "check": {
+          "enum": ["same", "different", "gone"],
+          "description": "Does the SQL still give this value? different or gone: its sources or its code changed since it was built"
+        },
+        "now": { "type": ["string", "null"], "description": "What the SQL gives today, when different" },
+        "from": {
+          "type": "array",
+          "description": "The cells it was made from, the largest part first. Empty: a constant, or nothing matched",
+          "items": {
+            "type": "object",
+            "properties": {
+              "cell": { "type": "integer" },
+              "part": { "type": "string", "description": "How much it adds. Only when all parts add up to the value" },
+              "times": { "type": "integer", "description": "How often it was used, when more than once. In a sum this often means a join repeats rows" }
+            },
+            "required": ["cell"],
+            "additionalProperties": false
+          }
+        },
+        "more": {
+          "type": "object",
+          "description": "Origins that are not listed",
+          "properties": { "cells": { "type": "integer" }, "part": { "type": "string" } },
+          "required": ["cells"],
+          "additionalProperties": false
+        },
+        "too_many": { "const": true, "description": "So many rows are behind it that they were not fetched" }
+      },
+      "required": ["id", "row"],
+      "additionalProperties": false
+    }
+  }
+}

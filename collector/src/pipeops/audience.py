@@ -65,10 +65,14 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
     return out
 
 
+def above_clearance(graph: Graph, clearance: str) -> set[str]:
+    """The tables this audience may not open."""
+    return {at for at, n in graph.nodes.items() if SENSITIVITY[level(n)] > SENSITIVITY[clearance]}
+
+
 def _withheld(graph: Graph, clearance: str) -> tuple[set[str], set[str], re.Pattern[str] | None]:
     """The tables this audience may not open, those it may not know about, and the names to cut from text."""
-    top = SENSITIVITY[clearance]
-    above = {at for at, n in graph.nodes.items() if SENSITIVITY[level(n)] > top}
+    above = above_clearance(graph, clearance)
     secret = {at for at in above if level(graph.nodes[at]) == "secret"}
     return above, secret, _names([graph.nodes[at] for at in secret])
 

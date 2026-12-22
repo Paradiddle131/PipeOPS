@@ -2,18 +2,33 @@
 
 import argparse
 import json
+import os
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import airflow, columns, dbt, domains, jobs, kubernetes, openlineage, otel, status, traces
+from . import (
+    airflow,
+    columns,
+    dbt,
+    domains,
+    jobs,
+    kubernetes,
+    openlineage,
+    otel,
+    status,
+    traces,
+    values,
+    warehouse,
+)
 from .answers import add_answers
 from .audience import for_audience, traces_for_audience
 from .config import Config
-from .graph import SENSITIVITY, ConfigError, Graph, parse_time
+from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
 from .merge import merge
-from .output import document, dump, write_columns, write_traces
+from .output import document, dump, keep_values, write_columns, write_traces, write_value
+from .warehouse import CannotAsk
 
 
 def build(
@@ -25,12 +40,13 @@ def build(
     records: list[Path] = (),
     spans: list[Path] = (),
     pods: list[Path] = (),
+    project: columns.Project | None = None,
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it."""
     tables = dbt.collect(target, runs, config)
     observed = openlineage.collect(events, set(tables.nodes))
     graph = merge(tables, observed, config)
-    _tell(columns.follow(graph, columns.Project(target, runs)))
+    _tell(columns.follow(graph, project or columns.Project(target, runs)))
     ran = jobs.connect(observed.jobs + airflow.collect(records), graph, config)
     reported = otel.collect(spans)
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
@@ -50,20 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pipeops", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     collect = commands.add_parser("collect", help="write graph.json")
-    collect.add_argument("--dbt", type=Path, required=True, help="dbt target folder, with manifest.json")
-    collect.add_argument(
-        "--runs",
-        type=Path,
-        nargs="*",
-        help="run results (default: the one in --dbt), best as <pod>.run_results.json",
-    )
-    collect.add_argument(
-        "--events", type=Path, nargs="*", default=[], help="OpenLineage .ndjson or .ndjson.gz"
-    )
-    collect.add_argument("--airflow", type=Path, nargs="*", default=[], help="files `pipeops airflow` saved")
-    collect.add_argument("--otel", type=Path, nargs="*", default=[], help="OTLP .jsonl or .jsonl.gz")
-    collect.add_argument("--pods", type=Path, nargs="*", default=[], help="pods and events, from kubectl")
-    collect.add_argument("--config", type=Path, help="pipeops.yml")
+    _add_inputs(collect)
     collect.add_argument("--platform", default="platform", help="name shown on the canvas")
     collect.add_argument(
         "--audience",
@@ -72,7 +75,13 @@ def main(argv: list[str] | None = None) -> int:
         help="strictest level the readers may see; anything stricter is cut (default: secret, cuts nothing)",
     )
     collect.add_argument("--now", type=parse_time, help="judge lateness at this time (default: now)")
-    collect.add_argument("--out", type=Path, default=Path("graph.json"))
+    value = commands.add_parser("value", help="follow one value back to its source rows, for one graph")
+    _add_inputs(value)
+    value.add_argument("table", help="where the value is: a table, or a dashboard or file made from one")
+    value.add_argument("column", nargs="?", default=ROWS, help="(default: follow the row itself)")
+    value.add_argument("--row", nargs="+", type=_pair, required=True, help="column=value, enough for one row")
+    value.add_argument("--warehouse", help="postgresql://user@host/database (default: $PIPEOPS_WAREHOUSE)")
+    value.add_argument("--repo", type=Path, help="git clone with the dbt project, to find the code version")
     save = commands.add_parser("airflow", help="save Airflow's records of its runs, for collect --airflow")
     save.add_argument("url", help="signs in with AIRFLOW_TOKEN, or AIRFLOW_USERNAME and AIRFLOW_PASSWORD")
     save.add_argument("--days", type=int, default=7)
@@ -84,28 +93,73 @@ def main(argv: list[str] | None = None) -> int:
         args.out.write_text(json.dumps(saved))
         print(f"{args.out}: {len(saved['dag_runs'])} runs, {len(saved['task_instances'])} tasks")
         return 0
-
-    default_run = args.dbt / "run_results.json"
-    runs = args.runs if args.runs is not None else [default_run] if default_run.exists() else []
-    now = args.now or datetime.now(UTC)
     try:
-        config = Config.load(args.config)
-        full, runs_seen = build(args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods)
-    except (ConfigError, FileNotFoundError) as error:
+        return _collect(args) if args.command == "collect" else _value(args)
+    except (ConfigError, FileNotFoundError, CannotAsk) as error:
         print(f"pipeops: {error}", file=sys.stderr)
         return 1
+
+
+def _add_inputs(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--dbt", type=Path, required=True, help="dbt target folder, with manifest.json")
+    parser.add_argument("--runs", type=Path, nargs="*", help="run results (default: the one in --dbt)")
+    parser.add_argument(
+        "--events", type=Path, nargs="*", default=[], help="OpenLineage .ndjson or .ndjson.gz"
+    )
+    parser.add_argument("--airflow", type=Path, nargs="*", default=[], help="files `pipeops airflow` saved")
+    parser.add_argument("--otel", type=Path, nargs="*", default=[], help="OTLP .jsonl or .jsonl.gz")
+    parser.add_argument("--pods", type=Path, nargs="*", default=[], help="pods and events, from kubectl")
+    parser.add_argument("--config", type=Path, help="pipeops.yml")
+    parser.add_argument("--out", type=Path, default=Path("graph.json"))
+
+
+def _pair(text: str) -> tuple[str, str]:
+    name, given, value = text.partition("=")
+    if not given:
+        raise argparse.ArgumentTypeError(f"{text} is not column=value")
+    return name.lower(), value
+
+
+def _build(args: argparse.Namespace, now: datetime) -> tuple[Graph, list[dict[str, Any]], columns.Project]:
+    default_run = args.dbt / "run_results.json"
+    runs = args.runs if args.runs is not None else [default_run] if default_run.exists() else []
+    config = Config.load(args.config)
+    project = columns.Project(args.dbt, runs)
+    full, ran = build(args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods, project)
+    return full, ran, project
+
+
+def _collect(args: argparse.Namespace) -> int:
+    now = args.now or datetime.now(UTC)
+    full, runs_seen, _ = _build(args, now)
     graph = for_audience(full, args.audience)
     domains.infer(graph)
     doc = document(graph, args.platform, now, args.audience)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(dump(doc))
     write_columns(args.out.with_suffix(""), graph, args.platform, now, args.audience)
+    keep_values(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     runs_shown = traces_for_audience(runs_seen, full, args.audience)
     late = add_answers(runs_shown, graph, now)
     write_traces(args.out.with_suffix(""), runs_shown, late, args.platform, now, args.audience)
     by_status = ", ".join(f"{count} {state}" for state, count in sorted(doc["counts"]["by_status"].items()))
     print(f"{args.out}: {doc['counts']['nodes']} nodes, {doc['counts']['edges']} links ({by_status})")
     print(f"{args.out.with_suffix('')}/: {len(runs_shown)} runs")
+    return 0
+
+
+def _value(args: argparse.Namespace) -> int:
+    """Written for the audience of the graph it belongs to, which `collect` has to write first."""
+    head = json.loads(args.out.read_text())
+    platform, audience, now = head["platform"], head["audience"], datetime.now(UTC)
+    if not (url := args.warehouse or os.environ.get("PIPEOPS_WAREHOUSE")):
+        raise ConfigError("which warehouse? Give --warehouse or PIPEOPS_WAREHOUSE")
+    full, runs_seen, project = _build(args, now)
+    runs = traces_for_audience(runs_seen, full, audience)
+    trail = values.Trail(project, full, warehouse.connect(url), audience, runs, args.repo)
+    found = trail.follow(args.table, args.column, dict(args.row))
+    path = write_value(args.out.with_suffix(""), found, platform, now, audience)
+    print(f"{path}: {found['asked'].get('value', 'the row')}, followed through {len(found['steps'])} steps")
     return 0
 
 

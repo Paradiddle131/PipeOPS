@@ -3,10 +3,9 @@
 One map of an entire data platform: source systems, raw tables, dbt models, dashboards and files
 sent to others.
 
-PipeOPS runs nothing. It joins what your tools already report into one graph, which the [canvas](web/README.md)
-draws.
+It joins what your tools already report into one graph, which the [canvas](web/README.md) draws.
 
-## Try the collector
+## Try it
 
 With [uv](https://docs.astral.sh/uv/), build the graph of a made-up shop:
 
@@ -17,11 +16,19 @@ uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
-Beside it, `graph/columns.json` says what each column is made of, `graph/traces.json` lists the runs and
-`graph/traces/` holds their steps.
+Beside it are the runs and what each column is made of. `collector/src/pipeops/*.schema.json` describe the
+files.
 
 For your own project, point `--dbt` at its `target` folder. Only `manifest.json` is required.
-`catalog.json`, `sources.json` and `run_results.json` add column types, freshness and results.
+
+## Follow one number
+
+```sh
+pipeops value ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
+```
+
+With the options of `collect`, this goes back to the source rows of one number, the loads that brought them
+and, with `--repo`, the commits behind it. Only this command reads data, and never writes personal values.
 
 ## What it reads
 
@@ -34,11 +41,9 @@ For your own project, point `--dbt` at its `target` folder. Only `manifest.json`
 | Kubernetes (`--pods`) | what a pod waited for and why it died: `kubectl get pods,events -w -o json` |
 | `pipeops.yml` | what no tool reports, such as where a file goes after delivery |
 
-Tables are matched on their address, `database.schema.table`. `seen_by` records who reported each one.
-
 ## pipeops.yml
 
-All optional. [pplk8s](examples/pplk8s/pipeops.yml) also uses `jobs`, for tasks that report no tables, and `stand_ins`.
+All optional. [pplk8s](examples/pplk8s/pipeops.yml) also uses `jobs` and `stand_ins`.
 
 ```yaml
 stages: {landing: raw, reporting: mart} # your folder names, mapped to a stage
@@ -62,10 +67,8 @@ Label a model with `meta: {sensitivity: secret}` in dbt. The levels are `public`
 
 - Confidential tables keep their name, owner and state, and lose their contents.
 - Secret tables disappear, and so do their names in other text. A path through them stays as a link marked
-  `restricted`, without saying how many steps it hides.
+  `restricted`.
 
 Without it, the file contains everything. Do not publish that.
-
-`collector/src/pipeops/*.schema.json` describe the files it writes.
 
 Apache 2.0 licensed.

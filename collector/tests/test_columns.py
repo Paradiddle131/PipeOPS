@@ -101,6 +101,12 @@ def test_a_union_has_the_origins_of_every_part(tmp_path):
     assert origins(shop, "names", ROWS) == {"customers.name": "group_by", "orders.state": "group_by"}
 
 
+def test_a_top_ten_depends_on_what_it_is_sorted_by(tmp_path):
+    sql = "select customer, sum(amount) as total from db.raw.orders group by 1 order by total desc limit 10"
+    decides = origins(project(tmp_path, ("best", sql)), "best", ROWS)
+    assert decides == {"orders.customer": "group_by", "orders.amount": "sort"}
+
+
 def test_an_ephemeral_model_is_a_step_of_its_own(tmp_path):
     shop = project(
         tmp_path,

@@ -11,11 +11,14 @@ dependencies = [
     "sqlglot>=30.41,<31",
 ]
 
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2"]  # Only to follow single values.
+
 [project.scripts]
 pipeops = "pipeops.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["duckdb>=1.2", "pytest>=8", "ruff>=0.6"]
 
 [build-system]
 requires = ["hatchling"]
