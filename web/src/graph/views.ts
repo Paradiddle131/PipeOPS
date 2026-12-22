@@ -83,6 +83,22 @@ function ranks(all: View, keep: Set<number>): Map<number, number> {
   return rank;
 }
 
+/** `stg_sales__orders` becomes `orders`, as its band and lane say the rest. */
+const shorten = (name: string) => name.replace(/^(raw|src|stg|int|fct|dim|mart)_(\w+?__)?(?=\w)/, '');
+
+/** Names for one cell. Words that all its sources start with, such as the system, go too. Doubles stay whole. */
+function labels(list: Tile[]): Map<Tile, string> {
+  let names = list.map((t) => shorten(t.name));
+  while (list[0].stage === 'source' && list.length > 1) {
+    const word = names[0].match(/^\S+ (?=\S)/)?.[0];
+    if (!word || !names.every((n) => n.startsWith(word) && n.length > word.length)) break;
+    names = names.map((n) => n.slice(word.length));
+  }
+  const count = new Map<string, number>();
+  for (const n of names) count.set(n, (count.get(n) ?? 0) + 1);
+  return new Map(list.map((t, i) => [t, count.get(names[i])! > 1 ? t.name : names[i]]));
+}
+
 const URGENT: Status[] = ['failed', 'stale', 'blocked'];
 
 /**
@@ -124,10 +140,12 @@ function fold(
     const hidden = list.slice(shown.length);
     const pin = hidden.findIndex((t) => t.key === pinned);
     if (pin >= 0) [shown[shown.length - 1], hidden[pin]] = [hidden[pin], shown[shown.length - 1]];
+    const short = labels(list);
     for (const t of shown) {
       at.set(t.index, tiles.length);
       const guest = guests.has(t.index);
-      tiles.push({ ...t, index: tiles.length, guest, cell, column, in: [], out: [] });
+      const label = kind === 'follow' ? t.name : short.get(t)!;
+      tiles.push({ ...t, label, index: tiles.length, guest, cell, column, in: [], out: [] });
     }
     if (list.length <= slots) continue;
     for (const t of hidden) at.set(t.index, tiles.length);
@@ -160,6 +178,7 @@ function moreTile(index: number, cell: string, column: number, like: Tile, hidde
     index,
     key: `more|${cell}`,
     name: hidden.length ? `${hidden.length} more` : 'Show fewer',
+    label: '',
     kind: 'more',
     stage: like.stage,
     domain: like.domain,

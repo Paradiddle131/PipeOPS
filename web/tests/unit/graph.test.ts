@@ -114,3 +114,20 @@ test('a selected table lights everything before and after it, folded or not', ()
   const lit = [...tilesOf(view, path)].map((i) => view.tiles[i]);
   for (const key of path) expect(lit.some((t) => t.key === key || t.more?.keys.includes(key))).toBe(true);
 });
+
+test('a name on the map leaves out what its place already says, unless two would look the same', () => {
+  const g = graph(
+    ['stg_shop__orders', 'stg_till__orders', 'stg_shop__stock', 'customers'].map((id) => ({
+      id,
+      stage: 'staging' as const,
+    })),
+    [],
+  );
+  const labels = platformView(g, room(10)).tiles.map((t) => t.label);
+  expect(labels).toEqual(['stg_shop__orders', 'stg_till__orders', 'stock', 'customers']);
+  const sources = graph(
+    ['HR system teams', 'HR system payroll'].map((id) => ({ id, stage: 'source' as const })),
+    [],
+  );
+  expect(platformView(sources, room(10)).tiles.map((t) => t.label)).toEqual(['teams', 'payroll']);
+});

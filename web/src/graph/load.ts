@@ -20,6 +20,7 @@ function toTile(n: GraphNode, index: number): Tile {
     index,
     key: n.id,
     name: n.name,
+    label: n.name,
     kind: n.kind,
     stage: n.stage,
     domain: n.domain ? tidy(n.domain) : 'Other',

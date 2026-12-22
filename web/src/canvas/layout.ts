@@ -235,6 +235,12 @@ function folded(view: View, screen: Screen): Picture {
     bounds.push([start - TILE / 2 - 36, end + TILE / 2 + 36]);
     start = end + row + space;
   }
+  // rows on a phone use the whole width, which leaves room for names
+  if (named && vertical) {
+    const widest = Math.max(...spots.map((s) => Math.abs(s.across)));
+    const stretch = clamp((wide / best.scale - 2 * 90) / (2 * widest || 1), 1, 1.6);
+    for (const spot of spots) spot.across *= stretch;
+  }
   const picture = finish(view, spots, TILE, vertical);
   if (follow) return picture;
   const all = spots.map((s) => s.across);
