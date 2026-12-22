@@ -289,7 +289,7 @@ export function LineageCanvas(props: Props) {
       </div>
       {picture && painter && (
         <Labels
-          {...{ all, view, picture, painter, top: inset.top }}
+          {...{ all, view, picture, painter, top: inset.top, end: inset.bottom }}
           low={!wide && selected !== null ? inset.bottom : 0}
           onDomain={props.onDomain}
           onStage={props.onStage}

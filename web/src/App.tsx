@@ -418,7 +418,7 @@ export function App() {
       right: beside,
       bottom,
       // beside a card the names of domains make room, and only their icons stay
-      left: !lanes || tall ? 24 : card ? 52 : 134,
+      left: !lanes || tall ? 24 : card ? 46 : 134,
     };
   }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low]);
   const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
