@@ -203,7 +203,7 @@ export function App() {
   const onMap = useMemo((): OnMap | null => {
     if (!run) return null;
     const slow = trace ? [...run.visits.values()].filter((v) => trace.slow.has(v.span)) : [];
-    const origin = new Set(trace?.causes.flatMap((c) => c.node ?? []));
+    const origin = new Set(run.status === 'failed' ? trace?.causes.flatMap((c) => c.node ?? []) : []);
     return {
       run,
       head,
@@ -508,6 +508,7 @@ export function App() {
           {...{ run, as, tall: roomy, head, stageOf }}
           causes={trace?.causes ?? []}
           usual={trace?.usual}
+          spent={trace?.spent ?? []}
           onCause={showCause}
           onTable={(key) => go({ table: key })}
           others={run.past ? versions(all!, runs, run.past.node) : runs.filter((r) => r.name === run.name)}

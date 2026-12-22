@@ -58,6 +58,7 @@ export default {
     cause: { path: '#graph=pplk8s&runs=1', act: async (page) => { await page.locator('.run.failed').first().click(); await page.waitForTimeout(300); await page.locator('.why button').click() } },
     'data-card': { path: '#graph=pplk8s&table=warehouse.exposed.net_sales_daily' },
     'data-behind': { path: '#graph=pplk8s&run=of:warehouse.exposed.net_sales_daily&both=1' },
+    spent: { path: '#graph=pplk8s&runs=1', act: async (page) => { await page.locator('.run').nth(5).click(); await page.waitForTimeout(500); await page.locator('.strip .which').hover() } },
     late: { path: '#graph=made-up-130', act: (page) => page.locator('.health .stale').click() },
     'late-card': { path: '#graph=made-up-130&table=supply.output.suppliers' },
     'run-going': { path: '#graph=made-up-130&table=supply.output.suppliers', act: async (page) => { await page.locator('.card .past').first().click(); await page.waitForTimeout(500) } },

@@ -74,7 +74,14 @@ export function readTrace(file: TraceFile): Trace {
     else root ??= span;
     for (const node of span.checks) tests.set(node, [...(tests.get(node) ?? []), span]);
   }
-  const { usual_s, causes = [], held_up = [], slow_path = [], changes = [] } = file.analysis ?? {};
+  const {
+    usual_s,
+    causes = [],
+    held_up = [],
+    slow_path = [],
+    changes = [],
+    spent = [],
+  } = file.analysis ?? {};
   const slow = new Set<string>();
   for (const { span, trace } of slow_path)
     if (!trace) for (let up = byId.get(span); up; up = up.parent) slow.add(up.id);
@@ -90,6 +97,7 @@ export function readTrace(file: TraceFile): Trace {
     held: new Set(held_up),
     behind: new Map(),
     changes: changed,
+    spent,
     usual: usual_s && usual_s * 1000,
   };
 }

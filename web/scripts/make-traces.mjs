@@ -233,9 +233,10 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest, now: 
     if (!because.get(at)) at = spans.find((s) => s.id === at.parent) ?? at;
   }
   if (spans.some((s) => s.status === 'failed' && s.kind === 'task')) root.status = 'failed';
+  const done = (p) => !cut || p.start < cut;
+  const spent = spentOn(slow.filter(done), spans, start, cut ?? now);
   const id = hex(random, 32);
   const late = cut && stopAt(cut, { id, name }, spans, by);
-  const done = (p) => !cut || p.start < cut;
   for (const s of spans) for (const key of ['queued_at', 'start', 'end']) if (s[key]) s[key] = iso(s[key]);
   const tables = [...by].map(([node, { id, status, start, end, rows }]) => ({
     node,
@@ -264,12 +265,42 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest, now: 
   for (const id of held) for (const e of graph.edges) if (e.from === id) held.add(e.to);
   const analysis = {
     changes: changes.filter((c) => c.what === 'queue' || spans.find((s) => s.id === c.span).end),
+    spent,
     slow_path: slow.filter(done).map((p) => ({ span: p.span, start: iso(p.start), end: iso(p.end) })),
     ...(causes.length && { causes, held_up: [...held].slice(causes.length) }),
   };
   return { summary, spans, analysis, ...(late && { late }) };
 }
 
+const WHAT = { model: 'build', test: 'test', load: 'load', wait: 'start', delivery: 'other' };
+/** What the time of a run went to. Between two steps of the slow path something starts up or is tested. */
+function spentOn(path, spans, start, end) {
+  const spent = {};
+  const add = (what, ms) => ms > 0 && (spent[what] = (spent[what] ?? 0) + ms / SECOND);
+  const between = spans
+    .filter((s) => s.kind === 'wait' || s.kind === 'test')
+    .sort((a, b) => a.start - b.start);
+  let at = start;
+  const gap = (until) => {
+    for (const s of between) {
+      if (s.end <= at || s.start >= until) continue;
+      add(s.name === 'start container' ? 'queue' : 'schedule', s.start - at);
+      add(WHAT[s.kind], Math.min(s.end, until) - Math.max(s.start, at));
+      at = Math.max(at, Math.min(s.end, until));
+    }
+    add('schedule', until - at);
+    at = Math.max(at, until);
+  };
+  for (const p of path) {
+    const until = Math.min(p.end, end);
+    gap(p.start);
+    add(WHAT[spans.find((s) => s.id === p.span).kind] ?? 'other', until - at);
+    at = Math.max(at, until);
+  }
+  add('stop', end - at);
+  const parts = Object.entries(spent).map(([what, seconds]) => ({ what, seconds }));
+  return parts.sort((a, b) => b.seconds - a.seconds);
+}
 /** Forgets what a run will do after `now`, and says when the tables it still has to write will come. */
 function stopAt(now, { id, name }, spans, by) {
   const build = spans.find((s) => s.name === 'dbt_build');

@@ -668,6 +668,36 @@ select.pill {
 .why.late svg {
   flex: none;
 }
+/* what the time of a run went to */
+.spent {
+  display: grid;
+  gap: 5px;
+  margin-top: 6px;
+}
+.spent .part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.spent .part b {
+  flex: none;
+  margin-left: auto;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.spent svg {
+  flex: none;
+}
+.spent pattern rect,
+.spent .aside {
+  fill: var(--ink-2);
+}
+.spent .work {
+  fill: var(--ink);
+}
+.spent .lost {
+  fill: var(--failed);
+}
 .holds {
   bottom: calc(74px + var(--safe-bottom));
 }
