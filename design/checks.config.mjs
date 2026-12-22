@@ -66,6 +66,8 @@ export default {
     'filter-switch': { path: '#graph=made-up-700', act: async (page) => { await page.locator('.health .failed').click(); await page.locator('select').selectOption('corner-shop') } },
     follow: { low: true, path: '#graph=made-up-700', act: (page) => openFailed(page, '&follow=1') },
     find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('orders') } },
+    'find-by': { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('button', { name: 'Owner' }).click() } },
+    narrowed: { path: '#graph=made-up-700&only=owner:Sales+team&only=-stage:raw' },
     runs: { path: '#graph=made-up-700&runs=1' },
     'runs-open': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.unfold').nth(1).click() },
     'run-on-map': { path: '#graph=made-up-700', act: (page) => failedRun(page) },

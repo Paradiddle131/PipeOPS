@@ -178,7 +178,8 @@ function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
     const line = new Path2D();
     line.moveTo(curve[0], curve[1]);
     line.bezierCurveTo(curve[2], curve[3], curve[4], curve[5], curve[6], curve[7]);
-    pen.setLineDash(l.restricted ? [width * 1.5 + 4, width + 4] : []);
+    // dashed past something hidden, dotted past tables that a filter leaves out
+    pen.setLineDash(l.restricted ? [width * 1.5 + 4, width + 4] : l.through ? [width, width * 2 + 3] : []);
     // a dry bed under the part that no longer carries fresh data
     if (fresh < 1) {
       pen.globalAlpha = !live || outside ? 0.08 : near(l) || lit ? 0.95 : side ? 0.3 : 0.6;

@@ -569,3 +569,43 @@ test.describe('a card on a phone', () => {
     await expect(page.locator('.card')).toHaveCount(0);
   });
 });
+
+const text = (page: Page) => page.evaluate(() => window.lineage!.scene.view.tiles.map((t) => t.name));
+
+test('what tables share takes the rest off the map, and the address carries it', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('/');
+  await page.getByRole('button', { name: 'Owner' }).click();
+  await page.getByRole('button', { name: /^Only Sales team/ }).click();
+  const rule = page.getByRole('group', { name: /^Shows \d+ of 129 tables/ });
+  await expect(rule).toBeVisible();
+  const owners = await page.evaluate(() => [
+    ...new Set(window.lineage!.scene.view.tiles.flatMap((t) => (t.node ? [t.node.owner] : []))),
+  ]);
+  expect(owners).toEqual(['Sales team']);
+  const few = (await text(page)).length;
+
+  await page.reload();
+  await page.waitForFunction(() => window.lineage);
+  expect((await text(page)).length).toBe(few);
+  await page.getByRole('button', { name: 'Only Sales team' }).click();
+  await expect(page.getByRole('button', { name: 'All but Sales team' })).toBeVisible();
+  await page.getByRole('button', { name: 'Drop Sales team' }).click();
+  await expect(rule).toBeHidden();
+});
+
+test('finding a table that a filter leaves out brings it back', async ({ page }) => {
+  await open(page, '#graph=made-up-130&only=stage:mart');
+  await page.keyboard.press('/');
+  await page.getByRole('textbox').fill('stg_sales');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.card')).toBeVisible();
+  expect(page.url()).not.toContain('only=');
+});
+
+test('a filter that nothing passes says so and can be taken away', async ({ page }) => {
+  await page.goto('/#graph=made-up-130&only=owner:Nobody');
+  await expect(page.getByText('No table is all of this')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.lineage?.scene.view.tiles.length);
+});

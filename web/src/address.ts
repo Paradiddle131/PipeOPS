@@ -19,6 +19,8 @@ export interface Place {
   value: string | null;
   /** All runs at a glance. */
   runs: boolean;
+  /** Which tables are on show, one rule each, as `graph/filter.ts` writes them. */
+  only: string[];
 }
 
 function read(): Place {
@@ -37,6 +39,7 @@ function read(): Place {
     column: q.get('column'),
     value: q.get('value'),
     runs: q.has('runs'),
+    only: q.getAll('only'),
   };
 }
 
@@ -55,6 +58,7 @@ function write(p: Place): string {
   if (p.column) q.set('column', p.column);
   if (p.value) q.set('value', p.value);
   if (p.runs) q.set('runs', '1');
+  for (const rule of p.only) q.append('only', rule);
   return `#${q}`;
 }
 

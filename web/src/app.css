@@ -287,6 +287,43 @@ select.pill {
   display: flex;
   gap: 6px;
 }
+.rules {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+.rule {
+  gap: 0;
+  padding: 0;
+  border-color: var(--ink-2);
+}
+.rule button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 4px 0 14px;
+}
+.rule button + button {
+  padding: 0 13px 0 6px;
+  color: var(--ink-2);
+}
+.rule :is(span, s) {
+  overflow: hidden;
+  max-width: 180px;
+  text-overflow: ellipsis;
+}
+/* a row of their own when there is no room beside the counts */
+.two {
+  flex-wrap: wrap;
+}
+.two .rules {
+  order: 1;
+  flex-basis: 100%;
+}
 .steps {
   gap: 4px;
   padding: 0 4px;
@@ -632,7 +669,10 @@ select.pill {
   left: 50%;
   z-index: 21;
   translate: -50% 0;
+  display: flex;
+  flex-direction: column;
   width: min(520px, calc(100vw - 20px));
+  max-height: calc(100dvh - 2 * max(9vh, 12px + var(--safe-top)));
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -657,8 +697,50 @@ select.pill {
 .query .close {
   margin: 0;
 }
+.facets {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.facets > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  white-space: nowrap;
+}
+.chip:hover {
+  border-color: var(--ink-2);
+}
+.chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip :is(svg, small) {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.chip[aria-expanded='true'] {
+  background: var(--line);
+}
+.chip[aria-pressed='true'],
+.chip[aria-pressed='true'] :is(svg, small) {
+  background: var(--ink);
+  color: var(--ground);
+}
 .finder ul {
-  max-height: 52vh;
+  min-height: 100px;
   overflow: auto;
   padding: 6px;
 }

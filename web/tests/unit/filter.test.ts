@@ -1,0 +1,67 @@
+import { expect, test } from 'vitest';
+import { asText, choices, FIELDS, fromText, narrow, passes, type Rule } from '../../src/graph/filter.ts';
+import { example, graph } from './helpers.ts';
+
+const shop = () =>
+  graph(
+    [
+      { id: 'raw_orders', stage: 'raw', domain: 'sales', owner: 'Sam' },
+      { id: 'stg_orders', stage: 'staging', domain: 'sales', owner: 'Sam' },
+      { id: 'int_orders', stage: 'intermediate', domain: 'sales' },
+      { id: 'fct_orders', stage: 'mart', domain: 'sales', owner: 'Ann', tags: ['daily'] },
+      { id: 'cash', stage: 'mart', domain: 'finance', owner: 'Ann' },
+    ],
+    [
+      'raw_orders>stg_orders',
+      'stg_orders>int_orders',
+      'int_orders>fct_orders',
+      'raw_orders>cash',
+      'fct_orders>cash',
+    ],
+  );
+const rules = (...texts: string[]) => texts.map((t) => fromText(t)!);
+const left = (...texts: string[]) => narrow(shop(), rules(...texts)).tiles.map((t) => t.key);
+
+test('values of one field add up, and fields narrow each other down', () => {
+  expect(left('owner:Sam', 'owner:Ann')).toHaveLength(4);
+  expect(left('owner:Ann', 'domain:Finance')).toEqual(['cash']);
+  expect(left('owner:Ann', '-domain:Finance')).toEqual(['fct_orders']);
+  expect(left(':ORD', ':stg')).toEqual(['stg_orders']);
+  expect(left('known:no owner')).toEqual(['int_orders']);
+});
+
+test('a path past tables that are left out stays as a link that says so', () => {
+  const { tiles, links } = narrow(shop(), rules('-stage:staging', '-stage:intermediate'));
+  const said = links.map((l) => `${tiles[l.from].key}${l.through ? '~' : '>'}${tiles[l.to].key}`);
+  expect(said.sort()).toEqual(['fct_orders>cash', 'raw_orders>cash', 'raw_orders~fct_orders']);
+});
+
+test('a filter never joins tables that no path joins, on any size', () => {
+  const all = example('made-up-130');
+  const small = narrow(all, rules('-stage:staging'));
+  for (const l of small.links.filter((l) => l.through)) {
+    const [from, to] = [l.from, l.to].map((i) => all.tiles[all.byKey.get(small.tiles[i].key)!]);
+    expect(
+      from.out.some((i) => all.tiles[i].stage === 'staging' && all.tiles[i].out.includes(to.index)),
+    ).toBe(true);
+  }
+});
+
+test('a rule survives the address, and nonsense from an address is left out', () => {
+  const all: Rule[] = [
+    { field: 'owner', value: 'A: b&c' },
+    { field: 'text', value: 'x', not: true },
+  ];
+  expect(all.map(asText).map(fromText)).toEqual(all);
+  expect(['', 'owner', 'owner:', 'nothing:x'].map(fromText)).toEqual([null, null, null, null]);
+});
+
+test('every count says how many tables a press would leave', () => {
+  const all = example('made-up-700');
+  const now = rules('owner:Sales team');
+  for (const field of FIELDS)
+    for (const { rule, count } of choices(all, now, field)) {
+      const after = [...now.filter((r) => r.field !== field), rule];
+      expect(all.tiles.filter((t) => passes(t, after)).length, asText(rule)).toBe(count);
+    }
+});
