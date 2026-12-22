@@ -1,6 +1,6 @@
 import type { Tile } from '../graph/types.ts';
 import { plural } from '../panels/Tips.tsx';
-import type { Asked, How, Part, ValueFile } from './types.ts';
+import type { Asked, Cell, How, Part, ValueFile } from './types.ts';
 
 const HOW: Record<How, string> = {
   identity: 'Copied as it is',
@@ -43,11 +43,13 @@ export const rowOf = (row: Asked['row']) =>
 /** Why the number is no longer right, or null when it is. */
 export function doubt({ steps }: ValueFile, nameOf: (table: string) => string) {
   const [root] = steps[0].cells;
-  const late = steps.find((s) => s.cells.some((c) => c.late));
-  if (root.check !== 'different' && !late) return null;
-  if (!late) return { text: 'Its sources or its SQL changed since', step: steps[0] };
-  const rows = plural(late.cells.filter((c) => c.late).length, 'row');
-  return { text: `${rows} of ${nameOf(late.table)} came too late`, step: late };
+  const has = (how: Cell['late']) => steps.find((s) => s.cells.some((c) => c.late === how));
+  const [sure, maybe] = [has(true), has('maybe')];
+  if (root.check !== 'different' && !sure) return null;
+  const step = sure ?? maybe;
+  if (!step) return { text: 'Its sources or its SQL changed since', step: steps[0] };
+  const rows = plural(step.cells.filter((c) => c.late === (sure ? true : 'maybe')).length, 'row');
+  return { text: `${rows} of ${nameOf(step.table)} ${sure ? 'came' : 'may have come'} too late`, step };
 }
 
 /** How many columns are before and after it, in how many tables. */

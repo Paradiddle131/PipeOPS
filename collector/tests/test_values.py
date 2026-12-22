@@ -144,25 +144,57 @@ def test_a_row_that_a_join_repeats_says_so(shop):
     assert {link.get("times") for link in found["steps"][0]["cells"][0]["from"]} >= {2}
 
 
+def loads(*days):
+    """A run that built the number on the 21st, and one that loaded the returns on each of these days."""
+    writes = [("shop.main.daily", 21), *(("shop.raw.returns", day) for day in days)]
+    return [
+        {"summary": {"id": f"{at}-{day}"}, "spans": [
+            {"id": "a", "status": "ok", "writes": [at],
+             "start": f"2026-12-{day}T07:59:00Z", "end": f"2026-12-{day}T08:01:00Z"}
+        ]} for at, day in writes
+    ]  # fmt: skip
+
+
+def returned(shop, *rows):
+    """A file that brings all returns again, on the 22nd, after which only the number was not built again."""
+    shop.db.execute("delete from raw.returns")
+    for order, amount in rows:
+        shop.db.execute(f"insert into raw.returns values ({order}, {amount}, '2026-12-22 08:00:00+00')")
+    shop.db.execute(f"create or replace table main.returns as {BUILT['returns']}")
+
+
+def lateness(found):
+    [cells] = [s["cells"] for s in found["steps"] if s["table"] == "shop.raw.returns"]
+    return {c["row"]["order_id"]: c.get("late") or ("again" if c.get("again") else None) for c in cells}
+
+
 def test_a_value_its_sql_no_longer_gives_shows_both(shop):
     shop.db.execute("insert into raw.returns values (1, 1.25, timestamptz '2026-12-22 08:00:00+00')")
     shop.db.execute("insert into main.returns values (1, 1.25)")
-    spans = [
-        {"id": "a", "status": "ok", "writes": [at], "start": f"{day}T07:59:00Z", "end": f"{day}T08:01:00Z"}
-        for at, day in [
-            ("shop.raw.returns", "2026-12-20"), ("shop.main.daily", "2026-12-21"),
-            ("shop.raw.returns", "2026-12-22"),
-        ]
-    ]  # fmt: skip
-    traces = [{"summary": {"id": s["start"]}, "spans": [s]} for s in spans]
-    found = shop.follow("net", traces=traces)
+    found = shop.follow("net", traces=loads(20, 22))
     [net] = found["steps"][0]["cells"]
     assert (net["value"], net["check"], net["now"]) == ("26.25", "different", "25.00")
-    assert found["steps"][0]["run"]["trace"] == spans[1]["start"]
+    assert found["steps"][0]["run"]["trace"] == "shop.main.daily-21"
     raw = {c["row"]["order_id"]: c for c in step(found, "raw.returns", "amount")["cells"]}
-    assert raw["2"]["run"]["trace"] == spans[0]["start"]
-    assert "late" not in raw["2"]
-    assert raw["1"]["late"] is True
+    assert raw["2"]["run"]["trace"] == "shop.raw.returns-20"
+    assert lateness(found) == {"1": True, "2": None}
+
+
+def test_a_row_that_was_only_loaded_again_is_not_late(shop):
+    returned(shop, (1, 1.25), (2, 4.75))
+    assert lateness(shop.follow("net", traces=loads(20, 22))) == {"1": True, "2": "again"}
+
+
+def test_a_value_that_is_still_right_misses_nothing(shop):
+    returned(shop, (2, 4.75))
+    assert lateness(shop.follow("net", traces=loads(20, 22))) == {"2": "again"}
+
+
+def test_a_late_row_that_changed_or_has_a_twin_is_only_maybe_missing(shop):
+    returned(shop, (1, 1.25), (2, 5.25))
+    assert lateness(shop.follow("net", traces=loads(20, 22))) == {"1": "maybe", "2": "maybe"}
+    returned(shop, (1, 4.75), (2, 4.75))
+    assert lateness(shop.follow("net", traces=loads(20, 22))) == {"1": "maybe", "2": "maybe"}
 
 
 def test_the_load_is_found_by_the_name_of_its_run(shop):

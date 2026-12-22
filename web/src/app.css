@@ -526,6 +526,11 @@ select.pill {
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
+.cells small {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
 /* when it is due, and how new its data is */
 .times {
   display: flex;

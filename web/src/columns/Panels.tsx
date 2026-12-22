@@ -191,8 +191,12 @@ export function PartCard({ tile, table, open, onColumn, onTable, onRun, onClose 
 
 function Row({ cell }: { cell: Cell }) {
   return (
-    <li className={cell.late ? 'late' : undefined}>
-      <span>{rowOf(cell.row)}</span>
+    <li className={cell.late === true ? 'late' : undefined}>
+      <span>
+        {rowOf(cell.row)}
+        {cell.again && <small>Loaded again since</small>}
+        {cell.late === 'maybe' && <small>Maybe not in the number</small>}
+      </span>
       {cell.late && <Clock size={13} />}
       <b>{neat(cell.value)}</b>
     </li>

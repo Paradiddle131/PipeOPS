@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { columnPath, keyOf, valuePath } from '../../src/columns/path.ts';
-import type { ColumnsFile, ValueFile } from '../../src/columns/types.ts';
+import type { Cell, ColumnsFile, ValueFile } from '../../src/columns/types.ts';
 import { doubt, neat } from '../../src/columns/words.ts';
 import type { View } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
@@ -92,18 +92,35 @@ test('rows that came too late for a number carry nothing into it', () => {
   const { values } = real<{ values: { id: string; value?: string }[] }>('values.json');
   const asked = values.find((v) => v.value === '10599.03')!;
   const number = real<ValueFile>(`values/${asked.id}.json`);
-  const view = valuePath(all, number, room(10));
-  const late = view.tiles.filter((t) => t.part?.late).map((t) => t.part!.table);
-  expect(late).toEqual(
+  const look = () => {
+    const view = valuePath(all, number, room(10));
+    const late = view.tiles.filter((t) => t.part?.late).map((t) => t.part!.table);
+    const shares = view.links.map((l) => [view.tiles[l.from].part?.table, l.share] as const);
+    return { late, shares: new Map(shares) };
+  };
+  expect(look().late).toEqual([]);
+  expect(look().shares.get('warehouse.silver.returns')).toBeCloseTo(1 / 6);
+  expect(look().shares.get('warehouse.gold.daily_sales')).toBe(1);
+  expect(doubt(number, (t) => t.split('.').pop()!)!.text).toBe('5 rows of partner_returns came too late');
+  const { cells } = number.steps.find((s) => s.table === 'warehouse.ds_source.partner_returns')!;
+  for (const c of cells) c.late = true;
+  expect(look().late).toEqual(
     expect.arrayContaining(['warehouse.silver.returns', 'warehouse.ds_source.partner_returns']),
   );
-  for (const l of view.links) {
-    const from = view.tiles[l.from];
-    if (from.part) expect(l.share).toBe(from.part.late ? 0 : 1);
-  }
-  expect(doubt(number, (t) => t.split('.').pop()!)!.text).toMatch(
-    /^[56] rows of partner_returns came too late$/,
-  );
+  expect(look().shares.get('warehouse.silver.returns')).toBe(0);
+});
+
+test('rows loaded since only count as too late when the number says so', () => {
+  const [now, name] = ['5', () => 'returns'];
+  const file = (...late: Cell['late'][]): ValueFile => {
+    const rows = late.map((l, i): Cell => ({ id: i + 1, row: {}, ...(l ? { late: l } : { again: true }) }));
+    const root: Cell = { id: 0, row: {}, value: '9', check: 'different', now };
+    const steps = [[root], rows].map((cells) => ({ table: 't', column: 'c', cells }));
+    return { id: 'x', asked: { table: 't', column: 'c', row: {} }, steps };
+  };
+  expect(doubt(file(true, true, undefined), name)!.text).toBe('2 rows of returns came too late');
+  expect(doubt(file('maybe', 'maybe'), name)!.text).toBe('2 rows of returns may have come too late');
+  expect(doubt(file(undefined), name)!.text).toBe('Its sources or its SQL changed since');
 });
 
 test('numbers get groups of three, and other values stay as they are', () => {
