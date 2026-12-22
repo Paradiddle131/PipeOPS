@@ -6,7 +6,7 @@ from conftest import EXAMPLE
 from pipeops import dbt, openlineage
 from pipeops.cli import main
 from pipeops.config import Config, ConfigError
-from pipeops.graph import Graph
+from pipeops.graph import Graph, file_name, uri_address
 from pipeops.merge import collect_config, merge
 from pipeops.openlineage import Events
 
@@ -50,6 +50,16 @@ def test_the_same_table_name_in_another_database_stays_apart(tmp_path):
     file.write_text(json.dumps(event("postgres://crm:5432")) + "\n")
     graph = openlineage.collect([file], {"dwh.raw.leads"}).graph
     assert set(graph.edges) == {("postgres://crm:5432/crm.public.leads", "dwh.raw.leads")}
+
+
+def test_a_file_written_every_day_is_one_node():
+    for path, address, name in (
+        ("out/net_sales/2026-12-10.csv", "out/net_sales/<date>.csv", "net_sales.csv"),
+        ("out/sales_20261210.csv", "out/sales_<date>.csv", "sales.csv"),
+        ("out/dt=2026-12-10/part-0.parquet", "out/dt=<date>/part-0.parquet", "part-0.parquet"),
+        ("out/order-202612109.csv", "out/order-202612109.csv", "order-202612109.csv"),
+    ):
+        assert (uri_address(path), file_name(path)) == (address, name)
 
 
 def test_a_misspelt_reference_names_the_entry(shop):

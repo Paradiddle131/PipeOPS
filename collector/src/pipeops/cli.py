@@ -31,8 +31,9 @@ def build(
     observed = openlineage.collect(events, set(tables.nodes))
     graph = merge(tables, observed, config)
     ran = jobs.connect(observed.jobs + airflow.collect(records), graph, config)
-    status.apply(graph, ran, config, now)
     reported = otel.collect(spans)
+    traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
+    status.apply(graph, ran, config, now)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
     return graph, traces.collect(ran, target, runs, set(graph.nodes), reported, started)
 

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import EXAMPLE
+from conftest import EXAMPLE, make_graph
 
 from pipeops import airflow, keys, openlineage, traces
 from pipeops.audience import traces_for_audience
@@ -191,6 +191,24 @@ def test_tasks_that_never_ran_say_why(recorded):
 def test_a_run_started_by_data_names_the_run_that_published_it(recorded):
     trigger = recorded["report"]["summary"]["trigger"]
     assert trigger == {"kind": "data", "trace": recorded["load"]["summary"]["id"]}
+
+
+def test_an_order_that_another_link_implies_is_left_out(collect):
+    found = collect(
+        Pipeline("load", 1).task("a", 1, 2).task("b", 3, 4, after=["a"]).task("c", 5, 6, after=["a", "b"])
+    )
+    a, b, c = (spans(found["load"])[n] for n in "abc")
+    assert b["after"] == [{"span": a["id"], "why": "order"}]
+    assert c["after"] == [{"span": b["id"], "why": "order"}]
+
+
+def test_a_delivery_is_linked_to_what_its_task_read():
+    graph = make_graph({"mart.sales": {}, "gs://out/sales.csv": {"layer": "undeclared"}}, [])
+    task = {"parent": None, "writes": ["gs://out/sales.csv"]}
+    query = {"parent": "task", "reads": ["mart.sales", "ops.locks"]}
+    traces.explain_deliveries(graph, {"task": task, "query": query})
+    assert graph.edges["mart.sales", "gs://out/sales.csv"]["seen_by"] == ["otel"]
+    assert len(graph.edges) == 1
 
 
 def test_a_failed_task_keeps_its_last_words(recorded):
