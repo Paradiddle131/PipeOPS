@@ -25,6 +25,7 @@ SAID = {  # With the table where it began, and without one.
     "data": ("{table} has {rows} that a test refuses", "{step} stopped on bad data"),
     "code": ("An error in the code of {table}", "An error in the code of {step}"),
     "contract": ("{table} no longer has the columns it promises", "{step} broke a contract"),
+    "image": ("The image of {step} could not be loaded",) * 2,
     "killed": ("The worker was stopped in the middle of {step}",) * 2,
     "lost": ("The connection to the database dropped during {step}",) * 2,
     "missing": (
@@ -107,6 +108,8 @@ def sentence(graph: Graph, cause: Cause) -> str:
         said = "The code of {table} changed, and that broke it"
     elif cause.column and cause.kind == "data":
         said = next((text for test, text in TESTS.items() if span["name"].startswith(test)), said)
+    elif cause.kind == "killed" and cause.said.span["tool"] == "kubernetes":
+        said = "The pod of {step} was stopped before it was done"
     elif cause.missing and not cause.column:  # A whole table.
         said = "{missing} does not exist"
     failures = span.get("failures")

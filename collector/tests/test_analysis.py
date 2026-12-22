@@ -131,6 +131,27 @@ def test_a_task_that_got_through_later_still_says_why_the_first_try_failed():
     assert "causes" not in found
 
 
+def test_when_the_last_try_gives_no_reason_the_one_before_does():
+    gone = 'relation "mart.rates" does not exist'
+    task = span(2, "validate", 0, 9, kind="task", status="failed", status_reason="The pod failed")
+    first = span(3, "try 1", 0, 4, parent=2, kind="attempt", status="failed", status_reason=gone)
+    second = span(4, "try 2", 6, 9, parent=2, kind="attempt", status="failed", status_reason="The pod failed")
+    (cause,) = last(night(0, [task, first, second], 9, status="failed"))["causes"]
+    assert (cause["text"], cause["sure"]) == ("mart.rates does not exist", "likely")
+
+
+def test_a_pod_that_never_came_up_or_was_stopped_is_told_apart_from_a_lost_worker():
+    said = {
+        'Failed to pull image "shop/dbt:next": not found': "The image of build could not be loaded",
+        "Deleted before it was done": "The pod of build was stopped before it was done",
+    }
+    for reason, text in said.items():
+        task = span(2, "build", 0, 9, kind="task", status="failed", status_reason="Pod build-x1 failed")
+        pod = span(3, "pod", 1, 8, parent=2, kind="pod", tool="kubernetes", status="failed")
+        (cause,) = last(night(0, [task, pod | {"status_reason": reason}], 9, status="failed"))["causes"]
+        assert (cause["text"], cause["sure"]) == (text, "known")
+
+
 def test_a_run_that_keeps_trying_says_what_stands_in_its_way():
     wait = span(2, "wait for the file", 0, 5, kind="wait", status="queued")
     ask = span(3, "ask files.example", 1, 2, parent=2, kind="operation", status="failed")
@@ -187,6 +208,12 @@ def test_a_slow_step_counts_only_for_what_it_added():
     (change,) = last(*usual, good(4, rates=30))["changes"]
     assert (change["what"], change["usual"], change["now"], change["added_s"]) == ("slower", 4, 30, 20)
     assert "changes" not in last(good(0), good(1, rates=30)), "one earlier run is not a habit"
+
+
+def test_two_slow_steps_side_by_side_do_not_hide_each_other():
+    usual = [good(day) for day in range(4)]
+    changes = last(*usual, good(4, orders=60, rates=61))["changes"]
+    assert [(c["what"], c["now"], c["added_s"]) for c in changes] == [("slower", 61, 51), ("slower", 60, 50)]
 
 
 def test_a_step_that_takes_a_little_longer_every_time_is_told_before_it_stands_out():

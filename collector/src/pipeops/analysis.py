@@ -20,9 +20,11 @@ MESSAGES = {
     "schema": r"(column|relation) .* does not exist|unrecognized name|not found: table|no such column"
     r"|unknown column|invalid identifier",
     "contract": r"enforced contract",
+    "image": r"failed to pull|(err|error)imagepull|errimage|imagepullbackoff",
     "lost": r"server closed the connection|terminating connection|broken pipe"
     r"|connection (reset|already closed|has been closed)",
-    "killed": r"sigkill|sigterm|oomkilled|evicted|\b137\b|zombie|heartbeat|pod .*(deleted|not found)",
+    "killed": r"sigkill|sigterm|oomkilled|evicted|\b137\b|zombie|heartbeat|deleted before"
+    r"|pod .*(deleted|not found)",
     "data": r"got \d+ results?, configured to fail|invalid input syntax|out of range|overflow|cannot cast"
     r"|division by zero|duplicate key|violates",
     "unreachable": r"tim(ed|e) ?out|connection refused|max retries|\b50[234]\b|could not connect|unreachable"
@@ -35,6 +37,7 @@ STILL = ("queued", "running")
 PAST_RUNS = 20
 ENOUGH_RUNS = 3
 MUCH_SLOWER = 1.25
+MOST_AT_ONCE = 20
 # Of 20 noisy nights this finds most steps that doubled, and 1 in 140 that did not.
 LONG_ENOUGH, GROWN, MOSTLY = 9, 1.3, 0.4
 
@@ -215,12 +218,23 @@ class Analysis:
             own = set(_tables(piece))
             if not self._above(own) & (broken - own):
                 cause = self._cause(piece, *_message(leaves, piece))
+                if cause.kind == "unknown" and not early:
+                    cause = self._told_earlier(piece) or cause
                 found.setdefault((cause.kind, cause.node or cause.step), cause)
         for step in inside(run) if run.span["status"] == "running" else []:
             if self._overdue(step):
                 cause = self._never_came(step) or Cause(step, "missing", "guess", self._usually_brings(step))
                 found.setdefault((cause.kind, cause.node or cause.step), cause)
         return list(found.values())
+
+    def _told_earlier(self, step: Step) -> Cause | None:
+        """What an earlier try of a task said, when the last one gives no reason."""
+        task = step.parent if step.span["kind"] == "attempt" else step
+        for attempt in reversed(tries(task)[:-1]):
+            for cause in self.causes(attempt)[:1]:
+                if cause.kind != "unknown":
+                    return replace(cause, sure="guess" if cause.sure == "guess" else "likely")
+        return None
 
     def _overdue(self, step: Step) -> bool:
         """Whether it still waits, and for longer than in any other run."""
@@ -257,9 +271,8 @@ class Analysis:
         if gone and kind == "schema" and not (own and self._changed_code(step, own) == own):
             return cause("known", self._called(gone[1]), missing=gone[1])
         if own is None:
-            return cause(
-                {"unknown": "guess", "unreachable": "known", "permission": "known"}.get(kind, "likely")
-            )
+            clear = kind in ("unreachable", "permission", "image")
+            return cause("known" if clear else "guess" if kind == "unknown" else "likely")
         if kind == "permission" and (named := self._named(line, own)):
             return cause("known", named)
         if changed := self._changed_code(step, own):
@@ -374,7 +387,7 @@ class Analysis:
         usual = {s: past for s in steps if len(past := self.history.before(s)) >= ENOUGH_RUNS}
         own = [s for s in usual if s.whole and not s.parent.whole and s.span["status"] == "ok"]
         pace, path, out = self._pace(own, usual), self.night.slow_path(run), []
-        length = self._again(run, {})
+        length, worth = self._again(run, {}), max(1.0, 0.03 * run.seconds)
 
         def on_path(step: Step, why: str) -> float:
             return sum(p.end - p.start for p in path if p.step is step and p.why == why)
@@ -387,6 +400,7 @@ class Analysis:
             elif more := grown([p.seconds for p in (*reversed(usual[step]), step)]):
                 added = length - self._again(run, {step: more[0]})
                 out.append(Change(step, "growing", *more, added))
+        self._side_by_side(run, length, [c for c in out if c.added < worth <= c.now - c.usual])
         for step, past in usual.items():
             for why, wait in (("queue", _queued), ("event", _waited)):
                 normal = Normal([wait(p) for p in past])
@@ -396,9 +410,17 @@ class Analysis:
         if pace > MUCH_SLOWER:
             all_usual = {s: s.seconds / pace for s in own}
             out.append(Change(run, "everything", 1.0, pace, length - self._again(run, all_usual)))
-        worth = max(1.0, 0.03 * run.seconds)
         out = sorted((c for c in out if c.added >= worth), key=lambda c: -c.added)
         return out + self._retries(ran, path) + self._different_rows(usual) + self._new_code(steps)
+
+    def _side_by_side(self, run: Step, length: float, slow: list[Change]) -> None:
+        """Steps that were slow at once hide each other: without one, the run still waits for the next."""
+        slow = sorted(slow, key=lambda c: c.usual - c.now)[:MOST_AT_ONCE]
+        usual = {c.step: c.usual for c in slow}
+        shortest = self._again(run, usual)
+        for change in slow if length > shortest else []:
+            rest = {step: s for step, s in usual.items() if step is not change.step}
+            change.added = self._again(run, rest) - shortest
 
     def _again(self, run: Step, seconds: dict[Step, float]) -> float:
         return Replay(seconds.get).finish(run)
