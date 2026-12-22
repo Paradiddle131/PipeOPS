@@ -249,7 +249,7 @@ def _write(
     write_columns(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     keep_values(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     runs_shown = traces_for_audience(runs, full, args.audience)
-    found = {"late": add_answers(runs_shown, graph, heard or now), "gaps": find_gaps(runs_shown, graph)}
+    found = {**add_answers(runs_shown, graph, heard or now), "gaps": find_gaps(runs_shown, graph)}
     write_traces(args.out.with_suffix(""), runs_shown, found, args.platform, now, args.audience, stay)
     write_access(args.out.with_suffix(""), full.access, args.platform, now, args.audience)
     given = {"platform": args.platform, "audience": args.audience, "file": str(args.out)}
