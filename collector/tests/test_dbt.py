@@ -69,6 +69,17 @@ def test_a_folder_that_names_no_layer_goes_before_what_is_made_from_it():
     ]
 
 
+def test_without_any_layer_what_comes_first_and_last_tells_them_apart():
+    graph = Graph()
+    for at in ("clean", "joined", "report", "alone"):
+        graph.nodes[at] = {"id": at, "stage": None, "kind": "model"}
+    graph.nodes["landed"] = {"id": "landed", "stage": "raw", "kind": "table"}
+    for edge in (("landed", "clean"), ("clean", "joined"), ("joined", "report"), ("landed", "alone")):
+        graph.link(*edge, ["dbt"])
+    _place_unnamed(graph)
+    assert [n["stage"] for n in graph.nodes.values()] == ["staging", "intermediate", "mart", "mart", "raw"]
+
+
 def test_a_skipped_test_keeps_what_it_found_before(tmp_path):
     files = []
     for day, status in (("01", "pass"), ("02", "skipped")):
@@ -92,7 +103,14 @@ def test_the_project_folder_will_do_and_a_wrong_one_says_what_to_run(tmp_path):
 def test_a_group_names_the_domain_only_where_there_is_more_than_one(groups, expected):
     item = {"name": "orders", "original_file_path": "models/gold/orders.sql", "resource_type": "model"}
     item |= {"fqn": ["shop", "gold", "orders"], "config": {"group": "analytics"}, "tags": ["gold", "sales"]}
-    assert _table("model.shop.orders", item, Config(), groups)["domain"] == expected
+    assert _table("model.shop.orders", item, Config(), groups, {"sales", "stock"})["domain"] == expected
+
+
+@pytest.mark.parametrize(("others", "expected"), [({"stock"}, "sales"), (set(), None)])
+def test_a_tag_names_the_domain_only_where_there_is_more_than_one(others, expected):
+    item = {"name": "orders", "original_file_path": "models/gold/orders.sql", "resource_type": "model"}
+    item |= {"fqn": ["shop", "gold", "orders"], "tags": ["gold", "incremental", "sales"]}
+    assert _table("model.shop.orders", item, Config(), 0, {"sales", None, *others})["domain"] == expected
 
 
 def test_a_column_knows_what_its_tests_promise():

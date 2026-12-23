@@ -16,6 +16,11 @@ TABLES = ("model", "seed", "snapshot")
 STAGE_NAMES = ("raw", "staging", "intermediate", "mart")
 # They have results as well, though no table was built or tested.
 NOT_BUILT = ("compile", "generate", "show", "freshness")
+# Tags that say how or when dbt builds a table, and not what it is about.
+HOW = {
+    "table", "view", "incremental", "ephemeral", "snapshot", "seed", "full_refresh",
+    "hourly", "daily", "nightly", "weekly", "monthly", "dq", "data_quality", "tests",
+}  # fmt: skip
 MOST_VALUES = 20  # Of a list that a column takes its values from.
 PREFIXES = {"stg": "staging", "int": "intermediate", "fct": "marts", "dim": "marts"}
 
@@ -251,12 +256,18 @@ def _place(item: dict[str, Any], config: Config) -> tuple[str, str | None]:
     return PREFIXES.get(item["name"].partition("_")[0]) or (folders[0] if folders else "models"), domain
 
 
-def _table(key: str, item: dict[str, Any], config: Config, groups: int) -> dict[str, Any]:
+def _subject(item: dict[str, Any], config: Config) -> str | None:
+    return next((t for t in item.get("tags") or [] if t not in config.stages and t.lower() not in HOW), None)
+
+
+def _table(
+    key: str, item: dict[str, Any], config: Config, groups: int, subjects: set[str | None]
+) -> dict[str, Any]:
     source = item["resource_type"] == "source"
     meta, settings, tags = meta_of(item), item.get("config") or {}, item.get("tags") or []
     layer, folder = ("raw", None) if source else _place(item, config)
     file = None if source else item["original_file_path"]
-    team = settings.get("group")
+    team, subject = settings.get("group"), _subject(item, config)
     return {
         "dbt_id": key,
         "name": item["name"],
@@ -265,9 +276,9 @@ def _table(key: str, item: dict[str, Any], config: Config, groups: int) -> dict[
         "layer": layer,
         "domain": meta.get("domain")
         or config.domain_of(file)
-        or (team if groups > 1 else None)  # a project's only group tells no domains apart
+        or (team if groups > 1 else None)  # a project's only group or tag tells no domains apart
         or folder
-        or next((t for t in tags if t not in config.stages), None)
+        or (subject if len(subjects - {None}) > 1 else None)
         or team,
         "source_name": item.get("source_name"),
         "owner": meta.get("owner") or team,
@@ -296,6 +307,7 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
             tests[tested(item)].append(key)
 
     graph, places, groups = Graph(), {}, len(manifest.get("groups") or {})
+    subjects = {_subject(n, config) for n in manifest["nodes"].values() if n["resource_type"] in TABLES}
     tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in TABLES}
     items = {**tables, **manifest["sources"]}
     for key, item in items.items():
@@ -305,7 +317,7 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
             continue
         node = {
             "id": at,
-            **_table(key, item, config, groups),
+            **_table(key, item, config, groups, subjects),
             "columns": _columns(item, described.get(key, {})),
         }
         checked = [runs.last[t] for t in tests[key] if t in runs.last]
@@ -364,13 +376,20 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
 
 
 def _place_unnamed(graph: Graph) -> None:
-    """A table in a folder that names no layer, such as calendars, goes no later than what is made from it."""
-    readers = defaultdict(list)
+    """A table in a folder that names no layer, such as calendars, goes no later than what is made from it.
+    Where no model has a layer, what comes first and last tells them apart.
+    """
+    readers, models = defaultdict(list), {at for at, n in graph.nodes.items() if n.get("kind") == "model"}
     for source, target in graph.edges:
         readers[source].append(target)
+    unnamed = not any(graph.nodes[at]["stage"] for at in models)
+    later = {target for source, target in graph.edges if source in models}
+    middle = {at for at in models if unnamed and models & {*readers[at]}}
 
     def stage(at: str) -> str:
         node = graph.nodes[at]
+        if at in middle:
+            node["stage"] = "intermediate" if at in later else "staging"
         if not node["stage"]:
             found = {stage(reader) for reader in readers[at]}
             node["stage"] = next((s for s in STAGE_NAMES if s in found), STAGE_NAMES[-1])
