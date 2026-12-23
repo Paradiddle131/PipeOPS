@@ -865,6 +865,35 @@ select.pill {
   border-radius: 4px;
   background: var(--panel);
 }
+.answers {
+  display: grid;
+  gap: 4px;
+}
+.answers button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: start;
+}
+.answers svg {
+  flex: none;
+}
+.answers [aria-expanded='true'] svg:last-child {
+  rotate: 180deg;
+}
+.answers time {
+  flex: none;
+  color: var(--ink-2);
+}
+.answers :is(button:not([aria-expanded]), .rest) {
+  padding-inline-start: 24px;
+}
+.answers button:hover span {
+  text-decoration: underline;
+}
 .saw-list {
   display: grid;
   gap: 2px;

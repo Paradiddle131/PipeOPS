@@ -94,9 +94,11 @@ test('on a medium phone no name of a run starts off the screen', async ({ page }
   await page.goto('/#graph=made-up-130&runs=1');
   await page.locator('.run.failed').first().click();
   await page.waitForFunction(() => window.lineage?.scene.view.kind === 'time');
-  const left = await page.evaluate(() => {
-    const { boxes, camera } = window.lineage!.scene;
-    return Math.min(...boxes.map((b) => (b.x - b.width / 2) * camera.zoom + camera.x));
-  });
-  expect(left).toBeGreaterThanOrEqual(0);
+  const left = () =>
+    page.evaluate(() => {
+      const { boxes, camera } = window.lineage!.scene;
+      return Math.min(...boxes.map((b) => (b.x - b.width / 2) * camera.zoom + camera.x));
+    });
+  // the camera may still be on its way
+  await expect.poll(left).toBeGreaterThanOrEqual(0);
 });

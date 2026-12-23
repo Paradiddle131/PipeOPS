@@ -1,5 +1,5 @@
 [
-  { "id": "pplk8s", "name": "pplk8s", "runs": true, "columns": true, "values": true, "changes": true },
+  { "id": "pplk8s", "name": "pplk8s", "runs": true, "columns": true, "values": true, "access": true, "changes": true },
   { "id": "pplk8s-colleague", "name": "pplk8s, as a colleague sees it", "runs": true, "columns": true },
   { "id": "made-up-130", "name": "130 tables", "runs": true, "access": true, "changes": true },
   { "id": "corner-shop", "name": "Corner shop", "columns": true },

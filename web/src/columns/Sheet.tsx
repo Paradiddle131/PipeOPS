@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ChevronDown,
   Columns3,
+  Fingerprint,
   KeyRound,
   Link2,
   List,
@@ -22,6 +23,7 @@ import { fewOf } from '../trace/words.ts';
 
 const FEW = 12;
 const VALUES = 6;
+const PERSONAL = 'Personal data';
 
 /** Three letters, or a picture, for what is in a column. */
 const SORTS: [RegExp, LucideIcon | string][] = [
@@ -142,6 +144,12 @@ function Row({
         <>
           <b>{c.name}</b>
           <span>{c.type ?? 'Type not known'}</span>
+          {!!c.pii && (
+            <span className="state">
+              <Fingerprint size={14} />
+              {PERSONAL}
+            </span>
+          )}
           {c.description && (
             <span>
               <Prose text={c.description} />
@@ -161,6 +169,7 @@ function Row({
         </span>
         <Wrong tile={tile} name={c.name} />
         <Broken tests={tests} />
+        {!!c.pii && <Fingerprint size={14} aria-label={PERSONAL} role="img" />}
         {marks.map((kind) => {
           const Icon = KINDS[kind][0];
           return <Icon key={kind} size={14} aria-label={KINDS[kind][1]} role="img" />;
