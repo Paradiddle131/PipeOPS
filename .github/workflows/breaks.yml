@@ -1,0 +1,22 @@
+# Says on a pull request what it breaks in examples/pull_request. For your own project, change the paths,
+# install the adapter of your warehouse, and use Paradiddle131/PipeOPS/breaks@main.
+name: breaks
+on:
+  pull_request:
+    paths: [examples/pull_request/**, breaks/**, collector/src/**, .github/workflows/breaks.yml]
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: breaks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx install dbt-core==1.12.8 && pipx inject dbt-core dbt-duckdb==1.12.0
+      - uses: ./breaks
+        with:
+          dbt: examples/pull_request
+          config: examples/pull_request/pipeops.yml

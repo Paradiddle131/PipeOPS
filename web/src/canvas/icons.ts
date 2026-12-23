@@ -72,6 +72,7 @@ const BY_KIND: Record<string, keyof typeof DRAWN> = {
   dashboard: 'bars',
   account: 'person',
   person: 'person',
+  metrics: 'sum',
   snapshot: 'camera',
   step: 'step',
   wait: 'wait',

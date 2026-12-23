@@ -955,6 +955,10 @@ select.pill {
   border-style: dashed;
   border-color: var(--dry-ink);
 }
+.parts .defined {
+  flex: 0 0 100%;
+  margin: 2px 0 6px;
+}
 .parts [aria-pressed='true'] {
   background: var(--ink);
   border-color: var(--ink);
