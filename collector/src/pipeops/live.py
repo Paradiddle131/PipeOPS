@@ -348,6 +348,8 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
     class Handler(SimpleHTTPRequestHandler):
         """The page, and in `graphs/` what was collected."""
 
+        path = "/"  # Until a request is read, as one that can't be read is answered too.
+
         def __init__(self, *rest: Any):
             super().__init__(*rest, directory=str(args.page))
 
@@ -361,10 +363,25 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
                     self.reader = signin.reader(self.headers)
                 except Unknown as error:
                     self.close_connection = True  # What else they sent is not read.
-                    self.send_error(error.status, str(error))
+                    self._refuse(error)
                     return False
                 self.own = args.each[self.reader.audience]
             return True
+
+        def _refuse(self, error: Unknown) -> None:
+            body = signin.refusal(error) if signin else b""
+            self.send_response(error.status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def end_headers(self) -> None:
+            """A page that the browser kept opens without asking who is there, and may be an old one."""
+            if not self.wanted.startswith("/assets/"):
+                self.send_header("Cache-Control", "private, no-store" if signin else "no-cache")
+            super().end_headers()
 
         @property
         def wanted(self) -> str:
@@ -397,6 +414,8 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
                 there = {k: True for k, name in has.items() if (folder / f"{name}.json").exists()}
                 there |= {"values": True, "ask": True} if args.asking else {}
                 about = {"id": args.out.stem, "name": args.platform, "live": True, **there}
+                if self.reader and signin:
+                    about |= {"reader": self.reader.name, "sign_out": signin.sign_out}
                 return self._send(json.dumps([about]).encode())
             if not path.startswith("/graphs/"):
                 return super().do_GET()
@@ -444,7 +463,6 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
         def _send(self, body: bytes, status: int = 200) -> None:
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "private, no-store" if signin else "no-cache")
             if "gzip" in self.headers.get("Accept-Encoding", ""):
                 body = gzip.compress(body, 1)
                 self.send_header("Content-Encoding", "gzip")

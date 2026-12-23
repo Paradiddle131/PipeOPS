@@ -2,27 +2,36 @@
 
 ## One address, several readers
 
-Add to `pipeops.yml` who may see how much. The most exact entry counts, everyone else is refused:
+1. Say in `pipeops.yml` who may see how much. The most exact entry counts, everyone else is refused:
 
-```yaml
-readers:
-  audience: /projects/123/global/backendServices/456
-  who: {"@shop.example": internal, ada@shop.example: secret}
-```
+   ```yaml
+   readers:
+     audience: /projects/123/global/backendServices/456
+     who: {"@shop.example": internal, ada@shop.example: secret}
+   ```
 
-`uv run --extra readers pipeops live --serve 0.0.0.0:8000 …` then needs a sign-in in front of it. The usual one is Google's
-Identity-Aware Proxy. For another, such as Cloudflare Access, also set `header`, `keys` (its JWKS address) and `issuer`.
+2. Put a sign-in in front. The settings above are for Google's Identity-Aware Proxy. For oauth2-proxy with any OpenID service, add:
 
-Everyone gets files of their own level, also when they guess addresses. A change of `who` counts at once.
-`pipeops log` shows who opened the canvas.
+   ```yaml
+     header: authorization
+     keys: https://login.example/keys # jwks_uri in /.well-known/openid-configuration
+     issuer: https://login.example
+     sign_out: /oauth2/sign_out
+   ```
 
-A dashboard without a label is as strict as the strictest table behind it, so one secret table hides it. Declare
-it as an exposure in dbt with the label `confidential` to show its name and owner.
+   `audience` is then its client id. Start it with `--pass-authorization-header`, and `--cookie-refresh` or
+   `--cookie-expire` shorter than an id token lives.
+
+3. `uv run --extra readers pipeops live --serve 0.0.0.0:8000 …`
+
+A change of `who` counts at once. `pipeops log` shows who opened the canvas.
+
+One secret table hides every dashboard behind it that has no label. An exposure in dbt labelled `confidential`
+shows its name and owner.
 
 ## Messages
 
-`--tell https://…` (or `$PIPEOPS_TELL`) posts `{"text": …}` to a webhook, as Slack, Mattermost and Google Chat take
-it, when a problem starts and when it is over. `--link` is the address of the canvas in it. Messages are written
-for `internal` readers, unless `--tell-audience` says otherwise.
+`--tell https://…` posts `{"text": …}` to a webhook of Slack, Mattermost or Google Chat when a problem starts and
+when it is over, written for `internal` readers. `--link` is the address of the canvas in it.
 
-Nobody hears it when `pipeops live` itself stops: let what runs it watch that.
+Let what runs `pipeops live` watch that it runs.

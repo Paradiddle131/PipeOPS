@@ -1157,6 +1157,11 @@ select.pill {
   background: none;
   text-overflow: ellipsis;
 }
+.views .state a {
+  margin-inline-start: auto;
+  padding: 8px;
+  color: inherit;
+}
 .views ul {
   display: grid;
   grid-template-columns: 1fr 1fr;
