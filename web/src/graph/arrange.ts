@@ -43,11 +43,14 @@ export const isSort = (text: string | null): text is Sort => SORTS.some((s) => s
 
 /** With so many different values on its tiles an order says enough, or when every table has its own. */
 const TELLS = 3;
+/** Tables that were all filled within a day are not old or new. */
+const DAY = 24 * 3600 * 1000;
 /** The orders that tell these tables apart, and the one that is on. */
 export const sortsFor = (all: View, on: Sort | null = null) => {
   const known = SORTS.filter((s) => {
     const { value, say }: Order = ORDERS[s];
     const values = all.tiles.map(value).filter((v) => v !== undefined);
+    if (s === 'old' && s !== on && Math.max(...values) - Math.min(...values) < DAY) return false;
     const different = new Set(values.map(say)).size;
     const own = different > 1 && different === values.length;
     return s === on || (values.some(Boolean) && (own || different >= TELLS));

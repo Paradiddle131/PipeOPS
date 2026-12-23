@@ -50,6 +50,8 @@ interface Props {
   inset: Inset;
   /** Changes when someone asks to see everything again. */
   fitted: number;
+  /** Says when asking to see all of it would change something, and when not any more. */
+  onLoose?: (loose: boolean) => void;
   /** What the controls leave for the map. */
   room?: (screen: Screen) => Screen;
   /** The table someone points at in the other half of the screen, and a way to tell it the same. */
@@ -108,7 +110,7 @@ export function LineageCanvas(props: Props) {
     goal.current = domain;
     setWhole(domain === null);
   };
-  const { room = mapRoom, pointed: other = null, onPoint, onPainter } = props;
+  const { room = mapRoom, pointed: other = null, onPoint, onPainter, onLoose } = props;
   /** Everything that moves the map when dragged: the stage, and the names over it. */
   const map = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -129,7 +131,6 @@ export function LineageCanvas(props: Props) {
   /** The table the camera went to last, and where it was before that. */
   const went = useRef<{ to: string; from: Scene['camera'] } | null>(null);
   const failure = useRef('');
-  const lastFit = useRef(-Infinity);
   /** Where the camera was in the views left so far, to come back to. */
   const cameras = useRef(new Map<string, Scene['camera']>());
 
@@ -303,17 +304,24 @@ export function LineageCanvas(props: Props) {
     const from = painter.bound;
     if (painter.lift(list, inset)) lifted.current ??= from;
   }, [hits && [...hits].map((i) => view.tiles[i].key).join(), inset.bottom, !picture, painter]);
+  /** Layers have another width than usual. */
+  const resized = !time && Object.keys(widths).length > 0;
   useEffect(() => {
     setTip(null);
     // a map that opens later was not asked
     if (!fitted || !painter) return;
-    // two presses also give every layer its usual width
-    const twice = performance.now() - lastFit.current < 1000 && Object.keys(widths).length > 0;
-    lastFit.current = performance.now();
     if (picture?.pages) setWhole(!whole);
-    else if (twice) setWidths({});
+    else if (resized && painter.fits(inset)) setWidths({});
     else painter.fit(inset, false);
   }, [fitted]);
+  useEffect(() => {
+    if (!painter || !onLoose) return;
+    const stop = painter.onFrame(() => onLoose(resized || !painter.fits(inset)));
+    return () => {
+      stop();
+      onLoose(false);
+    };
+  }, [painter, inset, resized]);
 
   useEffect(() => void (painter && (painter.onWhole = goTo)));
   useEffect(() => void (before.current = { news, view, picture }));

@@ -17,6 +17,8 @@ interface Props {
   /** To where they went wrong. */
   onStopped: () => void;
   chosen: ReadonlySet<Picked>;
+  /** The problems are on show below, each a way to its table. */
+  listed: boolean;
   /** Whether it went wrong since the last visit. */
   isNew: (problem?: Problem) => boolean;
   onChange: (chosen: Set<Picked>) => void;
@@ -52,7 +54,18 @@ const NAMED = 4;
  * known is only counted when that is all there is, or when someone came here for it. What waits
  * for a failure is counted with that failure, also when that is a pipeline that failed before any table.
  */
-export function Health({ tiles, stopped, problems, onStopped, chosen, isNew, onChange, at, onGo }: Props) {
+export function Health({
+  tiles,
+  stopped,
+  problems,
+  onStopped,
+  chosen,
+  listed,
+  isNew,
+  onChange,
+  at,
+  onGo,
+}: Props) {
   const by = useMemo(() => {
     const most = [...tiles].sort((a, b) => b.feeds - a.feeds);
     return new Map(PICKS.map((p) => [p, most.filter((t) => isIn(t, new Set([p])))]));
@@ -79,6 +92,7 @@ export function Health({ tiles, stopped, problems, onStopped, chosen, isNew, onC
     const now = list.findIndex((t) => t.key === at);
     const next = list[(now + 1) % list.length];
     if (!chosen.has(s) || next.key === at) return null;
+    if (listed && !CALM.has(s) && list.every((t) => t.problem)) return null;
     return (
       <Hint
         tip={

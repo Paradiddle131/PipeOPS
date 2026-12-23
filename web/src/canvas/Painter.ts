@@ -491,6 +491,23 @@ export class Painter {
     } else stage.interrupt().call(this.zoom.transform, target);
   }
 
+  /** Whether all of it is in the space that is left, and no smaller than it takes. */
+  fits(inset: Inset) {
+    const { view, picture, width, height } = this.scene!;
+    const { x, y, zoom } = this.bound;
+    if (view.kind === 'time') return zoom === 1 && Math.abs(y - inset.top) < 2;
+    const free = { width: width - inset.left - inset.right, height: height - inset.top - inset.bottom };
+    const { all, zoom: far } = spread(picture, free);
+    const [left, top] = [all.x * zoom + x, all.y * zoom + y];
+    return (
+      zoom > Math.min(far * 0.9, READABLE / NAME) &&
+      left > inset.left - 2 &&
+      top > inset.top - 2 &&
+      left + all.width * zoom < width - inset.right + 2 &&
+      top + all.height * zoom < height - inset.bottom + 2
+    );
+  }
+
   /**
    * The whole picture, in the space that is left. When `readable`, never so small that names cannot be read: then the
    * picture starts at its beginning and runs on past the edge, unless more of the `wanted` tables show further on.

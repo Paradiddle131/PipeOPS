@@ -226,6 +226,8 @@ test.describe('map and time together', () => {
 
   test('both halves open after someone asked to see everything', async ({ page }) => {
     await open(page, '#graph=made-up-130');
+    await page.mouse.move(700, 400);
+    await page.mouse.wheel(0, -400);
     await page.getByRole('button', { name: 'Fit everything' }).click();
     await page.getByRole('button', { name: /^Runs/ }).click();
     await page.locator('.pipeline button.run').first().click();
@@ -582,6 +584,16 @@ test('what comes late says when, and leads to what holds it up', async ({ page }
   await expect(page.getByRole('region', { name: 'Open run' })).toContainText('supply_daily');
   await page.goBack();
   await expect(due).toBeVisible();
+});
+
+test('Runs has a red mark only for a failure that no count at the top is about', async ({ page }) => {
+  const mark = page.getByRole('img', { name: 'with failures' });
+  await page.goto('/#graph=pplk8s');
+  await expect(page.getByRole('button', { name: '1 pipeline failed' })).toBeVisible();
+  await expect(mark).toBeHidden();
+  await page.goto('/#graph=pplk8s&only=domain:Sales');
+  await expect(page.getByRole('button', { name: '1 pipeline failed' })).toBeHidden();
+  await expect(mark).toBeVisible();
 });
 
 test('failures with one cause are one problem, which says since when and leads to its last run', async ({
