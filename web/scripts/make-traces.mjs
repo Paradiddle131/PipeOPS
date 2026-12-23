@@ -56,6 +56,7 @@ export function makeTraces(graph) {
     audience: 'internal',
   };
   const usually = makeOdd(graph, going);
+  warnSome(graph, going);
   const traces = [...pipelines].flatMap(([name, nodes], p) =>
     Array.from({ length: large ? 6 : 12 }, (_, back) => {
       const random = randomFrom(`${name} ${back}`);
@@ -91,7 +92,8 @@ export function makeTraces(graph) {
   const problems = problemsOf(traces, graph);
   const again = againFor(problems, traces, graph);
   const counts = countsOf(list, graph, usually);
-  return { list: { ...head, traces: list, problems, late, counts, again }, traces };
+  const warnings = warningsOf(traces, graph);
+  return { list: { ...head, traces: list, problems, late, counts, warnings, again }, traces };
 }
 
 /** Of usual, what the last run left in a few tables that went well. */
@@ -108,6 +110,29 @@ function makeOdd(graph, going) {
     node.rows = Math.round(node.rows * share);
   }
   return usually;
+}
+const WARN = 3;
+/** The first test of a few tables lets bad rows through, more of them from night to night. */
+function warnSome(graph, going) {
+  const fine = graph.nodes.filter(
+    (n) => n.status === 'ok' && n.stage === 'intermediate' && n.tests_run && `${n.domain}_daily` !== going,
+  );
+  for (const n of fine.slice(0, WARN)) n.tests_warned = 1;
+}
+function warningsOf(traces, graph) {
+  const byStart = [...traces].sort((a, b) => a.summary.start.localeCompare(b.summary.start));
+  return graph.nodes
+    .filter((n) => n.tests_warned)
+    .flatMap(({ id: node }) => {
+      const found = byStart.flatMap(({ summary, spans }) =>
+        spans.filter((s) => s.warned && s.checks[0] === node && s.end).map((s) => [summary.id, s]),
+      );
+      if (!found.length) return [];
+      const [trace, { id: span, name: test, failures }] = found.at(-1);
+      const runs = found.map(([trace, s]) => ({ trace, rows: s.failures }));
+      const text = `${failures} rows without customer_id`;
+      return { node, test, text, trace, span, since: found[0][1].start, runs };
+    });
 }
 function countsOf(list, graph, usually) {
   return [...usually].flatMap(([node, usual]) => {
@@ -323,6 +348,7 @@ function simulate({ name, nodes, graph, start, random, usual, usually, odd, back
         add(top, `test_${node.name}_${i + 1}`, 'test', {
           worker: span.worker,
           checks: [node.id],
+          ...(!i && node.tests_warned && { warned: true, failures: 40 - 3 * back }),
           start: at,
           end,
           after: link,

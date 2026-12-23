@@ -105,6 +105,7 @@ export default {
     'late-card': { low: true, path: '#graph=made-up-130&table=supply.output.suppliers' },
     'days-missing': { low: true, path: '#graph=pplk8s&table=warehouse.ds_source.partner_returns' },
     'rows-unusual': { low: true, path: '#graph=made-up-130', act: async (page) => { await page.getByRole('button', { name: 'to look at' }).click(); await page.waitForTimeout(300) } },
+    'tests-warn': { low: true, path: '#graph=pplk8s&table=warehouse.silver.bookings' },
     'rows-in-a-run': { path: '#graph=pplk8s&run=a0553d2645e8479ecafe6e3cf11724b9&table=warehouse.silver.orders' },
     'days-in-runs': { path: '#graph=pplk8s&table=warehouse.ds_source.partner_returns', act: async (page) => { await page.locator('.gap-days').click(); await page.waitForTimeout(300); await page.locator('.hole').first().hover() } },
     'run-again': { path: '#graph=made-up-130', act: async (page) => { await page.locator('.health .failed').click(); await page.locator('.holds').getByRole('button', { name: 'Run again' }).first().click(); await page.waitForTimeout(500); await page.locator('.redo').last().hover() } },

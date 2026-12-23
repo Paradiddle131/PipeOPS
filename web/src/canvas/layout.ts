@@ -87,6 +87,7 @@ function fitting(t: Tile): number {
     t.status === 'failed' || t.status === 'stale',
     t.gap,
     t.odd,
+    t.warnedTests,
     t.guarded || t.node?.carries,
     t.node?.stand_in,
   ];
