@@ -44,6 +44,7 @@ class Config:
     consumers: list[dict[str, Any]] = field(default_factory=list)
     jobs: list[dict[str, Any]] = field(default_factory=list)
     accounts: list[str] = field(default_factory=list)  # that pipelines use to read the warehouse
+    cleared: dict[str, str] = field(default_factory=dict)  # the strictest label an account or role may see
     code: list[dict[str, Any]] = field(default_factory=list)
     stand_ins: dict[str, str] = field(default_factory=dict)
     readers: dict[str, Any] = field(default_factory=dict)  # of the served canvas, and who signs them in
@@ -66,6 +67,9 @@ class Config:
                 raise ConfigError(f"{path}: layer {layer} has stage {stage}; use one of {', '.join(STAGES)}")
         if self.unlabelled not in SENSITIVITY:
             raise ConfigError(f"{path}: unlabelled must be one of {', '.join(SENSITIVITY)}")
+        for name, label in self.cleared.items():
+            if label not in SENSITIVITY:
+                raise ConfigError(f"{path}: cleared: {name}: {label} is not one of {', '.join(SENSITIVITY)}")
         _check_readers(path, self.readers)
         for rule in self.jobs:
             if "task" not in rule or ("writes" in rule) == ("builds" in rule):

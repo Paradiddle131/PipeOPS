@@ -3,7 +3,7 @@ import json
 import pytest
 from conftest import make_graph
 
-from pipeops import reads
+from pipeops import grants, reads
 from pipeops.values import personal_columns
 
 CUSTOMERS, SALES = "shop.main.customers", "shop.main.daily"
@@ -143,7 +143,9 @@ def test_bigquery_can_refuse_a_table_or_a_column_in_it(jobs, what):
 
 
 def test_a_file_with_personal_data_says_who_gets_it(graph):
-    assert reads.given(graph) == [{"node": "mailing", "personal": [[CUSTOMERS, "email"]], "to": ["agency"]}]
+    assert grants.given(graph, {}) == [
+        {"node": "mailing", "personal": [[CUSTOMERS, "email"]], "to": ["agency"]}
+    ]
 
 
 def test_the_name_in_a_table_of_people_is_personal():
