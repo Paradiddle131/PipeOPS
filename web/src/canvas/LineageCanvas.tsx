@@ -155,7 +155,8 @@ export function LineageCanvas(props: Props) {
     return (same && renew(old, was, view)) || layout(view, free(screen), widths, way);
   }, [view, time, screen, widths, way, low]);
 
-  useEffect(() => {
+  // before the next press, which would otherwise look for its table in the picture before this one
+  useLayoutEffect(() => {
     if (!picture || !screen || !painter) return;
     const { view: old, picture: drew } = before.current;
     setTip((on) =>
@@ -200,7 +201,7 @@ export function LineageCanvas(props: Props) {
     }
   }, [picture, screen, painter]);
 
-  useEffect(() =>
+  useLayoutEffect(() =>
     painter?.update({
       selected,
       lit,
