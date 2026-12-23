@@ -305,6 +305,27 @@ test('who uses a column is named, and who may use it apart from them', async ({ 
   await expect(page.locator('.card')).toContainText('Sales overview');
 });
 
+test('every column on a path says which table it is in, in a low window too', async ({ page }) => {
+  await page.addInitScript(() => {
+    const { fillText } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.fillText = function (...a) {
+      ((window as { written?: string[] }).written ??= []).push(a[0]);
+      return fillText.apply(this, a);
+    };
+  });
+  const written = () => page.evaluate(() => (window as { written?: string[] }).written);
+  for (const [width, height] of [
+    [393, 659],
+    [852, 393],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await open(page, '&column=warehouse.silver.returns|reason');
+    await page.reload();
+    await expect.poll(written).toContain('slv_returns');
+    expect(await written()).toContain('lgc_daily_net_sales');
+  }
+});
+
 test('a total of many rows is asked for on its own when single rows fit too', async ({ page }) => {
   const asked = await answer(page);
   const over = { column: 'order_date', from: '2026-12-15', to: '2026-12-21' };

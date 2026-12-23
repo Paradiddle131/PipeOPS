@@ -550,7 +550,7 @@ function columns(view: View, screen: Screen): Picture {
           const wide = shape.map((s, c) => s.wide * (widths[c] + 14));
           // ribbons give way where names would get too small to read
           const left = screen.width / (READABLE / NAME) - total(wide);
-          const gap = vertical || path ? gutter : clamp(left / (gaps || 1), 64, gutter);
+          const gap = vertical ? gutter : clamp(left / (gaps || 1), path ? 48 : 64, gutter);
           const width = vertical ? Math.max(...wide) : total(wide) + gaps * gap;
           const zoom = Math.min(CLOSEST, near(screen, width, height));
           // the map fits where names can still be read, then names are whole, and then they are large
@@ -565,6 +565,9 @@ function columns(view: View, screen: Screen): Picture {
     });
     const best = (list: typeof options) => list.reduce((a, b) => (b.worth > a.worth * 1.04 ? b : a));
     const full = best(options.filter((o) => o.high !== SLIM));
+    // where a path is only too long, slim plates would say less and gain nothing. What says more about it lies below
+    const highest = Math.max(...full.shape.map((s) => s.high)) * full.row * (READABLE / NAME);
+    if (path && !vertical && highest < screen.height * 0.35) return full;
     // on a wide screen one column may run on past the edge, because it is read from one end to the other
     return full.zoom * NAME >= (!path ? READABLE + 1 : vertical ? READABLE : 0.7 * READABLE)
       ? full
