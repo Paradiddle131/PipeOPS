@@ -448,6 +448,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   if (named && why && live) {
     // beside the second line of the name, or else beside the last line of the reason
     const low = lines.length > 1 ? top + LINE : height / 2 - 15;
+    // on a low tile the lines move together, so that the last one keeps clear of the edge
+    const step = lines.length > 1 ? LINE : Math.min(LINE, (low - top) / 2);
     if (waits) {
       line(pen, { path: HOURGLASS }, width / 2 - inset - waits + 8, low - 10.5, 21 / 24, ink, 2.5);
       pen.textAlign = 'right';
@@ -458,7 +460,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     const wide = width - 2 * inset;
     const single = lines.length > 1 || !!mark;
     const said = single ? [cut(pen, why.text, wide)] : wrap(pen, why.text, wide, wide - waits);
-    said.forEach((line, i) => pen.fillText(line, inset - width / 2, top + 1.5 + (lines.length + i) * LINE));
+    said.forEach((line, i) => pen.fillText(line, inset - width / 2, top + 1.5 + (lines.length + i) * step));
   }
   if (facts) runsAndTests(pen, t, width / 2 - inset, height / 2 - 9, ink, failed);
   pen.restore();
