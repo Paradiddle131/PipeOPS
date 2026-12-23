@@ -1758,8 +1758,19 @@ select.pill {
   .steps button {
     width: 30px;
   }
+  /* close together, so that the name of the platform is whole */
   .dock {
     bottom: calc(26px + var(--safe-bottom));
+    gap: 5px;
+  }
+  .dock .pill:not(.square) {
+    padding-inline: 11px;
+  }
+  .dock .pick .pill {
+    padding-right: 28px;
+  }
+  .dock .pick svg {
+    right: 9px;
   }
   .card .head {
     touch-action: none;
@@ -1816,7 +1827,7 @@ select.pill {
     bottom: calc(12px + var(--safe-bottom));
   }
 }
-@container (max-width: 380px) {
+@container (max-width: 380px) or ((max-width: 759px) and (max-height: 599px)) {
   .back span {
     display: none;
   }
@@ -1837,6 +1848,13 @@ select.pill {
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--panel);
+}
+/* no more below it than the edge of the phone needs */
+@container (min-width: 600px) and (max-height: 599px) {
+  .strip,
+  .strip.holds {
+    bottom: max(8px, var(--safe-bottom));
+  }
 }
 /* why the run failed, over its full width */
 .why {
