@@ -565,7 +565,9 @@ export class Painter {
 
   /** On a phone the zoom stays; the map only slides when the tile is off the screen, under the card or under a name. */
   reveal(index: number, inset: Inset) {
-    const { picture, width, height, camera } = this.scene!;
+    const { picture, width, height } = this.scene!;
+    // where it is on its way to, not where it happens to be
+    const camera = this.bound;
     if (picture.pages) return this.turnTo(this.pageOf(index), inset, index);
     const box = picture.boxes[index];
     const [x, y] = [box.x * camera.zoom + camera.x, box.y * camera.zoom + camera.y];

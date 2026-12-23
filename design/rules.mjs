@@ -66,7 +66,7 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
     if (Math.min(r.width, r.height) < 23.5) add('target-too-small', el, `${Math.round(r.width)}x${Math.round(r.height)}px, at least 24x24`)
   }
   const { el: pressed, x: wasX, y: wasY } = window.pressed ?? {}
-  if (innerWidth > 600 && pressed?.isConnected && seen(pressed)) { // on a phone a sheet grows up from the bottom, and its handle with it
+  if (innerWidth >= (innerHeight >= innerWidth ? 1100 : 760) && pressed?.isConnected && seen(pressed)) { // on a phone and an upright tablet a sheet grows up from the bottom, and its handle with it
     const r = pressed.getBoundingClientRect()
     if (Math.hypot(r.x - wasX, r.y - wasY) > 8) add('pressed-control-moved', pressed, `jumped ${Math.round(r.x - wasX)}px across and ${Math.round(r.y - wasY)}px down when pressed`)
   }

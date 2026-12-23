@@ -114,11 +114,11 @@ const NO_RULES: Rule[] = [];
 const NO_IDS: string[] = [];
 const isState = (r: Rule) => r.field === 'status' && !r.not;
 const windowSize = () => ({ width: innerWidth, height: innerHeight });
-/** From this width on the card is beside the map. */
-const WIDE = 760;
+/** The card is below the map on a phone and on a tablet that is held upright, as `app.css` also has it. */
+const isNarrow = ({ width, height }: Screen) => width < 760 || (width < 1100 && height >= width);
 /** What the controls leave for a run along time, and for the map of its tables when that is above it. */
-const timeRoom = ({ width }: Screen, high: number, top: number, low: number) => ({
-  width: width - (width >= WIDE ? 48 : 16),
+const timeRoom = (size: Screen, high: number, top: number, low: number) => ({
+  width: size.width - (isNarrow(size) ? 16 : 48),
   height: high - top - low,
 });
 /** From this width on the rules for what is on show fit beside the counts. */
@@ -157,7 +157,7 @@ export function App() {
   const left = useRef(new Map<string, Left>()).current;
   const [size, setSize] = useState(windowSize);
   const high = size.height;
-  const wide = size.width >= WIDE;
+  const wide = !isNarrow(size);
   const tall = high > size.width;
 
   useEffect(() => {
@@ -949,7 +949,7 @@ export function App() {
             <TableCard
               {...{ runs, run, trace, problems }}
               why={why === run?.id}
-              room={(wide ? cardWide : size.width - 16) - 32}
+              room={(wide ? cardWide : Math.min(size.width - 16, 600)) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
               onPast={() => go({ run: pastId(card.key), as: roomy ? 'both' : 'time', table: null }, true)}
               tile={all.tiles[all.byKey.get(card.key)!]}
