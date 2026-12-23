@@ -217,8 +217,10 @@ class Query:
             self.known[key] = {}  # Ends a recursive CTE.
             if scope.set_operation_scopes:
                 self.known[key] = _merge(self.value(index, s) for s in scope.set_operation_scopes)
+            elif index < len(selects := scope.expression.selects):
+                self.known[key] = self.uses(scope, selects[index].unalias())
             else:
-                self.known[key] = self.uses(scope, scope.expression.selects[index].unalias())
+                raise ValueError("a part of its UNION selects *, and nothing says what that is")
         return self.known[key]
 
     def rows(self, scope: Scope | None = None) -> Uses:
