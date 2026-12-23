@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.ts';
 
 test('an open pull request shows what it touches, reaches and breaks, and Escape goes back', async ({
   page,

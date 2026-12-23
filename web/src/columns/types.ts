@@ -47,7 +47,7 @@ export interface Cell {
   more?: { cells: number; part?: string };
   too_many?: true;
 }
-export interface Step {
+interface Step {
   table: string;
   column: string;
   run?: Where;

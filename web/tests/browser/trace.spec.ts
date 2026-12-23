@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './test.ts';
 import type {} from '../../src/canvas/Painter.ts';
 
 const look = (page: Page) =>
@@ -51,14 +52,6 @@ async function openRun(page: Page, graph: string) {
   await open(page, `#graph=${graph}&run=${run.id}&time=1`);
   return run.id as string;
 }
-
-let problems: string[];
-test.beforeEach(({ page }) => {
-  problems = [];
-  page.on('pageerror', (e) => problems.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
-});
-test.afterEach(() => expect(problems).toEqual([]));
 
 test('from a table to its run, along time, and back to the same place on the map', async ({ page }) => {
   await open(page, '#graph=made-up-130');

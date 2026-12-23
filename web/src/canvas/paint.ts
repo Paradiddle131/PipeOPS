@@ -15,7 +15,7 @@ import { hour } from '../trace/words.ts';
 import { FULL, NAME, SLIM, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
 
-export interface Camera {
+interface Camera {
   x: number;
   y: number;
   zoom: number;
@@ -56,7 +56,7 @@ export type Pen = CanvasRenderingContext2D;
 const RICH = 600;
 
 const paths = new Map<string, Path2D>();
-export function shape(d: string): Path2D {
+function shape(d: string): Path2D {
   let p = paths.get(d);
   if (!p) paths.set(d, (p = new Path2D(d)));
   return p;
@@ -64,7 +64,7 @@ export function shape(d: string): Path2D {
 /** No text gets smaller than this on screen, in pixels. */
 const SMALLEST = 11;
 /** Marks on a 24 by 24 box, drawn as lines. */
-export const CROSS = 'M5 5l14 14M19 5L5 19';
+const CROSS = 'M5 5l14 14M19 5L5 19';
 const LEFT_OUT =
   'M16 2v3 M8 2v3 M3 9h18 M17 16l5 5 M17 21l5-5 M21 12V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8';
 const FEWER = 'M12 4v16 M5 13l7 7 7-7';

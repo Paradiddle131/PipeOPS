@@ -67,7 +67,7 @@ interface Item extends Bar {
   urgency: number;
 }
 
-export const ROW = SLIM + 4;
+const ROW = SLIM + 4;
 /** A bar is never thinner than this, so that work of a moment can still be seen and pressed. */
 export const LEAST = 7;
 /** Room around a name in its bar, icon included. */
@@ -509,7 +509,7 @@ export const fits = (bar: Bar, left: number, right: number): boolean =>
   Math.max(right - left, LEAST) * bar.solid >= bar.name + PAD;
 
 /** From where to where a bar and its name run. A name that does not fit in the bar goes beside it. */
-export function reach(bar: Bar, left: number, right: number): [number, number] {
+function reach(bar: Bar, left: number, right: number): [number, number] {
   const end = Math.max(right, left + LEAST);
   if (!bar.span) return [left - bar.shift, Math.max(end, left + bar.name) - bar.shift];
   if (bar.span.start === undefined) return [left - bar.shift, left - bar.shift + bar.name + PAD];

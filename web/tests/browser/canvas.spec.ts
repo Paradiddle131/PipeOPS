@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './test.ts';
 
 const PHONE = { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true };
 
@@ -42,14 +43,6 @@ async function open(page: Page, hash = '#graph=made-up-130') {
   await page.waitForFunction(() => window.lineage);
   await settle(page);
 }
-
-let problems: string[];
-test.beforeEach(({ page }) => {
-  problems = [];
-  page.on('pageerror', (e) => problems.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
-});
-test.afterEach(() => expect(problems).toEqual([]));
 
 test('from the platform to a domain to one table, and back out again', async ({ page }) => {
   await open(page);
@@ -426,10 +419,10 @@ test('the bare link opens the first platform', async ({ page }) => {
   await expect.poll(async () => (await look(page)).count).toBeGreaterThan(0);
 });
 
-test('a platform that cannot be read says so', async ({ page }) => {
+test('a platform that cannot be read says so', async ({ page, problems }) => {
   await page.goto('/#graph=nothing-here');
   await expect(page.getByText('could not be read')).toBeVisible();
-  problems = [];
+  problems.length = 0;
 });
 
 test.describe('on a phone', () => {

@@ -78,7 +78,7 @@ export interface Inside {
   source_unknown?: true;
 }
 
-export interface Column {
+interface Column {
   name: string;
   type?: string;
   description?: string;
@@ -163,7 +163,7 @@ export interface Tile {
   part?: Part;
 }
 
-export interface More {
+interface More {
   /** Tables it stands for. Once everything is shown there are none left, and it folds the cell again. */
   keys: string[];
   statuses: Map<Status, number>;
