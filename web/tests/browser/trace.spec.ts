@@ -81,7 +81,7 @@ test('from a table to its run, along time, and back to the same place on the map
 
   await page.getByRole('button', { name: 'Map', exact: true }).click();
   await expect.poll(async () => (await look(page)).kind).toBe('tables');
-  await page.getByRole('button', { name: 'Close this run' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
   await settle(page);
   expect(await look(page)).toMatchObject({ x: before.x, y: before.y, zoom: before.zoom, name: before.name });
 });
@@ -586,8 +586,8 @@ test('a table says how new its data is, and opens the runs it came through', asy
   // newer returns came after it was built
   await strip.getByRole('button', { name: /^Newer slv_returns came/ }).click();
   await expect.poll(async () => (await look(page)).name).toBe('slv_returns');
-  await page.goBack();
-  await page.goBack();
+  // however it was looked at meanwhile, one step leads out of it
+  await page.getByRole('button', { name: 'Back' }).click();
   await expect.poll(async () => (await look(page)).name).toBe('exp_net_sales_daily');
   await expect(strip).toBeHidden();
 });

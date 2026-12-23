@@ -47,7 +47,7 @@ test('a table that is called what someone types comes first, and changes to the 
   await page.getByRole('combobox').fill('daily');
   const chips = page.getByRole('group', { name: 'Show only tables with' }).getByRole('button');
   await expect(chips.first()).toContainText('“daily” in the name');
-  await expect(chips).toHaveCount(3);
+  await expect(chips).toHaveCount(2);
   await chips.last().click();
   await expect(chips).toHaveCount(4);
 });

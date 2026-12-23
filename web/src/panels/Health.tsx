@@ -19,6 +19,8 @@ interface Props {
   chosen: ReadonlySet<Picked>;
   /** The problems are on show below, each a way to its table. */
   listed: boolean;
+  /** Whether to say so when all is well. */
+  calm: boolean;
   /** Whether it went wrong since the last visit. */
   isNew: (problem?: Problem) => boolean;
   onChange: (chosen: Set<Picked>) => void;
@@ -61,6 +63,7 @@ export function Health({
   onStopped,
   chosen,
   listed,
+  calm: says,
   isNew,
   onChange,
   at,
@@ -70,7 +73,7 @@ export function Health({
     const most = [...tiles].sort((a, b) => b.feeds - a.feeds);
     return new Map(PICKS.map((p) => [p, most.filter((t) => isIn(t, new Set([p])))]));
   }, [tiles]);
-  const calm = !stopped.length && !PICKS.some((s) => !CALM.has(s) && by.get(s)!.length);
+  const calm = says && !stopped.length && !PICKS.some((s) => !CALM.has(s) && by.get(s)!.length);
   const waiting = by.get('blocked')!.length;
   const behind = new Set(stopped.map(({ run }) => run.cause?.problem));
   const explained = !!stopped.length && by.get('blocked')!.every((t) => behind.has(t.problem?.id));
