@@ -130,8 +130,34 @@ export function choices(all: View, rules: readonly Rule[], field: Field): Choice
     );
 }
 
-export const narrow = (all: View, rules: readonly Rule[]) =>
-  rules.length ? only(all, (t) => passes(t, rules)) : all;
+/** Someone who asks for a domain or an owner also wants to know what it is made from. */
+const isHome = (r: Rule) => !r.not && (r.field === 'domain' || r.field === 'owner');
+
+/**
+ * The tables that pass, and for one domain or owner also, as guests, the others that feed those directly. With more
+ * than one, the lanes of all guests would push away what someone compares.
+ */
+export function narrow(all: View, rules: readonly Rule[]): View {
+  if (!rules.length) return all;
+  const own = new Set(all.tiles.filter((t) => passes(t, rules)));
+  const others = rules.filter((r) => !isHome(r));
+  const feeds =
+    others.length === rules.length - 1 ? [...own].flatMap((t) => t.in.map((i) => all.tiles[i])) : [];
+  const guests = new Set(feeds.filter((t) => !own.has(t) && passes(t, others)));
+  const view = only(all, (t) => own.has(t) || guests.has(t));
+  if (!guests.size) return view;
+  const tiles = view.tiles.map((t) => ({
+    ...{ ...t, guest: guests.has(all.tiles[all.byKey.get(t.key)!]) },
+    ...{ in: [], out: [] },
+  }));
+  // how a guest is reached is not what someone asked for
+  const links = view.links.filter((l) => !l.through || !(tiles[l.from].guest || tiles[l.to].guest));
+  return connect(
+    view.kind,
+    tiles,
+    links.map((l, index) => ({ ...l, index })),
+  );
+}
 
 /** Only the tables that stay. A path through tables that are left out is one link that says so. */
 export function only(all: View, stays: (t: Tile) => boolean): View {

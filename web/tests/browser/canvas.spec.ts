@@ -57,6 +57,8 @@ test('from the platform to a domain to one table, and back out again', async ({ 
   await page.getByRole('button', { name: 'Finance' }).click();
   await expect.poll(async () => (await look(page)).kind).toBe('tables');
   await settle(page);
+  await expect(page.locator('.rule')).toContainText('Finance');
+  expect(await page.evaluate(() => window.lineage!.scene.view.tiles.some((t) => t.guest))).toBe(true);
 
   const table = await spot(page);
   await page.mouse.click(table.x, table.y);
@@ -342,6 +344,7 @@ test('an address opens the same view again', async ({ page }) => {
   expect((await look(page)).kind).toBe('tables'); // an unknown table falls back to the whole platform
   await open(page, '#graph=made-up-700&domain=Supply');
   expect((await look(page)).kind).toBe('tables');
+  await expect(page.locator('.rule')).toContainText('Supply');
 });
 
 test('the state filter counts what it shows', async ({ page }) => {
@@ -580,7 +583,7 @@ test('what tables share takes the rest off the map, and the address carries it',
   const rule = page.getByRole('group', { name: /^Shows \d+ of 129 tables/ });
   await expect(rule).toBeVisible();
   const owners = await page.evaluate(() => [
-    ...new Set(window.lineage!.scene.view.tiles.flatMap((t) => (t.node ? [t.node.owner] : []))),
+    ...new Set(window.lineage!.scene.view.tiles.flatMap((t) => (t.node && !t.guest ? [t.node.owner] : []))),
   ]);
   expect(owners).toEqual(['Sales team']);
   const few = (await text(page)).length;

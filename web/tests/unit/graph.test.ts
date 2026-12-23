@@ -1,14 +1,7 @@
 import { expect, test } from 'vitest';
-import {
-  domainView,
-  followView,
-  pathOf,
-  pathThrough,
-  platformView,
-  reach,
-  tilesOf,
-} from '../../src/graph/views.ts';
+import { followView, pathOf, pathThrough, platformView, reach, tilesOf } from '../../src/graph/views.ts';
 import type { Tile, View } from '../../src/graph/types.ts';
+import { narrow } from '../../src/graph/filter.ts';
 import { example, graph, room } from './helpers.ts';
 
 const shop = () =>
@@ -128,7 +121,7 @@ test('a filtered state comes to the front, and a table someone looked for is alw
 });
 
 test('an opened domain holds its own tables and marks those that only feed it', () => {
-  const view = domainView(shop(), 'Cash flow', room(10));
+  const view = platformView(narrow(shop(), [{ field: 'domain', value: 'Cash flow' }]), room(10));
   expect(keys(view)).toEqual(['board', 'fct', 'money']);
   expect(view.tiles.filter((t) => t.guest).map((t) => t.key)).toEqual(['fct']);
 });

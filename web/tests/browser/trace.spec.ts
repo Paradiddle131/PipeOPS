@@ -313,10 +313,10 @@ test('Escape closes one thing at a time, and opens nothing again', async ({ page
   const there = () =>
     page.evaluate(() => {
       const q = new URLSearchParams(location.hash.slice(1));
-      return ['table', 'run', 'time', 'domain'].filter((k) => q.has(k)).join(' ');
+      return ['table', 'run', 'time', 'only'].filter((k) => q.has(k)).join(' ');
     });
-  expect(await there()).toBe('table run domain');
-  for (const left of ['run domain', 'domain', '', '']) {
+  expect(await there()).toBe('table run only');
+  for (const left of ['run only', 'only', '', '']) {
     await page.keyboard.press('Escape');
     await expect.poll(there).toBe(left);
   }

@@ -31,7 +31,10 @@ const shop = () =>
     ],
   );
 const rules = (...texts: string[]) => texts.map((t) => fromText(t)!);
-const left = (...texts: string[]) => narrow(shop(), rules(...texts)).tiles.map((t) => t.key);
+const left = (...texts: string[]) =>
+  narrow(shop(), rules(...texts)).tiles.flatMap((t) => (t.guest ? [] : t.key));
+const guests = (...texts: string[]) =>
+  narrow(shop(), rules(...texts)).tiles.flatMap((t) => (t.guest ? t.key : []));
 
 test('values of one field add up, and fields narrow each other down', () => {
   expect(left('owner:Sam', 'owner:Ann')).toHaveLength(4);
@@ -39,6 +42,15 @@ test('values of one field add up, and fields narrow each other down', () => {
   expect(left('owner:Ann', '-domain:Finance')).toEqual(['fct_orders']);
   expect(left(':ORD', ':stg')).toEqual(['stg_orders']);
   expect(left('known:no owner')).toEqual(['int_orders']);
+});
+
+test('a domain and an owner come with what feeds them, unless another rule leaves that out', () => {
+  expect(guests('domain:Finance')).toEqual(['raw_orders', 'fct_orders']);
+  expect(guests('owner:Ann')).toEqual(['raw_orders', 'int_orders']);
+  expect(guests('domain:Finance', '-stage:raw')).toEqual(['fct_orders']);
+  expect(guests('stage:mart')).toEqual([]);
+  expect(guests('owner:Ann', 'owner:Sam')).toEqual([]);
+  expect(narrow(shop(), rules('domain:Finance')).links.some((l) => l.through)).toBe(false);
 });
 
 test('a path past tables that are left out stays as a link that says so', () => {
