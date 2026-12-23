@@ -38,6 +38,8 @@ MESSAGES = {
     "code": r"syntax error|compilation error|is ambiguous|must appear in the group by"
     r"|function .* does not exist|has no attribute|\b(type|key|name|attribute|import|modulenotfound)error\b",
 }
+# These say what the machines did. The others may quote the code or the data.
+MACHINES = ("stopped", "permission", "image", "lost", "killed", "unreachable")
 MOVES = ("load", "delivery", "task", "attempt")  # Spans that bring data in or out, when they touch a table.
 STILL = ("queued", "running")
 PAST_RUNS = 20
@@ -175,6 +177,14 @@ def tables(step: Step) -> list[str]:
     return step.span.get("writes") or step.span.get("checks") or []
 
 
+def only_machines(text: str) -> str:
+    """The lines about the machines, for readers who may not know what a step was working on."""
+    kinds = {
+        line: {k for k, way in MESSAGES.items() if re.search(way, line, re.I)} for line in text.splitlines()
+    }
+    return "\n".join(line for line, found in kinds.items() if found and found <= {*MACHINES})
+
+
 def _message(leaves: list[Step], piece: Step) -> tuple[str, Step, str]:
     """What kind of failure the messages are about, which span says so, and the line that does."""
     spans = dict.fromkeys(s for leaf in reversed(leaves) for s in [leaf, *around(leaf)])
@@ -218,7 +228,7 @@ class Analysis:
         failed = [s for s in inside(run) if s.span["status"] == "failed" and (early or not tried_again(s))]
         outer = {a for s in failed for a in around(s)[1:]}
         pieces: dict[Step, list[Step]] = defaultdict(list)
-        for step in sorted(set(failed) - outer, key=_began):
+        for step in sorted((s for s in failed if s not in outer), key=_began):
             piece = _piece(step)
             got_over_it = piece.span["status"] == "ok" and not (early and piece is run.parent)
             if not got_over_it:

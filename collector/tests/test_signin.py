@@ -49,6 +49,13 @@ def canvas(tmp_path, follow, serve):
     manifest.write_text(json.dumps(doc))
     (tmp_path / "page").mkdir()
     (tmp_path / "page/index.html").write_text("the page")
+    for folder in (
+        "graphs",
+        "Graphs",
+        "assets",
+    ):  # Built with a graph in it, on a disk where case is no matter.
+        (tmp_path / "page" / folder).mkdir(exist_ok=True)
+        (tmp_path / "page" / folder / "built.json").write_text("zz_hidden")
     config = tmp_path / "pipeops.yml"
 
     def share(who):
@@ -100,7 +107,8 @@ def test_no_address_leads_to_what_others_get(canvas, tmp_path):
         "/graphs/shop/../../secret/shop.json", "/graphs/shop%2f..%2f..%2fsecret%2fshop.json",
         "/graphs//secret/shop.json", "/graphs/shop/access.json", "/out/secret/shop.json",
         "/../out/secret/shop.json", "/%2e%2e/out/secret/shop.json",
-        f"/graphs/{tmp_path}/out/secret/shop.json",
+        f"/graphs/{tmp_path}/out/secret/shop.json", "/./graphs/built.json", "//graphs/built.json",
+        "/x/../graphs/built.json", "/%67raphs/built.json", "/Graphs/built.json", "/assets/",
     ):  # fmt: skip
         for method in ("GET", "HEAD"):
             assert get(path, note(), method)[0] == 404, path

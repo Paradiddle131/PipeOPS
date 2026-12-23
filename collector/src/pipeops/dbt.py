@@ -29,7 +29,7 @@ def _load(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def _meta(item: dict[str, Any]) -> dict[str, Any]:
+def meta_of(item: dict[str, Any]) -> dict[str, Any]:
     """dbt moved meta into config; older files still have it at the top."""
     return {**(item.get("meta") or {}), **((item.get("config") or {}).get("meta") or {})}
 
@@ -148,10 +148,13 @@ def _columns(item: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, An
     for name, declared in item.get("columns", {}).items():
         around = name.lower().partition(".")[0]
         if around != name.lower() and around in columns:
-            declared = {"meta": {"pii": _meta(declared).get("pii")}}  # A field describes only itself.
+            declared = {"meta": {"pii": meta_of(declared).get("pii")}}  # A field describes only itself.
             name = around
         column = columns.setdefault(name.lower(), {"name": name.lower()})
-        for key, value in (("description", declared.get("description")), ("pii", _meta(declared).get("pii"))):
+        for key, value in (
+            ("description", declared.get("description")),
+            ("pii", meta_of(declared).get("pii")),
+        ):
             if value:
                 column[key] = value
     return list(columns.values())
@@ -166,7 +169,7 @@ def whole(columns: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
 def address(item: dict[str, Any]) -> str:
     """Where a table lives, or where an exposure is delivered."""
     if "schema" not in item or item["resource_type"] == "exposure":
-        uri = (_meta(item).get("target") or {}).get("uri")
+        uri = (meta_of(item).get("target") or {}).get("uri")
         return uri_address(uri) if uri else item["unique_id"]
     name = item["identifier"] if item["resource_type"] == "source" else item["alias"]
     return table_address(item["database"], item["schema"], name)
@@ -195,7 +198,7 @@ def _place(item: dict[str, Any], config: Config) -> tuple[str, str | None]:
 
 def _table(key: str, item: dict[str, Any], config: Config, groups: int) -> dict[str, Any]:
     source = item["resource_type"] == "source"
-    meta, settings, tags = _meta(item), item.get("config") or {}, item.get("tags") or []
+    meta, settings, tags = meta_of(item), item.get("config") or {}, item.get("tags") or []
     layer, folder = ("raw", None) if source else _place(item, config)
     file = None if source else item["original_file_path"]
     team = settings.get("group")
@@ -269,7 +272,7 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
         graph.nodes[at] = node
 
     for key, item in manifest.get("exposures", {}).items():
-        meta = _meta(item)
+        meta = meta_of(item)
         at = places[key] = address(item)
         graph.nodes[at] = {
             "id": at,

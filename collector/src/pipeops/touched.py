@@ -9,6 +9,7 @@ import ast
 import json
 import re
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,8 @@ MACRO = re.compile(r"\{%-?\s*(macro|materialization)\s+(\w+)(.*?)\{%-?\s*end\1\s
 VAR = re.compile(r"""\bvar\(\s*['"](\w+)['"]""")
 DISPATCH = re.compile(r"""\bdispatch\(\s*['"](\w+)""")
 CALL = re.compile(r"\b(\w+)\s*\(")
+REFERS = re.compile(r"""\bref\(\s*['"](\w+)['"]\s*\)|\bsource\(\s*['"](\w+)['"]\s*,\s*['"](\w+)['"]\s*\)""")
+LABEL = re.compile(r"""\bsensitivity['"]?\s*[:=]\s*['"](\w+)""")
 WHOLE_PROJECT = re.compile(r"\bgraph\.")
 
 
@@ -79,6 +82,27 @@ class Code:
                     self.macros |= {m[2]: m[3] for m in MACRO.finditer(text)}
                 elif path.startswith(code) and ending in ("yml", "yaml"):
                     self.about[path] = load(repo.read(blob))
+
+    def reads(self, name: str) -> set[str]:
+        """Models by their name, and sources with the group they are in before it."""
+        found = REFERS.findall(self.models.get(name, ""))
+        return {model or f"{group}.{table}" for model, group, table in found}
+
+    @cached_property
+    def labels(self) -> dict[str, str | None]:
+        """Who may see a table, where its own files say so."""
+        out = {name: said[1] for name, text in self.models.items()
+               if (said := LABEL.search("".join(CONFIG.findall(text))))}  # fmt: skip
+        for about in self.about.values():
+            for item in (i for k in ("models", "snapshots", "seeds") for i in about.get(k) or []):
+                if label := dbt.meta_of(item).get("sensitivity"):
+                    out.setdefault(item["name"], label)
+            for group in about.get("sources") or []:
+                usual = dbt.meta_of(group).get("sensitivity")
+                for table in group.get("tables") or []:
+                    name = f"{group['name']}.{table['name']}"
+                    out[name] = dbt.meta_of(table).get("sensitivity") or usual
+        return out
 
 
 def _flat(settings: dict[str, Any]) -> dict[str, Any]:
@@ -154,6 +178,10 @@ class Compiled:
             for k, names in unique_columns(manifest["nodes"].values()).items() if k in items
         }  # fmt: skip
         self.code = {n["name"]: n["compiled_code"] for n in items.values() if n.get("compiled_code")}
+        self.labels = {n["name"]: dbt.meta_of(n).get("sensitivity") for n in items.values()} | {
+            f"{n['source_name']}.{n['name']}": dbt.meta_of(n).get("sensitivity")
+            for n in manifest["sources"].values()
+        }
         self.columns: dict[str, list[str]] = {}
         self.meanings: dict[str, Meaning | None] = {}
         self.at = {n["name"]: dbt.address(n) for n in items.values()}

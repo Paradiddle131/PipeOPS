@@ -368,7 +368,6 @@ def _write(
     full, runs_seen, project = _build(args, now, heard)
     runs, older = past.join(runs_seen) if past else (runs_seen, set())
     changed, codes = _changes(args, full, runs_seen, past) if args.repo else (None, {})
-    unlabelled = Config.load(args.config).unlabelled
     shelves = live.shelves(args)
     if past:  # One that nobody reads for a while misses runs.
         past.shown_to = {a: known for a, known in past.shown_to.items() if a in {s.audience for s in shelves}}
@@ -376,7 +375,7 @@ def _write(
     def cut(audience: str, runs: list[dict[str, Any]]) -> tuple:
         graph, shown = for_audience(full, audience), traces_for_audience(runs, full, audience)
         domains.infer(graph)
-        its = None if changed is None else changes_for_audience(changed, full, audience, unlabelled)
+        its = None if changed is None else changes_for_audience(changed, runs, full, audience)
         suspects = Suspects(its or [], codes, graph)
         return graph, shown, its, add_answers(shown, graph, heard or now, suspects, planned)
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import Config
-from .graph import ROWS, ConfigError, Graph, find, iso, parse_time, table_address
+from .graph import ROWS, SENSITIVITY, ConfigError, Graph, find, iso, parse_time, table_address
 from .jobs import shaped
 from .reach import Uses, tables, uses
 from .repo import Repo
@@ -42,7 +42,9 @@ class Changes:
         self.project, self.adapter = about.get("project_name") or "", about.get("adapter_type") or ""
         self.graph, self.pipelines = graph, pipelines
         self.branch = sources.branch or self._main()
-        self.places = {n["dbt_id"].split(".")[2]: at for at, n in graph.nodes.items() if n.get("dbt_id")}
+        ids = {at: n["dbt_id"].split(".") for at, n in graph.nodes.items() if n.get("dbt_id")}
+        self.places = {name[2]: at for at, name in ids.items() if name[0] != "source"}
+        self.sources = {".".join(name[2:]): at for at, name in ids.items() if name[0] == "source"}
         self.config = config
         self.rules = [(shaped(rule["file"]), rule) for rule in config.code]
         self.codes: dict[str, Code] = {}
@@ -134,7 +136,7 @@ class Changes:
 
     def _change(self, about: dict[str, Any], old: str, new: str) -> dict[str, Any] | None:
         files = self.repo.changed(old, new)
-        touches, adds, broken, columns = self._models(files, old, new, about)
+        touches, adds, broken, columns, elsewhere = self._models(files, old, new, about)
         runs = set()
         for file in files:
             tables, pipelines = self._outside(file, old, new)
@@ -150,6 +152,7 @@ class Changes:
                 for at, t in sorted(touches.items())
             ],
             "adds": adds,
+            "elsewhere": elsewhere,
             "columns": columns,
             "breaks": broken,
             "runs": sorted(runs),
@@ -169,12 +172,14 @@ class Changes:
 
     def _models(
         self, files: list[str], old: str, new: str, about: dict[str, Any]
-    ) -> tuple[dict[str, Touch], list[dict[str, Any]], list[dict[str, str]], list[dict[str, Any]]]:
-        """What the dbt project's part of a change touches, what it adds and would break, and which columns
-        come and go."""
+    ) -> tuple[
+        dict[str, Touch], list[dict[str, Any]], list[dict[str, str]], list[dict[str, Any]], str | None
+    ]:
+        """What the dbt project's part of a change touches, what it adds and would break, which columns come
+        and go, and the strictest label of what it is about that is not on the map."""
         was, now = (self.repo.project(c, self.project) for c in (old, new))
         if now is None or not any(f.startswith((now, was or now)) for f in files):
-            return {}, [], [], []
+            return {}, [], [], [], None
         found = from_text(self._code(old, was), self._code(new, now), self.adapter)
         before = self._compiled(old, was) if was is not None else None
         after = self._compiled(new, now)
@@ -188,15 +193,16 @@ class Changes:
         fresh = sorted(n for n, t in found.items() if t.how == "new" and n not in self.places)
         for name in fresh:
             code = self._code(new, now)
-            reads = set(re.findall(r"\bref\(\s*['\"](\w+)['\"]\s*\)", code.models.get(name, "")))
+            reads = code.reads(name)
             path = code.paths.get(name, "")
             folder = path.split("/")[1:-1]
             adds.append({
                 "name": name,
                 "stage": self.config.stages.get(folder[0], "mart") if folder else "mart",
                 "domain": self.config.domain_of(path),
-                "reads": sorted(self.places[r] for r in reads if r in self.places),
+                "reads": sorted(self.known[r] for r in reads if r in self.known),
                 "after": sorted(reads.intersection(fresh)),
+                "sensitivity": self._level(name, code, after),
             })  # fmt: skip
         adds = [{k: v for k, v in a.items() if v or k == "reads"} for a in adds]
         columns = self._columns(before, after) if before and after else []
@@ -215,7 +221,32 @@ class Changes:
             for c in columns if c["is"] != "new" and self._still_gone(c, about)
             for at in c.get("readers", []) if at not in self.places.values()
         ]  # fmt: skip
-        return {self.places[n]: t for n, t in found.items() if n in self.places}, adds, broken, columns
+        sides = (new, now, after), (old, was, before)
+        levels = [
+            self._level(name, code, compiled)
+            for name in found.keys() - self.places.keys()
+            for code, compiled in ((self._code(c, folder), made) for c, folder, made in sides)
+            if name in code.models or name in code.seeds
+        ]
+        elsewhere = max(levels, key=SENSITIVITY.__getitem__, default=None)
+        touches = {self.places[n]: t for n, t in found.items() if n in self.places}
+        return touches, adds, broken, columns, elsewhere
+
+    @cached_property
+    def known(self) -> dict[str, str]:
+        return self.places | self.sources
+
+    def _level(self, name: str, code: Code, compiled: Compiled | None, seen: tuple[str, ...] = ()) -> str:
+        """Like that of a table on the map: its label, or else as strict as what it is built from."""
+        own = (compiled and compiled.labels.get(name)) or code.labels.get(name)
+        if own in SENSITIVITY and not seen:
+            return own
+        levels = [own if own in SENSITIVITY else self.config.unlabelled]
+        for read in code.reads(name) - {name, *seen}:
+            at = self.known.get(read)
+            deeper = self.graph.nodes[at]["sensitivity_inherited"] if at else None
+            levels.append(deeper or self._level(read, code, compiled, (*seen, name)))
+        return max(levels, key=SENSITIVITY.__getitem__)
 
     def _columns(self, before: Compiled, after: Compiled) -> list[dict[str, Any]]:
         """Every column that goes, comes or gets another name, and who reads one that goes."""

@@ -41,6 +41,8 @@ class Shop:
         nodes = {f"w.s.{n}": {"dbt_id": f"{kind}.shop.{n}"} for n, kind in TABLES.items()}
         links = [("w.raw.orders", "w.s.orders"), ("w.s.orders", "w.s.sales"), ("w.s.sales", "w.s.top")]
         self.graph = make_graph({"w.raw.orders": {"stage": "raw"}, **nodes}, links)
+        for node in self.graph.nodes.values():
+            node["sensitivity_inherited"] = "public"
         self.github, self.config = {}, Config(code=[{"file": "load/{what}.py", "writes": "ds:raw.orders"}])
 
     def git(self, *command: str) -> str:
@@ -194,8 +196,8 @@ def test_an_open_pull_request_shows_what_it_reaches_adds_and_breaks(repo: Shop):
     assert (change["id"], change["state"], change["checks"]["state"]) == ("pull-7", "open", "failed")
     assert change["reaches"] == ["w.s.sales", "w.s.top"]
     assert change["adds"] == [
-        {"name": "fines", "stage": "mart", "reads": [], "after": ["late"]},
-        {"name": "late", "stage": "staging", "reads": ["w.s.orders"]},
+        {"name": "fines", "stage": "mart", "reads": [], "after": ["late"], "sensitivity": "confidential"},
+        {"name": "late", "stage": "staging", "reads": ["w.s.orders"], "sensitivity": "confidential"},
     ]
     assert change["breaks"] == [{"node": "w.s.sales", "from": "w.s.orders", "column": "amount"}]
 
@@ -300,6 +302,32 @@ def test_a_merge_counts_as_live_only_when_a_run_has_its_code():
     assert guessed["first_run"]["sure"] == "likely"
 
 
+def test_a_new_table_is_as_strict_as_its_label_or_as_what_it_reads(repo: Shop):
+    repo.graph.nodes["w.raw.orders"] |= {
+        "dbt_id": "source.shop.raw.orders",
+        "sensitivity_inherited": "secret",
+    }
+    repo.config.unlabelled = "public"
+    about = "models: [{name: told, config: {meta: {sensitivity: internal}}}]\n"
+    sources = "sources: [{name: hr, meta: {sensitivity: secret}, tables: [{name: pay}]}]\n"
+    queries = {
+        "free": "select 1 from {{ ref('orders') }}",
+        "raw": "select 1 from {{ source('raw', 'orders') }}",
+        "told": "select 1 from {{ ref('raw') }}",
+        "after": "select 1 from {{ ref('told') }}",
+        "pay": "select 1 from {{ source('hr', 'pay') }}",
+        "own": "{{ config(meta={'sensitivity': 'secret'}) }} select 1",
+    }
+    files = {f"dbt/models/{name}.sql": sql for name, sql in queries.items()}
+    repo.commit("More", **files, **{"dbt/models/more.yml": about + sources})
+    change = repo.reader().collect()[0]
+    assert {a["name"]: a["sensitivity"] for a in change["adds"]} == {
+        "free": "public", "raw": "secret", "told": "internal", "after": "secret", "pay": "secret",
+        "own": "secret",
+    }  # fmt: skip
+    assert change["elsewhere"] == "secret"
+
+
 def test_a_change_to_a_withheld_table_loses_its_title():
     labels = {"sensitivity_inherited": "public"}
     graph = make_graph(
@@ -314,8 +342,9 @@ def test_a_change_to_a_withheld_table_loses_its_title():
             "columns": [column, column | {"node": "pay"}]}  # fmt: skip
     mentions = {"id": "2", "title": "Join pay later", "touches": touches[:1]}
     only = {"id": "3", "title": "Raise", "touches": touches[1:]}
-    adds = {"id": "4", "title": "Add fines", "adds": [{"name": "fines", "reads": []}], "touches": touches[:1]}
-    shown = changes_for_audience([both, mentions, only, adds], graph, "internal", "confidential")
+    adds = {"id": "4", "title": "Add fines", "touches": touches[:1], "elsewhere": "confidential",
+            "adds": [{"name": "fines", "reads": [], "sensitivity": "confidential"}]}  # fmt: skip
+    shown = changes_for_audience([both, mentions, only, adds], [], graph, "internal")
     assert [c["id"] for c in shown] == ["1", "2", "4"]
     assert (
         "Bonus" not in json.dumps(shown)
