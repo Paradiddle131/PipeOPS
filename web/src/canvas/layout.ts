@@ -99,6 +99,10 @@ export function layout(view: View, screen: Screen, chosen: Widths = {}): Picture
   return view.kind === 'lanes' ? lanes(view, screen, chosen) : columns(view, screen);
 }
 
+/** About how wide a text gets, a little too wide rather than too narrow. */
+const long = (text: string) =>
+  [...text].reduce((sum, c) => sum + ('mwMW'.includes(c) ? 18.5 : 'fijlrt1. -'.includes(c) ? 7.5 : 12.4), 0);
+
 /** About how wide a plate has to be for the whole name, with its icon, its marks and when it is due. */
 function fitting(t: Tile, label = t.label): number {
   if (t.more) return 0;
@@ -110,7 +114,16 @@ function fitting(t: Tile, label = t.label): number {
     t.warnedTests,
     t.guarded || t.node?.carries,
   ];
-  return 53 + label.length * 11.4 + marks.filter(Boolean).length * 27 + (t.late?.expected ? 54 : 0);
+  // the ends of a system or a delivery are not straight
+  const edges = t.stage === 'source' || t.stage === 'output' ? 65 : 53;
+  return edges + long(label) + marks.filter(Boolean).length * 27 + (t.late?.expected ? 54 : 0);
+}
+
+/** The same for a high plate, which breaks a name over two lines. */
+function broken(t: Tile, label: string): number {
+  const words = label.match(/[^_\s-]+[_\s-]*|[_\s-]+/g) ?? [];
+  const halves = words.map((_, i) => [words.slice(0, i).join(''), words.slice(i).join('')]);
+  return Math.min(...halves.map(([a, b]) => Math.max(fitting(t, a), fitting(t, b))));
 }
 
 /** Shares out a width: no one gets more than they need, and who needs more than an even share gets the same. */
@@ -410,38 +423,63 @@ function columns(view: View, screen: Screen): Picture {
   let used = found.filter(Boolean);
 
   const least = path ? view.least! : follow ? 270 : 220;
-  const gutter = vertical ? (path ? 84 : 104) : path ? 84 : 110;
+  const widest = follow ? 380 : 410;
+  const gutter = vertical ? (follow && !path ? 104 : 84) : path ? 84 : 110;
+  const named = !follow && !view.mixed;
   const fit = (used: number[][]) => {
-    const between = (used.length - 1) * gutter;
+    const gaps = used.length - 1;
     const longest = Math.max(...used.map((c) => c.length));
-    const options = [plain, SLIM].flatMap((high) =>
-      Array.from({ length: longest }, (_, i) => {
-        const row = high + (high === SLIM ? 8 : 22);
+    /** How wide the plates of each stage get when none is wider than `most`, and which part of the names is cut. */
+    const plates = (high: number, short: boolean, most: number) => {
+      const needs = used.map((column) =>
+        column.map((i) => {
+          const t = view.tiles[i];
+          const label = short ? briefOf(t) : t.label;
+          return high === SLIM ? fitting(t, label) : broken(t, label);
+        }),
+      );
+      const own = needs.map((list) => clamp(Math.max(...list), least, most));
+      const widths = vertical ? own.map(() => Math.max(...own)) : own;
+      const whole = needs.flatMap((list, c) => list.map((need) => Number(need <= widths[c])));
+      return { widths, short, whole: average(whole) };
+    };
+    const limits = path ? [least] : Array.from({ length: 8 }, (_, i) => least + ((widest - least) * i) / 7);
+    const options = [plain, SLIM].flatMap((high) => {
+      const row = high + (high === SLIM ? 8 : 22);
+      const wants = (named ? [false, true] : [false]).flatMap((short) =>
+        limits.map((most) => plates(high, short, most)),
+      );
+      return Array.from({ length: longest }, (_, i) => {
         // tall screens fold a stage into so many columns, wide ones into so many rows
         const shape = used.map(({ length: n }) => {
           const wide = vertical ? Math.min(n, i + 1) : Math.ceil(n / (i + 1));
           return { wide, high: Math.ceil(n / wide) };
         });
-        const wide = shape.map((s) => s.wide * (least + 14));
         const rows = shape.map((s) => s.high * row);
-        const width = vertical ? Math.max(...wide) : total(wide) + between;
-        const height = vertical ? total(rows) + between : Math.max(...rows);
-        return {
-          high,
-          row,
-          shape,
-          zoom: Math.min(CLOSEST, screen.width / width, screen.height / height),
-        };
-      }),
-    );
-    const largest = (list: typeof options) => list.reduce((a, b) => (b.zoom > a.zoom * 1.04 ? b : a));
-    const full = largest(options.filter((o) => o.high !== SLIM));
+        const height = vertical ? total(rows) + gaps * gutter : Math.max(...rows);
+        const ways = wants.map(({ widths, whole, short }) => {
+          const wide = shape.map((s, c) => s.wide * (widths[c] + 14));
+          // ribbons give way where names would get too small to read
+          const left = screen.width / (READABLE / NAME) - total(wide);
+          const gap = vertical || path ? gutter : clamp(left / (gaps || 1), 64, gutter);
+          const width = vertical ? Math.max(...wide) : total(wide) + gaps * gap;
+          const zoom = Math.min(CLOSEST, screen.width / width, screen.height / height);
+          // the map fits where names can still be read, then names are whole, and then they are large
+          const small = Math.min(1, (zoom * NAME) / READABLE) ** 8;
+          // in a single column links hide each other
+          const single = vertical && follow && !i && longest > 1 ? 0.6 : 1;
+          const worth = path ? zoom : zoom * small * single * whole ** 2 * (short ? 0.95 : 1);
+          return { high, row, shape, widths, gap, zoom, worth };
+        });
+        return ways.reduce((a, b) => (b.worth > a.worth ? b : a));
+      });
+    });
+    const best = (list: typeof options) => list.reduce((a, b) => (b.worth > a.worth * 1.04 ? b : a));
+    const full = best(options.filter((o) => o.high !== SLIM));
     // on a wide screen one column may run on past the edge, because it is read from one end to the other
-    const best =
-      full.zoom * NAME >= (!path ? READABLE + 1 : vertical ? READABLE : 0.7 * READABLE)
-        ? full
-        : largest(options.filter((o) => o.high === SLIM));
-    return { ...best, between };
+    return full.zoom * NAME >= (!path ? READABLE + 1 : vertical ? READABLE : 0.7 * READABLE)
+      ? full
+      : best(options.filter((o) => o.high === SLIM));
   };
   let best = fit(used);
   if (!follow && !view.sorted) {
@@ -453,7 +491,7 @@ function columns(view: View, screen: Screen): Picture {
   }
 
   // what is left of the screen goes into longer names first, and then into longer ribbons
-  const { row, high, shape, between } = best;
+  const { row, high, shape, gap } = best;
   if (!view.sorted) untangle(view, used);
   // each stage in lines across the way the data flows
   const lines = used.map((column, c) => {
@@ -467,12 +505,19 @@ function columns(view: View, screen: Screen): Picture {
   if (!view.sorted) untangle(view, lines.flat());
   const zoom = path ? Math.max(best.zoom, READABLE / NAME) : best.zoom;
   const [free, tall] = [screen.width / zoom, screen.height / zoom];
+  const across = (plates: number[]) => {
+    const wide = shape.map((s, c) => s.wide * (plates[c] + 14));
+    return vertical ? Math.max(...wide) : total(wide);
+  };
   const side = vertical ? Math.max(...shape.map((s) => s.wide)) : total(shape.map((s) => s.wide));
-  const plate = clamp((free - (vertical ? 0 : between)) / side - 14, least, follow ? 380 : 330);
-  const left = vertical ? tall - total(shape.map((s) => s.high * row)) : free - side * (plate + 14);
-  const space = clamp(left / Math.max(1, used.length - 1), gutter, vertical ? 190 : 330);
+  const extra = Math.max(0, free - (vertical ? 0 : (used.length - 1) * gap) - across(best.widths)) / side;
+  const plates = best.widths.map((width) => Math.max(width, Math.min(width + extra, follow ? 380 : 330)));
+  const left = vertical ? tall - total(shape.map((s) => s.high * row)) : free - across(plates);
+  const space = clamp(left / Math.max(1, used.length - 1), gap, vertical ? 190 : 330);
 
-  const sizes = shape.map((s) => (vertical ? s.high * row - (row - high) : s.wide * (plate + 14) - 14));
+  const sizes = shape.map((s, c) =>
+    vertical ? s.high * row - (row - high) : s.wide * (plates[c] + 14) - 14,
+  );
   const starts = tracks(sizes, space);
   const boxes: Box[] = [];
   lines.forEach((list, c) => {
@@ -481,12 +526,12 @@ function columns(view: View, screen: Screen): Picture {
       line.forEach((tile, k) => {
         const [col, at] = vertical ? [k, i] : [i, k];
         const [beside, below] = vertical ? [line.length, list.length] : [list.length, line.length];
-        const x = (col - (beside - 1) / 2) * (plate + 14);
+        const x = (col - (beside - 1) / 2) * (plates[c] + 14);
         const y = (at - (below - 1) / 2) * row;
         boxes[tile] = {
           x: vertical ? x : middle + x,
           y: vertical ? middle + y : y,
-          width: plate,
+          width: plates[c],
           height: high,
         };
       }),
@@ -510,7 +555,9 @@ function columns(view: View, screen: Screen): Picture {
           : { stage, x: starts[c] - 18, y: all.y - 20, width: sizes[c] + 36, height: all.height + 40 },
       );
   });
-  return { ...picture, regions };
+  const needs = high === SLIM ? fitting : broken;
+  const short = view.tiles.filter((t) => t.shared && needs(t, t.label) > boxes[t.index].width);
+  return { ...picture, regions, brief: new Set(short.map((t) => t.stage)) };
 }
 
 /**

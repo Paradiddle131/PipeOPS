@@ -398,10 +398,12 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const free = to - from - (t.more ? 0 : 29) - marks * 27 - (t.nth ? 12 * (t.nth.length - 1) : 0);
   /** The number that is followed, where there is only one line for it. */
   const amount = t.part && !full && free > 110 ? amountOf(t.part) : null;
-  const due =
-    amount?.text ??
-    (free > 160 && !t.more ? (t.say ?? (!mark && t.late?.expected ? hour(t.late.expected) : '')) : '');
-  const wide = due ? Math.max(48, pen.measureText(due).width) + 6 : 0;
+  const expected = !mark && t.late?.expected ? hour(t.late.expected) : '';
+  let due = amount?.text ?? (free > 160 && !t.more ? (t.say ?? expected) : '');
+  let wide = due ? Math.max(48, pen.measureText(due).width) + 6 : 0;
+  // the clock says that it is late, so the hour gives way to the name
+  const fits = (full ? wrap(pen, text, free - wide) : [cut(pen, text, free - wide)]).join('') === text;
+  if (due === expected && !fits) [due, wide] = ['', 0];
   const room = free - wide;
   // the lower edge says when it ran, so in a run the reason has one line for itself
   const waits = why?.waits && !mark ? pen.measureText(String(why.waits)).width + 33 : 0;

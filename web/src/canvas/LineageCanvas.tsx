@@ -164,6 +164,7 @@ export function LineageCanvas(props: Props) {
       const shut = (of?: Picture | null) => of?.layers?.filter((l) => l.shut).length;
       const at = view.tiles.findIndex((t) => t.stage === turned);
       if (at >= 0 && shut(picture) !== shut(drew)) painter.frame(view.tiles.keys(), inset, at);
+      else if (at >= 0 && picture.vertical) painter.settle(at, inset);
     }
   }, [picture, screen, painter]);
 

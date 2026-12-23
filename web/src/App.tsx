@@ -669,7 +669,7 @@ export function App() {
       return {
         top: (follow || column ? 100 : lanes ? 122 : 88) + row,
         right: 6,
-        bottom: covered || (above ? 92 + above : low),
+        bottom: covered || (above ? 92 + above : bottom),
         left: 6,
       };
     return {
