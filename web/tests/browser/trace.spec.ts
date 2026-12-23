@@ -68,7 +68,8 @@ test('from a table to its run, along time, and back to the same place on the map
   await page.getByRole('group', { name: 'Runs of this table' }).getByRole('button').last().click();
   await expect(page.getByRole('region', { name: 'Open run' })).toBeVisible();
   await settle(page);
-  expect(await look(page)).toMatchObject({ x: before.x, y: before.y, zoom: before.zoom, kind: 'lanes' });
+  // the map of a run has only what it worked on
+  expect(await look(page)).toMatchObject({ kind: 'tables', name: before.name });
 
   await page.getByRole('button', { name: 'Time', exact: true }).click();
   await expect.poll(async () => (await look(page)).kind).toBe('time');
@@ -79,6 +80,8 @@ test('from a table to its run, along time, and back to the same place on the map
   expect(bar.x).toBeLessThan(card.x);
 
   await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect.poll(async () => (await look(page)).kind).toBe('tables');
+  await page.getByRole('button', { name: 'Close this run' }).click();
   await settle(page);
   expect(await look(page)).toMatchObject({ x: before.x, y: before.y, zoom: before.zoom, name: before.name });
 });
@@ -332,7 +335,7 @@ test.describe('map and time together', () => {
 test('the strip of a run pulls up into its time, and all the way is time alone', async ({ page }) => {
   await openRun(page, 'made-up-130');
   await page.getByRole('button', { name: 'Map', exact: true }).click();
-  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+  await expect.poll(async () => (await look(page)).kind).toBe('tables');
   const divider = page.getByRole('separator', { name: 'Room for the map' });
   const pull = async (to: number) => {
     const { x, y, width, height } = (await divider.boundingBox())!;
@@ -348,7 +351,7 @@ test('the strip of a run pulls up into its time, and all the way is time alone',
   await expect.poll(count).toBe(1);
   await expect.poll(async () => (await look(page)).kind).toBe('time');
   await pull(790);
-  await expect.poll(async () => (await look(page)).kind).toBe('lanes');
+  await expect.poll(async () => (await look(page)).kind).toBe('tables');
   // the same with keys alone
   await divider.press('ArrowUp');
   await expect.poll(count).toBe(2);
