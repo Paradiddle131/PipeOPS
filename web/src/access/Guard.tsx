@@ -1,12 +1,23 @@
-import { Download, EyeOff, Glasses, Lock, LockOpen, UserRoundX, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Download,
+  EyeOff,
+  Glasses,
+  KeyRound,
+  Lock,
+  LockOpen,
+  UserRoundX,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import { useState, type ReactElement } from 'react';
 import { closedLine, labelOf, wordFor } from '../graph/filter.ts';
 import type { Tile } from '../graph/types.ts';
 import { ago } from '../panels/ago.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { plural } from '../panels/Tips.tsx';
 import { fewOf } from '../trace/words.ts';
-import type { Read } from './types.ts';
+import type { Access, May, Read } from './types.ts';
 
 const FEW = 5;
 
@@ -69,43 +80,154 @@ export function Guard({ tile, nameOf, onColumn }: GuardProps) {
   );
 }
 
-const initials = (who: string) => {
+export const initials = (who: string) => {
   const [name] = who.split('@');
   const words = name.split(/[._\s-]+/).filter(Boolean);
   return (words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2)).toUpperCase();
 };
 
-/** Who read a table lately, the last one first. A press shows everything that one read. */
-export function Readers({ reads, onReader }: { reads: Read[]; onReader: (who: string) => void }) {
-  const [all, setAll] = useState(false);
-  if (!reads.length) return null;
-  const shown = all || reads.length <= FEW + 1 ? reads : reads.slice(0, FEW);
+/** Who read a table lately, the last one first, and below them who may but never did. */
+export function Readers({ access, onReader }: { access: Access; onReader: (who: string) => void }) {
+  const { reads, may = [] } = access;
+  const others = may.filter((m) => !reads.some((r) => r.who === m.who));
   return (
-    <div className="readers" role="group" aria-label="Read by">
-      <Glasses size={18} />
-      {shown.map((r) => (
-        <Hint key={r.who} side="top" tip={<Reading {...r} />}>
-          <button className={r.personal ? 'personal' : ''} onClick={() => onReader(r.who)}>
-            <span className="unseen">{r.who} read it</span>
-            {r.refused && !r.columns.length ? (
-              <UserRoundX size={16} />
-            ) : (
-              <span aria-hidden="true">{initials(r.who)}</span>
-            )}
-            {(r.exported || r.copied_to) && <Download size={12} />}
-          </button>
-        </Hint>
-      ))}
-      {reads.length > shown.length && (
-        <button aria-label={`Show ${reads.length - shown.length} more`} onClick={() => setAll(true)}>
-          +{reads.length - shown.length}
+    <>
+      <Few
+        icon={Glasses}
+        name="Read by"
+        list={reads.map((r) => (
+          <Hint key={r.who} side="top" tip={<Reading {...r} press />}>
+            <button className={r.personal ? 'personal' : ''} onClick={() => onReader(r.who)}>
+              <span className="unseen">{r.who} read it</span>
+              {r.refused && !r.columns.length ? (
+                <UserRoundX size={16} />
+              ) : (
+                <span aria-hidden="true">{initials(r.who)}</span>
+              )}
+              {(r.exported || r.copied_to) && <Download size={12} />}
+            </button>
+          </Hint>
+        ))}
+      />
+      <Few
+        icon={KeyRound}
+        name="Others who may read it"
+        list={others.map((m) => (
+          <Hint
+            key={m.who}
+            side="top"
+            tells
+            tip={
+              <>
+                <b>{m.who}</b>
+                <MayLines may={m} since={access.since} />
+              </>
+            }
+          >
+            <span className="may" role="img" tabIndex={0} aria-label={`${m.who} may read it`}>
+              {m.group ? <Users size={16} /> : initials(m.who)}
+              {m.above && <LockOpen size={12} />}
+            </span>
+          </Hint>
+        ))}
+      />
+    </>
+  );
+}
+
+function Few({ icon: Icon, name, list }: { icon: LucideIcon; name: string; list: ReactElement[] }) {
+  const [all, setAll] = useState(false);
+  if (!list.length) return null;
+  const shown = all || list.length <= FEW + 1 ? list : list.slice(0, FEW);
+  return (
+    <div className="readers" role="group" aria-label={name}>
+      <Icon size={18} />
+      {shown}
+      {list.length > shown.length && (
+        <button aria-label={`Show ${list.length - shown.length} more`} onClick={() => setAll(true)}>
+          +{list.length - shown.length}
         </button>
       )}
     </div>
   );
 }
 
-function Reading({ who, columns, personal, days, last, through, copied_to, exported, refused }: Read) {
+/** What someone may read of a table, and why. */
+export function MayLines({ may, since }: { may: May; since?: string }) {
+  const by = may.by?.filter((role) => role !== 'everyone') ?? [];
+  return (
+    <>
+      <span>
+        {may.everything
+          ? 'May read every table'
+          : `May read ${may.columns ? fewOf(may.columns) : 'all of it'}`}
+        {by.length > 0 && `, through ${fewOf(by)}`}
+        {since && `. Did not since ${since.slice(0, 10)}`}
+      </span>
+      {may.by && by.length < may.by.length && <span>Open to everyone who can sign in</span>}
+      {may.unsure && <span>{fewOf(may.unsure)}: only with rights on its policy tag</span>}
+      {may.some_rows && <span>Some rows can be hidden from them</span>}
+      {may.above && (
+        <span className="state">
+          <LockOpen size={14} />
+          Its label is stricter than they are cleared for
+        </span>
+      )}
+    </>
+  );
+}
+
+/** The personal columns that a person read, table by table. */
+export function Saw({
+  did,
+  nameOf,
+  onStep,
+}: {
+  did: Read[];
+  nameOf: GuardProps['nameOf'];
+  onStep: (key: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const saw = did.filter((r) => r.personal);
+  if (!saw.length) return null;
+  const shown = all || saw.length <= FEW + 1 ? saw : saw.slice(0, FEW);
+  return (
+    <div className="saw-list" role="group" aria-label="Personal data they saw">
+      {shown.map((r) => (
+        <Hint key={r.table} side="left" tip={<Reading {...r} />}>
+          <button onClick={() => onStep(r.table)}>
+            <UserRound size={16} />
+            <span>
+              {fewOf(r.personal!)}
+              <small>
+                {nameOf(r.table)}, {ago(r.last, Date.now())}
+              </small>
+            </span>
+            {(r.exported || r.copied_to) && <Download size={16} aria-label="saved" />}
+          </button>
+        </Hint>
+      ))}
+      {saw.length > shown.length && (
+        <button className="further" onClick={() => setAll(true)}>
+          +{saw.length - shown.length} more
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Reading({
+  who,
+  columns,
+  personal,
+  days,
+  last,
+  through,
+  copied_to,
+  exported,
+  refused,
+  press,
+}: Read & { press?: boolean }) {
   const times = Object.values(days).reduce((a, b) => a + b, 0);
   return (
     <>
@@ -138,7 +260,7 @@ function Reading({ who, columns, personal, days, last, through, copied_to, expor
           Refused {plural(refused, 'time')}
         </span>
       )}
-      <small>Press for everything {who} read</small>
+      {press && <small>Press for everything {who} read</small>}
     </>
   );
 }

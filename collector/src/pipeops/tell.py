@@ -104,7 +104,7 @@ def built(graph: Graph, traces: list[dict[str, Any]]) -> dict[str, datetime]:
             times.append((table["node"], table["end"]))
     out: dict[str, datetime] = {}
     for at, filled in times:
-        if at in graph.nodes and graph.nodes[at]["status"] not in ("failed", "blocked"):
+        if at in graph.nodes and graph.nodes[at]["status"] not in ("failed", "blocked", "unknown"):
             out[at] = max(parse_time(filled), out.get(at, parse_time(filled)))
     return out
 
