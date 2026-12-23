@@ -19,6 +19,7 @@ from . import (
     deliveries,
     domains,
     github,
+    history,
     jobs,
     kubernetes,
     labels,
@@ -473,15 +474,19 @@ def _changes(
     if past is None or past.history is None or past.history[0] != moved:
         pipelines = {t["summary"]["name"] for t in runs_seen}
         reader = _reader(args, full, pipelines, Config.load(args.config))
-        history = (moved, reader.collect(), reader.codes_of)
+        links = history.links(args.repo, args.dbt / "manifest.json")
+        known = (moved, reader.collect(), reader.codes_of, links)
         if past:
-            past.history = history
+            past.history = known
     else:
-        history = past.history
-    found = [dict(change) for change in history[1]]
-    changes.first_runs(found, runs_seen, history[2])
+        known = past.history
+    found = [dict(change) for change in known[1]]
+    changes.first_runs(found, runs_seen, known[2])
     changes.arrived(found, args.dbt)
-    return found, history[2]
+    for node in full.nodes.values():
+        if url := known[3].get(node.get("dbt_id")):
+            node["sql"] = url
+    return found, known[2]
 
 
 def _reader(args: argparse.Namespace, graph: Graph, pipelines: set[str], config: Config) -> changes.Changes:

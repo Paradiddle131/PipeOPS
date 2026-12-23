@@ -25,6 +25,7 @@ STAYS = {
     "test_metadata", "column_name", "primary_key", "checksum", "type", "materialized", "access", "group",
     "sensitivity", "kind", "stage", "domain", "owner", "tags", "status", "timing",
 }  # fmt: skip
+ORDERS = "select 1 as order_id"
 QUOTES = 'column "zz_bonus" does not exist'
 
 
@@ -79,6 +80,8 @@ def _write(folder: Path, loud: bool) -> None:
         for item in [*items, *doc.get("results", [])]:
             if loud and isinstance(item, dict) and about_closed(item.get("unique_id", "")):
                 item |= louder(item)
+        if name == "manifest":
+            _more_tests(doc["nodes"], loud)
         text = json.dumps(doc)
         path.write_text(text.replace(" as margin ", " as zz_margin ") if loud else text)
 
@@ -131,6 +134,24 @@ def _write(folder: Path, loud: bool) -> None:
     _repository(folder, loud)
 
 
+def _more_tests(nodes: dict[str, Any], loud: bool) -> None:
+    """One that asks a secret table, and some that only say more about closed ones."""
+    shop = {at.rsplit(".")[-1]: at for at in nodes if at.startswith("model.")}
+    margin, orders, value = (shop[n] for n in ("daily_margin", "stg_orders", "customer_value"))
+    nodes[orders]["raw_code"] = ORDERS
+    said = "zz_vip" if loud else "vip"
+    for table, asks, column, about in (
+        (orders, margin, "order_id", {"name": "relationships", "kwargs": {"field": said}}),
+        (margin, margin, "margin_date", {"name": "accepted_values", "kwargs": {"values": [said]}}),
+        (value, value, "customer_id", {"name": "accepted_values", "kwargs": {"values": [said]}}),
+    ):
+        key = f"test.corner_shop.{about['name']}_{table.rsplit('.')[-1]}"
+        like = next(n for n in nodes.values() if n["resource_type"] == "test")
+        own = {"unique_id": key, "name": f"{about['name']}_{column}_daily_margin", "attached_node": table}
+        own |= {"column_name": column, "test_metadata": about, "depends_on": {"nodes": [asks, table]}}
+        nodes[key] = {**like, **own}
+
+
 def _workflows(folder: Path, loud: bool) -> None:
     """A step without a name is called after its command."""
     start, end = "2026-12-22T14:10:00Z", "2026-12-22T14:12:00Z"
@@ -169,9 +190,11 @@ def _repository(folder: Path, loud: bool) -> None:
         for command in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", message]):
             subprocess.run(["git", *who, *command], cwd=repo, env=env, check=True, capture_output=True)
 
-    models = {f"dbt/models/{n}.sql": f"select 1 as {n}" for n in ("stg_orders", *SECRET[:1], CONFIDENTIAL[1])}
+    models = {f"dbt/models/{n}.sql": f"select 1 as {n}" for n in (*SECRET[:1], CONFIDENTIAL[1])}
+    models["dbt/models/staging/stg_orders.sql"] = ORDERS
     repo.mkdir()
     commit("Start", {"dbt/dbt_project.yml": "name: corner_shop\n", "mail/margin.py": "a = 1\n", **models})
+    (repo / ".git" / "config").open("a").write('[remote "origin"]\nurl = https://github.com/shop/data\n')
     (folder / "github.json").write_text(json.dumps({"url": "https://git.example/shop", "pulls": []}))
     if not loud:
         return
@@ -194,6 +217,13 @@ def test_what_is_in_a_closed_table_changes_nothing_for_others(collect, audience)
         assert "zz_" not in loud[name], name
         assert not any(closed in loud[name] for closed in (*SECRET, "margin_mail", "ship_margin")), name
         assert calm[name] == loud[name], name
+
+
+def test_an_open_table_keeps_its_other_tests_and_its_sql(collect):
+    nodes = {n["name"]: n for n in json.loads(collect(True, "internal")["shop.json"])["nodes"]}
+    kinds = [t["is"] for c in nodes["stg_orders"]["columns"] for t in c.get("tests", [])]
+    assert sorted(kinds) == ["not_null", "not_null", "unique"]
+    assert nodes["stg_orders"]["sql"].startswith("https://github.com/shop/data/blob/")
 
 
 def test_the_test_above_would_notice(collect):

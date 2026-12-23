@@ -295,6 +295,7 @@
                   "type": "string"
                 },
                 "pii": {},
+                "tests": { "$ref": "#/$defs/tests" },
                 "formula": {
                   "type": "string",
                   "description": "How it is calculated. Missing for a copy"
@@ -310,6 +311,7 @@
               "additionalProperties": false
             }
           },
+          "tests": { "$ref": "#/$defs/tests" },
           "carries": {
             "type": "array",
             "description": "Its columns that show values of a table with a stricter label, the strictest first. Only for readers who may open that table",
@@ -369,6 +371,10 @@
           },
           "file": {
             "type": "string"
+          },
+          "sql": {
+            "type": "string",
+            "description": "Where GitHub shows its SQL as dbt last read it"
           },
           "dbt_id": {
             "type": "string"
@@ -505,6 +511,22 @@
       },
       "required": ["runs", "seconds"],
       "additionalProperties": false
+    },
+    "tests": {
+      "type": "array",
+      "description": "What dbt tests say is always so",
+      "items": {
+        "type": "object",
+        "properties": {
+          "is": {"type": "string", "description": "The kind of test, such as unique, or the name of one of a kind"},
+          "state": {"enum": ["pass", "warn", "fail"], "description": "How it went last. Missing when it never ran"},
+          "values": {"type": "array", "items": {"type": "string"}, "description": "The first that are accepted"},
+          "to": {"type": "string", "description": "The table that has every value of this column too"},
+          "columns": {"type": "array", "items": {"type": "string"}, "description": "What it is about, together"}
+        },
+        "required": ["is"],
+        "additionalProperties": false
+      }
     }
   },
   "required": [

@@ -314,3 +314,13 @@ def test_the_code_version_is_the_commit_that_says_the_same(tmp_path):
     assert (found["commit"], found["subject"], found["newer"]) == (commits[1], "Write select 2", 1)
     assert found["url"] == f"https://github.com/example/shop/blob/{commits[1]}/dbt/models/daily.sql"
     assert history.version(tmp_path, "models/daily.sql", "select 4") is None
+
+    said = {"daily": "select 3", "older": "select 2", "never": "select 4"}
+    model = {"resource_type": "model", "original_file_path": "models/daily.sql"}
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"nodes": {k: model | {"raw_code": v} for k, v in said.items()}}))
+    at = "https://github.com/example/shop/blob/{}/dbt/models/daily.sql"
+    assert history.links(tmp_path, manifest) == {
+        "daily": at.format(commits[2]),
+        "older": at.format(commits[1]),
+    }
