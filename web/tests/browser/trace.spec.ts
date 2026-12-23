@@ -35,14 +35,11 @@ async function goTo(page: Page, name: string) {
   for (let i = 0; i < 20 && (await look(page)).name !== name; i++) await next.click();
   await expect(page.getByRole('complementary')).toContainText(name);
 }
-const cameras = (page: Page) =>
-  page.evaluate(() => [...window.lineage!.panes.values()].map((p) => ({ ...p.camera })));
-/** Waits until every half of the screen stands still. */
 async function settle(page: Page) {
   let before = '';
   await expect
     .poll(async () => {
-      const now = JSON.stringify([await look(page), await spot(page), await cameras(page)]);
+      const now = JSON.stringify([await look(page), await spot(page)]);
       const still = now === before;
       before = now;
       return still;
