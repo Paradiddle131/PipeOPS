@@ -379,17 +379,19 @@ export function App() {
   const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
   const map = useMemo(() => (lost ? build!([lost]) : plain), [build, plain, lost]);
   useEffect(() => void (map && Object.assign(drawn, { of: looking, order: map.order })), [map]);
+  const line = useMemo(() => {
+    if (!along) return null;
+    const room = both
+      ? timeRoom(size, high * (1 - share), TOP.below, low)
+      : timeRoom(size, high, TOP.alone, low);
+    const began = trace!.causes.flatMap((c) => c.node ?? []);
+    const build = (pinned: string[]) => timeline(trace!, all!, room, cells, [...began, ...pinned]);
+    return { build, plain: build([]) };
+  }, [along, both, both && share, trace, all, size, low, cells]);
+  const folded = table && line?.plain.view.tiles.some((t) => t.more?.keys.includes(table)) ? table : null;
   const timed = useMemo(
-    () =>
-      along
-        ? timeline(
-            trace!,
-            all!,
-            both ? timeRoom(size, high * (1 - share), TOP.below, low) : timeRoom(size, high, TOP.alone, low),
-            cells,
-          )
-        : null,
-    [along, both, both && share, trace, all, size, low, cells],
+    () => (line && folded ? line.build([folded]) : (line?.plain ?? null)),
+    [line, folded],
   );
   const pinned = both && table && !timed!.view.byKey.has(table) ? table : null;
   const part = useMemo(() => {

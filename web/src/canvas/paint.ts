@@ -388,7 +388,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     free > 160 && !t.more ? (t.say ?? (!mark && t.late?.expected ? hour(t.late.expected) : '')) : '';
   const wide = due ? Math.max(48, pen.measureText(due).width) + 6 : 0;
   const room = free - wide;
-  const waits = why?.waits ? pen.measureText(String(why.waits)).width + 33 : 0;
+  // the lower edge says when it ran, so in a run the reason has one line for itself
+  const waits = why?.waits && !mark ? pen.measureText(String(why.waits)).width + 33 : 0;
   const lines =
     full && !t.part && !(why && height < FULL) ? wrap(pen, text, room, room - waits) : [cut(pen, text, room)];
   const top =
@@ -444,7 +445,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.textAlign = 'left';
     pen.font = `500 ${NAME}px ${look.FONT}`;
     const wide = width - 2 * inset;
-    const said = lines.length > 1 ? [cut(pen, why.text, wide)] : wrap(pen, why.text, wide, wide - waits);
+    const single = lines.length > 1 || !!mark;
+    const said = single ? [cut(pen, why.text, wide)] : wrap(pen, why.text, wide, wide - waits);
     said.forEach((line, i) => pen.fillText(line, inset - width / 2, top + 1.5 + (lines.length + i) * LINE));
   }
   if (facts) runsAndTests(pen, t, width / 2 - inset, height / 2 - 9, ink, failed);
