@@ -567,6 +567,7 @@ test.describe('on a phone, folding a layer', () => {
     test(`${stage} keeps the first layer and the domain in the middle in sight`, async ({ page }) => {
       await open(page, '#graph=pplk8s');
       const domain = page.locator('.lanes button', { hasText: 'Tlc' });
+      await page.getByRole('button', { name: new RegExp(`^${stage}`) }).tap();
       const before = (await domain.boundingBox())!.x;
       await page.getByRole('button', { name: `Fold ${stage} away` }).tap();
       await settle(page);
@@ -574,6 +575,23 @@ test.describe('on a phone, folding a layer', () => {
       await expect(page.locator('.stages > .stuck')).toHaveCount(0);
       expect(Math.abs((await domain.boundingBox())!.x - before)).toBeLessThan(2);
     });
+});
+
+test('without a pointer a layer offers to fold once its name is pressed', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 780 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await open(page, '#graph=pplk8s');
+  const fold = page.getByRole('button', { name: /^Fold / });
+  await expect(fold).toHaveCount(0);
+  await page.getByRole('button', { name: /^Bronze/ }).tap();
+  await expect(fold).toHaveCount(1);
+  await fold.tap();
+  await expect.poll(() => page.url()).toContain('fold=');
+  await context.close();
 });
 
 test('zooming out stops where the whole map is in sight', async ({ page }) => {

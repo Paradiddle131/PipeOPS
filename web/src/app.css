@@ -227,9 +227,13 @@ main,
 .stages > :is(:hover, :focus-within) .fold {
   opacity: 1;
 }
+/* without a pointer it comes once its layer is pressed, or six of them lie on the map */
 @media (hover: none) {
+  .stages > :not([data-near]) .fold {
+    display: none;
+  }
   .stages .fold {
-    opacity: 0.7;
+    opacity: 1;
   }
 }
 .edges .gone {
@@ -597,6 +601,10 @@ select.pill {
   max-width: 26px;
   border-radius: 3px;
   background: currentColor;
+}
+/* bars that all say it never ran need no height */
+.card .runs:not(:has(i:not(.skipped))) {
+  height: 24px;
 }
 .runs .failed {
   background: var(--failed);
@@ -1142,7 +1150,9 @@ select.pill {
   min-width: 0;
 }
 .dock select {
-  width: 100%;
+  /* as wide as what is chosen, not as the longest one */
+  field-sizing: content;
+  max-width: 100%;
   text-overflow: ellipsis;
 }
 .dock > button {
@@ -1215,6 +1225,9 @@ select.pill {
   }
   .steps {
     gap: 1px;
+  }
+  .steps small {
+    margin-left: 3px;
   }
   .steps button {
     width: 30px;
