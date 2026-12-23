@@ -18,3 +18,6 @@ If your pplk8s has no `net_sales_delivery` DAG, take the accountant and the file
 
 Real: the DAG runs, dbt results, tests, freshness, file events and load times.
 Not real: the companies behind the data. `stand_ins` and `stand_in` in `pipeops.yml` say so for each one.
+
+The canvas's example also has secret and confidential labels and a Power BI report. `made_up/add.py` makes them up, and they say so.
+`pplk8s-colleague` is the same platform collected with `--audience internal`.

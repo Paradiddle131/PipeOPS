@@ -1,0 +1,23 @@
+table Customers
+	column Customer
+		dataType: string
+		sourceColumn: name
+
+	column Country
+		dataType: string
+		sourceColumn: country
+
+	column Value
+		dataType: decimal
+		sourceColumn: lifetime_value_eur
+
+	measure 'Lifetime value' = SUM(Customers[Value])
+
+	partition Customers = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("warehouse", "warehouse"),
+				    Customers = Source{[Schema="gold",Item="customer_lifetime"]}[Data]
+				in
+				    Customers

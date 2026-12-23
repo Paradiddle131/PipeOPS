@@ -30,7 +30,10 @@ export function reasons(all: Tile[]): Map<Tile, NonNullable<Tile['why']>> {
     const own = new Set(tiles.map((t) => t.index));
     const first = tiles.find((t) => !t.in.some((i) => own.has(i))) ?? tiles[0];
     const at = tiles[0].status === 'failed' ? tiles[0] : first;
-    found.set(at, { text: brief(problem!.text, at.name), waits: tiles.length - 1 });
+    found.set(at, {
+      text: brief(problem!.text, at.name),
+      waits: tiles.filter((t) => t.status === 'blocked').length,
+    });
   }
   return found;
 }
