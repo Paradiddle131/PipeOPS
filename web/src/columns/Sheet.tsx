@@ -14,6 +14,7 @@ import { useState } from 'react';
 import type { Column, Promised, Tile } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
+import { Prose } from '../panels/Prose.tsx';
 import { Name, plural } from '../panels/Tips.tsx';
 import { UNWATCHED, Wrong } from '../panels/Wrong.tsx';
 import { fewOf } from '../trace/words.ts';
@@ -52,15 +53,27 @@ export function Sheet({ tile, open, onOpen, nameOf, onColumn }: Props) {
   const [all, setAll] = useState(false);
   const { description, columns = [], tests = [] } = tile.node!;
   if (!description && !columns.length) return null;
+  // a question mark in every row says less than none
+  const typed = columns.some((c) => c.type);
   const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
   return (
     <div className="sheet">
       <Hint
         side="left"
-        tip={open ? 'Fold it away' : description ? <span>{description}</span> : 'Show its columns'}
+        tip={
+          open ? (
+            'Fold it away'
+          ) : description ? (
+            <span>
+              <Prose text={description} />
+            </span>
+          ) : (
+            'Show its columns'
+          )
+        }
       >
         <button className="about" aria-expanded={open} onClick={() => onOpen(!open)}>
-          <span>{description ?? plural(columns.length, 'column')}</span>
+          <span>{description ? <Prose text={description} /> : plural(columns.length, 'column')}</span>
           <ChevronDown size={16} />
         </button>
       </Hint>
@@ -68,7 +81,7 @@ export function Sheet({ tile, open, onOpen, nameOf, onColumn }: Props) {
         <ul>
           {shown.map((c) => (
             <li key={c.name}>
-              <Row {...{ tile, nameOf, onColumn }} column={c} />
+              <Row {...{ tile, nameOf, onColumn, typed }} column={c} />
             </li>
           ))}
           {columns.length > shown.length && (
@@ -82,9 +95,11 @@ export function Sheet({ tile, open, onOpen, nameOf, onColumn }: Props) {
             <li className="whole">
               <Hint side="left" tells tip={<Promises {...{ tests, nameOf }} />}>
                 <button>
-                  <i>
-                    <ListChecks size={15} />
-                  </i>
+                  {typed && (
+                    <i>
+                      <ListChecks size={15} />
+                    </i>
+                  )}
                   <span>{plural(tests.length, 'test')} on the whole table</span>
                   <Broken tests={tests} />
                 </button>
@@ -100,9 +115,10 @@ export function Sheet({ tile, open, onOpen, nameOf, onColumn }: Props) {
 function Row({
   tile,
   column: c,
+  typed,
   nameOf,
   onColumn,
-}: Pick<Props, 'tile' | 'nameOf' | 'onColumn'> & { column: Column }) {
+}: Pick<Props, 'tile' | 'nameOf' | 'onColumn'> & { column: Column; typed: boolean }) {
   const Sort = sortOf(c.type);
   const tests = c.tests ?? [];
   const known = Object.keys(KINDS).filter((kind) => tests.some((t) => t.is === kind));
@@ -116,7 +132,11 @@ function Row({
         <>
           <b>{c.name}</b>
           <span>{c.type ?? 'Type not known'}</span>
-          {c.description && <span>{c.description}</span>}
+          {c.description && (
+            <span>
+              <Prose text={c.description} />
+            </span>
+          )}
           {c.formula && <code>{c.formula}</code>}
           {tests.length > 0 && <Promises {...{ tests, nameOf }} />}
           {c.unwatched && <span>{UNWATCHED}</span>}
@@ -125,7 +145,7 @@ function Row({
       }
     >
       <button onClick={() => onColumn?.(c.name)}>
-        <i>{typeof Sort === 'string' ? Sort : <Sort size={15} />}</i>
+        {typed && <i>{typeof Sort === 'string' ? Sort : <Sort size={15} />}</i>}
         <span>
           <Name>{c.name}</Name>
         </span>

@@ -182,7 +182,7 @@ export const lineOf = (run: Run, least?: number) =>
   );
 
 const TESTS = new Set(['test', 'unit_test']);
-const testsIn = (span: Span): Span[] =>
+export const testsIn = (span: Span): Span[] =>
   span.children.flatMap((c) => (TESTS.has(c.kind) && c.start !== undefined ? [c] : testsIn(c)));
 
 /** Room for what a run that is going will still do, so that its picture is not drawn anew every few seconds. */
@@ -237,13 +237,22 @@ export function timeline(
     const work = spans.filter((s) => !waits(s));
     // a task around a single step is one bar, and shows how little of its time that step took
     const alone = work.length === 1 && work[0] !== top && !tests.length ? work[0] : undefined;
-    const framed = (spans[0] !== top || (top.start !== undefined && !!tablesOf(top))) && !alone;
+    // so is one that only tests, unless there is something to see in it
+    const calm = tests.length > 0 && [top, ...tests].every((s) => s.status !== 'failed');
+    const quiet = work.length === 1 && calm && !work[0].writes.length ? top : undefined;
+    const single = alone ?? quiet;
+    const framed = (spans[0] !== top || (top.start !== undefined && !!tablesOf(top))) && !single;
     if (framed || !blocks.length || blocks[blocks.length - 1].span)
       blocks.push({ span: framed ? top : undefined, items: [], held: [], tests: [] });
     const block = blocks[blocks.length - 1];
-    for (const span of alone ? [alone] : spans) {
+    for (const span of single ? [single] : spans) {
       if (framed && waits(span) && long(span) < long(top) * BRIEF) continue;
       const items = (tablesOf(span) ?? [undefined]).map((n) => toItem(span, alone && top, n));
+      if (quiet)
+        items[0].idle = [
+          [top.start!, Math.min(...tests.map((t) => t.start!))],
+          [Math.max(...tests.map((t) => t.end ?? t.start!)), top.end!],
+        ];
       if (span.start !== undefined) block.items.push(...items);
       // one that an earlier try did not get to shows by how the last try went
       else block.held.push(...items.filter((i) => !later(i)));
