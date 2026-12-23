@@ -8,9 +8,10 @@ import urllib.error
 from datetime import timedelta
 
 import pytest
-from conftest import EXAMPLE, NOW
+from conftest import EXAMPLE, NOW, make_graph
 
-from pipeops import airflow, cli, dbt, files, kubernetes, live, openlineage, otel, reads
+from pipeops import airflow, cli, dbt, files, kubernetes, live, openlineage, otel, reads, status
+from pipeops.config import Config
 from pipeops.graph import ConfigError
 
 RESULTS = json.loads((EXAMPLE / "dbt/run_results.json").read_text())
@@ -203,3 +204,41 @@ def test_a_run_deleted_while_it_ran_is_gone(monkeypatch):
     asked.clear()
     airflow.fetch(airflow.Api("http://x"), "2026-12-01", ahead)
     assert asked[0] == "2026-12-01"
+
+
+def test_a_failed_run_that_someone_deletes_is_not_failed_for_ever(monkeypatch, tmp_path):
+    """Airflow's own clean-up leaves the last run of a pipeline, unless it was started by hand."""
+    gone, notes = set(), []
+
+    def get(api, path, **query):
+        if path.rpartition("/")[2] in gone:
+            raise urllib.error.HTTPError(path, 404, "gone", None, None)
+        empty = {k: [] for k in ("dag_runs", "task_instances", "dags", "assets", "event_logs")}
+        return empty | ({"event_logs": notes} if path == "eventLogs" and not query["offset"] else {})
+
+    monkeypatch.setattr(airflow.Api, "get", get)
+    monkeypatch.setattr(airflow.Api, "now", lambda api: NOW + timedelta(minutes=1))
+
+    def look(kind):
+        """The state of its runs and of what the last one delivers."""
+        about = {"dag_id": "sales", "run_type": kind, "state": "failed"}
+        runs = [
+            about | {"dag_run_id": f"r{n}", "start_date": f"2026-12-22T0{n}:00:00Z",
+                     "end_date": f"2026-12-22T0{n}:30:00Z"}
+            for n in (1, 2)
+        ]  # fmt: skip
+        task = runs[1] | {"task_id": "load", "map_index": -1, "try_number": 1, "delivered": "s3://b/f"}
+        known = {"asked_at": NOW.isoformat(), "dag_runs": runs, "task_instances": [task], "tasks": {}}
+        saved = tmp_path / "airflow.json"
+        saved.write_text(json.dumps(airflow.fetch(airflow.Api("http://x"), "2026-12-01", known)))
+        jobs = airflow.collect([saved])
+        graph = make_graph({"s3://b/f": {"stage": "output"}}, [])
+        status.apply(graph, jobs, Config(), NOW)
+        return [j.state for j in jobs if j.name == "sales"], graph.nodes["s3://b/f"]["status"]
+
+    assert look("scheduled") == (["FAIL", "FAIL"], "failed")
+    gone.add("r2")
+    assert look("scheduled") == (["FAIL", "UNKNOWN"], "unknown")
+    assert look("manual") == (["FAIL", "FAIL"], "failed")
+    notes.append({"event": "delete_dag_run", "dag_id": "sales", "run_id": "r2", "when": NOW.isoformat()})
+    assert look("manual") == (["FAIL", "UNKNOWN"], "unknown")
