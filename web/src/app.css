@@ -2523,14 +2523,6 @@ button.reason:hover span {
   font-size: 15px;
   white-space: nowrap;
 }
-.pages svg {
-  width: 17px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 .pages [aria-current] {
   color: var(--ink);
   font-weight: 600;
