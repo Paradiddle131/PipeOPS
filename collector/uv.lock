@@ -1068,6 +1068,7 @@ readers = [
 dev = [
     { name = "duckdb" },
     { name = "google-cloud-bigquery" },
+    { name = "psycopg", extra = ["binary"] },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "pytest" },
     { name = "ruff" },
@@ -1090,6 +1091,7 @@ provides-extras = ["postgres", "bigquery", "pbix", "readers"]
 dev = [
     { name = "duckdb", specifier = ">=1.2" },
     { name = "google-cloud-bigquery", specifier = ">=3.30" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.6" },

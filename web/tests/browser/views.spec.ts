@@ -100,6 +100,44 @@ test('a card says who read a table, and a press shows everything they read', asy
   await expect(page.locator('.views')).toContainText('which not everyone may know');
 });
 
+test('one place says who saw personal data, and who else may', async ({ page }) => {
+  await reload(page, '#graph=made-up-130&only=known:personal+data');
+  const panel = page.getByRole('complementary', { name: 'Who reads it' });
+  await expect(panel).toContainText(/\d+ saw it, \d+ more may/);
+  const table = page.getByRole('row').nth(1);
+  const name = await table.getByRole('rowheader').innerText();
+  await expect(table.getByRole('img', { name: /may, but never did$/ }).first()).toBeVisible();
+  await table
+    .getByRole('img', { name: / saw it/ })
+    .first()
+    .hover();
+  await expect(page.locator('.tip')).toContainText('Personal:');
+  await table.getByRole('rowheader').getByRole('button').click();
+  await expect(page.locator('.card h2')).toContainText(name.trim());
+  await expect(page.locator('.readers .may').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await panel.getByRole('columnheader').nth(0).getByRole('button').click();
+  await expect(page.getByRole('button', { name: /^Only .*@shop.example$/ })).toBeVisible();
+});
+
+test('tables that are open to more than their label say to whom', async ({ page }) => {
+  await reload(page, '#graph=made-up-130&only=known:open+to+more+than+its+label');
+  await expect(page.getByRole('complementary', { name: 'Who reads it' })).toContainText('ivo.berg');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.crowd')).toBeHidden();
+  expect(page.url()).not.toContain('known');
+});
+
+test('without the rights, who may read is not known', async ({ page }) => {
+  await page.route('**/access.json', async (r) => {
+    const { rights: _, ...access } = await (await r.fetch()).json();
+    await r.fulfill({ json: access });
+  });
+  await reload(page, '#graph=made-up-130&only=known:personal+data');
+  await expect(page.locator('.card')).toContainText('not known who may');
+  await expect(page.locator('.did.may')).toHaveCount(1); // Only the one that explains it.
+});
+
 test('the tables nobody uses say what they cost', async ({ page }) => {
   await reload(page, '#graph=made-up-130&only=known:nobody+uses+it');
   await expect(page.locator('.rules')).toContainText(/\d (s|min)/);

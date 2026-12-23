@@ -21,7 +21,7 @@ function code(text: string): string {
 export const isSecret = (t: Tile) => !!t.node && labelOf(t) === 'secret';
 
 /** A table, or `table|column`, or a run of `of:table@run`, or what to run again for `rows:table`. */
-const PLACES = ['table', 'follow', 'column', 'run', 'again'] as const;
+const PLACES = ['table', 'follow', 'to', 'column', 'run', 'again'] as const;
 const split = (text: string) => /^(of:|rows:)?([^|]*?)(@[^@|]*)?(?:\|(.*))?$/s.exec(text)?.slice(1) ?? [];
 
 export interface Veil {
@@ -60,7 +60,7 @@ export function veil(all: View): Veil {
 
 /** Points at something that is not on this map. Why not, and what it is called, is not for this map to say. */
 export function isLost(place: Place, all: View): boolean {
-  return [place.table, place.follow, place.column].some((text) => {
+  return [place.table, place.follow, place.to, place.column].some((text) => {
     if (!text || /^(more\||step#)/.test(text)) return false;
     return !all.byKey.has(split(text)[1] ?? '');
   });

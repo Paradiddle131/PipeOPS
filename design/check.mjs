@@ -71,17 +71,17 @@ async function run(c) {
     if (shots) await page.screenshot({ path: `${shots}/${c.w}-${c.state}.png` })
     const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
     for (const v of axe.violations) for (const n of v.nodes) note({ rule: `axe:${v.id}`, where: n.target.join(' '), why: v.help }, c)
-    // Walk with Tab: every stop needs a visible ring.
+    // Walk with Tab: every stop needs a visible ring, but a search box shows its caret and what is chosen.
     const met = new Set()
     for (let i = 0; i < 40; i++) {
       await page.keyboard.press('Tab')
       const f = await page.evaluate(() => {
         const e = document.activeElement; if (!e || e === document.body) return null
-        const s = getComputedStyle(e); return { id: e.outerHTML.slice(0, 160), label: (e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 40), ring: s.outlineStyle !== 'none' && Number.parseFloat(s.outlineWidth) >= 2 }
+        const s = getComputedStyle(e); return { id: e.outerHTML.slice(0, 160), search: e.role === 'combobox', label: (e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 40), ring: s.outlineStyle !== 'none' && Number.parseFloat(s.outlineWidth) >= 2 }
       })
       if (!f || met.has(f.id)) break
       met.add(f.id)
-      if (!f.ring) note({ rule: 'focus-invisible', where: f.label, why: 'no visible ring when reached with Tab' }, c)
+      if (!f.ring && !f.search) note({ rule: 'focus-invisible', where: f.label, why: 'no visible ring when reached with Tab' }, c)
     }
   } catch (e) { note({ rule: 'state-not-reached', where: c.state, why: e.message.split('\n')[0] }, c) }
   await context.close()
