@@ -43,6 +43,7 @@ from .audience import above_clearance, changes_for_audience, closed, for_audienc
 from .config import Config
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
 from .merge import merge
+from .origins import quoted
 from .output import (
     document,
     dump,
@@ -169,6 +170,16 @@ def main(argv: list[str] | None = None) -> int:
     save.add_argument("url", help="signs in with AIRFLOW_TOKEN, or AIRFLOW_USERNAME and AIRFLOW_PASSWORD")
     save.add_argument("--days", type=int, default=7)
     save.add_argument("--out", type=Path, default=Path("airflow.json"))
+    asked = commands.add_parser(
+        "bigquery",
+        help="save who asked what of BigQuery, for collect --queries. "
+        "Previews and direct reads are no queries, so they are missing",
+    )
+    asked.add_argument("project", help="signs in as `gcloud auth application-default login` did")
+    asked.add_argument("--region", required=True, help="where its datasets are, such as eu or europe-west4")
+    asked.add_argument("--days", type=int, default=30, help="at most 180 (default: 30)")
+    asked.add_argument("--gib", type=float, default=1, help="the most it may bill (default: 1)")
+    asked.add_argument("--out", type=Path, default=Path("queries.json"), help="holds what people looked for")
     _add_log(commands.add_parser("log", help="show what was given to whom, and whether the record is whole"))
     pulls = commands.add_parser("github", help="save pull requests and their checks, for collect --github")
     pulls.add_argument("repository", help="owner/name. Reads GITHUB_TOKEN, needed when it is private")
@@ -194,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
             "value": _value,
             "log": _log,
             "github": _github,
+            "bigquery": _bigquery,
             "versions": _versions,
         }
         if "dbt" in args:
@@ -243,7 +255,8 @@ def _add_readers(parser: argparse.ArgumentParser) -> None:
         type=Path,
         nargs="*",
         default=[],
-        help="queries people ran: Postgres jsonlog, with log_duration for what they took, or BigQuery JOBS",
+        help="queries people ran: Postgres jsonlog, with log_duration for what they took, "
+        "or the file `pipeops bigquery` saved",
     )
     parser.add_argument(
         "--files",
@@ -393,6 +406,15 @@ def _github(args: argparse.Namespace) -> int:
     saved = github.fetch(args.repository, args.most)
     args.out.write_text(json.dumps(saved))
     print(f"{args.out}: {len(saved['pulls'])} pull requests")
+    return 0
+
+
+def _bigquery(args: argparse.Namespace) -> int:
+    project, region = (quoted(name, "bigquery") for name in (args.project, f"region-{args.region}"))
+    with warehouse.connect(f"bigquery://{args.project}?gib={args.gib}", 10 * warehouse.SECONDS) as ask:
+        saved = ask(reads.JOBS.format(project=project, region=region, days=args.days))
+    args.out.write_text("".join(f"{line}\n" for (line,) in saved))
+    print(f"{args.out}: {len(saved)} queries")
     return 0
 
 

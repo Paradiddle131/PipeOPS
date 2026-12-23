@@ -174,6 +174,8 @@ test('a table someone looks at comes out of a fold', () => {
   const after = timeline(run, all, SCREENS.desktop, NONE, [hidden]).view;
   expect(after.tiles[after.byKey.get(hidden)!].key).toBe(hidden);
   expect(after.tiles).toHaveLength(before.tiles.length);
+  const crowd = before.tiles.find((t) => t.more?.keys.includes(hidden))!.more!.keys.slice(1);
+  expect(timeline(run, all, SCREENS.desktop, NONE, [...crowd, hidden]).view.byKey.has(hidden)).toBe(true);
 });
 
 test('a table that never started stands below the bars, and what failed leads to it', () => {
