@@ -377,15 +377,16 @@ export function App() {
     };
     return [most(() => true), most((group) => group.some((t) => t.why))];
   }, [lanes]);
-  const slots =
+  const fitting =
     follow ||
     column ||
     ((hiding.length || plan || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
       : slotsFor(largest, mapRoom(size), telling);
-  /** What someone looks at keeps its order when there is news, and gets a new one when they look at something else. */
-  const looking = `${scope}|${sort}|${states}`;
-  const drawn = useRef<{ of: string; order: View['order'] }>({ of: '', order: undefined }).current;
+  /** What someone looks at stays as it is when there is news: its order, and how much of it is folded away. */
+  const looking = `${scope}|${sort}|${states}|${size.width}x${size.height}`;
+  const drawn = useRef({ of: '', order: undefined as View['order'], slots: 0 }).current;
+  const slots = live && drawn.of === looking ? drawn.slots : fitting;
   const build = useMemo(() => {
     if (!all) return null;
     const kept = live && drawn.of === looking ? drawn.order : undefined;
@@ -402,7 +403,7 @@ export function App() {
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
   const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
   const map = useMemo(() => (lost ? build!([lost]) : plain), [build, plain, lost]);
-  useEffect(() => void (map && Object.assign(drawn, { of: looking, order: map.order })), [map]);
+  useEffect(() => void (map && Object.assign(drawn, { of: looking, order: map.order, slots })), [map]);
   const line = useMemo(() => {
     if (!along) return null;
     const room = both
