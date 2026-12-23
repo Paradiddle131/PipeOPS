@@ -10,8 +10,8 @@ export const findPlan = (plans: Plan[], id: string | null) =>
   plans.find((p) => p.for.some((what) => id && planId({ ...p, for: [what] }) === id));
 
 /** What would put this table right. What is wrong with it now comes before the days it lacks, then its rows. */
-export const planFor = (plans: Plan[], { key, problem, gap, touched = [] }: Tile) =>
-  plans.find((p) => problem && p.for.some((what) => what.problem === problem.id)) ??
+export const planFor = (plans: Plan[], { key, problem, gap, touched = [] }: Tile, id = problem?.id) =>
+  plans.find((p) => id && p.for.some((what) => what.problem === id)) ??
   plans.find((p) => gap && p.for.some((what) => what.gap === gap.pipeline)) ??
   plans.find((p) =>
     p.for.some(({ rows }) => rows && [key, ...touched.map((t) => t.from.key)].includes(rows)),

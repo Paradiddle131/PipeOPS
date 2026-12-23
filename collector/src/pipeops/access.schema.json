@@ -128,6 +128,13 @@
             },
             "description": "Those whose values came out. Empty when rows were only counted"
           },
+          "used": {
+            "type": "object",
+            "additionalProperties": {
+              "enum": ["aggregation", "conditional", "window", "filter", "join", "group_by", "sort"]
+            },
+            "description": "Others that a query needs: added up, counted, or to choose and order rows"
+          },
           "personal": {
             "type": "array",
             "items": {

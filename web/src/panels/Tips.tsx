@@ -11,6 +11,7 @@ import {
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { doing, short as called } from '../changes/words.ts';
+import type { Takes } from '../columns/types.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import {
   amount,
@@ -103,6 +104,13 @@ export function brokenTests({ node, tests, failedTests }: Tile): string | undefi
   return `${failedTests} of ${plural(tests, 'test')}`;
 }
 
+const takesIt = ({ names, unsure }: Takes) =>
+  unsure
+    ? 'May use this column. Nobody could tell which ones it reads'
+    : names.length
+      ? `Uses this column as ${fewOf(names)}`
+      : 'Uses this column to choose rows';
+
 /** Where the map stops at this table. */
 function unknownEnds({ node, fed }: Tile): string[] {
   const said = [
@@ -140,6 +148,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
   ].filter(Boolean);
   return (
     <>
+      {tile.takes && <span>{takesIt(tile.takes)}</span>}
       {tile.turned && <Turned tile={tile} />}
       <State status={status} icon={wrong?.Icon}>
         {wrong?.text ?? STATUS_LABEL[status]}
