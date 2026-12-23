@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { columnPath, keyOf, valuePath } from '../../src/columns/path.ts';
 import type { Against, Cell, ColumnsFile, ValueFile } from '../../src/columns/types.ts';
 import { isNumber } from '../../src/columns/useNumbers.ts';
-import { amountOf, doubt, lengthsOf, neat, nothingLost, partings } from '../../src/columns/words.ts';
+import { amountOf, doubt, lengthsOf, neat, nothingLost, partings, takenAs } from '../../src/columns/words.ts';
 import type { View } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
 
@@ -46,9 +46,10 @@ test('a column goes from the system it came from to what is delivered', () => {
   expect(hops(view)).toEqual([
     'orders|amount > sales|total',
     'raw|price > orders|amount',
-    'sales|total > board',
     'till > raw|price',
   ]);
+  // nothing says which columns the dashboard reads
+  expect(hops(view, true)).toContain('sales|total > board');
   const how = (key: string) => view.tiles[view.byKey.get(key)!].part!.how;
   expect(['sales|total', 'orders|amount', 'raw|price'].map(how)).toEqual([
     'aggregation',
@@ -74,6 +75,41 @@ test('from its start a column shows all that is made of it, and what nobody coul
   expect(view.tiles[view.byKey.get('old|?')!].status).toBe('unknown');
 });
 
+type Uses = ColumnsFile['tables'][string];
+test('only those who use a column are named, and who may use it apart from them', () => {
+  const nodes = ['raw', 'orders', 'top', 'closed'].map((id) => ({ id, stage: 'mart' as const }));
+  const ends = ['board', 'ann', 'agent', 'late', 'file', 'agency'].map((id) => ({
+    id,
+    stage: 'output' as const,
+  }));
+  const all = graph(
+    [...nodes, ...ends],
+    [
+      ...['orders>top', 'orders>closed', 'closed>late', 'file>agency'],
+      ...['board', 'ann', 'agent', 'file'].map((end) => `orders>${end}`),
+    ],
+  );
+  const from = (...columns: string[]): Uses => ({
+    from: Object.fromEntries(columns.map((c) => [c, [['orders', c, 'transformation']]])),
+  });
+  const tables: ColumnsFile['tables'] = {
+    top: from('amount'),
+    board: { ...from('amount', 'day'), unsure: [['orders', 'state']] },
+    ann: { from: { '*': [['orders', 'state', 'filter']], note: [['orders', 'note', 'identity']] } },
+    file: from('amount', 'note'),
+  };
+  const named = (column: string) => {
+    const view = columnPath(all, { tables }, `orders|${column}`, room(10));
+    const takes = view.tiles.filter((t) => t.takes).map((t) => [t.key, takenAs(t.takes!)]);
+    return Object.fromEntries(takes);
+  };
+  const unknown = { agent: 'not known', late: 'not known' };
+  expect(named('amount')).toEqual({ board: 'amount', file: 'amount', agency: 'not known', ...unknown });
+  expect(named('note')).toEqual({ ann: 'note', file: 'note', agency: 'not known', ...unknown });
+  expect(named('state')).toEqual({ ann: 'to choose rows', board: 'not known', ...unknown });
+  expect(named('day')).toEqual({ board: 'day', ...unknown });
+});
+
 const real = <T>(path: string): T =>
   JSON.parse(readFileSync(new URL(`../../public/graphs/pplk8s/${path}`, import.meta.url), 'utf8'));
 
@@ -94,7 +130,7 @@ test('rows that came too late for a number carry nothing into it', () => {
   const asked = values.find((v) => v.value === '10599.03')!;
   const number = real<ValueFile>(`values/${asked.id}.json`);
   const look = () => {
-    const view = valuePath(all, number, room(10));
+    const view = valuePath(all, number, null, room(10));
     const late = view.tiles.filter((t) => t.part?.late).map((t) => t.part!.table);
     const shares = view.links.map((l) => [view.tiles[l.from].part?.table, l.share] as const);
     return { late, shares: new Map(shares), view };
@@ -187,7 +223,7 @@ test('next to another day the way says where the two part, and leaves out what h
 });
 
 test('a column that only the other day came through is on the way too', () => {
-  const view = valuePath(shop, number, room(10));
+  const view = valuePath(shop, number, null, room(10));
   expect(hops(view)).toContain('old|extra > sales|total');
   const beside = (key: string) => view.tiles[view.byKey.get(key)!].part!.beside!;
   expect(lengthsOf('total', beside('sales|total'))!.map((b) => b.text)).toEqual(['30.0', '60.5']);

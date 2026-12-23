@@ -1,7 +1,7 @@
 import { connect } from '../graph/load.ts';
 import { STAGES, type Link, type Tile, type View } from '../graph/types.ts';
 import { fold, ranks, type Room } from '../graph/views.ts';
-import type { Against, Beside, Cell, ColumnsFile, How, Part, ValueFile } from './types.ts';
+import type { Against, Beside, Cell, ColumnsFile, How, Part, Takes, ValueFile } from './types.ts';
 import { rowOf } from './words.ts';
 
 /** These take the value along. The others only decide which rows count. */
@@ -23,31 +23,70 @@ interface Hop {
   share?: number;
 }
 
-const read = new WeakMap<ColumnsFile, { before: Map<string, Hop[]>; after: Map<string, Hop[]> }>();
+interface Hops {
+  before: Map<string, Hop[]>;
+  after: Map<string, Hop[]>;
+  /** The tables of which it is known what a table uses. */
+  known: Map<string, Set<string>>;
+}
+const read = new WeakMap<ColumnsFile, Hops>();
 /** Every hop between two columns, by where it ends and by where it starts. */
 function hops(file: ColumnsFile) {
-  const known = read.get(file);
-  if (known) return known;
+  const done = read.get(file);
+  if (done) return done;
+  const known = new Map<string, Set<string>>();
   const [before, after] = [new Map<string, Hop[]>(), new Map<string, Hop[]>()];
   const add = (map: Map<string, Hop[]>, key: string, hop: Hop) =>
     map.has(key) ? map.get(key)!.push(hop) : map.set(key, [hop]);
   for (const [table, { from = {} }] of Object.entries(file.tables))
     for (const [column, origins] of Object.entries(from))
       for (const [t, c, how] of origins) {
+        known.set(table, (known.get(table) ?? new Set()).add(t));
         if (c === '*' && column === '*') continue; // The lines between the tables say this already.
         const steers = column === '*' || !CARRIES.has(how);
         const hop: Hop = { from: keyOf(t, c), to: keyOf(table, column), how, steers };
         add(before, hop.to, hop);
         add(after, hop.from, hop);
       }
-  const both = { before, after };
-  read.set(file, both);
-  return both;
+  const all = { before, after, known };
+  read.set(file, all);
+  return all;
+}
+
+/** Whether a table that reads this one may use the column, for all that is known. */
+function maybe(file: ColumnsFile | null, table: string, column: string, reader: Tile) {
+  if (!file) return true;
+  const { from, unsure = [] } = file.tables[reader.key] ?? {};
+  if (unsure.some(([t, c]) => t === table && (c === column || c === '*'))) return true;
+  // the SQL of a table names all it reads, and a dashboard may show a part that nobody tells about
+  return reader.stage === 'output' ? !hops(file).known.get(reader.key)?.has(table) : !from;
+}
+
+/** Those who use a column in the end, by their key, and the lines to them. */
+class Readers {
+  readonly found = new Map<string, Takes>();
+  readonly lines: Hop[] = [];
+  add(from: string, to: string, name?: string) {
+    const known = this.found.get(to);
+    if (!known || known.unsure) this.found.set(to, { names: [] });
+    const { names } = this.found.get(to)!;
+    if (name && name !== '*' && !names.includes(name)) names.push(name);
+    if (!this.lines.some((l) => l.from === from && l.to === to))
+      this.lines.push({ from, to, how: null, steers: false });
+  }
+  /** Says nothing new of someone who is known to use it. */
+  addUnsure(from: string, to: string) {
+    if (!this.found.has(to)) this.found.set(to, { names: [], unsure: true });
+    if (this.found.get(to)!.unsure) this.lines.push({ from, to, how: null, steers: true });
+  }
 }
 
 /** What one column is made of, from the systems it came from, and everything that is made of it. */
 export function columnPath(all: View, file: ColumnsFile, key: string, room: Room): View {
   const { before, after } = hops(file);
+  const tableOf = (id: string) => all.tiles[all.byKey.get(id)!] as Tile | undefined;
+  const [asked] = partOf(key);
+  const isReader = (table: string) => table !== asked && tableOf(table)?.stage === 'output';
   const found = new Map<string, Hop>();
   const parts = new Map<string, Part>();
   const add = (key: string, how: How | null, steers: boolean) => {
@@ -66,7 +105,8 @@ export function columnPath(all: View, file: ColumnsFile, key: string, room: Room
       }
     return seen;
   };
-  const [made, used] = [follow(key, 'from'), follow(key, 'to')];
+  const made = follow(key, 'from');
+  const used = new Set([...follow(key, 'to')].filter((k) => !isReader(partOf(k)[0])));
   for (const k of [...made, ...used]) {
     const origins = (before.get(k) ?? []).filter((h) => !h.steers);
     const how = origins.map((h) => h.how!).sort((a, b) => STRONGEST.indexOf(a) - STRONGEST.indexOf(b))[0];
@@ -87,37 +127,56 @@ export function columnPath(all: View, file: ColumnsFile, key: string, room: Room
   }
   for (const k of used)
     for (const hop of after.get(k) ?? [])
-      if (hop.steers) {
+      if (hop.steers && !isReader(partOf(hop.to)[0])) {
         // when the table is on the way already, the line goes there
         const [table] = partOf(hop.to);
         const there = [...used].find((u) => partOf(u)[0] === table);
         if (!there) add(hop.to, hop.how, true);
         steer(hop, k, there ?? hop.to);
       }
-  // a table whose columns nobody could read may use it too
-  for (const k of used) {
-    const [table] = partOf(k);
-    for (const i of all.tiles[all.byKey.get(table)!]?.out ?? []) {
-      const next = all.tiles[i];
-      if (next.stage === 'output' || !next.node!.columns_unknown) continue;
-      const to = keyOf(next.key, '?');
-      parts.set(to, { table: next.key, column: '?', how: null, steers: false, unknown: true });
-      found.set(`${k}>${to}`, { from: k, to, how: null, steers: true });
+  const readers = new Readers();
+  for (const k of used)
+    for (const hop of after.get(k) ?? []) {
+      const [table, name] = partOf(hop.to);
+      if (isReader(table)) readers.add(k, table, name);
     }
+  // where nobody could read the columns, they may use it too, and so may all that is made of them
+  const has = new Set([...parts.values()].map((p) => p.table));
+  const perhaps = new Map<string, Tile>();
+  const look = (from: string, at: Tile | undefined, can: (next: Tile) => boolean) => {
+    for (const next of (at?.out ?? []).map((i) => all.tiles[i])) {
+      if (!can(next)) continue;
+      if (next.stage === 'output') {
+        readers.addUnsure(from, next.key);
+        continue;
+      }
+      if (has.has(next.key)) continue;
+      const to = keyOf(next.key, '?');
+      perhaps.set(to, next);
+      parts.set(to, { table: next.key, column: '?', how: null, steers: false, unknown: true });
+      found.set(`${from}>${to}`, { from, to, how: null, steers: true });
+    }
+  };
+  for (const k of used) {
+    const [table, column] = partOf(k);
+    look(k, tableOf(table), (next) => maybe(file, table, column, next));
   }
-  return toView(
-    all,
-    [...parts].map(([k, part]) => [k, part]),
-    [...found.values()],
-    key,
-    room,
-  );
+  for (const [k, at] of perhaps)
+    look(k, at, (next) => !file.tables[next.key]?.from || hops(file).known.get(next.key)!.has(at.key));
+  // what a file holds goes on to whoever gets the file
+  for (const id of readers.found.keys()) look(id, tableOf(id), () => true);
+  return toView(all, [...parts], [...found.values()], key, room, readers);
 }
 /** What says most about a column that is made in more than one way. */
 const STRONGEST: How[] = ['aggregation', 'transformation', 'identity'];
 
 /** One number, with what was in every column on its way. */
-export function valuePath(all: View, { asked, steps: own, against }: ValueFile, room: Room): View {
+export function valuePath(
+  all: View,
+  { asked, steps: own, against }: ValueFile,
+  file: ColumnsFile | null,
+  room: Room,
+): View {
   // what only the other number is made of has no rows here
   const has = new Set(own.map((s) => keyOf(s.table, s.column)));
   const other = against?.steps.filter((s) => !has.has(keyOf(s.table, s.column))) ?? [];
@@ -183,7 +242,18 @@ export function valuePath(all: View, { asked, steps: own, against }: ValueFile, 
     width: 2.5 + 11 * Math.min(1, h.parts / whole),
     share: 1 - h.late / h.all,
   }));
-  return toView(all, parts, links, keyOf(asked.table, asked.column), room);
+  const key = keyOf(asked.table, asked.column);
+  const readers = new Readers();
+  for (const hop of (file && hops(file).after.get(key)) ?? []) {
+    const [table, name] = partOf(hop.to);
+    if (all.tiles[all.byKey.get(table)!]?.stage === 'output') readers.add(key, table, name);
+  }
+  // it was seen there
+  if (asked.through && all.byKey.has(asked.through)) readers.add(key, asked.through);
+  for (const next of (all.tiles[all.byKey.get(asked.table)!]?.out ?? []).map((i) => all.tiles[i]))
+    if (next.stage === 'output' && maybe(file, asked.table, asked.column, next))
+      readers.addUnsure(key, next.key);
+  return toView(all, parts, links, key, room, readers);
 }
 
 /** Both numbers in one step. */
@@ -194,15 +264,22 @@ function besideOf({ table, column }: { table: string; column: string }, against:
   return { day: rowOf(against.row), rows: step?.rows, totals, stayed } as Beside;
 }
 
-/** A tile for every column, placed under the stage of its table, with the systems before it and the deliveries after. */
-function toView(all: View, parts: [string, Part][], list: Hop[], key: string, room: Room): View {
+/** A tile for every column, placed under the stage of its table, with the systems before it and its readers after. */
+function toView(
+  all: View,
+  parts: [string, Part][],
+  list: Hop[],
+  key: string,
+  room: Room,
+  readers: Readers,
+): View {
   const tiles: Tile[] = [];
   const at = new Map<string, number>();
-  const put = (id: string, like: Tile, part?: Part) => {
+  const put = (id: string, like: Tile, part?: Part, takes?: Takes) => {
     if (at.has(id)) return;
     at.set(id, tiles.length);
     const name = !part ? like.name : part.unknown ? 'not known' : part.column === '*' ? 'rows' : part.column;
-    const status = part?.unknown ? 'unknown' : part?.late ? 'blocked' : 'ok';
+    const status = part?.unknown || takes?.unsure ? 'unknown' : part?.late ? 'blocked' : 'ok';
     const guest = !!part?.steers;
     tiles.push({
       ...like,
@@ -215,11 +292,14 @@ function toView(all: View, parts: [string, Part][], list: Hop[], key: string, ro
       in: [],
       out: [],
       part,
+      takes,
     });
   };
   const tableOf = (id: string) => all.tiles[all.byKey.get(id)!];
   for (const [id, part] of parts) if (tableOf(part.table)) put(id, tableOf(part.table), part);
-  const hops = list.filter((h) => at.has(h.from) && at.has(h.to));
+  for (const [id, takes] of readers.found) put(id, tableOf(id), undefined, takes);
+  const sure = readers.lines.filter((l) => !l.steers || readers.found.get(l.to)!.unsure);
+  const hops = [...list, ...sure].filter((h) => at.has(h.from) && at.has(h.to));
   for (const [id, part] of parts) {
     const like = tableOf(part.table);
     if (!like || part.steers || part.unknown) continue;
@@ -229,14 +309,6 @@ function toView(all: View, parts: [string, Part][], list: Hop[], key: string, ro
       if (source.stage !== 'source') continue;
       put(source.key, source);
       hops.push({ from: source.key, to: id, how: null, steers: false, share: part.late ? 0 : 1 });
-    }
-    // a dashboard reads the table, and nobody says which of its columns
-    const last = part.step ? id === key : !hops.some((h) => h.from === id && !h.steers);
-    for (const i of last ? like.out : []) {
-      const output = all.tiles[i];
-      if (output.stage !== 'output') continue;
-      put(output.key, output);
-      hops.push({ from: id, to: output.key, how: null, steers: false });
     }
   }
   const links = hops.map(({ from, to, steers, width = 5, share = 1 }, index): Link => ({

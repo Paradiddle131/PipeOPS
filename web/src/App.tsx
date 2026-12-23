@@ -434,7 +434,8 @@ export function App() {
     const kept = live && drawn.of === looking ? drawn.order : undefined;
     return (pinned: string[]) => {
       const room: Room = { slots, opened: cells, first: filter, before: kept, pinned };
-      if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
+      if (column)
+        return number ? valuePath(all, number, columns, room) : columnPath(all, columns!, column, room);
       if (follow) return followView(all, centre!, before, after, room);
       const arranged = { ...room, double: !wide, order: sort ? ORDERS[sort] : undefined, shut };
       return platformView(lanes!, arranged, by !== 'domain');

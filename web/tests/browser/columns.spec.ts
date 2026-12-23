@@ -215,3 +215,22 @@ test('a loaded column that could go empty unseen says so, and all of them can be
   await expect.poll(async () => (await tiles(page)).keys).toContain('warehouse.ds_source.synthetic_ad_spend');
   expect((await tiles(page)).keys).not.toContain('warehouse.silver.ad_spend');
 });
+
+test('who uses a column is named, and who may use it apart from them', async ({ page }) => {
+  await open(page, '&column=warehouse.exposed.sales_by_country_daily|orders');
+  await expect.poll(async () => (await tiles(page)).kind).toBe('path');
+  const readers = () =>
+    page.evaluate(() => {
+      const { tiles } = window.lineage!.scene.view;
+      return tiles.filter((t) => t.takes).map((t) => [t.name, t.takes!.unsure ?? t.takes!.names.join()]);
+    });
+  // both dashboards that read this table name their columns, and this is not one of them
+  expect(await readers()).toEqual([]);
+  await open(page, '&column=warehouse.silver.returns|reason');
+  await expect.poll(readers).toContainEqual(['Sales overview', true]);
+  const [x, y] = await middle(page, 'dashboard:superset:1');
+  await page.mouse.move(x, y);
+  await expect(page.locator('.tip')).toContainText('Nobody could tell which ones it reads');
+  await page.mouse.click(x, y);
+  await expect(page.locator('.card')).toContainText('Sales overview');
+});

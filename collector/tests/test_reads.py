@@ -56,6 +56,16 @@ def test_only_columns_whose_values_came_out_count_as_seen(ask, sql, seen):
     assert read.get("personal", []) == [c for c in seen if c == "email"]
 
 
+def test_what_a_query_needs_beside_what_it_shows_is_told_apart(ask):
+    """A column that goes breaks a query too when it only chooses rows there, or is added up."""
+    [read] = ask("select country, count(distinct id) from main.customers where email like '%x' group by 1")[
+        "reads"
+    ]
+    assert (read["columns"], read["used"]) == (["country"], {"email": "filter", "id": "aggregation"})
+    [read] = ask("select sum(net) from main.daily order by max(day)")["reads"]
+    assert (read["columns"], read["used"]) == ([], {"day": "sort", "net": "aggregation"})
+
+
 def test_a_copy_and_an_export_are_named(ask):
     [read] = ask(
         "create table scratch.mine as select email from main.customers",
@@ -165,4 +175,4 @@ def test_the_same_question_with_other_values_is_one_query_without_them(ask):
 
 
 def test_a_table_named_in_a_query_nobody_can_read_may_be_in_use(ask):
-    assert ask("select from from where Customers")["unsure"] == [CUSTOMERS]
+    assert ask("select from from where Customers")["unsure"] == [("ada", CUSTOMERS)]

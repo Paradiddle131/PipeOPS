@@ -11,7 +11,14 @@ export type How =
   | 'sort';
 
 export interface ColumnsFile {
-  tables: Record<string, { from?: Record<string, [table: string, column: string, how: How][]> }>;
+  tables: Record<
+    string,
+    {
+      from?: Record<string, [table: string, column: string, how: How][]>;
+      /** What it may use too, `*` for any column, because nobody could tell. */
+      unsure?: [table: string, column: string][];
+    }
+  >;
 }
 
 type Row = Record<string, string | null>;
@@ -100,6 +107,14 @@ export interface Beside {
   rows?: Pair<number>;
   totals?: Pair<string | undefined>;
   stayed: Parting[];
+}
+
+/** What a dashboard, a file or a person does with the column that is followed. */
+export interface Takes {
+  /** What it goes by there. Empty when it only chooses rows. */
+  names: string[];
+  /** It reads the table, and nobody could tell which columns. */
+  unsure?: true;
 }
 
 /** One column on the way of a value. It stands on the map in place of its table. */

@@ -31,6 +31,9 @@ class Graph:
     column_edges: set[ColumnEdge] = field(default_factory=set)
     # Columns, or `*` for the rows, that partly come from something the audience may not open.
     column_gaps: set[tuple[str, str]] = field(default_factory=set)
+    # From table, a column or `*` for any, to table: it may use that, and nobody could tell. Where an
+    # edge has no column edges at all, nothing is known either.
+    column_unsure: set[tuple[str, str, str]] = field(default_factory=set)
     access: dict[str, Any] = field(default_factory=dict)  # Who read what, as in access.json.
     metrics: dict[str, Any] = field(default_factory=dict)  # dbt's, by their dbt id, from `metrics.read`.
 

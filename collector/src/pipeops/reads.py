@@ -79,6 +79,7 @@ class Shown:
     """What one query showed: by table, the columns whose values came out."""
 
     tables: dict[str, set[str]] = field(default_factory=dict)
+    used: dict[str, dict[str, str]] = field(default_factory=dict)  # Of all it names, how it used it.
     into: str | None = None
     exported: bool = False
     file: str | None = None  # Where BigQuery wrote it.
@@ -92,6 +93,7 @@ class Read:
     first: str = ""
     last: str = ""
     columns: set[str] = field(default_factory=set)
+    used: dict[str, str] = field(default_factory=dict)
     through: set[str] = field(default_factory=set)
     copied_to: set[str] = field(default_factory=set)
     exported: int = 0
@@ -106,7 +108,7 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
     found: dict[tuple[str, str], Read] = {}
     unclear, times, delivered = 0, [], []
     heavy: dict[str, dict[str, Any]] = {}
-    unsure: set[str] = set()
+    unsure: set[tuple[str, str]] = set()
     for asked in sorted(_asked(files), key=lambda a: a.at):
         if (
             asked.refused is None
@@ -125,7 +127,8 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
             shown = Shown({at: set() for at in tables if at})
         elif (shown := reader.shown(asked)) is None:
             unclear += 1
-            unsure |= {name for name in set(WORD.findall(asked.sql.lower())) if name in reader.by_name}
+            named = set(WORD.findall(asked.sql.lower())) & reader.by_name.keys()
+            unsure |= {(asked.who, at) for name in named for at in reader.by_name[name]}
             continue
         if shown.tables and asked.refused is None:
             _weigh(heavy, asked, shown, project.dialect)
@@ -138,6 +141,7 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
                 continue
             read.days[asked.at[:10]] += 1
             read.columns |= columns
+            read.used = shown.used.get(at, {}) | read.used
             read.seconds += asked.seconds
             read.bytes += asked.bytes
             read.exported += shown.exported
@@ -148,7 +152,7 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
     queries = sorted(heavy.values(), key=lambda q: (-q.get("bytes", 0), -q["seconds"]))[:MOST]
     return {
         **span, "reads": reads, "queries": queries, "unclear": unclear, "delivered": delivered,
-        "unsure": sorted(at for name in unsure for at in reader.by_name[name]),
+        "unsure": sorted(unsure),
     }  # fmt: skip
 
 
@@ -197,6 +201,7 @@ def _told(who: str, at: str, read: Read, personal: set[tuple[str, str]]) -> dict
     more = {
         "personal": sorted(c for c in read.columns if (at, c) in personal), "through": sorted(read.through),
         "copied_to": sorted(read.copied_to), "exported": read.exported, "refused": read.refused,
+        "used": {c: how for c, how in sorted(read.used.items()) if c not in read.columns},
         "seconds": round(read.seconds, 3), "bytes": read.bytes,
     }  # fmt: skip
     return {
@@ -404,6 +409,13 @@ class _Reader:
         return bool(self.place(name, database) or self.place(re.sub(r"__dbt_\w+$", "", name), database))
 
     def _columns(self, tree: exp.Expression, shown: Shown) -> None:
+        whole = Query(tree.sql(dialect=self.project.dialect), self.project, "")
+        order = whole.scope.expression.args.get("order")
+        needs = [whole.uses(whole.scope, order, "sort")] if order else []
+        needs += [whole.rows(), *(whole.value(i) for i in range(len(whole.names)))]
+        for (at, name), how in (item for uses in needs for item in uses.items()):
+            if at in shown.tables and name[0] not in f"{ROWS}_":
+                shown.used.setdefault(at, {})[name] = "aggregation" if how in CARRIES else how
         for count in list(tree.find_all(exp.Count)):  # How many addresses there are shows none of them.
             count.replace(exp.Count(this=exp.Star()))
         query = Query(tree.sql(dialect=self.project.dialect), self.project, "")

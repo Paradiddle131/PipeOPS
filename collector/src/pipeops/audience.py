@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from .analysis import only_machines
-from .graph import SENSITIVITY, Graph
+from .graph import ROWS, SENSITIVITY, Graph
 from .status import tests_failed
 from .text import Names
 from .traces import summarise
@@ -87,9 +87,14 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
     layers = {at for at, node in graph.nodes.items() if _has_metrics(node)}
     into = {
         e for e in graph.column_edges
-        if e[2] not in above and e[2:4] not in withheld and not (e[2] in layers and e[0] in above)
+        if e[2] not in above | people and e[2:4] not in withheld and not (e[2] in layers and e[0] in above)
     }  # fmt: skip
     out.column_edges = {e for e in into if e[0] not in above}
+    # A figure that is left out may use an open table too. Said of every table, whether there is one or not.
+    unsure = {(source, ROWS, at) for source, at in graph.edges if at in layers and clearance != "secret"}
+    out.column_unsure = {
+        u for u in graph.column_unsure | unsure if u[0] not in above and u[2] not in above | people
+    }
     out.column_gaps = {e[2:4] for e in into - out.column_edges}
     for at, name in out.column_gaps:  # A formula names the columns it is made of.
         out.nodes[at]["columns"] = [

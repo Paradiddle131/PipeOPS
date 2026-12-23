@@ -271,10 +271,10 @@ class Changes:
         after = {to for source, to in self.graph.edges if source == at}
         told = {e[2] for e in self.graph.column_edges if e[0] == at}
         read |= {e[2] for e in self.graph.column_edges if e[:2] == (at, column) and e[2] not in known}
-        asked = {f"account:{r['who'].lower()}": r["columns"] for r in self.graph.access.get("reads", [])
-                 if r["table"] == at}  # fmt: skip
-        read |= {a for a, columns in asked.items() if a in after and column in columns}
-        unsure = {a for a in after if a in unread or a not in {*known, *told, *asked}}
+        perhaps = {
+            to for source, name, to in self.graph.column_unsure if source == at and name in (column, ROWS)
+        }
+        unsure = {a for a in after if a in unread | perhaps or a not in {*known, *told}}
         return {"readers": sorted(read), "unsure": sorted(unsure - read)}
 
     def _still_gone(self, column: dict[str, Any], about: dict[str, Any]) -> bool:

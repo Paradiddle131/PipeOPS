@@ -25,6 +25,7 @@ FENCE = "```"
 DAX_NOISE = re.compile(r'"(?:[^"]|"")*"|/\*.*?\*/|(?://|--)[^\n]*', re.DOTALL)
 DAX_FIELD = re.compile(r"(?:'((?:[^']|'')+)'|([^\W\d][\w.]*))?\s*\[((?:[^\]]|\]\])+)\]")
 DAX_TABLE = re.compile(r"'((?:[^']|'')+)'|([^\W\d][\w.]*)(?!\s*[(\w.])")
+DAX_PLACE = re.compile(r"('(?:[^']|'')+'|[^'.]+)\.('(?:[^']|'')+'|[^'.]+)")
 CATALOG = re.compile(r"(?:initial catalog|semanticmodelname)\s*=\s*\"?([^;\"]+)", re.IGNORECASE)
 
 Place = Path | zipfile.Path
@@ -46,6 +47,7 @@ class Model:
     name: str
     tables: dict[str, Table] = field(default_factory=dict)
     shared: dict[str, str] = field(default_factory=dict)
+    joined: list[list[Field]] = field(default_factory=list)  # The two columns of every relationship.
 
     def origins(self, table: Table) -> tuple[list[mquery.Found], bool]:
         """What each of its queries reads, and whether all of that is known."""
@@ -141,6 +143,11 @@ def _read_tmdl(model: Model, text: str) -> None:
                 table = model.tables.setdefault(name, Table(name))
             elif word == "expression":
                 model.shared[name] = value
+            elif word == "relationship":
+                model.joined.append([])
+        elif depth == 1 and word in ("fromColumn", "toColumn") and model.joined:
+            if match := DAX_PLACE.fullmatch(value):
+                model.joined[-1].append((_unquote(match[1]), _unquote(match[2])))
         elif table and depth == 1:
             _load_entity(table, entity)
             column, kind, entity = "", "", {}
@@ -183,6 +190,9 @@ def _read_bim(model: Model, text: str) -> None:
     said = json.loads(text)["model"]
     for shared in said.get("expressions", []):
         model.shared[shared["name"]] = lines(shared.get("expression"))
+    for pair in said.get("relationships", []):
+        sides = [(pair.get(f"{side}Table"), pair.get(f"{side}Column")) for side in ("from", "to")]
+        model.joined.append([side for side in sides if all(side)])
     for entry in said.get("tables", []):
         table = model.tables[entry["name"]] = Table(entry["name"])
         for column in entry.get("columns", []):
@@ -367,6 +377,7 @@ class _Writer:
             fields += self._formulas(key, model, table)
             lineage = {"upstreams": [{"dataset": a} for a in sorted(above)], "fineGrainedLineages": fields}
             self.records.about[here]["upstreamLineage"] = lineage
+            self.records.about[here]["asItIs"] = all(mquery.as_it_is(q) for q in table.queries)
 
     def _formulas(self, key: str, model: Model, table: Table) -> list[dict[str, Any]]:
         out = []
@@ -402,9 +413,10 @@ class _Writer:
                 info["inputs"] = [
                     self.dataset("powerbi", home, t) for t in sorted(tables) if self._sourced(model, t)
                 ]
+                joined = [pair for pair in model.joined if len(pair) == 2 and {t for t, _ in pair} <= tables]
                 used = [
                     {"schemaFieldUrn": _field(self.dataset("powerbi", home, t), c)}
-                    for t, c in sorted(page.fields)
+                    for t, c in sorted(page.fields.union(*joined))
                 ]
                 self.records.about[urn]["inputFields"] = {"fields": used}
                 info["readsNothing"] = not info["inputs"] and all(t in model.tables for t in page.tables)

@@ -8,13 +8,13 @@ somebody should know about before they change the table.
 from typing import Any
 
 from .config import Config
-from .graph import Graph, file_name, parse_time
+from .graph import ROWS, Graph, file_name, parse_time
 
 LONG_ENOUGH_DAYS = 7  # A shorter log says little about tables that are read once a week.
 
 
 def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
-    unsure = set(access.pop("unsure", []))
+    unsure = set(map(tuple, access.pop("unsure", [])))
     for delivery in access.pop("delivered", []):
         _file(graph, delivery)
     mark_unknown_ends(graph)
@@ -23,6 +23,7 @@ def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
     span = parse_time(access["until"]) - parse_time(access["since"])
     owners = {c["account"].lower(): f"consumer:{c['id']}" for c in config.consumers if c.get("account")}
     shown = _shown_by_tool(graph)
+    long = span.days >= LONG_ENOUGH_DAYS
     counted: dict[str, int] = {}
     for read in access["reads"]:
         if not (count := sum(read["days"].values())):  # Only refused.
@@ -35,15 +36,43 @@ def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
         if reader:
             node = graph.nodes[reader]
             node["last_read_at"] = max(node.get("last_read_at", ""), read["last"])
+            if not long and (table["id"], reader) in graph.edges:  # Declared, and it may ask for more.
+                graph.column_unsure.add((table["id"], ROWS, reader))
             graph.link(table["id"], reader, ["queries"], queries=count)
-    if span.days >= LONG_ENOUGH_DAYS:
+            _use(graph, read, reader)
+            if (read["who"], table["id"]) in unsure:
+                graph.column_unsure.add((table["id"], ROWS, reader))
+        else:
+            _use_by_tool(graph, read, shown)
+    if long:
         for at, node in graph.nodes.items():
             if node["stage"] not in ("source", "output"):
                 node["reads"] = counted.get(at, 0)
-        for at in _unused(graph, {*counted, *unsure}):
+        for at in _unused(graph, {*counted, *(at for _, at in unsure)}):
             graph.nodes[at]["unused_since"] = access["since"]
     for read in access["reads"]:
         graph.nodes[read["table"]].pop("reader_unknown", None)
+
+
+def _use(graph: Graph, read: dict[str, Any], reader: str) -> None:
+    table = read["table"]
+    for column in read.get("columns", []):
+        graph.column_edges.add((table, column, reader, column, "identity"))
+    for column, how in read.get("used", {}).items():
+        name = column if how == "aggregation" else ROWS
+        graph.column_edges.add((table, column, reader, name, how))
+    graph.column_edges.add(
+        (table, ROWS, reader, ROWS, "identity")
+    )  # Its rows, also when it only counts them.
+
+
+def _use_by_tool(graph: Graph, read: dict[str, Any], shown: dict[str, set[str]]) -> None:
+    """What a tool asks for beyond what its dashboards are known to show, such as for a filter on one."""
+    table = read["table"]
+    boards = [b for tool in _tools(read, shown) for b in shown[tool] if (table, b) in graph.edges]
+    known = {e[1] for e in graph.column_edges if e[0] == table and e[2] in boards}
+    for column in {*read.get("columns", []), *read.get("used", {})} - known:
+        graph.column_unsure |= {(table, column, board) for board in boards}
 
 
 def _add_up(table: dict[str, Any], count: int, read: dict[str, Any]) -> None:
@@ -91,17 +120,21 @@ def mark_unknown_ends(graph: Graph) -> None:
 
 
 def _shown_by_tool(graph: Graph) -> dict[str, set[str]]:
-    """The tables that the known dashboards of each tool read."""
+    """The known dashboards of each tool."""
     shown: dict[str, set[str]] = {}
-    for source, target in graph.edges:
-        if tool := graph.nodes[target].get("tool"):
-            shown.setdefault(tool.lower(), set()).add(source)
+    for at, node in graph.nodes.items():
+        if tool := node.get("tool"):
+            shown.setdefault(tool.lower(), set()).add(at)
     return shown
 
 
-def _account(graph: Graph, read: dict[str, Any], shown: dict[str, set[str]]) -> str | None:
+def _tools(read: dict[str, Any], shown: dict[str, set[str]]) -> list[str]:
     called = " ".join([read["who"], *read.get("through", [])]).lower()
-    if any(tool in called and read["table"] in tables for tool, tables in shown.items()):
+    return [tool for tool in shown if tool in called]
+
+
+def _account(graph: Graph, read: dict[str, Any], shown: dict[str, set[str]]) -> str | None:
+    if any((read["table"], board) in graph.edges for tool in _tools(read, shown) for board in shown[tool]):
         return None
     at = f"account:{read['who'].lower()}"
     through = f", through {read['through'][0]}" if read.get("through") else ""

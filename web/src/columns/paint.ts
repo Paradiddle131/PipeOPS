@@ -1,7 +1,7 @@
 import type { Tile } from '../graph/types.ts';
 import { cut, type Pen } from '../canvas/paint.ts';
 import * as look from '../canvas/look.ts';
-import { amountOf, isAmount, lengthsOf, neat, rowsOf, type Length } from './words.ts';
+import { amountOf, isAmount, lengthsOf, neat, rowsOf, takenAs, type Length } from './words.ts';
 
 interface Plate {
   width: number;
@@ -15,14 +15,14 @@ interface Plate {
 
 /** Below the name of a column: its table and, when a number is followed, what was in it here. */
 export function paintPart(pen: Pen, t: Tile, name: string, { width, height, inset, ink, pixel }: Plate) {
-  const { part } = t;
-  if (!part) return;
+  const { part, takes } = t;
   const [left, room] = [inset - width / 2, width - 2 * inset];
   const small = Math.max(18, 11.1 * pixel);
   pen.textAlign = 'left';
   pen.textBaseline = 'middle';
   pen.fillStyle = look.fade(ink, 0.72);
   pen.font = `500 ${small}px ${look.FONT}`;
+  if (!part) return pen.fillText(cut(pen, takenAs(takes!), room), left, 47 - height / 2);
   const { step, shares = [], late, beside } = part;
   const lengths = beside && !step?.personal && !step?.restricted && lengthsOf(part.column, beside);
   const both = lengths && !lengths[0].rows ? rowsOf(part) : '';
