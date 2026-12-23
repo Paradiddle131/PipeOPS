@@ -60,6 +60,9 @@ export class Painter {
   /** All plates together. */
   private all = { x: 0, y: 0, width: 0, height: 0 };
 
+  /** How far down the names at the top cover the map. */
+  header = 0;
+
   constructor(stage: HTMLElement, canvas: HTMLCanvasElement) {
     this.stage = stage;
     this.canvas = canvas;
@@ -363,7 +366,7 @@ export class Painter {
         on.map((b): [number, number] => [b.y - b.height / 2, b.y + b.height / 2]),
       ];
       x = along(x, across, inset.left, width - inset.right, vertical ? lanes : []);
-      y = along(y, down, inset.top, height - inset.bottom, vertical ? [] : lanes);
+      y = along(y, down, inset.top + 14, height - inset.bottom, vertical ? [] : lanes);
     }
     this.fly({ x, y, zoom }, this.morph || !readable ? TURN : 0);
   }
@@ -430,7 +433,7 @@ export class Painter {
     const area = this.stage.getBoundingClientRect();
     const x = (clientX - area.left - camera.x) / camera.zoom;
     const y = (clientY - area.top - camera.y) / camera.zoom;
-    if (asBlocks(this.scene) > 0.5) return null;
+    if (asBlocks(this.scene) > 0.5 || clientY - area.top < this.header) return null;
     let best: number | null = null;
     // along time the rows are close together, and the name of a task is right above its first bar
     let nearest = (this.scene.view.kind === 'time' ? 2 : 8) / camera.zoom;
@@ -445,6 +448,7 @@ export class Painter {
   blockAt(clientX: number, clientY: number): Block | null {
     if (!this.scene || asBlocks(this.scene) <= 0.5) return null;
     const area = this.stage.getBoundingClientRect();
+    if (clientY - area.top < this.header) return null;
     const { camera, picture } = this.scene;
     const x = (clientX - area.left - camera.x) / camera.zoom;
     const y = (clientY - area.top - camera.y) / camera.zoom;
