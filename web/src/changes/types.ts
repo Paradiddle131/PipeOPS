@@ -45,6 +45,8 @@ export interface Turn {
   /** What read it before the change, and what reads the table while nobody knows which columns. */
   readers?: string[];
   unsure?: string[];
+  /** The metrics it is part of, by name. */
+  metrics?: string[];
   /** A run adds to this table: without a full refresh it fails, or the column stays out, or stays in. */
   grows?: 'fails' | 'missing' | 'stays';
   /** A run used the change, and the table still is as before. */
@@ -53,7 +55,7 @@ export interface Turn {
 
 export interface Touch {
   node: string;
-  how: 'query' | 'macro' | 'setting' | 'seed' | 'load' | 'project' | 'config' | 'new' | 'removed';
+  how: 'query' | 'macro' | 'setting' | 'seed' | 'load' | 'project' | 'config' | 'new' | 'removed' | 'metric';
   sure: 'known' | 'likely' | 'guess';
   via?: string;
   /** `*` stands for the rows. */

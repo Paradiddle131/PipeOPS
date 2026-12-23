@@ -77,6 +77,7 @@ const HOW: Record<Touch['how'], string> = {
   config: 'Only how it is built changes, not its data',
   new: 'It is new',
   removed: 'It is removed',
+  metric: 'Its metrics change',
 };
 
 export const turned = ({ is, column, to }: Turn) =>
@@ -115,7 +116,7 @@ export function doing({ node, how, via, sure, columns }: Touch, change?: Change)
   return [
     `${HOW[how]}${via ? `: ${via}` : ''}`,
     fewOf(turns.map(turned), 4),
-    fewOf(names, 6),
+    names.length && how === 'metric' ? `Counted in another way: ${fewOf(names, 6)}` : fewOf(names, 6),
     rows && how !== 'new' && how !== 'removed'
       ? names.length || turns.length
         ? 'It can have other rows'

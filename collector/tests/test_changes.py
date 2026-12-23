@@ -4,8 +4,11 @@ from pathlib import Path
 
 import pytest
 from conftest import make_graph
+from test_metrics import model, simple
 
+from pipeops import metrics
 from pipeops.audience import changes_for_audience
+from pipeops.breaks import say
 from pipeops.changes import Changes, Sources, arrived, first_runs
 from pipeops.config import Config
 from pipeops.keys import code_name
@@ -373,3 +376,85 @@ def test_who_asked_for_a_column_and_what_a_closed_table_reads_stay_closed():
 
     assert shown("pay", "account:ann") == shown()
     assert shown()[0]["columns"][0]["unsure"] == ["pay"]
+
+
+SOLD = "semantic_model.shop.sales"
+
+
+def _with_metrics(repo: Shop, commit: str, *items: dict) -> dict:
+    path = repo.versions / repo.git("rev-parse", f"{commit}:dbt") / "manifest.json"
+    sales = {**model("sales", [], [("day", None)]), "depends_on": {"nodes": ["model.shop.sales"]}}
+    made = {"semantic_models": {SOLD: sales}, "metrics": {f"metric.shop.{i['name']}": i for i in items}}
+    manifest = json.loads(path.read_text()) | made
+    path.write_text(json.dumps(manifest))
+    return manifest
+
+
+def test_a_change_names_the_metrics_it_counts_in_another_way(repo: Shop):
+    queries = {"orders": "select id, amount from w.raw.orders", "top": "select * from w.s.sales"}
+    sales = "select day, sum(amount) as total, count(id) as orders from w.s.orders group by 1"
+    share = {"numerator": {"name": "revenue"}, "denominator": {"name": "orders"}}
+    each = simple("each", "sum", "1") | {"type": "ratio", "type_params": share}
+    each["depends_on"] = {"nodes": ["metric.shop.revenue", "metric.shop.orders"]}
+    orders, days = simple("orders", "sum", "orders", SOLD), simple("days", "count", "day", SOLD)
+    start = repo.git("rev-parse", "HEAD")
+    repo.compile(start, **queries, sales=sales)
+    before = _with_metrics(
+        repo, start, simple("revenue", "sum", "total", SOLD, label="Revenue"), orders, each, days
+    )
+    known = metrics.read(before, {"model.shop.sales": "w.s.sales"})
+    repo.graph.nodes["agent"] = {
+        "id": "agent", "name": "Agent", "stage": "output", "columns": [], "seen_by": ["yaml"],
+        "sensitivity": "public", "sensitivity_inherited": "public",
+    }  # fmt: skip
+    metrics.show(repo.graph, "agent", known.values(), "yaml")
+
+    new = repo.commit("Count the best", **{"dbt/models/models.yml": "models: [{name: sales}]"})
+    repo.compile(new, **queries, sales=sales)
+    best = simple("revenue", "max", "total", SOLD, label="Revenue")
+    _with_metrics(repo, new, best, orders | {"description": "All"}, each, simple("top", "max", "total", SOLD))
+    change = repo.reader().collect()[0]
+    assert {"node": "agent", "how": "metric", "sure": "known", "columns": ["each", "Revenue"]} in change[
+        "touches"
+    ]
+    assert change["columns"] == [
+        {"node": "agent", "column": "days", "is": "gone"},
+        {"node": "agent", "column": "top", "is": "new"},
+    ]
+    for node in repo.graph.nodes.values():
+        node["sensitivity"] = "public"
+    assert "elsewhere" not in changes_for_audience([change], [], repo.graph, "public")[0]
+
+    repo.graph.nodes["w.s.sales"].update(sensitivity="secret", sensitivity_inherited="secret")
+    change = repo.reader().collect()[0]
+    shown = json.dumps(changes_for_audience([change], [], repo.graph, "internal"))
+    assert not any(name in shown for name in ("Revenue", "days", "top", "Count the best"))
+
+
+def test_a_column_that_goes_names_the_metrics_made_of_it(repo: Shop):
+    queries = {"orders": "select id, amount from w.raw.orders", "top": "select 1 as n"}
+    start = repo.git("rev-parse", "HEAD")
+    repo.compile(start, **queries, sales="select sum(amount) as total, count(id) as orders from w.s.orders")
+    sold = simple("revenue", "sum", "total", SOLD), simple("orders", "sum", "orders", SOLD)
+    known = metrics.read(_with_metrics(repo, start, *sold), {"model.shop.sales": "w.s.sales"})
+    repo.graph.nodes["agent"] = {
+        "id": "agent",
+        "name": "Agent",
+        "stage": "output",
+        "columns": [],
+        "seen_by": [],
+    }
+    metrics.show(repo.graph, "agent", known.values(), "yaml")
+    new = repo.commit("No total", **{"dbt/models/sales.sql": "select count(id) as orders"})
+    repo.compile(new, **queries, sales="select count(id) as orders from w.s.orders")
+    _with_metrics(repo, new, *sold)
+    change = repo.reader().collect()[0]
+    assert change["columns"] == [
+        {"node": "w.s.sales", "column": "total", "is": "gone", "readers": ["agent"], "metrics": ["revenue"]}
+    ]
+    assert change["breaks"] == [{"node": "agent", "from": "w.s.sales", "column": "total"}]
+    assert "Still read by **Agent**. Part of the metric **revenue**." in say(change, repo.graph)
+    # the same change also makes the metric of something else
+    path = repo.versions / repo.git("rev-parse", f"{new}:dbt") / "manifest.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"metrics": {}}))
+    assert "breaks" not in repo.reader().collect()[0]
