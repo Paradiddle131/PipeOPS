@@ -24,6 +24,8 @@ export interface Live {
 }
 
 const LOOK = 2000;
+/** While the page is behind another one, only the title of its tab can say something. */
+const HIDDEN = 30_000;
 /** Times change every few seconds, and the picture of a run that is going does not have to. */
 const TICK = 15_000;
 
@@ -73,7 +75,8 @@ export function useLive(graph: string | undefined) {
         .then((answer) => (answer.ok ? answer.json() : null))
         .catch(() => null);
       if (stopped) return;
-      same = next && next.at !== last.current?.at ? 0 : same + LOOK;
+      // one look that fails is a hiccup, also when looks are far apart
+      same = next && next.at !== last.current?.at ? 0 : same + (document.hidden ? HIDDEN / 2 : LOOK);
       last.current = next ?? last.current;
       if (last.current) {
         const { files, sources, at, every } = last.current;
@@ -91,7 +94,7 @@ export function useLive(graph: string | undefined) {
             : { graph: graph!, files, silent, until },
         );
       }
-      if (!document.hidden) timer = window.setTimeout(look, LOOK);
+      timer = window.setTimeout(look, document.hidden ? HIDDEN : LOOK);
     }
     const back = () => void (document.hidden || look());
     document.addEventListener('visibilitychange', back);
