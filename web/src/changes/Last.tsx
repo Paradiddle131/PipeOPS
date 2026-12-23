@@ -1,11 +1,11 @@
 import { Clock, OctagonX, Unlink } from 'lucide-react';
 import { useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
+import { dateOf } from '../trace/words.ts';
 import type { Changed } from './types.ts';
 import { doing, iconOf, short, stateOf, titleOf } from './words.ts';
 
 const FEW = 6;
-const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 
 /** Its own changes: one that breaks it in front, then what changes its data, the newest first. */
 export function ownOf(changes: Changed[] = []): Changed[] {
@@ -41,9 +41,7 @@ export function Last({ own, onChange }: { own: Changed[]; onChange: (id: string)
             <button className={breaks ? 'breaks' : undefined} onClick={() => onChange(change.id)}>
               <Icon size={16} />
               {short(change)}
-              <span className="when">
-                {change.state === 'open' ? 'open' : DAY.format(Date.parse(change.at))}
-              </span>
+              <span className="when">{change.state === 'open' ? 'open' : dateOf(change.at)}</span>
               {red && <OctagonX size={15} />}
               {change.not_yet && <Clock size={15} />}
               <span className="unseen">{titleOf(change)}</span>

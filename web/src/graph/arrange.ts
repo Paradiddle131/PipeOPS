@@ -1,5 +1,5 @@
 import { ago } from '../panels/ago.ts';
-import { took as lasted } from '../trace/words.ts';
+import { SHORT, took as lasted } from '../trace/words.ts';
 import { valuesOf, wordFor } from './filter.ts';
 import { amount } from './spent.ts';
 import type { Tile, View } from './types.ts';
@@ -9,7 +9,6 @@ export const GROUPS = ['domain', 'owner', 'level', 'none'] as const;
 export type Group = (typeof GROUPS)[number];
 export const isGroup = (text: string | null): text is Group => GROUPS.some((g) => g === text);
 
-const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 /** How long the last run that went well took, in milliseconds. */
 const took = (t: Tile) =>
   (t.runs.findLast((r) => r.state === 'ok' && r.size > 0)?.size ?? 0) * 1000 || undefined;
@@ -24,7 +23,7 @@ export interface Order {
 }
 /** What comes first in each group. Trouble does, unless someone asks for one of these. */
 export const ORDERS = {
-  read: { value: (t) => t.feeds, say: (n) => short.format(n) },
+  read: { value: (t) => t.feeds, say: (n) => SHORT.format(n) },
   slow: { value: took, say: brief },
   build: { value: (t) => t.node?.built?.seconds, say: (s) => brief(s * 1000) },
   ask: { value: (t) => t.node?.asked?.seconds, say: (s) => brief(s * 1000) },
@@ -32,7 +31,7 @@ export const ORDERS = {
     value: (t) => (t.node?.built?.bytes ?? 0) + (t.node?.asked?.bytes ?? 0) || undefined,
     say: amount,
   },
-  large: { value: (t) => t.node?.rows, say: (n) => short.format(n) },
+  large: { value: (t) => t.node?.rows, say: (n) => SHORT.format(n) },
   old: {
     value: (t) => reached(t) && -reached(t)!,
     say: (n) =>

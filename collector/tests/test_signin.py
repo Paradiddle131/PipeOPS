@@ -2,17 +2,15 @@
 
 import base64
 import json
-import threading
 import time
 import urllib.error
 import urllib.request
 from contextlib import nullcontext
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import jwt
 import pytest
-from conftest import EXAMPLE
+from conftest import EXAMPLE, Quiet
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from pipeops import live, record, warehouse
@@ -31,27 +29,18 @@ def note(who="bo@shop.example", key=KEY, algorithm="ES256", **changed):
     return jwt.encode(said, key, algorithm, headers={"kid": "one"})
 
 
-def serve(handler):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server, f"http://127.0.0.1:{server.server_port}"
-
-
 @pytest.fixture
-def canvas(tmp_path, follow):
+def canvas(tmp_path, follow, serve):
     """The example platform with one secret table, for three levels of readers."""
     public = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(KEY.public_key()))
 
-    class Keys(BaseHTTPRequestHandler):
+    class Keys(Quiet):
         def do_GET(self):
             self.send_response(200)
             self.end_headers()
             self.wfile.write(json.dumps({"keys": [public | {"kid": "one", "alg": "ES256"}]}).encode())
 
-        def log_message(self, *_):
-            pass
-
-    keys, address = serve(Keys)
+    address = serve(Keys)
     manifest = tmp_path / "dbt/manifest.json"
     doc = json.loads(manifest.read_text())
     model = next(n for n in doc["nodes"].values() if n["resource_type"] == "model")
@@ -72,8 +61,7 @@ def canvas(tmp_path, follow):
     def start(*more):
         platform = follow(*given, *more)
         platform.turn()
-        server, at = serve(live._handler(platform.args))
-        servers.append(server)
+        at = serve(live._handler(platform.args))
 
         def get(path, signed=None, method="GET", header=HEADER, data=None):
             headers = {header: signed} if signed else {}
@@ -88,10 +76,7 @@ def canvas(tmp_path, follow):
 
         return SimpleNamespace(get=get, share=share, config=config, platform=platform)
 
-    servers = [keys]
-    yield start
-    for server in servers:
-        server.shutdown()
+    return start
 
 
 def test_each_reader_gets_the_graph_of_their_level(canvas):

@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlencode, urlsplit
 
 from . import record
-from .graph import ConfigError, Graph, iso, parse_time
+from .graph import ConfigError, Graph, iso, parse_time, spell
 from .output import replace
 from .text import without_values
 
@@ -222,7 +222,7 @@ class Teller:
         return "\n".join([*lines, *self._place(item.runs, item.tables)])
 
     def _end(self, item: Item, was: dict[str, Any]) -> str:
-        lasted = _spell(item.over - parse_time(was["since"]))
+        lasted = spell((item.over - parse_time(was["since"])).total_seconds())
         lines = [f"{self.platform}: over after {lasted}: {_safe(item.text)}"]
         if still := [at for at in was.get("holds", []) if at in self.doubted]:
             lines.append(f"Not right yet: {self._few(still)}")
@@ -276,11 +276,3 @@ def _safe(text: str) -> str:
     """No data, and nothing that a chat tool takes for a link or for calling everyone."""
     text = without_values(text).replace("<", "‹").replace(">", "›").replace("@", "@\u200b")
     return " ".join(text.split())
-
-
-def _spell(lasted: timedelta) -> str:
-    minutes = max(1, round(lasted.total_seconds() / 60))
-    if minutes < 90:
-        return f"{minutes} min"
-    hours = round(minutes / 60)
-    return f"{hours} h" if hours < 48 else f"{round(hours / 24)} days"
