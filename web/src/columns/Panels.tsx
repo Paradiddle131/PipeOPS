@@ -6,7 +6,7 @@ import type { Tile, View } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { Prose } from '../panels/Prose.tsx';
 import { TileIcon } from '../panels/TileIcon.tsx';
-import { UNWATCHED, Wrong } from '../panels/Wrong.tsx';
+import { UNWATCHED } from '../panels/Wrong.tsx';
 import { Beside, Name, plural } from '../panels/Tips.tsx';
 import type { Asked, Cell } from './types.ts';
 import { howOf, neat, rowOf } from './words.ts';
@@ -15,38 +15,30 @@ const FEW = 6;
 /** Numbers in front, the last ones asked for. */
 const LAST = 3;
 
-/** The columns of a table, and the numbers in it that were followed. A press follows one. */
+/** The numbers of a table that were followed, and the columns a change touches. */
 export function Columns({
   tile,
   all: map,
   onChange,
-  drawn,
   asked,
-  onColumn,
   onNumber,
   onAsk,
 }: {
   tile: Tile;
   all: View;
   onChange: (id: string) => void;
-  /** The columns are already on show above. */
-  drawn: boolean;
   asked: Asked[];
-  onColumn: ((column: string) => void) | null;
   onNumber: (id: string) => void;
   onAsk: (() => void) | null;
 }) {
   const [all, setAll] = useState(false);
   const turning = tile.turning ?? [];
-  const old = new Set(turning.flatMap(({ turn }) => (turn.is === 'new' ? [] : turn.column)));
-  const columns = ((onColumn && !drawn && tile.node!.columns) || []).filter((c) => !old.has(c.name));
   const turns = all || turning.length <= FEW + 1 ? turning : turning.slice(0, FEW);
-  const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
   const numbers = all || asked.length <= LAST + 1 ? asked : asked.slice(0, LAST);
-  const more = columns.length - shown.length + asked.length - numbers.length + turning.length - turns.length;
+  const more = asked.length - numbers.length + turning.length - turns.length;
   /** A table, or what is made from one. A lock leaves nothing to look in. */
   const open = !tile.node!.restricted && (!!tile.node!.columns?.length || tile.stage === 'output');
-  if (!columns.length && !turning.length && !asked.length && !(onAsk && open)) return null;
+  if (!turning.length && !asked.length && !(onAsk && open)) return null;
   return (
     <div className="columns">
       {onAsk && open && (
@@ -66,30 +58,6 @@ export function Columns({
       ))}
       {turns.map((t) => (
         <Turning key={`${t.change.id} ${t.turn.column}`} {...{ tile, all: map, onChange }} {...t} />
-      ))}
-      {shown.map((c) => (
-        <Hint
-          key={c.name}
-          side="top"
-          tip={
-            <>
-              <b>{c.name}</b>
-              {c.description && (
-                <span>
-                  <Prose text={c.description} />
-                </span>
-              )}
-              {c.formula && <code>{c.formula}</code>}
-              {c.unwatched && <span>{UNWATCHED}</span>}
-              <small>Press to follow this column</small>
-            </>
-          }
-        >
-          <button onClick={() => onColumn!(c.name)}>
-            {c.name}
-            <Wrong tile={tile} name={c.name} />
-          </button>
-        </Hint>
       ))}
       {more > 0 && (
         <button className="rest" onClick={() => setAll(true)}>

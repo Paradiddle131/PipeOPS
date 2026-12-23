@@ -1,6 +1,5 @@
 import { CalendarX2, ChartGantt, Clock, Code, FlaskConical, History, Route, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Queries } from '../access/Queries.tsx';
 import { Guard, Readers } from '../access/Guard.tsx';
 import { ToPlan } from '../again/Again.tsx';
 import type { Plan } from '../again/types.ts';
@@ -163,7 +162,6 @@ export function TableCard(props: TableProps) {
     [run, tile, blamed],
   );
   const first = useMemo(() => firstWith(tile.key, tile.changes, runs, blamed), [tile, runs, blamed]);
-  const [looking, setLooking] = useState(false);
   return (
     <>
       <div className="head">
@@ -212,14 +210,7 @@ export function TableCard(props: TableProps) {
         <Close onClick={onClose} />
       </div>
       <div className="body">
-        {!run && (
-          <Sheet
-            key={tile.key}
-            {...{ tile, nameOf: props.nameOf, onColumn: props.onColumn }}
-            open={looking}
-            onOpen={setLooking}
-          />
-        )}
+        {!run && <Sheet key={tile.key} {...{ tile, nameOf: props.nameOf, onColumn: props.onColumn }} />}
         {visited ? (
           <Visits
             node={tile.key}
@@ -398,11 +389,9 @@ export function TableCard(props: TableProps) {
         )}
         <Parts now={!run} tile={tile} open={props.part} nameOf={props.nameOf} onPart={props.onPart} />
         {!run && tile.access && <Readers reads={tile.access.reads} onReader={props.onReader} />}
-        {!run && tile.access && <Queries key={tile.key} queries={tile.access.queries} />}
         {!run && (
           <Columns
-            drawn={looking}
-            {...{ tile, all, asked: props.asked, onColumn: props.onColumn, onChange: props.onChange }}
+            {...{ tile, all, asked: props.asked, onChange: props.onChange }}
             onNumber={props.onNumber}
             onAsk={props.onAsk}
           />
