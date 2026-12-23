@@ -75,6 +75,8 @@ interface Extent {
 export interface Screen {
   width: number;
   height: number;
+  /** Held upright, where something over the map leaves less height than width. */
+  tall?: boolean;
 }
 
 /** Names are this high on the map, and a view opens at a zoom where that is at least READABLE pixels. */
@@ -278,7 +280,7 @@ export function domainOrder(tiles: Tile[], links: Link[]): string[] {
 
 /** One lane per domain, one band per stage, and in each crossing a short stack of plates. */
 function lanes(view: View, screen: Screen, chosen: Widths): Picture {
-  const vertical = screen.height > screen.width;
+  const vertical = screen.tall ?? screen.height > screen.width;
   const row = SLIM + 4;
   const cells = new Map<string, Tile[]>();
   for (const t of view.tiles) cells.set(t.cell, [...(cells.get(t.cell) ?? []), t]);
@@ -521,7 +523,7 @@ function inOrder(view: View, columns: number[][]): number[][] {
  * plates largest on this screen is used.
  */
 function columns(view: View, screen: Screen): Picture {
-  const vertical = screen.height > screen.width;
+  const vertical = screen.tall ?? screen.height > screen.width;
   const path = view.kind === 'path';
   const follow = view.kind === 'follow' || path;
   const plain = view.high ?? FULL;
