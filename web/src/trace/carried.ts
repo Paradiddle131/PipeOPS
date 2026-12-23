@@ -2,7 +2,7 @@ import type { Tile } from '../graph/types.ts';
 import type { Carried, Rows } from './types.ts';
 import { compared, lacking, looks, thenAndNow } from './words.ts';
 
-/** Some of the charts of a dashboard, or else of the columns, or else of the tables it reads. */
+/** Some of the charts or metrics of a dashboard, or else of the columns, or else of the tables it reads. */
 export interface Some {
   /** Missing when it is all of them, or nobody can tell. */
   in?: ReadonlySet<string>;
@@ -23,12 +23,15 @@ export interface Touch extends Some {
 const some = (word: string, names: string[] | undefined, of: number): Some =>
   names?.length && names.length < of ? { in: new Set(names), of: `${of} ${word}s` } : {};
 
-/** Which charts or tables of something that reads tables hold one of a kind. */
-function reading(t: Tile, tiles: Tile[], is: (table: string) => boolean): Some {
+/** Which charts, metrics or tables of something that reads tables hold one of a kind. Null when it is no metric. */
+function reading(t: Tile, tiles: Tile[], is: (table: string) => boolean, own?: string[]): Some | null {
   const { parts, kind } = t.node!;
   if (!parts) return some('table', t.in.map((i) => tiles[i].key).filter(is), t.in.length);
-  const held = parts.filter((p) => p.tables?.some(is)).map((p) => p.name);
-  return some(kind === 'report' ? 'page' : 'chart', held, parts.length);
+  // of a metric the columns are known, so not all that its tables hold counts
+  const held = parts.filter((p) => (p.metric && own ? own.includes(p.name) : p.tables?.some(is)));
+  const names = held.map((p) => p.name);
+  if (parts.every((p) => p.metric)) return names.length ? some('metric', names, parts.length) : null;
+  return some(kind === 'report' ? 'page' : 'chart', names, parts.length);
 }
 
 /** What of a delivery waits or is late, when the rest of it is as it should be. */
@@ -39,7 +42,7 @@ export function waiting(t: Tile, tiles: Tile[], byKey: ReadonlyMap<string, numbe
     return status === t.status || (t.status === 'blocked' && status === 'failed');
   };
   const held = reading(t, tiles, has);
-  return held.in?.size ? held : undefined;
+  return held?.in?.size ? held : undefined;
 }
 
 /** What looks wrong with rows that came without a failure. */
@@ -70,15 +73,16 @@ export function carry(tiles: Tile[], carried: ReadonlyMap<string, Carried[]>) {
         const from = by.get(key);
         if (!from) return [];
         const was = rows === undefined && !cut ? undefined : { rows, usual: now, cut };
-        if (t.stage === 'output' && !was) (from.spoils ??= []).push(t);
         const about = { from, was, first: !!was && !t.in.some((i) => into(tiles[i].key, key)) };
         if (columns.length && !parts) return [{ ...about, ...some('column', own, columns.length) }];
         if (only?.length && !parts)
           return [{ ...about, ...some('column', into(read.key, key)?.columns, only.length), tell: true }];
         const holds = (table: string) => (table === key ? !was : !!into(table, key));
-        return [{ ...about, ...reading(t, tiles, holds) }];
+        const held = reading(t, tiles, holds, own);
+        return held ? [{ ...about, ...held }] : [];
       },
     );
+    if (t.stage === 'output') for (const { from, was } of found) if (!was) (from.spoils ??= []).push(t);
     if (found.length) t.touched = found.sort((a, b) => weight(b) - weight(a));
   }
 }

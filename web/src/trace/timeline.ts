@@ -699,6 +699,8 @@ function sidesOf(items: Item[], wide: number, along: (ms: number) => number) {
   for (const i of items) {
     i.before = false;
     if (reach(i, x(i.start), x(i.end))[1] > wide + 1) i.before = true;
+    // in front of a bar there is only the room up to the edge of the screen
+    if (i.before) i.name = Math.min(i.name, Math.max(0, x(i.start) - 10));
     const [left, right] = reach(i, x(i.start), x(i.end));
     const tested = Math.max(i.end, ...i.tests.map((t) => t.end ?? 0));
     side.set(i, [Math.min(left, x(i.from)), Math.max(right, x(tested)) + 12]);

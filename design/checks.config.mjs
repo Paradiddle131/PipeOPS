@@ -29,6 +29,20 @@ const withWarehouse = async (page) => {
   await page.waitForFunction(() => window.lineage)
 }
 
+/** Two tests of one table that did not hold, one of them only warning, and the rows they refuse. */
+const withRefused = async (page) => {
+  await page.route('**/graphs/pplk8s.json', async (r) => {
+    const file = await (await r.fetch()).json(), { columns } = file.nodes.find((n) => n.id === 'warehouse.silver.bookings')
+    const say = (name, test) => { const c = columns.find((c) => c.name === name); c.tests = [...(c.tests ?? []).filter((t) => t.is !== test.is), test] }
+    say('campaign_id', { is: 'not_null', state: 'warn', test: 'not_null_slv_bookings_campaign_id' })
+    say('lead_id', { is: 'relationships', state: 'fail', test: 'lead_id_is_known' })
+    await r.fulfill({ json: file })
+  })
+  await withWarehouse(page)
+  const rows = [1, 2, 3, 4].map((n) => ({ hit: `${n}`, table: 'warehouse.silver.bookings', column: 'lead_id', row: { booking_id: `B-20261219-000${n}` }, beside: { lead_id: `L-20261219-000${n}` }, times: n }))
+  await page.route('**/ask', (r) => r.fulfill({ json: { rows, all: 1300, most: 100 } }))
+}
+
 /** The newest run in which something failed. */
 const failedRun = async (page, time = '') => {
   const id = await page.evaluate(async () => (await (await fetch('graphs/made-up-700/traces.json')).json()).traces.find((t) => t.status === 'failed').id)
@@ -75,6 +89,7 @@ export default {
     everything: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Fit everything' }).click() },
     'everything-failed': { path: '#graph=pplk8s', act: async (page) => { await page.getByRole('button', { name: 'Fit everything' }).click(); await page.waitForTimeout(500); await page.locator('.health button').first().click() } },
     'next-domain': { path: '#graph=pplk8s', act: async (page) => { if (await page.locator('.pages').count()) await page.locator('.pages button:has(+ [aria-current]), .pages [aria-current] + button').first().click() } },
+    metrics: { path: `#graph=pplk8s&table=${encodeURIComponent('consumer:metrics_agent')}`, act: async (page) => { if (await page.locator('.pull').count()) await page.locator('.pull').click(); await page.locator('.parts button').first().click(); await page.locator('.defined').waitFor() } },
     'layers-folded': { low: true, path: '#graph=made-up-700&fold=raw,intermediate' },
     'layer-wider': { path: '#graph=pplk8s', act: async (page) => { const edge = page.getByRole('separator', { name: 'Width of Bronze' }); if (await edge.count()) await edge.press('ArrowRight') } },
     domain: { path: '#graph=made-up-700&only=domain:Sales', opening: true },
@@ -158,6 +173,7 @@ export default {
     'number-found': { low: true, path: '#graph=pplk8s', act: async (page) => { await withWarehouse(page); await page.keyboard.press('/'); await page.getByRole('textbox').fill('10,599.03'); await page.locator('.finder .none').waitFor() } },
     'number-rows': { path: '#graph=pplk8s&value=eaf065a98c924341', act: async (page) => { await withWarehouse(page); await page.locator('button.which').click() } },
     'number-in-card': { low: true, path: '#graph=pplk8s&table=exposure.pplk8s.finance_dashboard', act: withWarehouse },
+    'refused-rows': { path: '#graph=pplk8s&table=warehouse.silver.bookings', act: async (page) => { await withRefused(page); await page.locator('.warned .unfold').first().waitFor(); for (const line of await page.locator('.warned .unfold').all()) await line.click(); await page.locator('.refused button').first().waitFor() } },
     'number-beside': { low: true, path: '#graph=pplk8s&value=8de08872ab294e00', act: withWarehouse },
     'number-late': { path: '#graph=pplk8s&value=eaf065a98c924341', act: (page) => page.locator('.why button').click() },
     'run-both-ways': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&both=1') },

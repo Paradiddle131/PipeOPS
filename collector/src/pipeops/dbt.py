@@ -341,6 +341,7 @@ def _promise(item: dict[str, Any], items: dict[str, Any], state: str | None) -> 
     told, name = about.get("kwargs") or {}, about.get("name") or item["name"]
     others = [address(items[n]) for n in item["depends_on"]["nodes"] if n in items and n != tested(item)]
     # `asks` is only for the access levels, which take it out.
+    refuses = state in ("fail", "warn")  # One that could not run says nothing about any row.
     state = {"error": "fail", "unknown": None}.get(state, state)
     said: dict[str, Any] = {"is": name, "state": state, "asks": others}
     if name == "accepted_values":
@@ -349,7 +350,7 @@ def _promise(item: dict[str, Any], items: dict[str, Any], state: str | None) -> 
         said["to"] = others[0] if others else None
     elif together := told.get("combination_of_columns") or told.get("columns"):
         said["columns"] = [str(c).lower() for c in together] if isinstance(together, list) else None
-    if state in ("fail", "warn") and can_tell(item):
+    if refuses and can_tell(item):
         said["test"] = item["name"]
     return {k: v for k, v in said.items() if v}
 

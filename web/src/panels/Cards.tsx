@@ -10,6 +10,7 @@ import { firstWith } from '../changes/words.ts';
 import { Columns } from '../columns/Panels.tsx';
 import { Sheet } from '../columns/Sheet.tsx';
 import type { Asked } from '../columns/types.ts';
+import type { Ask } from '../columns/useNumbers.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
 import { Days } from '../trace/Days.tsx';
@@ -78,6 +79,9 @@ interface TableProps {
   onNumber: (id: string) => void;
   /** Looks for another number in it. Null when nothing here can look into the warehouse. */
   onAsk: (() => void) | null;
+  ask: Ask | null;
+  /** Shows what someone just asked for. */
+  onAsked: (asked: Asked) => void;
   /** Shows everything that someone read. */
   onReader: (who: string) => void;
   /** Shows the runs that led to what is in the table. */
@@ -289,7 +293,9 @@ export function TableCard(props: TableProps) {
             </button>
           </Hint>
         )}
-        {!run && tile.warnings && <Warned warnings={tile.warnings} onRun={onRun} />}
+        {(!run || trace?.tests.get(tile.key)?.some((t) => t.status === 'failed')) && (
+          <Warned key={tile.key} {...{ tile, ask: props.ask, onRun, onAsked: props.onAsked }} inRun={!!run} />
+        )}
         {(came || late || problem || plan || touched || loader || own.length > 0 || props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (

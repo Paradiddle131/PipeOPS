@@ -81,6 +81,31 @@ test('a dashboard names the charts', () => {
   expect([...lacks(tile('board'))!.in!]).toEqual(['Back']);
 });
 
+test('metrics are named by what they are made of, not by the tables they come from', () => {
+  const metric = (name: string) => ({ name, metric: name.toLowerCase(), tables: ['daily'] });
+  const agent = (columns: string[]) =>
+    graph(
+      [
+        { id: 'returns', stage: 'raw' },
+        { id: 'daily', stage: 'mart' },
+        { id: 'agent', stage: 'output', parts: ['Sales', 'Returned'].map(metric) },
+      ],
+      ['returns>daily', 'daily>agent'],
+      {
+        gaps: new Map([['returns', gap]]),
+        carried: new Map([
+          ['daily', [{ node: 'daily', from: 'returns' }]],
+          ['agent', [{ node: 'agent', from: 'returns', columns }]],
+        ]),
+      },
+    ).tiles;
+  expect(holding(lacks(agent(['Returned', 'country'])[2])!)).toBe('2 days missing in 1 of 2 metrics');
+  // only what they can be split by
+  const [returns, , split] = agent(['country']);
+  expect(split.touched).toBeUndefined();
+  expect(returns.spoils).toBeUndefined();
+});
+
 test('what a test only warns of keeps nobody from using a file', () => {
   expect(tile('file').touched).toHaveLength(1);
   expect(lacks(tile('file'))).toBeUndefined();
