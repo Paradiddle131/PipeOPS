@@ -60,7 +60,7 @@ consumers: # who gets it
 
 ## Follow one number
 
-Add `--warehouse postgresql://…` and type a dashboard's number or total into the search.
+Add `--warehouse postgresql://…` and search a number or total from a dashboard.
 PipeOPS shows the rows it was made from, step by step, and hides personal values.
 **Day before** says where on the way two days part.
 `uv run pipeops value --help` does it without the map.
