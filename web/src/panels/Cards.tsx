@@ -21,6 +21,7 @@ import {
   amount,
   day,
   due,
+  fixed,
   holes,
   hour,
   lacking,
@@ -62,6 +63,7 @@ interface TableProps {
   runs: Run[];
   run: Run | null;
   trace: Trace | null;
+  problems: ReadonlyMap<string, Problem>;
   onRun: (id: string) => void;
   /** Numbers in it that were followed. */
   asked: Asked[];
@@ -147,8 +149,12 @@ export function TableCard(props: TableProps) {
   const failedRuns = tile.runs.filter((r) => r.state === 'failed').length;
   const worked = trace?.byId.get(visit?.span ?? '');
   const came = run?.past?.node === tile.key ? null : past;
+  /** Why the open run failed, when that was here or began here. */
+  const cause = run?.status === 'failed' && trace?.causes.find((c) => c.node === tile.key);
+  const began = cause && status !== 'failed';
+  const over = cause && fixed(props.problems.get(cause.problem ?? ''), run!.id);
   const problem = !run && tile.problem;
-  const plan = !run && props.plan;
+  const plan = (!run || (cause && !over)) && props.plan;
   const late = !run && !problem && tile.late;
   const blamed = problem ? problem.changes : undefined;
   const own = useMemo(
@@ -177,11 +183,15 @@ export function TableCard(props: TableProps) {
           <h2>
             <Name>{tile.name}</Name>
           </h2>
-          <p className={status}>
-            <Icon size={15} />
-            {visit?.status === 'skipped' ? 'Not needed' : (wrong?.text ?? STATUS_LABEL[status])}
+          <p className={began ? 'failed' : status}>
+            {began ? <Failed size={15} /> : <Icon size={15} />}
+            {began
+              ? 'Began here'
+              : visit?.status === 'skipped'
+                ? 'Not needed'
+                : (wrong?.text ?? STATUS_LABEL[status])}
             {!run && tile.failedTests > 0 && `, ${tile.failedTests} of ${tile.tests} tests`}
-            {worked?.start !== undefined && `, ${took(worked.end! - worked.start)}`}
+            {over ? `, ${over}` : worked?.start !== undefined && `, ${took(worked.end! - worked.start)}`}
           </p>
           <Guard
             tile={tile}

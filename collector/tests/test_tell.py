@@ -81,7 +81,9 @@ def test_one_message_at_the_start_and_one_at_the_end_also_after_a_restart(start,
     over = problem(over=NOW + timedelta(minutes=5))
     look(again, NOW + 4 * LATER, over)
     look(start(), NOW + 5 * LATER, over)
-    assert [m["text"] for m in receiver.got[1:]] == ["Shop: over after 3 h: sales ran out of memory"]
+    assert [m["text"] for m in receiver.got[1:]] == [
+        "Shop: over after 3 h: sales ran out of memory\nhttps://map.example/#graph=shop&run=r1&table=mart.sales"
+    ]
     # it comes back another night
     look(again, NOW + timedelta(days=1), problem(runs=["r9"]))
     look(again, NOW + timedelta(days=1) + LATER, problem(runs=["r9"]))
@@ -111,7 +113,7 @@ def test_a_better_explanation_is_not_another_problem(start, receiver):
 
 
 def test_out_of_sight_is_over_only_when_what_failed_was_built_since(start, receiver):
-    teller = start()
+    teller = start(link=None)
     failed = problem(failed=["mart.sales", "mart.refunds"])
     for minutes in (0, 2):
         look(teller, NOW + timedelta(minutes=minutes), failed)
@@ -217,3 +219,15 @@ def test_a_run_that_never_came_is_one_message_until_its_tables_are_built(start, 
     teller.built = {"a": NOW + timedelta(days=3)}  # Nothing says when a dashboard was filled.
     look(teller, NOW + timedelta(days=3, minutes=1))
     assert receiver.got[1]["text"] == "Shop: over after 3 days: nightly was due at 25"
+
+
+def test_over_does_not_say_that_a_dashboard_can_be_used(start):
+    ends = {at: {"stage": "output"} for at in ("board", "file", "agent")}
+    graph = make_graph({"a": {}} | ends, [])
+    for at, status in (("a", "failed"), ("board", "ok"), ("file", "blocked"), ("agent", "ok")):
+        graph.nodes[at]["status"] = status
+    teller = start(link=None)
+    teller.learn(graph, [], {"problems": [], "late": [], "carried": [{"node": "board", "from": "a"}]})
+    was = {"since": NOW.isoformat(), "runs": [], "tables": [], "holds": ["agent", "board", "file", "a"]}
+    said = teller._end(problem(over=NOW + timedelta(hours=1)), was)
+    assert said == "Shop: over after 60 min: sales ran out of memory\nNot right yet: board, file"
