@@ -394,8 +394,22 @@ export function App() {
     return [...last.values()].filter((r) => r.status === 'failed');
   }, [runs]);
   const failing = all?.tiles.filter((t) => t.status === 'failed').length ?? 0;
+  /** Pipelines that failed before any table did. Where only a part is shown, those that hold up some of it. */
+  const stopped = useMemo(() => {
+    if (failing || run) return [];
+    const held = new Set(own.map((t) => t.problem?.id));
+    const all = red.map((r) => ({ run: r, holds: !!r.cause?.problem && held.has(r.cause.problem) }));
+    return all.filter(({ holds }) => holds || !hiding.length);
+  }, [failing, run, red, own, hiding.length]);
+  const showStopped = () => {
+    const [first, more] = stopped;
+    const problem = problems.get(first.run.cause?.problem ?? '');
+    if (more) go({ runs: true, table: null }, true);
+    else if (problem) showHold(problem);
+    else go({ run: first.run.id, table: null, as: 'both' }, true);
+  };
   const title = [
-    failing ? `${failing} failed` : red.length > 0 && `${plural(red.length, 'run')} failed`,
+    failing ? `${failing} failed` : red.length > 0 && `${plural(red.length, 'pipeline')} failed`,
     live?.shut ? 'Signed out' : live?.silent[0] && said(live.silent[0]),
     source?.name,
     'PipeOPS',
@@ -900,6 +914,9 @@ export function App() {
         {(!follow || timed) && !place.runs && !column && all && (
           <Health
             tiles={counted}
+            stopped={stopped}
+            problems={problems}
+            onStopped={showStopped}
             chosen={filter}
             isNew={isNew}
             onChange={setFilter}

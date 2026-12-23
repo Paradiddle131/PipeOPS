@@ -2,11 +2,12 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
 from .files import documents
-from .graph import Graph, file_name, table_address, uri_address
+from .graph import Graph, file_name, parse_time, table_address, uri_address
 
 
 @dataclass
@@ -36,9 +37,11 @@ class Events:
 
 
 def _events(files: list[Path]) -> Iterator[dict[str, Any]]:
-    return (
-        e for e in documents(files, _about) if "run" in e
-    )  # Events about jobs and datasets describe, not observe.
+    for event in documents(files, _about):
+        if "run" in event:  # Events about jobs and datasets describe, not observe.
+            at = parse_time(event["eventTime"]).astimezone(UTC).isoformat().replace("+00:00", "Z")
+            lists = {side: event.get(side) or [] for side in ("inputs", "outputs")}
+            yield {**event, "eventTime": at, **lists}
 
 
 def _about(event: dict[str, Any]) -> tuple[Any, Any]:
@@ -60,7 +63,7 @@ def _same_tables(files: list[Path], tables: set[str]) -> tuple[set[str], dict[tu
     for table in tables:
         short.setdefault(".".join(table.split(".")[-2:]), []).append(table)
     for event in _events(files):
-        for item in event.get("inputs", []) + event.get("outputs", []):
+        for item in event["inputs"] + event["outputs"]:
             if table_address(*item["name"].split(".")) in tables:
                 home.add(item["namespace"])
                 continue
@@ -111,18 +114,19 @@ def collect(files: list[Path], known_tables: set[str]) -> Events:
             ),
         )
         job.facets |= (info.get("facets") or {}) | (run.get("facets") or {})
-        if event.get("eventType") == "START":
-            job.start = event["eventTime"]
-        else:
-            job.end, job.state = event["eventTime"], event.get("eventType")
+        what, at = event.get("eventType"), event["eventTime"]
+        if what in ("START", "RUNNING", "OTHER"):  # Any of them can arrive after the end.
+            job.start = min(job.start or at, at, key=parse_time)
+        elif not job.end or parse_time(at) >= parse_time(job.end):
+            job.end, job.state = at, "FAIL" if what == "ABORT" else what
             job.start = job.start or job.end  # Some scripts only say what they did once it is done.
         if label := (_facet(run, "airflow").get("taskInstance") or {}).get("rendered_map_index"):
             job.label = label
         if message := _facet(run, "errorMessage").get("message"):
             job.error = message[:300]
 
-        inputs = [dataset(i) for i in event.get("inputs", [])]
-        outputs = [dataset(o) for o in event.get("outputs", [])]
+        inputs = [dataset(i) for i in event["inputs"]]
+        outputs = [dataset(o) for o in event["outputs"]]
         job.inputs.update(inputs)
         job.outputs.update(outputs)
         if len(outputs) == 1:
@@ -131,14 +135,14 @@ def collect(files: list[Path], known_tables: set[str]) -> Events:
             for target in outputs:
                 graph.link(source, target, ["openlineage"], job=job.root)
 
-        for item in event.get("outputs", []):
+        for item in event["outputs"]:
             for column, lineage in _facet(item, "columnLineage").get("fields", {}).items():
                 for origin in lineage["inputFields"]:
                     how = (origin.get("transformations") or [{}])[0].get("subtype") or "transformation"
                     graph.column_edges.add(
                         (address(origin), origin["field"].lower(), address(item), column.lower(), how.lower())
                     )
-        for item in event.get("inputs", []) + event.get("outputs", []):
+        for item in event["inputs"] + event["outputs"]:
             # dbt's wrapper names a table's exposures in a facet, not as datasets.
             for exposure in _facet(item, "dbt_exposures").get("exposures", []):
                 if key := exposure.get("unique_id"):

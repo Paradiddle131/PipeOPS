@@ -11,7 +11,7 @@ import re
 import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Set
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -284,8 +284,11 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     all since then come with their last runs.
     """
     known = known or {"dag_runs": [], "task_instances": [], "tasks": {}}
-    changed = {"updated_at_gte": known.get("asked_at") or since, "order_by": "id"}
-    asked_at = (api.now() - LATE_WRITES).isoformat()
+    now = api.now()
+    asked_at, before = (now - LATE_WRITES).isoformat(), known.get("asked_at")
+    if before and parse_time(before) > now:  # Its clock was ahead, so what changed since looks older.
+        before = None
+    changed = {"updated_at_gte": before or since, "order_by": "id"}
     runs = {(r["dag_id"], r["dag_run_id"]): r for r in known["dag_runs"]}
     records: Records = defaultdict(lambda: defaultdict(list))
     for record in known["task_instances"]:
@@ -293,6 +296,7 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     tasks, asked = dict(known["tasks"]), set[str]()
     new_runs = list(api.every("dags/~/dagRuns", "dag_runs", **changed))
     new_tasks = list(api.every("dags/~/dagRuns/~/taskInstances", "task_instances", **changed))
+    _forget_deleted(api, runs, {(r["dag_id"], r["dag_run_id"]) for r in new_runs})
     dags = list(api.every("dags", "dags", exclude_stale="false", order_by="dag_id"))
     if "asked_at" not in known:
         older = _last_runs(api, dags, new_runs)
@@ -328,11 +332,24 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     return {
         "asked_at": asked_at,
         "dag_runs": sorted(runs.values(), key=lambda r: r.get("start_date") or "~"),
-        "task_instances": [r for copies in records.values() for tries in copies.values() for r in tries],
+        "task_instances": [
+            r for at, copies in records.items() if at[:2] in runs for tries in copies.values() for r in tries
+        ],
         "tasks": tasks,
         "assets": list(_assets(api)),
         "pipelines": [_only(PLAN_FIELDS, dag) for dag in dags],
     }
+
+
+def _forget_deleted(api: Api, runs: dict[tuple[str, str], dict[str, Any]], changed: Set) -> None:
+    """A run that someone deletes while it runs would run forever: Airflow does not say that it is gone."""
+    for at in [at for at, run in runs.items() if not run.get("end_date") and at not in changed]:
+        try:
+            api.get(_place(runs[at]))
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+            del runs[at]
 
 
 def _assets(api: Api) -> Iterator[dict[str, Any]]:

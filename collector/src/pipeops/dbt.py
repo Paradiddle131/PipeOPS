@@ -10,6 +10,7 @@ from typing import Any
 
 from . import dbtlog, metrics
 from .config import Config
+from .files import damaged, settled
 from .graph import ConfigError, Graph, parse_time, table_address, uri_address
 from .rules import can_tell
 
@@ -36,10 +37,6 @@ def target_folder(given: Path) -> Path:
         if (folder / "manifest.json").exists():
             return folder
     raise ConfigError(f"no manifest.json in {given}. `dbt parse` writes one to the project's target folder")
-
-
-def _load(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def meta_of(item: dict[str, Any]) -> dict[str, Any]:
@@ -78,6 +75,31 @@ def in_order(run_files: list[Path | dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(docs, key=lambda d: parse_time(d["metadata"]["generated_at"]))
 
 
+def here(target: Path, files: list[Path]) -> tuple[list[dict[str, Any]], list[str]]:
+    """The results that are about the tables of this manifest, and when the others were made.
+
+    The same project also runs for a test or on somebody's own account, into other tables. When no run fits,
+    it is the manifest that was made for other tables, and all of them count.
+    """
+    nodes, docs = json.loads((target / "manifest.json").read_text())["nodes"], in_order(files)
+
+    def fits(doc: dict[str, Any]) -> bool | None:
+        same = []
+        for result in doc["results"]:
+            node, name = nodes.get(result["unique_id"]), result.get("relation_name") or result.get("called")
+            if name and node and node["resource_type"] in TABLES:
+                pairs = zip(address(node).split(".")[::-1], table_address(*name.split(".")).split(".")[::-1],
+                            strict=False)  # fmt: skip
+                same.append(all(a == b for a, b in pairs))
+        return sum(same) * 2 >= len(same) if same else None
+
+    found = [(doc, fits(doc)) for doc in docs]
+    if not any(fit for _, fit in found):
+        return docs, []
+    others = [doc["metadata"]["generated_at"] for doc, fit in found if fit is False]
+    return [doc for doc, fit in found if fit is not False], others
+
+
 def _worth(doc: dict[str, Any]) -> int:
     """Saved results are the most exact. Where they are empty, the log still says when it began, and why."""
     saved = "running" not in doc
@@ -93,7 +115,13 @@ def _times(doc: dict[str, Any]) -> tuple[datetime, datetime]:
 def documents(file: Path) -> list[dict[str, Any]]:
     """The results in a file that dbt saved, or in its log, with the pod that the file is named after."""
     text = file.read_text()
-    first = json.JSONDecoder().raw_decode(text)[0] if text.startswith("{") else {}
+    try:
+        first = json.JSONDecoder().raw_decode(text)[0] if text.startswith("{") else {}
+    except json.JSONDecodeError:
+        first = {}
+        if file.suffix == ".json":  # Else it is a log, whose first line may be cut.
+            damaged.add(file)
+            return []
     found = [first] if "results" in first else _from_log(file, file.stat().st_mtime_ns)
     pod = re.sub(r"\.?(run_results\.json|dbt\.log|log)$", "", file.name)
     return [_plain({**doc, "pod": pod}) for doc in found]
@@ -226,18 +254,24 @@ def _columns(item: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, An
     for name, declared in item.get("columns", {}).items():
         around = name.lower().partition(".")[0]
         if around != name.lower() and around in columns:
-            declared = {"meta": {"pii": meta_of(declared).get("pii")}}  # A field describes only itself.
+            declared = {"meta": {"pii": _personal(declared)}}  # A field describes only itself.
             name = around
-        elif real and name.lower() not in real and not meta_of(declared).get("pii"):
+        elif real and name.lower() not in real and not _personal(declared):
             continue  # Described, but the warehouse does not have it: gone, or not built yet.
         column = columns.setdefault(name.lower(), {"name": name.lower()})
         for key, value in (
             ("description", declared.get("description")),
-            ("pii", meta_of(declared).get("pii")),
+            ("pii", _personal(declared)),
         ):
             if value:
                 column[key] = value
     return list(columns.values())
+
+
+def _personal(declared: dict[str, Any]) -> Any:
+    """Its own mark, or a policy tag of BigQuery. On another warehouse a project may leave that tag empty."""
+    tags = declared.get("policy_tags") or (declared.get("config") or {}).get("policy_tags")
+    return meta_of(declared).get("pii") or bool(tags)
 
 
 def whole(columns: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -342,12 +376,15 @@ def _table(
 
 def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
     manifest = json.loads((target / "manifest.json").read_text())
-    catalog = _load(target / "catalog.json")
+    catalog = settled(target / "catalog.json")
     described = {**catalog.get("nodes", {}), **catalog.get("sources", {})}
-    freshness = {r["unique_id"]: r for r in _load(target / "sources.json").get("results", [])}
-    for doc in in_order([f for f in run_files if isinstance(f, dict)]):
-        if doc["args"]["which"] == "freshness":
-            freshness |= {r["unique_id"]: r for r in doc["results"]}
+    checks = [settled(target / "sources.json")]
+    given = in_order([f for f in run_files if isinstance(f, dict)])
+    checks += [doc for doc in given if (doc.get("args") or {}).get("which") == "freshness"]
+    freshness = {
+        r["unique_id"]: {"checked_at": doc["metadata"].get("generated_at"), **r}
+        for doc in checks for r in doc.get("results", [])
+    }  # fmt: skip
     runs = Runs(run_files)
 
     tests = defaultdict(list)
@@ -363,6 +400,7 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
         source = item["resource_type"] == "source"
         at = places[key] = address(item)
         if at in graph.nodes:  # A model read back as a source is one table, and the model knows more.
+            graph.mark(at, [c["name"] for c in _columns(item, described.get(key, {})) if c.get("pii")])
             continue
         node = {
             "id": at,
@@ -391,6 +429,7 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
             if loaded and loaded.startswith("0001-"):  # dbt's date for a table without rows
                 loaded = None
             node["freshness"] = {"state": result["status"].lower()}  # dbt 2 says Warn
+            node["checked_at"] = result.get("snapshotted_at") or result["checked_at"]
             if "max_loaded_at" in result:  # dbt prints only whether it is recent enough.
                 node["freshness"]["loaded_at"] = loaded
         if source:
@@ -444,11 +483,14 @@ def _place_unnamed(graph: Graph) -> None:
     later = {target for source, target in graph.edges if source in models}
     middle = {at for at in models if unnamed and models & {*readers[at]}}
 
-    def stage(at: str) -> str:
+    asked: set[str] = set()
+
+    def stage(at: str) -> str | None:
         node = graph.nodes[at]
         if at in middle:
             node["stage"] = "intermediate" if at in later else "staging"
-        if not node["stage"]:
+        if not node["stage"] and at not in asked:  # A table can be read back into what it is made from.
+            asked.add(at)
             found = {stage(reader) for reader in readers[at]}
             node["stage"] = next((s for s in STAGE_NAMES if s in found), STAGE_NAMES[-1])
         return node["stage"]

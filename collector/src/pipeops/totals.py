@@ -13,7 +13,7 @@ from decimal import Decimal
 
 from . import origins
 from .adding import adds_up
-from .values import Over, Trail, display, read
+from .values import PERSONAL, Over, Trail, display, read
 
 CHANCE = Decimal("0.01")  # Sums that fit by chance, in one answer.
 MOST_GROUPS = 5
@@ -77,6 +77,7 @@ def _groups(trail: Trail, at: str, types: dict[str, str]) -> tuple[str | None, l
     """The day of its rows, and what a chart may split them by. Personal columns are neither."""
     key = trail.key(at)
     own = [c for c in trail.project.columns[at] if not c.startswith("_") and (at, c) not in trail.personal]
+    own = [c for c in own if not PERSONAL.search(c)]  # Also one that only the catalog knows.
     days = sorted(
         (c for c in own if DAY.fullmatch(types.get(c, ""))), key=lambda c: types[c].lower() != "date"
     )

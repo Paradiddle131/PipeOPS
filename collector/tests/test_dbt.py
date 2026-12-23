@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from conftest import EXAMPLE
 
 from pipeops.config import Config
 from pipeops.dbt import (
@@ -12,6 +13,8 @@ from pipeops.dbt import (
     _place_unnamed,
     _promise,
     _table,
+    address,
+    collect,
     target_folder,
 )
 from pipeops.graph import ConfigError, Graph
@@ -153,3 +156,24 @@ def test_a_column_that_only_the_project_describes_is_not_there():
     catalog = {"columns": {"id": {"type": "int"}, "amount": {"type": "numeric"}}}
     assert [c["name"] for c in _columns(item, catalog)] == ["id", "amount", "mail"]  # A label always counts.
     assert [c["name"] for c in _columns(item, {})] == ["id", "day", "mail"]
+
+
+def test_a_policy_tag_marks_a_personal_column_also_where_it_was_left_empty():
+    tags = {"salary": ["projects/p/policyTags/1"], "ref": [""], "day": [], "home.city": ["t"], "note": None}
+    item = {"columns": {name: {"name": name, "policy_tags": t} for name, t in tags.items()}}
+    item["columns"]["ref"]["meta"] = {"pii": False}  # The stricter one counts.
+    item["columns"]["late"] = {"name": "late", "config": {"policy_tags": [""]}}
+    catalog = {"columns": {n: {"type": "x"} for n in ("salary", "ref", "day", "home", "note", "late")}}
+    marked = {c["name"] for c in _columns(item, catalog) if c.get("pii")}
+    assert marked == {"salary", "ref", "home", "late"}
+
+
+def test_a_mark_on_either_side_of_a_table_that_is_model_and_source_counts(tmp_path):
+    manifest = json.loads((EXAMPLE / "dbt" / "manifest.json").read_text())
+    model = next(n for n in manifest["nodes"].values() if n["name"] == "stg_orders")
+    column = {"name": "order_id", "policy_tags": ["t"]}
+    source = {**model, "resource_type": "source", "source_name": "again", "identifier": model["alias"]}
+    manifest["sources"]["source.x.again.stg_orders"] = {**source, "columns": {"order_id": column}}
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    nodes = collect(tmp_path, [], Config()).nodes
+    assert [c["name"] for c in nodes[address(model)]["columns"] if c.get("pii")] == ["order_id"]

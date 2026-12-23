@@ -516,15 +516,17 @@ def personal_columns(graph: Graph) -> set[tuple[str, str]]:
         )
     }
     types = {(at, c["name"]): c.get("type", "") for at, n in graph.nodes.items() for c in n["columns"]}
-    up, down = defaultdict(set), defaultdict(set)
+    up, copied, down = defaultdict(set), defaultdict(set), defaultdict(set)
     for source, name, to, column, how in graph.column_edges:
+        if how == "identity":  # A union copies from several.
+            copied[to, column].add((source, name))
         if how in ("identity", "transformation"):
             up[to, column].add((source, name))
         counts = how == "aggregation" and NUMBER.search(types.get((to, column), ""))
         if how in ("identity", "transformation") or (how == "aggregation" and not counts):
             down[source, name].add((to, column))
-    single = {place: found for place, found in up.items() if len(found) == 1}
-    return _reach(_reach(marked, single), down)
+    behind = {place: found if len(found) == 1 else copied[place] for place, found in up.items()}
+    return _reach(_reach(marked, behind), down)
 
 
 def _reach(start: set[tuple[str, str]], links: dict[tuple[str, str], set[tuple[str, str]]]) -> set:

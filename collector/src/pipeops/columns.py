@@ -17,6 +17,7 @@ from sqlglot.optimizer.scope import Scope, build_scope, find_all_in_scope
 
 from . import dbt
 from .adding import Needs, needs_of, summed_by
+from .files import settled
 from .graph import CARRIES, ROWS, ColumnEdge, Graph, table_address
 
 Origin = tuple[str, str]  # table, column
@@ -35,7 +36,7 @@ class Project:
 
     def __init__(self, target: Path, runs: list[Path] = ()):
         manifest = json.loads((target / "manifest.json").read_text())
-        catalog = json.loads(path.read_text()) if (path := target / "catalog.json").exists() else {}
+        catalog = settled(target / "catalog.json")
         described = {**catalog.get("nodes", {}), **catalog.get("sources", {})}
         self.dialect: str = manifest["metadata"].get("adapter_type") or ""
         self.target = target
