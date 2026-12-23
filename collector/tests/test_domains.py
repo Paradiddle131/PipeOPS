@@ -16,9 +16,10 @@ def test_a_source_system_takes_the_domain_of_most_tables_behind_it():
 
 
 def test_the_dbt_source_name_is_the_last_resort():
-    graph = make_graph({"lonely": {"source_name": "vendor_drop"}, "nothing": {}}, [])
+    nodes = {"landed": {"source_name": "vendor_drop"}, "behind": {}, "nothing": {}}
+    graph = make_graph(nodes, [("landed", "behind")])
     domains.infer(graph)
-    assert graph.nodes["lonely"]["domain"] == "vendor_drop"
+    assert graph.nodes["landed"]["domain"] == graph.nodes["behind"]["domain"] == "vendor_drop"
     assert "domain" not in graph.nodes["nothing"]
 
 

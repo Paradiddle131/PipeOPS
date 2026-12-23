@@ -30,6 +30,7 @@ from . import (
     record,
     status,
     traces,
+    undeclared,
     values,
     warehouse,
 )
@@ -74,10 +75,12 @@ def build(
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it. `heard` is when Airflow last answered, if it no longer does."""
     tables = dbt.collect(target, runs, config)
+    project = project or columns.Project(target, runs)
+    if named := undeclared.add(tables, project):
+        _say(f"not declared in dbt, only named in SQL: {_few(named)}")
     observed = openlineage.collect(events, set(tables.nodes))
     recorded = airflow.collect(records)
     jobs.add_files(recorded, observed.graph)
-    project = project or columns.Project(target, runs)
     found = {"datahub": datahub.Records(catalogs), "powerbi": powerbi.collect(power_bi)}
     ends, elsewhere = datahub.collect(found, tables, project.dialect, config)
     if elsewhere:
