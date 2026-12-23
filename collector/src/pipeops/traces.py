@@ -196,7 +196,7 @@ def _gather_attempts(spans: Spans) -> Spans:
             del spans[last["key"]]
             continue
         spans[task] = {
-            **{k: v for k, v in last.items() if k not in ("log", "reads", "writes", "rows", "trace")},
+            **{k: v for k, v in last.items() if k not in ("log", "pod", "reads", "writes", "rows", "trace")},
             "key": task, "id": _short_id(task),
             "start": first.get("start"), "queued_at": first.get("queued_at"),
         }  # fmt: skip
