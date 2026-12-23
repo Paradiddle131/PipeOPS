@@ -49,6 +49,8 @@ class Run:
         key, state, exact = node["unique_id"], node["node_status"], data.get("run_result")
         new = {"unique_id": key, "status": None, "thread_id": about["thread"]}
         result = self.results.setdefault(key, new)
+        if (place := node.get("node_relation") or {}).get("alias") and not key.startswith("test."):
+            result["called"] = f"{place['schema']}.{place['alias']}"
         if exact:
             answer = exact["adapter_response"]
             result |= {

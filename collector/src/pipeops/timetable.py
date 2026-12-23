@@ -1,4 +1,4 @@
-"""When Airflow starts each pipeline next, and what keeps it from doing so.
+"""When Airflow or GitHub starts each pipeline next, and what keeps it from doing so.
 
 A run that never came leaves no record, so its tables look as good as the day before. Only the plan shows it.
 """
@@ -19,6 +19,8 @@ STOPPED = {  # The first that fits. Each says that no run will come by itself.
     "has_import_errors": "Airflow cannot read the code of {}",  # Soon after, it is stale too.
     "is_stale": "{} is no longer in Airflow",
     "is_paused": "{} is paused in Airflow",
+    "is_off": "{} is switched off in GitHub",
+    "is_idle": "GitHub switched {} off, because the repository had no activity for 60 days",
 }
 
 
@@ -27,9 +29,13 @@ class Plan:
     name: str
     next: datetime  # The last one that did not come, if any: Airflow moves it on while a pipeline is paused.
     stopped: str | None = None
+    grace: timedelta = GRACE
+    tool: str = "Airflow"
+    asked: datetime | None = None  # When its own tool was last heard, if that is not Airflow.
 
     def due(self, now: datetime) -> bool:
-        return self.next + GRACE < now
+        """What came after its tool was asked is not known, so that is as far as this can tell."""
+        return self.next + self.grace < (min(now, self.asked) if self.asked else now)
 
     def why(self, now: datetime) -> str:
         return self.stopped or f"{self.name} should have started {_spell(now - self.next)} ago"
@@ -40,11 +46,15 @@ def plans(records: list[Path]) -> tuple[dict[str, Plan], datetime | None]:
     found, asked = {}, None
     for saved in documents(records):
         for about in saved.get("pipelines", []):
-            asked = parse_time(saved["asked_at"])
+            told = parse_time(saved["asked_at"])
+            asked = min(asked or told, told)
             name = about["dag_id"]
             if at := about.get("next_dagrun_run_after"):
                 stopped = next((text.format(name) for key, text in STOPPED.items() if about.get(key)), None)
                 found[name] = Plan(name, parse_time(at), stopped)
+                if own := about.get("asked_at"):
+                    found[name].asked, found[name].tool = parse_time(own), about["tool"]
+                    found[name].grace = timedelta(seconds=about["grace_s"])
     return found, asked
 
 

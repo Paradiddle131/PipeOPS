@@ -39,10 +39,13 @@ def usual_runs(target: Path) -> list[Path]:
     return [target / "run_results.json", target.parent / "logs" / "dbt.log"]
 
 
-def in_order(run_files: list[Path]) -> list[dict[str, Any]]:
-    """Results, the oldest first. What dbt saved at the end of a run counts more than its log."""
+def in_order(run_files: list[Path | dict[str, Any]]) -> list[dict[str, Any]]:
+    """Results, the oldest first. What dbt saved at the end of a run counts more than its log.
+
+    Another reader may have found results elsewhere, and gives them as they are.
+    """
     found: dict[str, dict[str, Any]] = {}
-    for doc in (doc for file in run_files for doc in documents(file)):
+    for doc in (doc for file in run_files for doc in ([file] if isinstance(file, dict) else documents(file))):
         known = found.setdefault(doc["metadata"]["invocation_id"], doc)
         best = doc if "running" in known else known
         found[doc["metadata"]["invocation_id"]] = {**best, "pod": known["pod"] or doc["pod"]}

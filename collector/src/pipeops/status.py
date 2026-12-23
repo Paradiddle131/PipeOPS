@@ -16,6 +16,7 @@ from .timetable import Plan
 from .traces import airflow_key
 
 GOING = ("up_for_retry", "running", "queued", "scheduled", "restarting", "deferred", "up_for_reschedule")
+UNHEARD = timedelta(minutes=10)  # A tool that is asked now and then is silent only after this long.
 WORST = ("failed", "blocked", "stale")
 
 
@@ -68,12 +69,15 @@ def apply(
         last = settled[-1] if settled else writers[-1] if writers else None
         plan = timetable.get(writers[-1].root) if writers else None
         since = began.get(plan.name) if plan else None
-        _set_status(node, last, _states(above), config, heard or now, since)
+        tool, silent = "Airflow", heard
+        if plan and plan.asked:
+            tool, silent = plan.tool, plan.asked if now - plan.asked > UNHEARD else None
+        _set_status(node, last, _states(above), config, silent or now, since)
         built = parse_time(node["last_run_at"]) if node["last_run_at"] else None
-        if plan and plan.due(heard or now) and node["status"] == "ok" and built and built < plan.next:
-            node["status"], node["status_reason"] = "stale", plan.why(heard or now)
-        if heard and node["status"] == "ok" and _missed(node, config, now, plan, since):
-            node["status"], node["status_reason"] = "unknown", "due again since Airflow was last heard"
+        if plan and plan.due(silent or now) and node["status"] == "ok" and built and built < plan.next:
+            node["status"], node["status_reason"] = "stale", plan.why(silent or now)
+        if silent and node["status"] == "ok" and _missed(node, config, now, plan, since):
+            node["status"], node["status_reason"] = "unknown", f"due again since {tool} was last heard"
         node["history"] = node.get("history") or [_run(job) for job in writers if job.end] or None
         named = (graph.edges[p, at].get("job") for p in parents[at])
         node["job"] = next(filter(None, named), writers[-1].root if writers else None)
@@ -170,7 +174,8 @@ def _missed(
     if not node["last_run_at"]:
         return False
     built = parse_time(node["last_run_at"])
-    return built < _due(node, config, now, since) or bool(plan and plan.due(now) and built < plan.next)
+    overdue = plan and plan.next + plan.grace < now
+    return built < _due(node, config, now, since) or bool(overdue and built < plan.next)
 
 
 def _due(node: dict[str, Any], config: Config, now: datetime, since: datetime | None) -> datetime:

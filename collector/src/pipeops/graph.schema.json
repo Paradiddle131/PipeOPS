@@ -425,6 +425,7 @@
                 "dbt",
                 "openlineage",
                 "airflow",
+                "github",
                 "yaml",
                 "datahub",
                 "powerbi",
