@@ -104,5 +104,15 @@ def find(reference: str, known: set[str], wanted_by: str) -> str:
     return at
 
 
+def spell(seconds: float) -> str:
+    """How long that is, as short as it can be said: 40 s, 14 min, 3 h, 5 days."""
+    if seconds < 90:
+        return f"{seconds:.0f} s"
+    hours = seconds / 3600
+    if hours < 1.5:
+        return f"{seconds / 60:.0f} min"
+    return f"{hours:.0f} h" if hours < 48 else f"{hours / 24:.0f} days"
+
+
 def iso(seconds: float) -> str:
     return datetime.fromtimestamp(seconds, UTC).isoformat(timespec="milliseconds")

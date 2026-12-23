@@ -17,7 +17,7 @@ from .analysis import ENOUGH_RUNS, PAST_RUNS, Analysis, Cause, Change, around, r
 from .carried import Flaw, carry
 from .counts import Table, off
 from .gaps import find_gaps
-from .graph import ROWS, Graph, iso, parse_time
+from .graph import ROWS, Graph, iso, parse_time, spell
 from .late import Late, find_late
 from .problems import Failure, Problem, Spell, about, find_problems
 from .replay import NEVER, Part, Step
@@ -202,7 +202,7 @@ def _problem(analysis: Analysis, problem: Problem) -> dict[str, Any]:
         "trace": said.trace, "span": said.span["id"],
         "began": list(dict.fromkeys(f.cause.node for f in latest.failures if f.cause.node)),
         "failed": list(failed), "held_up": list(held), **_suspects(latest.failures[0].cause),
-        "times": [_time(spell) for spell in problem.spells],
+        "times": [_time(times) for times in problem.spells],
     }  # fmt: skip
 
 
@@ -215,12 +215,12 @@ def _named(graph: Graph, who: str) -> str:
     return re.sub(r"\.[\w-]+\.svc\b.*", "", who)  # Kubernetes adds where in the cluster it is.
 
 
-def _time(spell: Spell) -> dict[str, Any]:
+def _time(times: Spell) -> dict[str, Any]:
     return {
-        "since": iso(spell.since),
-        "last": iso(spell.failures[-1].at),
-        **({"over": iso(spell.over)} if spell.over < NEVER else {}),
-        "runs": list(dict.fromkeys(f.run.trace for f in reversed(spell.failures))),
+        "since": iso(times.since),
+        "last": iso(times.failures[-1].at),
+        **({"over": iso(times.over)} if times.over < NEVER else {}),
+        "runs": list(dict.fromkeys(f.run.trace for f in reversed(times.failures))),
     }
 
 
@@ -429,23 +429,17 @@ def _excuse(graph: Graph, late: Late, now: float) -> str:
     if not late.why:
         return "Many steps took a little longer than usual"
     what, step = late.why
-    step, was = shown(step), _spell(late.was)
+    step, was = shown(step), spell(late.was)
     name = step.span["name"]
     if step.parent and step.span["kind"] in ("task", "command"):  # Every pipeline has a "dbt_build".
         name += f" of {root(step).span['name']}"
-    usually = f", usually {_spell(late.normally)}" if late.normally >= 1 else ""
+    usually = f", usually {spell(late.normally)}" if late.normally >= 1 else ""
     if what == "not started":
-        return f"{name} should have started {_spell(now - late.normally)} ago"
+        return f"{name} should have started {spell(now - late.normally)} ago"
     if what == "began":
-        return f"{name} started {_spell(late.was - late.normally)} late"
+        return f"{name} started {spell(late.was - late.normally)} late"
     if what == "waited":
         return f"{name} {'waited' if step.start else 'has waited'} {was} to start{usually}"
     if step.end is None or step.end > now:
-        return f"{name} has been running for {_spell(now - step.start)}{usually}"
+        return f"{name} has been running for {spell(now - step.start)}{usually}"
     return f"{name} took {was}{usually}"
-
-
-def _spell(seconds: float) -> str:
-    if seconds < 90:
-        return f"{seconds:.0f} s"
-    return f"{seconds / 60:.0f} min" if seconds < 5400 else f"{seconds / 3600:.1f} h"

@@ -1,9 +1,7 @@
 import json
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
-from conftest import make_graph
+from conftest import Quiet, make_graph
 
 from pipeops import origins, warehouse
 from pipeops.cli import main
@@ -13,11 +11,11 @@ from pipeops.warehouse import GIB, CannotAsk, TooDear
 
 
 @pytest.fixture
-def bigquery(monkeypatch):
+def bigquery(serve, monkeypatch):
     """Answers like BigQuery's API: every query bills 0.4 GiB, or fails when it may not."""
     asked, bills = [], 2 * GIB // 5
 
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(Quiet):
         def do_POST(self):
             job = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             asked.append(job["configuration"]["query"])
@@ -44,14 +42,8 @@ def bigquery(monkeypatch):
             self.end_headers()
             self.wfile.write(json.dumps(body).encode())
 
-        def log_message(self, *_):
-            pass
-
-    server = HTTPServer(("localhost", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    monkeypatch.setenv("BIGQUERY_EMULATOR_HOST", f"http://localhost:{server.server_port}")
-    yield asked
-    server.shutdown()
+    monkeypatch.setenv("BIGQUERY_EMULATOR_HOST", serve(Handler))
+    return asked
 
 
 def test_one_question_can_not_bill_more_than_its_limit(bigquery):

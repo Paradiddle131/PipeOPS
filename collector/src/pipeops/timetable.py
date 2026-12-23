@@ -11,7 +11,7 @@ from typing import Any
 
 from .analysis import Analysis, root
 from .files import documents
-from .graph import iso, parse_time
+from .graph import iso, parse_time, spell
 
 GRACE = timedelta(minutes=5)  # Airflow starts a run within seconds. Under load it can take longer.
 SOON = timedelta(days=1)  # What keeps the next run from coming is worth saying this long before.
@@ -38,7 +38,8 @@ class Plan:
         return self.next + self.grace < (min(now, self.asked) if self.asked else now)
 
     def why(self, now: datetime) -> str:
-        return self.stopped or f"{self.name} should have started {_spell(now - self.next)} ago"
+        late = spell((now - self.next).total_seconds())
+        return self.stopped or f"{self.name} should have started {late} ago"
 
 
 def plans(records: list[Path]) -> tuple[dict[str, Plan], datetime | None]:
@@ -86,10 +87,3 @@ def not_coming(analysis: Analysis, plans: dict[str, Plan], now: datetime) -> lis
                 out[child] = {**out[at], "node": child}
                 queue.append(child)
     return list(out.values())
-
-
-def _spell(time: timedelta) -> str:
-    hours = time.total_seconds() / 3600
-    if hours < 1.5:
-        return f"{hours * 60:.0f} min"
-    return f"{hours:.0f} h" if hours < 48 else f"{hours / 24:.0f} days"

@@ -198,8 +198,10 @@ export function Labels({
                 }
               >
                 <button onClick={() => onStage(STAGES.indexOf(stage))}>
-                  {STAGE_LABEL[stage]}{' '}
-                  {staged > 0 && <FlaskConical role="img" aria-label="with made-up parts" />}
+                  {STAGE_LABEL[stage]} {/* a few are said by their cards, and by the hover here */}
+                  {staged >= whole.length / 2 && staged > 0 && (
+                    <FlaskConical role="img" aria-label="with made-up parts" />
+                  )}
                 </button>
               </Hint>
               {onFold && !shut && (

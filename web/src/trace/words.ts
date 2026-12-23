@@ -96,9 +96,10 @@ export function unlike(text: string, last = ''): string {
 /** How sure the collector is about why a run failed. */
 export const SURE: Record<Cause['sure'], string> = { known: '', likely: 'Likely: ', guess: 'A guess: ' };
 
-/** 22 Dec, which is enough beside what happened. */
 const YEAR_DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
-export const sinceShort = ({ times: [{ since }] }: Problem) => YEAR_DAY.format(Date.parse(since));
+/** 22 Dec, which is enough beside what happened. */
+export const dateOf = (at: string) => YEAR_DAY.format(Date.parse(at));
+export const sinceShort = ({ times: [{ since }] }: Problem) => dateOf(since);
 
 /** When what went wrong in a run was put right, if it was. */
 export function fixed(problem: Problem | undefined, run: string): string | undefined {
@@ -116,7 +117,8 @@ export function lasting({ times }: Problem): string {
 }
 
 const EXACT = new Intl.NumberFormat('en-GB');
-const SHORT = new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 });
+/** 1.2K. */
+export const SHORT = new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 });
 /** 100 rows, usually 1,000. */
 export function amount({ rows, usual }: Pick<OddRows, 'rows' | 'usual'>, as = EXACT): string {
   const now = rows ? `${as.format(rows)} ${rows === 1 ? 'row' : 'rows'}` : 'no rows';

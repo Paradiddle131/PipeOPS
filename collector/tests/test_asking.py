@@ -2,13 +2,11 @@
 
 import json
 import sys
-import threading
 import urllib.error
 import urllib.request
 from argparse import Namespace
 from contextlib import nullcontext
 from decimal import Decimal
-from http.server import ThreadingHTTPServer
 
 import pytest
 from test_values import Shop
@@ -108,7 +106,7 @@ def test_without_a_catalog_the_warehouse_tells_which_columns_hold_numbers(shop):
 
 
 @pytest.fixture
-def asked(shop, tmp_path, monkeypatch):
+def asked(shop, serve, tmp_path, monkeypatch):
     """The canvas served with a warehouse behind it."""
     monkeypatch.setattr(warehouse, "connect", lambda *_: nullcontext(shop.ask))
     args = Namespace(
@@ -117,12 +115,10 @@ def asked(shop, tmp_path, monkeypatch):
     )  # fmt: skip
     args.asking = Asking(args)
     args.asking.learn(shop.graph, shop.project, [], set())
-    server = ThreadingHTTPServer(("127.0.0.1", 0), live._handler(args))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    at = f"{serve(live._handler(args))}/graphs/shop/ask"
 
     def ask(question, **headers):
         headers = {"Content-Type": "application/json"} | {k.replace("_", "-"): v for k, v in headers.items()}
-        at = f"http://127.0.0.1:{server.server_port}/graphs/shop/ask"
         try:
             body = json.dumps(question).encode()
             with urllib.request.urlopen(urllib.request.Request(at, body, headers)) as answer:
@@ -131,8 +127,7 @@ def asked(shop, tmp_path, monkeypatch):
             return error.code, json.load(error)
 
     ask.args = args
-    yield ask
-    server.shutdown()
+    return ask
 
 
 def test_an_answer_is_kept_once_and_on_record(asked):

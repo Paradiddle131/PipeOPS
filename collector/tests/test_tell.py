@@ -1,13 +1,11 @@
 """One message when a problem starts, one when it is over, caught by a receiver on this machine."""
 
 import json
-import threading
 from argparse import Namespace
 from datetime import UTC, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from conftest import make_graph
+from conftest import Quiet, make_graph
 
 from pipeops import record
 from pipeops.tell import MOST, Item, Teller, items, missed
@@ -17,11 +15,11 @@ LATER = timedelta(minutes=2)
 
 
 @pytest.fixture
-def receiver():
+def receiver(serve):
     """`got` are the messages, `answers` what it says to the next ones instead of 200."""
     got, answers = [], []
 
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(Quiet):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             status = answers.pop(0) if answers else 200
@@ -33,13 +31,7 @@ def receiver():
 
         do_GET = do_POST
 
-        def log_message(self, *_):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield Namespace(url=f"http://127.0.0.1:{server.server_port}/token-123", got=got, answers=answers)
-    server.shutdown()
+    return Namespace(url=f"{serve(Handler)}/token-123", got=got, answers=answers)
 
 
 @pytest.fixture
