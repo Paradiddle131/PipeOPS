@@ -31,7 +31,8 @@ test('the search also finds a table and a column by what is said about them, las
   const found = page.locator('.finder li');
   await expect(found.filter({ hasText: 'One row per order, latest load wins' })).toHaveCount(1);
   await page.getByRole('textbox').fill('cancelled');
-  await expect(found.first()).toContainText('orders_cancelled');
+  await expect(found.first()).toContainText('Cancelled orders');
+  await expect(found.nth(1)).toContainText('orders_cancelled');
   await expect(found.filter({ hasText: 'placed, shipped or cancelled' }).first()).toContainText('status');
 });
 

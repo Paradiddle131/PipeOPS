@@ -1,7 +1,9 @@
 """pipeops collect: dbt files, OpenLineage events and pipeops.yml in, graph.json and its runs out."""
 
 import argparse
+import contextlib
 import functools
+import io
 import json
 import os
 import sys
@@ -12,6 +14,7 @@ from typing import Any
 from . import (
     actions,
     airflow,
+    breaks,
     changes,
     columns,
     datahub,
@@ -243,6 +246,21 @@ def main(argv: list[str] | None = None) -> int:
     versions.add_argument("--github", type=Path)
     versions.add_argument("--versions", type=Path)
     versions.add_argument("--branch")
+    broken = commands.add_parser("breaks", help="write what a pull request breaks, as a comment for it")
+    broken.add_argument("--before", type=Path, required=True, help="dbt's target folder, compiled at --base")
+    broken.add_argument("--after", type=Path, required=True, help="the same, compiled at --head")
+    broken.add_argument("--base", required=True, help="the commit that the pull request started from")
+    broken.add_argument("--head", required=True, help="its last commit")
+    broken.add_argument("--repo", type=Path, required=True, help="git clone with both commits")
+    broken.add_argument("--config", type=Path, help="pipeops.yml, as it was at --base")
+    broken.add_argument("--powerbi", type=Path, nargs="*", default=[], help="folders with .pbip projects")
+    broken.add_argument(
+        "--audience",
+        choices=list(SENSITIVITY),
+        default="public",
+        help="strictest level that everyone who sees the pull request may see (default: public)",
+    )
+    broken.add_argument("--out", type=Path, default=Path("breaks.md"), help="not written if nothing breaks")
     args = parser.parse_args(argv)
     if args.command == "airflow":
         since = datetime.now(UTC) - timedelta(days=args.days)
@@ -255,6 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         command = {
+            "breaks": _breaks,
             "collect": _collect,
             "live": _live,
             "value": _value,
@@ -380,6 +399,13 @@ def _collect(args: argparse.Namespace) -> int:
     with live.hold(args.out):
         _write(args)
     return 0
+
+
+def _breaks(args: argparse.Namespace) -> int:
+    config = Config.load(args.config)
+    with contextlib.redirect_stderr(io.StringIO()):  # It names tables, and everyone can read this log.
+        graph, _ = build(args.before, [], [], config, datetime.now(UTC), power_bi=args.powerbi)
+    return breaks.write(args, graph, config)
 
 
 def _live(args: argparse.Namespace) -> int:

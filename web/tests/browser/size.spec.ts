@@ -87,3 +87,16 @@ test('a small map is where the pointer is', async ({ page }) => {
   await page.mouse.up();
   expect((await card.boundingBox())!.width - wide).toBeCloseTo(90, 0);
 });
+
+test('on a medium phone no name of a run starts off the screen', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('size', '"medium"'));
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto('/#graph=made-up-130&runs=1');
+  await page.locator('.run.failed').first().click();
+  await page.waitForFunction(() => window.lineage?.scene.view.kind === 'time');
+  const left = await page.evaluate(() => {
+    const { boxes, camera } = window.lineage!.scene;
+    return Math.min(...boxes.map((b) => (b.x - b.width / 2) * camera.zoom + camera.x));
+  });
+  expect(left).toBeGreaterThanOrEqual(0);
+});
