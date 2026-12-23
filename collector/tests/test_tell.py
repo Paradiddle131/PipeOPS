@@ -47,7 +47,8 @@ def start(tmp_path, receiver):
 
 def problem(at="p1", over=None, **more):
     given = {"runs": ["r1"], "tables": ["mart.sales"], "holds": ["Sales dashboard"]} | more
-    return Item(at, "sales ran out of memory", NOW - timedelta(hours=3), over, **given)
+    since = given.pop("since", NOW - timedelta(hours=3))
+    return Item(at, "sales ran out of memory", since, over, **given)
 
 
 def look(teller, at, *found, told=()):
@@ -231,3 +232,15 @@ def test_over_does_not_say_that_a_dashboard_can_be_used(start):
     was = {"since": NOW.isoformat(), "runs": [], "tables": [], "holds": ["agent", "board", "file", "a"]}
     said = teller._end(problem(over=NOW + timedelta(hours=1)), was)
     assert said == "Shop: over after 60 min: sales ran out of memory\nNot right yet: board, file"
+
+
+def test_a_problem_whose_run_was_deleted_is_not_over(start, receiver):
+    teller = start()
+    look(teller, NOW, problem(failed=["mart.sales"]))
+    look(teller, NOW + LATER, problem(failed=["mart.sales"]))
+    before = problem(over=NOW - timedelta(days=1), since=NOW - timedelta(days=2))
+    look(teller, NOW + 2 * LATER, before)
+    assert len(receiver.got) == 1
+    teller.built = {"mart.sales": NOW + 2 * LATER}
+    look(teller, NOW + 3 * LATER, before)
+    assert receiver.got[1]["text"].startswith("Shop: over after")
