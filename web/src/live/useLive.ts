@@ -16,10 +16,14 @@ export interface Heard {
   heard?: string;
   problem?: string;
 }
+/** The first time takes longest, and until then the map lacks what it will say. */
+export const reading = (s: Heard) => !s.heard && !s.problem;
+export const said = (s: Heard) => (reading(s) ? `Reading ${s.name}` : `${s.name} silent`);
+
 export interface Live {
   files: LiveFile['files'];
   until: number;
-  /** What no longer says anything, the first one to notice in front. */
+  /** What says nothing yet, or no longer says anything, the first one to notice in front. */
   silent: Heard[];
 }
 
@@ -80,7 +84,7 @@ export function useLive(graph: string | undefined) {
       last.current = next ?? last.current;
       if (last.current) {
         const { files, sources, at, every } = last.current;
-        const silent = sources.filter((s) => s.problem);
+        const silent = sources.filter((s) => s.problem || !s.heard);
         // clocks of two machines can differ, so this counts looks that brought nothing
         if (same > Math.max(20_000, every * 4000))
           silent.unshift({ name: 'PipeOPS', heard: at, problem: 'Nothing here is kept up to date' });

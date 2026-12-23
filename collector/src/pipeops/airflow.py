@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 from collections import defaultdict
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -111,6 +112,7 @@ def _delivered(record: dict[str, Any]) -> str | None:
     return None
 
 
+AT_ONCE = 8
 LATE_WRITES = timedelta(seconds=30)  # Airflow dates a change before it is there to read.
 
 ITS_POD = re.compile(r"Building pod (\S+)")
@@ -189,24 +191,30 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     records: Records = defaultdict(lambda: defaultdict(list))
     for record in known["task_instances"]:
         records[_task(record)][record["map_index"]].append(record)
-    tasks = dict(known["tasks"])
+    tasks, asked = dict(known["tasks"]), set[str]()
     for found in api.every("dags/~/dagRuns", "dag_runs", **changed):
         run = _only(RUN_FIELDS, found)
         at = run["dag_id"], run["dag_run_id"]
         if run.get("run_type") == "asset_triggered":
             events = api.get(f"{_place(run)}/upstreamAssetEvents")["asset_events"]
             run["asset_events"] = [_only(EVENT_FIELDS, e) for e in events]
-        if at not in runs or run["dag_id"] not in tasks:  # Its tasks may be other ones by now.
+        if at not in runs and run["dag_id"] not in asked:  # Its tasks may be other ones by now.
+            asked.add(run["dag_id"])
             found = api.get(f"dags/{quote(run['dag_id'])}/tasks")["tasks"]
             tasks[run["dag_id"]] = [_only(("task_id", "downstream_task_ids"), t) for t in found]
         runs[at] = run
+    news = []
     for record in api.every("dags/~/dagRuns/~/taskInstances", "task_instances", **changed):
         if (record["dag_id"], record["dag_run_id"]) not in runs:
             continue
         copies = records[_task(record)]
         if record["map_index"] >= 0:  # Until Airflow knew the copies of this task, one record stood for all.
             copies.pop(-1, None)
-        copies[record["map_index"]] = list(_tries(api, record, records))
+        copies[record["map_index"]] = [record]
+        news.append(record)
+    with ThreadPoolExecutor(AT_ONCE) as pool:  # A first look asks hundreds of small questions.
+        for record, tries in zip(news, pool.map(lambda r: list(_tries(api, r, records)), news), strict=True):
+            records[_task(record)][record["map_index"]] = tries
     return {
         "asked_at": asked_at,
         "dag_runs": sorted(runs.values(), key=lambda r: r.get("start_date") or "~"),

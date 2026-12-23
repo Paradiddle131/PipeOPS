@@ -70,6 +70,14 @@ def test_a_misspelt_reference_names_the_entry(shop):
         collect_config(config, set(shop.nodes))
 
 
+def test_a_file_that_no_run_has_written_yet_is_there_and_not_known(shop):
+    file = "gs://out/sales/<date>.csv"
+    reader = {"id": "accountant", "name": "Accountant", "reads": [file]}
+    graph = collect_config(Config(consumers=[reader]), set(shop.nodes))
+    assert (file, "consumer:accountant") in graph.edges
+    assert (graph.nodes[file]["name"], graph.nodes[file]["stage"]) == ("sales.csv", "output")
+
+
 def test_an_unknown_setting_is_refused(tmp_path):
     file = tmp_path / "pipeops.yml"
     file.write_text("sytems: []\n")

@@ -14,7 +14,8 @@ uv run pipeops live --serve 8000 --dbt ~/your/dbt/project
 
 `dbt parse` gives a map, `dbt build` adds runs and columns.
 The [canvas](web/README.md) follows; `collect` once.
-[Share it](docs/sharing.md) with a sign-in, or get messages about problems.
+[Share it](docs/sharing.md) or get messages.
+Running pplk8s: [one command](examples/pplk8s/README.md).
 Folders (`staging/payments`) name layers and domains.
 
 `../examples/corner_shop` is invented: `dbt`, `--events`, `--powerbi`, `--config`.

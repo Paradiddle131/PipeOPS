@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 
 PROJECT = "dbt_project.yml"
+FAST = getattr(yaml, "CSafeLoader", yaml.SafeLoader)  # Ten times as fast, where it was built.
 
 
 class Repo:
@@ -16,6 +17,7 @@ class Repo:
             raise FileNotFoundError(f"{path} is not a git clone")
         self.read = cache(self._read)
         self.files = cache(self._files)
+        self.project = cache(self._project)
 
     def git(self, *command: str) -> str:
         """What git answers, or nothing when it can't."""
@@ -49,7 +51,7 @@ class Repo:
         blob = self.files(commit).get(path)
         return self.read(blob) if blob else None
 
-    def project(self, commit: str, name: str) -> str | None:
+    def _project(self, commit: str, name: str) -> str | None:
         """The folder of the dbt project with this name, ending in a slash unless it is the whole clone."""
         for path in sorted(self.files(commit), key=len):
             if (
@@ -64,9 +66,11 @@ class Repo:
         return self.git("rev-parse", f"{commit}:{folder.rstrip('/')}").strip()
 
 
+@cache
 def load(text: str | None) -> dict:
+    """Most files are the same in many versions, so what this returns is shared: do not change it."""
     try:
-        found = yaml.safe_load(text or "")
+        found = yaml.load(text or "", Loader=FAST)
     except yaml.YAMLError:
         return {}
     return found if isinstance(found, dict) else {}

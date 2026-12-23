@@ -196,6 +196,13 @@ def test_a_run_that_keeps_trying_says_what_stands_in_its_way():
     assert "held_up" not in found
 
 
+def test_a_wait_that_airflow_does_elsewhere_goes_by_the_name_of_its_task():
+    wait = span(2, "wait_sales", 0, 5, kind="wait", status="failed", tool="airflow")
+    part = span(3, "deferred", 1, 5, kind="wait", status="failed", tool="airflow", parent=2)
+    part["status_reason"] = "TaskDeferralTimeout: Trigger timeout"
+    assert last(night(0, [wait, part], 5, status="failed"))["causes"][0]["text"].startswith("wait_sales ")
+
+
 def test_a_wait_that_goes_on_for_longer_than_ever_names_what_it_waits_for():
     def report(day, until, **more):
         wait = span(2, "wait for sales", 5, until, kind="wait", step="report/wait", **more)
@@ -291,6 +298,15 @@ def test_the_time_spent_tells_building_from_everything_around_it():
     assert {x["what"]: x["seconds"] for x in found} == {
         "start": 20, "build": 15, "retry": 15, "stop": 5, "queue": 3, "schedule": 2,
     }  # fmt: skip
+
+
+def test_a_try_that_was_lost_before_it_started_counts_from_its_queue():
+    """As when Airflow is deployed again while its tasks wait."""
+    lost = span(3, "try 1", None, None, parent=2, kind="attempt", status="failed", queued_at=1)
+    second = span(4, "try 2", 8, 20, parent=2, kind="attempt")
+    task = span(2, "dbt", 5, 20, kind="task", writes=["mart.sales"])
+    found = last(night(0, [task, lost, second], 20))["spent"]
+    assert {x["what"]: x["seconds"] for x in found} == {"load": 12, "retry": 3, "schedule": 5}
 
 
 def test_a_cause_the_audience_may_not_see_leaves_no_trace():
