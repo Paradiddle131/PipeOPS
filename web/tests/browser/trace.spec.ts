@@ -339,6 +339,29 @@ test('the canvas fills the screen after map and time together', async ({ page })
   await expect.poll(shape).toBeCloseTo(0, 1);
 });
 
+test('map and time together open with every table of the run in sight beside a card', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await open(page, '#graph=made-up-130');
+  await page.getByRole('button', { name: /Failed$/ }).click();
+  await page.getByText('ran out of memory').first().click();
+  await expect(page.locator('.card')).toBeVisible();
+  await settle(page);
+  const card = (await page.locator('.card').boundingBox())!;
+  const [top, right] = await page.evaluate(() => {
+    const [{ boxes, camera }] = [...window.lineage!.panes.values()].filter((s) => s.view.kind !== 'time');
+    const { x, y, zoom } = camera;
+    return [
+      Math.min(...boxes.map((b) => (b.y - b.height / 2) * zoom + y)),
+      Math.max(...boxes.map((b) => (b.x + b.width / 2) * zoom + x)),
+    ];
+  });
+  const names = await page
+    .locator('.stages > *')
+    .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
+  expect(top).toBeGreaterThan(Math.max(...names));
+  expect(right).toBeLessThan(card.x);
+});
+
 test('a platform without runs has no way in', async ({ page }) => {
   await open(page, '#graph=corner-shop');
   await expect(page.getByRole('button', { name: /^Runs/ })).toHaveCount(0);
@@ -416,12 +439,14 @@ test('failures with one cause are one problem, which says since when and leads t
 });
 
 test('what went wrong since the last visit stands out', async ({ page }) => {
-  // the example moves along with the clock
-  const file = await (await page.request.get('/graphs/made-up-130/traces.json')).json();
-  const began = file.problems.map((p: { times: { since: string }[] }) => Date.parse(p.times[0].since));
+  const { problems } = await (await page.request.get('/graphs/made-up-130/traces.json')).json();
+  const open = problems.filter((p: { times: { over?: string }[] }) => !p.times[0].over);
+  const [before, newest] = open
+    .map((p: { times: { since: string }[] }) => Date.parse(p.times[0].since))
+    .sort((a: number, b: number) => a - b);
   const last = (made: number) =>
-    page.evaluate((at) => {
-      localStorage.setItem('visit of made-up-130', JSON.stringify({ at: 1, made: at }));
+    page.evaluate((made) => {
+      localStorage.setItem('visit of made-up-130', JSON.stringify({ at: 1, made }));
       location.reload();
     }, made);
   await page.goto('/#graph=made-up-130');
@@ -429,13 +454,13 @@ test('what went wrong since the last visit stands out', async ({ page }) => {
   await expect(failed).toBeVisible();
   await expect(failed).not.toHaveClass(/new/);
   // one of the two went wrong the night before
-  await last((Math.min(...began) + Math.max(...began)) / 2);
+  await last((before + newest) / 2);
   await expect(failed).toHaveClass(/new/);
   await failed.hover();
   await expect(page.locator('.tip')).toContainText('1 since you were last here');
   await failed.click();
   await expect(page.locator('.holds .why')).toHaveText([/since \d+ \w+$/, /new$/]);
-  await last(Date.parse(file.generated_at));
+  await last(newest + 1);
   await expect(failed).toBeVisible();
   await expect(failed).not.toHaveClass(/new/);
 });

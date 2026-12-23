@@ -84,7 +84,7 @@ def _bigquery(url: str, seconds: int) -> Iterator[Ask]:
         nonlocal left
         config = bigquery.QueryJobConfig(maximum_bytes_billed=max(left, 1), job_timeout_ms=seconds * 1000)
         try:
-            job = client.query(OURS + sql, job_config=config, retry=retry, job_retry=None)
+            job = client.query(OURS + sql, job_config=config, retry=retry, job_retry=None, timeout=seconds)
             rows = [row.values() for row in job.result(retry=retry, job_retry=None, timeout=seconds)]
         except failures as error:
             raise CannotAsk(str(error)) from error
