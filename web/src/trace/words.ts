@@ -1,4 +1,4 @@
-import type { Cause, Change, Gap, LateFile, Past, Run, Spent, State } from './types.ts';
+import type { Cause, Change, Gap, LateFile, Past, Problem, Run, Spent, State } from './types.ts';
 
 /** 0.4 s, 48 s, 12 min 5 s, 3 h 20 min. */
 export function took(ms: number): string {
@@ -91,6 +91,19 @@ export function unlike(text: string, last = ''): string {
 
 /** How sure the collector is about why a run failed. */
 export const SURE: Record<Cause['sure'], string> = { known: '', likely: 'Likely: ', guess: 'A guess: ' };
+
+/** 22 Dec, which is enough beside what happened. */
+const YEAR_DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+export const sinceShort = ({ times: [{ since }] }: Problem) => YEAR_DAY.format(Date.parse(since));
+
+/** How long a problem goes on, and whether it was there before. */
+export function lasting({ times }: Problem): string {
+  const [{ since, over, runs }] = times;
+  const often = runs.length > 1 ? `, in ${runs.length} runs` : '';
+  const again = times.length > 1 ? `. It happened ${times.length} times` : '';
+  const [from, to] = [day(Date.parse(since)), over && day(Date.parse(over))];
+  return `${to ? `From ${from} to ${to}` : `Since ${from}`}${often}${again}`;
+}
 
 /** What was not as usual, in a few words. */
 export function unusual({ what, usual, now, text, sure }: Change): string | undefined {

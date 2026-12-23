@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { load, type Live } from '../live/useLive.ts';
-import { readGaps, readLate, readRuns, readTrace } from './load.ts';
-import type { LateFile, ListFile, Run, TraceFile } from './types.ts';
+import { readGaps, readLate, readProblems, readRuns, readTrace } from './load.ts';
+import type { LateFile, ListFile, Problem, Run, TraceFile } from './types.ts';
 
 const NO_RUNS: Run[] = [];
+const NO_PROBLEMS = new Map<string, Problem>();
 const NOTHING_LATE = new Map<string, LateFile>();
 const NO_GAPS = readGaps({ generated_at: '', traces: [] });
 
@@ -25,6 +26,7 @@ export function useRuns(graph: string | undefined, open: string | null, live: Li
   /** Until when a run that is going is known to go on. */
   const until = going ? live?.until : undefined;
   const runs = useMemo(() => (file ? readRuns(file, until, known) : NO_RUNS), [file, until]);
+  const problems = useMemo(() => (file ? readProblems(file) : NO_PROBLEMS), [file]);
   const late = useMemo(() => (file ? readLate(file) : NOTHING_LATE), [file]);
   const gaps = useMemo(() => (file ? readGaps(file) : NO_GAPS), [file]);
   const run = runs.find((r) => r.id === open) ?? null;
@@ -39,7 +41,9 @@ export function useRuns(graph: string | undefined, open: string | null, live: Li
     [trace, goes && live?.until],
   );
   return {
+    made: file ? Date.parse(file.generated_at) : 0,
     runs,
+    problems,
     late,
     gaps,
     ready: !graph || list?.graph === graph,

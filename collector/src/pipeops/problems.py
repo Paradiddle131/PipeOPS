@@ -4,6 +4,7 @@ import hashlib
 import re
 from collections import defaultdict
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from .analysis import Analysis, Cause, root
 from .replay import NEVER, Step
@@ -35,33 +36,37 @@ class Spell:
     over: float
 
 
-@dataclass
-class Problem:
+class About(NamedTuple):
+    """What stays the same however often something fails."""
+
     kind: str
     who: str | None  # does not answer or refuses, when a message names it
     where: str  # or else the table it began in, or the step
-    spells: list[Spell]  # the latest in front
 
     @property
     def id(self) -> str:
-        """The same every time the files are collected."""
         return hashlib.sha256(f"{self.kind}\n{self.where}".encode()).hexdigest()[:12]
+
+
+@dataclass
+class Problem:
+    about: About
+    spells: list[Spell]  # the latest in front
 
 
 def find_problems(analysis: Analysis, failures: list[Failure]) -> list[Problem]:
     """What still goes wrong in front, then what is over. The latest comes first."""
-    alike: dict[tuple[str, str | None, str], list[Failure]] = defaultdict(list)
+    alike: dict[About, list[Failure]] = defaultdict(list)
     for failure in sorted(failures, key=lambda f: f.at):
-        alike[_about(failure.cause)].append(failure)
-    found = [Problem(*about, _spells(analysis, some)) for about, some in alike.items()]
+        alike[about(failure.cause)].append(failure)
+    found = [Problem(what, _spells(analysis, some)) for what, some in alike.items()]
     return sorted(found, key=lambda p: (p.spells[0].over, p.spells[0].failures[-1].at), reverse=True)
 
 
-def _about(cause: Cause) -> tuple[str, str | None, str]:
-    """What stays the same however often it fails."""
+def about(cause: Cause) -> About:
     named = WHO[cause.kind].search(cause.quote) if cause.kind in WHO else None
     who = named and next(filter(None, named.groups()))
-    return cause.kind, who, who or cause.node or cause.step.name
+    return About(cause.kind, who, who or cause.node or cause.step.name)
 
 
 def _spells(analysis: Analysis, failures: list[Failure]) -> list[Spell]:
