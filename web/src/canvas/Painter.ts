@@ -167,6 +167,7 @@ export class Painter {
         const to = corner(picture) ?? (first && picture.boxes[first.index]);
         const was = corner(old.picture) ?? (first && old.boxes[old.view.byKey.get(first.key) ?? -1]);
         if (to && was) [shift.x, shift.y] = [to.x - was.x, to.y - was.y];
+        if (picture.vertical && corner(picture)) shift.x = this.aside(old, picture);
         camera = { ...camera, x: camera.x - shift.x * camera.zoom, y: camera.y - shift.y * camera.zoom };
       }
       const held = anchored && !time && !other ? this.nearest(old, view) : undefined;
@@ -218,6 +219,14 @@ export class Painter {
       if (goal) this.fly({ ...goal, x: goal.x - shift.x * goal.zoom, y: goal.y - shift.y * goal.zoom });
     }
     this.dirty = true;
+  }
+
+  /** On a tall screen a layer is as wide as the map, so there it is the domain in the middle that stays. */
+  private aside({ picture: { lanes }, camera, width }: Scene, next: Picture): number {
+    const off = ({ at }: Picture['lanes'][number]) => Math.abs(at * camera.zoom + camera.x - width / 2);
+    const middle = lanes.reduce((a, b) => (off(b) < off(a) ? b : a));
+    const now = next.lanes.find((lane) => lane.domain === middle.domain);
+    return now ? now.at - middle.at : 0;
   }
 
   /** The table in the middle of the screen that is also in the next picture. */
@@ -414,6 +423,14 @@ export class Painter {
     x += slide(area.x * zoom + x, area.width * zoom, inset.left + side, free.width, side);
     y += slide(area.y * zoom + y, area.height * zoom, inset.top + margin, free.height, margin);
     this.fly({ x, y, zoom });
+  }
+
+  /** On a tall screen a folded layer leaves room, which goes to the first layers when both can be in view. */
+  settle(folded: number, inset: Inset) {
+    const { picture, height, camera } = this.scene!;
+    const y = inset.top - spread(picture, this.scene!).all.y * camera.zoom;
+    const there = picture.boxes[folded].y * camera.zoom + y;
+    if (y > camera.y && there < height - inset.bottom) this.fly({ ...camera, y });
   }
 
   /** On a phone the zoom stays; the map only slides when the tile is off the screen, under the card or under a name. */

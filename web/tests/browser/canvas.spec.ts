@@ -558,6 +558,24 @@ test('a layer folds away at its name, and a press on that shows it again', async
   expect(page.url()).not.toContain('fold');
 });
 
+test.describe('on a phone, folding a layer', () => {
+  test.use(PHONE);
+  for (const [stage, n] of [
+    ['Raw', 1],
+    ['Delivered', 5],
+  ] as const)
+    test(`${stage} keeps the first layer and the domain in the middle in sight`, async ({ page }) => {
+      await open(page, '#graph=pplk8s');
+      const domain = page.locator('.lanes button', { hasText: 'Tlc' });
+      const before = (await domain.boundingBox())!.x;
+      await page.getByRole('button', { name: `Fold ${stage} away` }).tap();
+      await settle(page);
+      await expect(page.locator('.stages > div').nth(n)).toBeVisible();
+      await expect(page.locator('.stages > .stuck')).toHaveCount(0);
+      expect(Math.abs((await domain.boundingBox())!.x - before)).toBeLessThan(2);
+    });
+});
+
 test('zooming out stops where the whole map is in sight', async ({ page }) => {
   await open(page, '#graph=made-up-700');
   await page.mouse.move(700, 400);

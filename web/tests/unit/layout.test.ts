@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { layout, slotsFor, type Picture } from '../../src/canvas/layout.ts';
+import { layout, NAME, READABLE, slotsFor, spread, type Picture } from '../../src/canvas/layout.ts';
+import { briefOf } from '../../src/graph/names.ts';
 import { narrow } from '../../src/graph/filter.ts';
 import { followView, platformView } from '../../src/graph/views.ts';
 import type { View } from '../../src/graph/types.ts';
@@ -147,4 +148,25 @@ test('a layer that is folded away is narrow, keeps its links and gives its room 
   const [key] = raw[0].more!.keys;
   const found = platformView(all, room(8, { shut: new Set(['raw']), pinned: [key] }));
   expect(found.tiles[found.byKey.get(key)!].cell).toBe(raw[0].cell);
+});
+
+describe.each([
+  ['a phone', { width: 378, height: 562 }],
+  ['a small window', { width: 976, height: 584 }],
+  ['a laptop', { width: 1392, height: 744 }],
+])('with one domain open on %s', (_, screen) => {
+  test.each(['Sales', 'Marketing', 'Recruitment'])('the names of %s are whole and large enough', (domain) => {
+    const real = example('pplk8s');
+    const view = platformView(narrow(real, [{ field: 'domain', value: domain }]), room(6));
+    const picture = layout(view, screen);
+    const { zoom } = spread(picture, screen);
+    expect(zoom * NAME).toBeGreaterThan(READABLE - 0.5);
+    const cut = view.tiles.filter((t) => {
+      const { width, height } = picture.boxes[t.index];
+      const label = picture.brief?.has(t.stage) ? briefOf(t) : t.label;
+      // eleven units a letter, beside an icon, and two lines on a high tile
+      return !t.more && label.length * 11 + 53 > width * (height > 50 ? 1.8 : 1.15);
+    });
+    expect(cut.length).toBeLessThanOrEqual(view.tiles.length / 5);
+  });
 });
