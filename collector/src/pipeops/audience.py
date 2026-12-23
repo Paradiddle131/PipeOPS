@@ -52,7 +52,7 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             node = node | {"carries": carries}
         else:
             node = {k: v for k, v in node.items() if k != "carries"}
-        out.nodes[at] = _scrub(node, names, own=("id", "name", "dbt_id"))
+        out.nodes[at] = dict(_scrub(node, names, own=("id", "name", "dbt_id")))
 
     children: dict[str, list[str]] = {}
     for source, target in graph.edges:

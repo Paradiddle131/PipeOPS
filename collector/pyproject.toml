@@ -14,12 +14,13 @@ dependencies = [
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2"]  # Only to follow single values.
 pbix = ["pbixray>=0.15"]  # Only to open the data model in .pbix files.
+readers = ["pyjwt[crypto]>=2.10"]  # Only for a canvas that people sign in to.
 
 [project.scripts]
 pipeops = "pipeops.cli:main"
 
 [dependency-groups]
-dev = ["duckdb>=1.2", "pytest>=8", "ruff>=0.6"]
+dev = ["duckdb>=1.2", "pyjwt[crypto]>=2.10", "pytest>=8", "ruff>=0.6"]
 
 [build-system]
 requires = ["hatchling"]

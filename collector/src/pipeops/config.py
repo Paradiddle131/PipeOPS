@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -25,6 +26,12 @@ DEFAULT_STAGES = {
     "marts": "mart",
 }
 
+IAP = {  # Google's Identity-Aware Proxy
+    "header": "x-goog-iap-jwt-assertion",
+    "keys": "https://www.gstatic.com/iap/verify/public_key-jwk",
+    "issuer": "https://cloud.google.com/iap",
+}
+
 
 @dataclass
 class Config:
@@ -38,6 +45,7 @@ class Config:
     accounts: list[str] = field(default_factory=list)  # that pipelines use to read the warehouse
     code: list[dict[str, Any]] = field(default_factory=list)
     stand_ins: dict[str, str] = field(default_factory=dict)
+    readers: dict[str, Any] = field(default_factory=dict)  # of the served canvas, and who signs them in
 
     @classmethod
     def load(cls, path: Path | None) -> "Config":
@@ -57,6 +65,7 @@ class Config:
                 raise ConfigError(f"{path}: layer {layer} has stage {stage}; use one of {', '.join(STAGES)}")
         if self.unlabelled not in SENSITIVITY:
             raise ConfigError(f"{path}: unlabelled must be one of {', '.join(SENSITIVITY)}")
+        _check_readers(path, self.readers)
         for rule in self.jobs:
             if "task" not in rule or ("writes" in rule) == ("builds" in rule):
                 raise ConfigError(f"{path}: every job needs a task, and either writes or builds: {rule}")
@@ -75,3 +84,20 @@ class Config:
         """The domain of the longest folder in `domains` that holds this file."""
         folders = [f for f in self.domains if file and file.startswith(f.rstrip("/") + "/")]
         return self.domains[max(folders, key=len)] if folders else None
+
+
+def _check_readers(path: Path, readers: dict[str, Any]) -> None:
+    if not readers:
+        return
+    if unknown := set(readers) - {*IAP, "audience", "who"}:
+        raise ConfigError(f"{path}: unknown settings for readers: {', '.join(sorted(unknown))}")
+    if not readers.get("audience"):
+        raise ConfigError(
+            f"{path}: readers need the audience of the sign-in, or a note for another site works"
+        )
+    address = urlsplit(readers.get("keys", IAP["keys"]))
+    if address.scheme != "https" and address.hostname not in ("127.0.0.1", "localhost"):
+        raise ConfigError(f"{path}: the keys of the sign-in have to come from an https address")
+    for name, level in (readers.get("who") or {}).items():
+        if level not in SENSITIVITY or "@" not in str(name):
+            raise ConfigError(f"{path}: readers: {name}: {level} is not an address and a level")
