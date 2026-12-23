@@ -180,11 +180,12 @@ def _place(item: dict[str, Any], config: Config) -> tuple[str, str | None]:
     return PREFIXES.get(item["name"].partition("_")[0]) or (folders[0] if folders else "models"), domain
 
 
-def _table(key: str, item: dict[str, Any], config: Config) -> dict[str, Any]:
+def _table(key: str, item: dict[str, Any], config: Config, groups: int) -> dict[str, Any]:
     source = item["resource_type"] == "source"
     meta, settings, tags = _meta(item), item.get("config") or {}, item.get("tags") or []
     layer, folder = ("raw", None) if source else _place(item, config)
     file = None if source else item["original_file_path"]
+    team = settings.get("group")
     return {
         "dbt_id": key,
         "name": item["name"],
@@ -193,11 +194,12 @@ def _table(key: str, item: dict[str, Any], config: Config) -> dict[str, Any]:
         "layer": layer,
         "domain": meta.get("domain")
         or config.domain_of(file)
-        or settings.get("group")
+        or (team if groups > 1 else None)  # a project's only group tells no domains apart
         or folder
-        or next((t for t in tags if t not in config.stages), None),
+        or next((t for t in tags if t not in config.stages), None)
+        or team,
         "source_name": item.get("source_name"),
-        "owner": meta.get("owner") or settings.get("group"),
+        "owner": meta.get("owner") or team,
         "sensitivity": meta.get("sensitivity"),
         "description": item.get("description") or None,
         "materialized": settings.get("materialized"),
@@ -219,14 +221,18 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
         if item["resource_type"] == "test":
             tests[tested(item)].append(key)
 
-    graph, places = Graph(), {}
+    graph, places, groups = Graph(), {}, len(manifest.get("groups") or {})
     tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in TABLES}
     for key, item in {**tables, **manifest["sources"]}.items():
         source = item["resource_type"] == "source"
         at = places[key] = address(item)
         if at in graph.nodes:  # A model read back as a source is one table, and the model knows more.
             continue
-        node = {"id": at, **_table(key, item, config), "columns": _columns(item, described.get(key, {}))}
+        node = {
+            "id": at,
+            **_table(key, item, config, groups),
+            "columns": _columns(item, described.get(key, {})),
+        }
         checked = [runs.last[t] for t in tests[key] if t in runs.last]
         node |= {
             "run": runs.last.get(key),

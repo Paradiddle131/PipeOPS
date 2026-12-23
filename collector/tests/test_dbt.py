@@ -3,7 +3,7 @@ import json
 import pytest
 
 from pipeops.config import Config
-from pipeops.dbt import _place, target_folder
+from pipeops.dbt import _place, _table, target_folder
 from pipeops.graph import ConfigError
 
 
@@ -37,3 +37,10 @@ def test_the_project_folder_will_do_and_a_wrong_one_says_what_to_run(tmp_path):
         target_folder(tmp_path)
     (tmp_path / "target" / "manifest.json").write_text(json.dumps({}))
     assert target_folder(tmp_path) == target_folder(tmp_path / "target") == tmp_path / "target"
+
+
+@pytest.mark.parametrize(("groups", "expected"), [(1, "sales"), (2, "analytics")])
+def test_a_group_names_the_domain_only_where_there_is_more_than_one(groups, expected):
+    item = {"name": "orders", "original_file_path": "models/gold/orders.sql", "resource_type": "model"}
+    item |= {"fqn": ["shop", "gold", "orders"], "config": {"group": "analytics"}, "tags": ["gold", "sales"]}
+    assert _table("model.shop.orders", item, Config(), groups)["domain"] == expected

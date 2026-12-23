@@ -82,6 +82,13 @@ function curveOf(l: Link, boxes: Box[], { ports, vertical }: Picture): Curve {
   const [ax, ay, bx, by] = vertical
     ? [a.y + a.height / 2 - 3, a.x + port.from, b.y - b.height / 2 + 3, b.x + port.to]
     : [a.x + a.width / 2 - 3, a.y + port.from, b.x - b.width / 2 + 3, b.y + port.to];
+  // tables beside each other in the same line: around the edge they share, not through what lies between them
+  if (Math.abs(vertical ? a.y - b.y : a.x - b.x) < 1) {
+    const out = Math.min(16 + Math.abs(by - ay) / 5, 54);
+    return vertical
+      ? [ay, ax, ay, ax + out, by, ax + out, by, ax]
+      : [ax, ay, ax + out, ay, ax + out, by, ax, by];
+  }
   const bend = Math.max(Math.abs(bx - ax) / 2, bx < ax ? 60 : 0);
   return vertical
     ? [ay, ax, ay, ax + bend, by, bx - bend, by, bx]
@@ -153,9 +160,8 @@ function held(pen: Pen, scene: Scene) {
   pen.lineWidth = Math.max(3, 1.4 / camera.zoom);
   pen.globalAlpha = 0.8;
   for (const l of view.links) {
-    const [from, to] = [view.tiles[l.from], view.tiles[l.to]];
-    if (!l.held || from.stage === to.stage || !isLive(scene, l.from) || !isLive(scene, l.to)) continue;
-    pen.stroke(lineOf(curveOf(l, boxes, picture)));
+    if (l.held && isLive(scene, l.from) && isLive(scene, l.to))
+      pen.stroke(lineOf(curveOf(l, boxes, picture)));
   }
   pen.globalAlpha = 1;
 }
@@ -229,7 +235,7 @@ function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
     }
     if (!fresh) continue;
     const end = (after ?? to).status === 'failed' ? look.FAILED : look.HUE[to.stage];
-    if (rich) {
+    if (rich && from.stage !== to.stage) {
       const flow = picture.vertical
         ? pen.createLinearGradient(0, a.y, 0, b.y)
         : pen.createLinearGradient(a.x, 0, b.x, 0);
