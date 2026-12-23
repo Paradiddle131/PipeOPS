@@ -21,13 +21,17 @@ class TooDear(CannotAsk):
     """It would bill more than allowed, so it was not run."""
 
 
+class NeverAnswers(CannotAsk):
+    """Not before something is changed here."""
+
+
 def connect(url: str, seconds: int = SECONDS) -> AbstractContextManager[Ask]:
     """`postgresql://user@host/database`, or `bigquery://project` with the project that pays."""
     if url.startswith(("postgres://", "postgresql://")):
         return _postgres(url, seconds)
     if url.startswith("bigquery://"):
         return _bigquery(url, seconds)
-    raise CannotAsk("only these can be asked: postgresql://user@host/database and bigquery://project")
+    raise NeverAnswers("only these can be asked: postgresql://user@host/database and bigquery://project")
 
 
 @contextmanager
@@ -36,7 +40,7 @@ def _postgres(url: str, seconds: int) -> Iterator[Ask]:
     try:
         import psycopg
     except ImportError as error:
-        raise CannotAsk("this needs psycopg: uv sync --extra postgres") from error
+        raise NeverAnswers("this needs psycopg: uv sync --extra postgres") from error
     try:
         connection = psycopg.connect(url, options=f"-c statement_timeout={seconds}s -c timezone=UTC")
     except psycopg.Error as error:
@@ -70,13 +74,13 @@ def _bigquery(url: str, seconds: int) -> Iterator[Ask]:
         from google.cloud import bigquery
         from requests import RequestException
     except ImportError as error:
-        raise CannotAsk("this needs BigQuery's client: uv sync --extra bigquery") from error
+        raise NeverAnswers("this needs BigQuery's client: uv sync --extra bigquery") from error
     failures = (GoogleAPIError, GoogleAuthError, RequestException, TimeoutError)
     parts = urlsplit(url)
     try:
         left = int(float(parse_qs(parts.query).get("gib", ["1"])[0]) * GIB)
     except ValueError as error:
-        raise CannotAsk("give the limit as a number: bigquery://project?gib=5") from error
+        raise NeverAnswers("give the limit as a number: bigquery://project?gib=5") from error
     emulated = AnonymousCredentials() if os.environ.get("BIGQUERY_EMULATOR_HOST") else None
     try:
         client = bigquery.Client(project=parts.netloc, credentials=emulated)
