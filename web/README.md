@@ -1,11 +1,11 @@
 # The canvas
 
-Shows a `graph.json` from the [collector](../collector) as one map.
+Shows the [collector](../collector)'s `graph.json` as one map.
 
     npm ci
     npm run dev
 
-**Your own platform:** put the file in `public/graphs/` and add it to `public/graphs/index.json`, with `"runs"`, `"columns"`, `"values"`, `"access"` and `"changes"` set to `true` for what is in the folder next to it. `scripts/` invents the larger examples.
+**Your own platform:** put the file in `public/graphs/` and add it to `public/graphs/index.json`, with `"runs"`, `"columns"`, `"values"`, `"access"` and `"changes"` set to `true` for what is in the folder next to it. `scripts/` invents the larger examples, as of now, so tests name no date.
 
 **Where things are**
 
@@ -16,7 +16,7 @@ Shows a `graph.json` from the [collector](../collector) as one map.
 - `src/changes/`, `src/live/`: what code changes touch, and news from `pipeops live`.
 - `src/access/`, `src/views/`: who read what, and links that name no secret table.
 - `src/panels/`: what lies on the map, each control in a `Hint`.
-- `src/design/`: colours and shapes, to change for another look.
-- `src/address.ts`: the view is in the address, for example `#graph=corner-shop&table=<id>&follow=<id>`.
+- `src/design/`: colours and shapes.
+- `src/address.ts`: the view on show, as in `#graph=corner-shop&table=<id>&follow=<id>`.
 
-**Checks:** `npm run check`, `npm test`, `npm run build`, `npm run e2e`. Browser tests read what is painted from `window.lineage.scene`. The invented platforms are as new as the hour they were made in, so a test names no date.
+**Checks:** `npm run check`, `npm test`, `npm run build`, `npm run e2e`. Browser tests read what is painted from `window.lineage.scene`.
