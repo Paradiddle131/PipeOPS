@@ -66,11 +66,13 @@ const isKey = (column: string) => /(^|_)(id|key)$/i.test(column);
 const decimals = (text: string) => Math.min(6, text.split('.')[1]?.length ?? 0);
 
 /** What was in it here, all rows together, and whether its SQL no longer gives that. */
-export function amountOf({ step }: Part): { text: string; old: boolean } | null {
+export function amountOf({ step, beside }: Part): { text: string; old: boolean } | null {
   if (!step || step.personal || step.restricted || !step.cells.length) return null;
   const { cells } = step;
   const [first] = cells;
   if (cells.length === 1) return { text: neat(first.value), old: first.check === 'different' };
+  // next to another day a part of the rows would look like a loss
+  if (beside && !beside.rows) return { text: `${cells.length} rows or more`, old: false };
   if (!isAmount(step)) return { text: `${cells.length} rows`, old: false };
   const total = cells.reduce((sum, c) => sum + Number(c.value), 0);
   return { text: neat(total.toFixed(decimals(first.value!))), old: false };

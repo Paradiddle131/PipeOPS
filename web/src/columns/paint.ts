@@ -44,7 +44,7 @@ export function paintPart(pen: Pen, t: Tile, name: string, { width, height, inse
   const { cells } = step;
   const [first] = cells;
   const { text, old } = amountOf(part)!;
-  if (cells.length === 1 || !isAmount(step)) {
+  if (cells.length === 1 || !isAmount(step) || beside) {
     pen.fillStyle = ink;
     pen.font = `600 ${Math.max(32, 15 * pixel)}px ${look.FONT}`;
     const shown = cut(pen, text, room);
