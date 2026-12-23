@@ -87,7 +87,7 @@ export const SLIM = 38;
 export const FULL = 98;
 /** How many slim plates high a table is that says what went wrong. */
 const TELLS = 2;
-/** What the buttons below the map take of its height, in pixels. */
+/** What buttons below the map take of its height, in pixels. */
 export const BUTTONS = 76;
 /** Where the buttons are all at the top, this much stays free below the map. */
 export const EDGE = 12;
@@ -111,15 +111,19 @@ const NARROW_GUTTER = 72;
 
 /** From this width on it is a tablet, where a map from left to right has room for its names. */
 export const TABLET = 760;
-/** Screens lower than this have no room for two halves, and none for buttons below the map. */
+/** Screens lower than this have no room for two halves. */
 export const TALL = 600;
 /** On a low screen that map needs less width, because a phone held sideways has no height for the other one. */
 const SIDEWAYS = 600;
 /** The card is below the map on a phone and on a tablet that is held upright, as `app.css` also has it. */
 export const isNarrow = ({ width, height }: Screen) =>
   width < (height < TALL ? SIDEWAYS : TABLET) || (width < 1100 && height >= width);
-/** A phone held sideways, or a low window: all buttons are at the top. */
+/** A phone held sideways, or a low window. */
 export const isFlat = (screen: Screen) => screen.height < TALL && !isNarrow(screen);
+/** Whether all buttons are in one row at the top. A phone held upright has no room for that. */
+export const isTopped = (screen: Screen) => screen.width >= TABLET || isFlat(screen);
+/** What the buttons take below the map. */
+export const below = (screen: Screen) => (isTopped(screen) ? EDGE : BUTTONS);
 
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 /** How close this much of a map comes when it fills the screen. */

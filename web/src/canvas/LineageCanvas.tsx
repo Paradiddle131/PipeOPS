@@ -10,8 +10,7 @@ import type { Group } from '../graph/arrange.ts';
 import type { Way } from './phone.ts';
 import { Labels } from './Labels.tsx';
 import {
-  BUTTONS,
-  EDGE,
+  below,
   HEAD,
   isFlat,
   layout,
@@ -80,7 +79,7 @@ const scopeOn = (scope: string, { width, height }: Screen, way?: Way) => `${scop
 export const mapRoom = (screen: Screen): Screen => {
   const { width, height } = screen;
   const { left, right } = sides();
-  const taken = isFlat(screen) ? HEAD.flat + EDGE : HEAD.usual + BUTTONS;
+  const taken = (isFlat(screen) ? HEAD.flat : HEAD.usual) + below(screen);
   return {
     width: Math.max(200, width - (width >= height ? 158 : 16) - left - right),
     height: Math.max(200, height - taken - 22),
@@ -155,7 +154,7 @@ export function LineageCanvas(props: Props) {
   const before = useRef<{ news: View; view: View; picture?: Picture | null }>({ news, view });
   const fresh = before.current.news !== news;
   /** All rows of numbers stay above whatever lies over the lower edge. */
-  const low = way === 'whole' ? inset.bottom : BUTTONS;
+  const low = way === 'whole' || !screen ? inset.bottom : below(screen);
   const free = ({ width, height }: Screen) =>
     way
       ? { width: width - inset.left - inset.right, height: height - inset.top - low }

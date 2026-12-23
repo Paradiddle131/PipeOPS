@@ -83,7 +83,7 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader, childre
         </Popover.Trigger>
       </Hint>
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={8} className="over">
+        <Popover.Positioner side="bottom" align="end" sideOffset={5} collisionPadding={8} className="over">
           <Popover.Popup className="arrange views">
             <Popover.Title className="unseen">This view</Popover.Title>
             {children}

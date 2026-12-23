@@ -15,10 +15,10 @@ import { findPlan, planFor, planId, planView } from './again/plans.ts';
 import type { Plan } from './again/types.ts';
 import type { Painter } from './canvas/Painter.ts';
 import {
-  BUTTONS,
-  EDGE,
+  below as lowest,
   HEAD,
   isFlat,
+  isTopped,
   isNarrow,
   layout,
   rowsFor,
@@ -188,6 +188,7 @@ export function App() {
   const high = size.height;
   const wide = !isNarrow(size);
   const flat = isFlat(size);
+  const topped = isTopped(size);
   const top = flat ? HEAD.flat : HEAD.usual;
   const { left: safeLeft, right: safeRight } = sides();
   const tall = high > size.width;
@@ -359,10 +360,14 @@ export function App() {
     if (table && all.byKey.has(table) && !own.has(table)) return null;
     return all.tiles.some((t) => own.has(t.key) && passes(t, hiding)) ? own : null;
   }, [all, run, trace, along, follow, !!column, table, hiding]);
-  /** The strip of the run is higher than the buttons that the map leaves room for. */
+  /** The strip of the run is higher than what the map leaves free below it. */
   const aboveStrip = (screen: Screen) => {
     const room = mapRoom(screen);
-    return { ...room, height: room.height - Math.max(0, low - BUTTONS), tall: screen.height > screen.width };
+    return {
+      ...room,
+      height: room.height - Math.max(0, low - lowest(screen)),
+      tall: screen.height > screen.width,
+    };
   };
   /** The tables that may be on the map. */
   const base = useMemo(() => {
@@ -505,7 +510,7 @@ export function App() {
     ((hiding.length || plan || ran || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
       : !wide
-        ? pageSlots({ ...size, height: size.height - 122 - BUTTONS })
+        ? pageSlots({ ...size, height: size.height - 122 - lowest(size) })
         : slotsFor(largest, ran ? aboveStrip(size) : mapRoom(size), telling);
   /** What someone looks at stays as it is when there is news: its order, and how much of it is folded away. */
   const looking = `${scope}|${sort}|${states}|${size.width}x${size.height}`;
@@ -820,7 +825,7 @@ export function App() {
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
     const bars = (run || column || barred || plan) && !(flat && aside);
-    const bottom = bars ? low : (flat ? EDGE : BUTTONS) + above;
+    const bottom = bars ? low : lowest(size) + (above && above + (topped ? 10 : 0));
     const row = under ? 50 : 0;
     if (both) return { top, right: beside, bottom: 16, left: 24 + safeLeft };
     if (timed)
@@ -834,7 +839,7 @@ export function App() {
       return {
         top: (follow || column ? 100 : lanes ? 122 : 88) + row,
         right: 6,
-        bottom: covered || (above ? 92 + above : bottom),
+        bottom: covered || (above && !topped ? 92 + above : bottom),
         left: 6,
       };
     const folded = hangs && !deep;
@@ -860,6 +865,7 @@ export function App() {
     !!plan,
     above,
     flat,
+    topped,
     safeLeft,
     aside,
     hangs && !deep && cardHigh,
@@ -923,7 +929,7 @@ export function App() {
       {sources.length > 1 && (
         <Hint
           tip={all ? `${plural(all.tiles.length, 'table')}. Press to open another platform` : ''}
-          side={flat ? 'bottom' : 'top'}
+          side={topped ? 'bottom' : 'top'}
         >
           <span className="pick">
             <select
@@ -964,7 +970,7 @@ export function App() {
               {red.length > NAMED && <span>and {red.length - NAMED} more pipelines failed</span>}
             </>
           }
-          side={flat ? 'bottom' : 'top'}
+          side={topped ? 'bottom' : 'top'}
         >
           <button className="pill" onClick={() => go({ runs: true, table: null }, true)}>
             <ChartGantt size={18} />
@@ -1172,14 +1178,14 @@ export function App() {
           />
         )}
         <span className="gap" />
-        {flat && leaves && !follow && (
+        {topped && leaves && !follow && (
           <>
             {places}
             <span className="gap" />
           </>
         )}
         {/* the first on this side, as it comes and goes and must not move the others */}
-        {wide && fit}
+        {topped && fit}
         {live && <Following {...{ live, last }} />}
         {waiting.length > 0 && !run && !follow && !column && !place.runs && (
           <Waiting
@@ -1188,7 +1194,7 @@ export function App() {
             onShow={(id) => show([...hiding.filter((r) => r.field !== 'change'), ...ofChange(id)], !!id)}
           />
         )}
-        {wide && views}
+        {topped && views}
         <Hint
           tip={
             centre
@@ -1205,7 +1211,7 @@ export function App() {
             <Search size={19} />
           </button>
         </Hint>
-        {wide && settings}
+        {topped && settings}
       </div>
       {card && all && (
         <aside
@@ -1218,7 +1224,7 @@ export function App() {
             wide
               ? ({
                   width: cardWide,
-                  '--low': `${flat ? EDGE : run || column || barred || plan ? low : 76}px`,
+                  '--low': `${!flat && (run || column || barred || plan) ? low : lowest(size)}px`,
                 } as React.CSSProperties)
               : undefined
           }
@@ -1307,7 +1313,7 @@ export function App() {
           key={guarding!.value}
           ref={cardOpens}
           style={
-            wide ? ({ width: asideWide, '--low': `${flat ? EDGE : 76}px` } as React.CSSProperties) : undefined
+            wide ? ({ width: asideWide, '--low': `${lowest(size)}px` } as React.CSSProperties) : undefined
           }
           {...(!wide && pull)}
         >
@@ -1414,12 +1420,12 @@ export function App() {
           onHold={showHold}
         />
       )}
-      {leaves && !flat && roomForBars && (
+      {leaves && !topped && roomForBars && (
         <div className="dock">
           {places}
-          {!wide && views}
-          {!wide && fit}
-          {!wide && settings}
+          {views}
+          {fit}
+          {settings}
         </div>
       )}
       {all && (

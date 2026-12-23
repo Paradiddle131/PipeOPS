@@ -1822,10 +1822,6 @@ select.pill {
     order: 1;
     margin: -8px 0 -12px;
   }
-  .strip.holds,
-  .lost {
-    bottom: calc(12px + var(--safe-bottom));
-  }
 }
 @container (max-width: 380px) or ((max-width: 759px) and (max-height: 599px)) {
   .back span {
@@ -1848,6 +1844,13 @@ select.pill {
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--panel);
+}
+/* the buttons are at the top there, as `isTopped` in layout.ts has it */
+@container (min-width: 760px) or ((min-width: 600px) and (max-height: 599px)) {
+  .strip.holds,
+  .lost {
+    bottom: calc(14px + var(--safe-bottom));
+  }
 }
 /* no more below it than the edge of the phone needs */
 @container (min-width: 600px) and (max-height: 599px) {

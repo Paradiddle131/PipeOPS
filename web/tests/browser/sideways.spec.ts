@@ -88,3 +88,26 @@ test('the card of a followed table leaves its way in sight on a phone held sidew
   await card.locator('h2').click();
   await expect.poll(high).toBeGreaterThan(before * 0.9);
 });
+
+for (const [width, height] of [
+  [760, 1000],
+  [820, 1106],
+  [1180, 640],
+])
+  test(`all buttons are in one row at the top at ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/#graph=made-up-700');
+    await page.waitForFunction(() => window.lineage);
+    await expect(page.locator('.dock')).toHaveCount(0);
+    const row = await places(page, '.top :is(button, select)');
+    expect(row.length).toBeGreaterThan(6);
+    const sorted = row.sort((a, b) => a.left - b.left);
+    expect(sorted.at(-1)!.right).toBeLessThanOrEqual(width);
+    expect(sorted.every((r, i) => !i || r.left >= sorted[i - 1].right - 1)).toBe(true);
+    // the strip of a run takes the place that the buttons had
+    await page.getByRole('button', { name: /^Runs/ }).click();
+    await page.locator('.run').first().click();
+    await page.waitForFunction(() => window.lineage!.scene.run);
+    const [strip] = await places(page, '.strip');
+    expect(height - strip.bottom).toBeLessThan(20);
+  });

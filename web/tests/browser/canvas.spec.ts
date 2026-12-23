@@ -810,6 +810,8 @@ test('a state someone asked for is forgotten on another platform', async ({ page
 });
 
 test('a layer drags wider, and two presses fit its names', async ({ page }) => {
+  // low enough for its height to set the zoom, before and after
+  await page.setViewportSize({ width: 1280, height: 660 });
   await page.goto('/#graph=pplk8s');
   await page.waitForFunction(() => window.lineage);
   const box = (name: string) =>
