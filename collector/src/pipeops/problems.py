@@ -91,7 +91,7 @@ def _first_try(analysis: Analysis, failure: Failure) -> float:
 
 
 def _went_well(analysis: Analysis, failure: Failure) -> float:
-    """When it was done after all: by a later try or run, or by whatever built its tables or passed its test."""
+    """When it was done after all: by a later try or run, or by what built its tables or passed its test."""
     step, steps, writers = failure.cause.step, analysis.history.steps, analysis.night.writers
     again = [*steps[step.name], *steps[root(step).name]]
     if tested := step.span.get("checks"):
