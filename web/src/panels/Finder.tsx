@@ -9,6 +9,7 @@ import { briefOf } from '../graph/names.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
 import { fewOf } from '../trace/words.ts';
+import { sideOf } from './Between.tsx';
 import { Facets } from './Facets.tsx';
 import { Name, plural, TableName } from './Tips.tsx';
 import { TileIcon } from './TileIcon.tsx';
@@ -33,6 +34,8 @@ interface Props {
   ask: Ask | null;
   /** Finds only numbers, and only here. */
   within: Within | null;
+  /** The table that is followed. Another one that is connected to it opens the way between them. */
+  centre: string | null;
   onNumber: (asked: Asked) => void;
 }
 /** A column or a number that is on its own in what was found, or a table. */
@@ -46,8 +49,21 @@ interface Found {
 
 /** Finds numbers by what they are, tables by name, domain, layer or state, failures first, columns by name, and then either by what is said about it. */
 export function Finder(props: Props) {
-  const { open, from, onOpenChange, all, cut, rules, onRules, onFind, onColumn, ask, within, onNumber } =
-    props;
+  const {
+    open,
+    from,
+    onOpenChange,
+    all,
+    cut,
+    rules,
+    onRules,
+    onFind,
+    onColumn,
+    ask,
+    within,
+    centre,
+    onNumber,
+  } = props;
   const place = within && all.tiles[all.byKey.get(within.table)!].name;
   const near = within && [...reach(all, all.byKey.get(within.table)!, 'in').keys()].map((i) => all.tiles[i]);
   const what = within
@@ -85,6 +101,10 @@ export function Finder(props: Props) {
       if (names.some((name) => name.startsWith(whole))) return 2;
       return Number(parts.every((p) => names[0].includes(p)));
     };
+    const start = centre === null ? undefined : all.byKey.get(centre)!;
+    const joined = new Set(
+      start === undefined ? [] : [...reach(all, start, 'in').keys(), ...reach(all, start, 'out').keys()],
+    );
     const tables = all.tiles
       .filter((t) => {
         const text = `${t.name} ${t.domain} ${STAGE_LABEL[t.stage]} ${STATUS_LABEL[t.status]}`.toLowerCase();
@@ -92,7 +112,10 @@ export function Finder(props: Props) {
       })
       .sort(
         (a, b) =>
-          named(b) - named(a) || STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || b.feeds - a.feeds,
+          named(b) - named(a) ||
+          Number(joined.has(b.index)) - Number(joined.has(a.index)) ||
+          STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) ||
+          b.feeds - a.feeds,
       )
       .map((tile) => ({ tile }));
     if (!parts.length) return tables;
@@ -118,7 +141,7 @@ export function Finder(props: Props) {
           }),
     );
     return [...tables, ...columns.filter((c) => !c.said), ...told, ...columns.filter((c) => c.said)];
-  }, [open, words, all, !onColumn, within]);
+  }, [open, words, all, !onColumn, within, centre]);
   const found = useMemo((): Found[] => {
     const hits = (numbers.found?.hits ?? []).filter((h) => all.byKey.has(h.table));
     return [...hits.map((hit) => ({ tile: all.tiles[all.byKey.get(hit.table)!], hit })), ...named];
@@ -227,6 +250,7 @@ export function Finder(props: Props) {
                         <TableName of={tile} />
                       </small>
                     )}
+                    {centre && !hit && !column && !said && <small>{sideOf(all, centre, tile)}</small>}
                     {said && (
                       <small className="said" title={said}>
                         {said}

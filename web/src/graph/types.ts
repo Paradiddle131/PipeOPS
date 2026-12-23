@@ -246,6 +246,8 @@ export interface View {
   byKey: Map<string, number>;
   /** The table that is followed. */
   centre?: number;
+  /** The other end, when only the way between two is on show. */
+  other?: number;
   /** Room a plate needs for what is on it, when that is not the usual. */
   high?: number;
   least?: number;
