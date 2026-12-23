@@ -358,19 +358,50 @@ test('map and time together open with every table of the run in sight beside a c
   await expect(page.locator('.card')).toBeVisible();
   await settle(page);
   const card = (await page.locator('.card').boundingBox())!;
-  const [top, right] = await page.evaluate(() => {
-    const [{ boxes, camera }] = [...window.lineage!.panes.values()].filter((s) => s.view.kind !== 'time');
-    const { x, y, zoom } = camera;
-    return [
-      Math.min(...boxes.map((b) => (b.y - b.height / 2) * zoom + y)),
-      Math.max(...boxes.map((b) => (b.x + b.width / 2) * zoom + x)),
-    ];
+  const { top, right } = await page.evaluate(() => {
+    const [map, time] = [...window.lineage!.panes.values()].sort((a) => (a.view.kind === 'time' ? 1 : -1));
+    const { y, zoom } = map.camera;
+    return {
+      top: Math.min(...map.boxes.map((b) => (b.y - b.height / 2) * zoom + y)),
+      right: [map, time].map(({ boxes, camera }) =>
+        Math.max(...boxes.map((b) => (b.x + b.width / 2) * camera.zoom + camera.x)),
+      ),
+    };
   });
   const names = await page
     .locator('.stages > *')
     .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
   expect(top).toBeGreaterThan(Math.max(...names));
-  expect(right).toBeLessThan(card.x);
+  expect(Math.max(...right)).toBeLessThan(card.x);
+});
+
+test('a second stays as wide as it was when a card takes its room from a closer look', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await open(page, '#graph=made-up-130');
+  await page.getByRole('button', { name: /Failed$/ }).click();
+  await page.getByText('ran out of memory').first().click();
+  await page.getByRole('button', { name: 'Time', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card')).toBeHidden();
+  await settle(page);
+  const { x, y } = await spot(page);
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -400);
+  await settle(page);
+  const bar = () =>
+    page.evaluate(() => {
+      const { view, boxes, camera, stretch } = window.lineage!.scene;
+      const t = view.tiles.find((t) => t.status === 'failed' && !t.more)!;
+      return { stretch, width: boxes[t.index].width * camera.zoom };
+    });
+  const before = await bar();
+  expect(before.stretch).toBeGreaterThan(1.2);
+  await page.mouse.click(x, y);
+  await expect(page.locator('.card')).toBeVisible();
+  await settle(page);
+  const after = await bar();
+  expect(after.stretch).toBeGreaterThan(before.stretch);
+  expect(Math.abs(after.width - before.width)).toBeLessThan(2);
 });
 
 test('a platform without runs has no way in', async ({ page }) => {

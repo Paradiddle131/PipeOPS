@@ -16,6 +16,7 @@ import { amount, day, fewOf, holes, lacking, lasting, lateness, SURE } from '../
 import { lacks } from '../trace/carried.ts';
 import { capital, labelOf } from '../graph/filter.ts';
 import { tidy } from '../graph/load.ts';
+import { givenOf } from '../graph/names.ts';
 import { cost } from '../graph/spent.ts';
 import { ago } from './ago.ts';
 import { instead, STATUS_ICON } from './icons.ts';
@@ -32,6 +33,21 @@ export const Name = ({ children }: { children: string }) =>
       <wbr />
     </Fragment>
   ));
+
+/** The name of a table, with what the map leaves out of it paler. */
+export function TableName({ of }: { of: Tile }) {
+  const given = givenOf(of);
+  return (
+    <>
+      {given && (
+        <span className="given">
+          <Name>{given}</Name>
+        </span>
+      )}
+      <Name>{of.name.slice(given.length)}</Name>
+    </>
+  );
+}
 
 /** How many tables are in each state, worst first. */
 export function Counts({ tiles, of }: { tiles?: Tile[]; of?: Map<Status, number> }) {

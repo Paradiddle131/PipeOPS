@@ -23,6 +23,7 @@ export interface GraphNode {
   name: string;
   kind: string;
   stage: Stage;
+  layer?: string;
   domain?: string;
   /** Nobody set the domain; it is the one most of its neighbours have. */
   domain_guessed?: true;
@@ -113,6 +114,8 @@ export interface Tile {
   name: string;
   /** The name without what its place on the map already says, such as `stg_sales__`. */
   label: string;
+  /** What most labels of its layer start with. All of them go without it where one has too little room. */
+  shared?: string;
   kind: string;
   stage: Stage;
   domain: string;

@@ -410,15 +410,21 @@ export function App() {
   const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
   const map = useMemo(() => (lost ? build!([lost]) : plain), [build, plain, lost]);
   useEffect(() => void (map && Object.assign(drawn, { of: looking, order: map.order })), [map]);
+  const [wideCard, setCardWide] = useKept('card', CARD.usual);
+  const widest = Math.max(CARD.usual, Math.min(CARD.most, size.width - MAP));
+  const cardWide = Math.min(wideCard, widest);
+  /** A run along time ends where the card begins. */
+  const taken = table && wide ? cardWide + 6 : 0;
   const line = useMemo(() => {
     if (!along) return null;
+    const free = { ...size, width: size.width - taken };
     const room = both
-      ? timeRoom(size, high * (1 - share), TOP.below, low)
-      : timeRoom(size, high, TOP.alone, low);
+      ? timeRoom(free, high * (1 - share), TOP.below, low)
+      : timeRoom(free, high, TOP.alone, low);
     const began = trace!.causes.flatMap((c) => c.node ?? []);
     const build = (pinned: string[]) => timeline(trace!, all!, room, cells, [...began, ...pinned]);
     return { build, plain: build([]) };
-  }, [along, both, both && share, trace, all, size, low, cells]);
+  }, [along, both, both && share, trace, all, size, low, cells, taken]);
   const folded = table && line?.plain.view.tiles.some((t) => t.more?.keys.includes(table)) ? table : null;
   const timed = useMemo(
     () => (line && folded ? line.build([folded]) : (line?.plain ?? null)),
@@ -613,9 +619,6 @@ export function App() {
   const [cardHigh, cardSized] = useHigh();
   const [holdsHigh, holdsSized] = useHigh();
   const covered = card && !wide ? cardHigh + 16 : 0;
-  const [wideCard, setCardWide] = useKept('card', CARD.usual);
-  const widest = Math.max(CARD.usual, Math.min(CARD.most, size.width - MAP));
-  const cardWide = Math.min(wideCard, widest);
   const [deep, setDeep] = useState(false);
   const pull = usePull(deep, setDeep, () => pick(null));
   const beside = card ? cardWide + 30 : 24;
@@ -652,8 +655,8 @@ export function App() {
       top: (follow ? 76 : lanes && tall ? 136 : 100) + row,
       right: beside,
       bottom,
-      // beside a card the names of domains make room, and only their icons stay
-      left: !lanes || tall ? 24 : card ? 46 : 134,
+      // beside a card the names of domains lie over the map
+      left: !lanes || tall || card ? 24 : 134,
     };
   }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under, barred, !!plan, above]);
   const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);

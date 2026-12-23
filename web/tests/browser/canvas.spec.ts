@@ -513,6 +513,17 @@ for (const width of [320, 390, 768, 1024, 1440])
     expect(outside).toBe(0);
   });
 
+test('domains keep their names when a card moves the map under them', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await open(page, '#graph=pplk8s');
+  const names = page.locator('.lanes span:visible');
+  const all = await names.allInnerTexts();
+  expect(all.length).toBeGreaterThan(8);
+  await open(page, '#graph=pplk8s&table=warehouse.silver.orders');
+  await expect(page.locator('.lanes')).toHaveClass(/slim/);
+  expect(await names.allInnerTexts()).toEqual(all);
+});
+
 test('a stand-in says what is not real about it', async ({ page }) => {
   await open(page, '#graph=pplk8s&table=system:shop');
   await page.getByText('Stand-in').hover();

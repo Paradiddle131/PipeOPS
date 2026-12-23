@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { initials, type Group } from '../graph/arrange.ts';
+import type { Group } from '../graph/arrange.ts';
 import { STAGE_LABEL, STAGES, type Stage, type View } from '../graph/types.ts';
 import { Grip } from '../panels/Grip.tsx';
 import { Hint } from '../panels/Hint.tsx';
@@ -25,7 +25,7 @@ interface Props {
   /** Without a width the stage is as wide as it is by itself. */
   onWidth: (stage: Stage, width?: number) => void;
 }
-const LANE = { x: 8, width: 116, small: 32, line: 16 };
+const LANE = { x: 8, width: 116, line: 16, slim: 16 };
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
 export function Labels({
@@ -46,10 +46,6 @@ export function Labels({
   const edges = useRef<HTMLDivElement>(null);
   const shade = useRef<HTMLDivElement>(null);
   const { vertical } = picture;
-  const letters = useMemo(
-    () => (by === 'domain' ? null : initials(picture.lanes.map((l) => l.domain))),
-    [by, picture],
-  );
   const row = picture.lanes.length && vertical ? 40 : 0;
   const plates = useMemo(
     () =>
@@ -67,8 +63,7 @@ export function Labels({
       const { width, height } = scene;
       const { x: cx, y: cy, zoom } = scene.camera;
       const far = vertical && asBlocks(scene) > 0.5;
-      // over tables there is only room for the icons
-      const over = (i: number) => {
+      const overTables = (i: number) => {
         const { x, width } = picture.boxes[i];
         const [from, to] = [(x - width / 2) * zoom + cx, (x + width / 2) * zoom + cx];
         return from < LANE.x + LANE.width && to > LANE.x;
@@ -80,32 +75,36 @@ export function Labels({
       painter.header = under && edge;
       shade.current!.style.height = `${edge}px`;
       shade.current!.style.opacity = `${under}`;
-      const small = !vertical && plates.some((tiles) => tiles.some(over));
+      // over tables a name is one line, in the gap above its own
+      const slim = !vertical && plates.some((tiles) => tiles.some(overTables));
+      lanes.current!.classList.toggle('slim', slim);
       picture.lanes.forEach(({ at, size }, i) => {
         const el = lanes.current?.children[i];
-        const middle = at * zoom + (vertical ? cx : cy);
-        const room = Math.min(vertical ? 110 : 60, size * zoom);
         if (!(el instanceof HTMLElement)) return;
-        const high = vertical ? row : Math.max(24, Math.min(room, small ? LANE.small : 60));
-        el.lastElementChild!.classList.toggle('unseen', small);
-        el.style.width = `${vertical ? room : small ? LANE.small : LANE.width}px`;
+        const middle = at * zoom + (vertical ? cx : cy);
+        const all = size * zoom;
+        const room = Math.min(vertical ? 110 : 60, all);
+        const high = vertical ? row : slim ? LANE.slim : Math.max(24, room);
+        el.style.width = slim ? '' : `${vertical ? room : LANE.width}px`;
         el.style.height = `${high}px`;
-        if (!vertical) el.style.setProperty('--lines', `${Math.max(1, Math.floor(high / LANE.line))}`);
-        if (vertical) place(el, middle - room / 2, top - row - 24, middle > 0 && middle < width);
-        else {
-          // a table on the selected path comes before the name of its domain
-          const hides = (i: number) => {
-            const { x, y, width, height } = picture.boxes[i];
-            const [far, near] = [Math.abs(y * zoom + cy - middle), (height * zoom + high) / 2];
-            return far < near && (x - width / 2) * zoom + cx < LANE.x + LANE.small && over(i);
-          };
-          const free = !small || !plates[i].some((t) => scene.lit?.has(t) && hides(t));
-          // names of stages stay just above here, and an icon does not go under them
-          const least = small ? top + 8 + high / 2 : top;
-          // a narrow screen has the strip of a run below them from edge to edge
-          const most = height - (width < 1100 ? end + high / 2 : 30);
-          place(el, LANE.x, middle - high / 2, free && middle > least && middle < most);
+        if (vertical) return place(el, middle - room / 2, top - row - 24, middle > 0 && middle < width);
+        // a narrow screen has the strip of a run below them from edge to edge
+        const most = height - (width < 1100 ? end + high / 2 : 30);
+        if (!slim) {
+          el.style.setProperty('--lines', `${Math.max(1, Math.floor(high / LANE.line))}`);
+          return place(el, LANE.x, middle - high / 2, middle > top && middle < most);
         }
+        // it stays at the top while its tables pass, just under the names of the stages
+        const [from, to] = [middle - all / 2 - high / 2, middle + all / 2 - high];
+        const y = Math.max(from, top + 8);
+        // a table on the selected path comes before the name of its domain
+        const hides = (i: number) => {
+          const box = picture.boxes[i];
+          const [far, near] = [Math.abs(box.y * zoom + cy - y - high / 2), (box.height * zoom + high) / 2];
+          return far < near - 4 && overTables(i);
+        };
+        const free = !plates[i].some((t) => scene.lit?.has(t) && hides(t));
+        place(el, LANE.x, y, free && y <= Math.max(from, to) && y + high / 2 < most);
       });
       picture.regions.forEach((r, i) => {
         const el = stages.current?.children[i];
@@ -146,15 +145,11 @@ export function Labels({
             }
           >
             <button onClick={() => onDomain(domain)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                {letters ? (
-                  <text x="12" y="18" textAnchor="middle">
-                    {letters.get(domain)}
-                  </text>
-                ) : (
+              {by === 'domain' && (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={domainIcon(domain)} />
-                )}
-              </svg>
+                </svg>
+              )}
               <span>{domain}</span>
             </button>
           </Hint>

@@ -1,3 +1,4 @@
+import { shortNames } from './names.ts';
 import { ribbonWidth } from '../design/shapes';
 import { carry, waiting } from '../trace/carried.ts';
 import { reasons } from '../trace/holds.ts';
@@ -33,19 +34,22 @@ function toTile(
   index: number,
   labelled: boolean,
   {
+    label,
+    shared,
     late,
     runs,
     gap,
     odd,
     warnings,
     problem,
-  }: Pick<Tile, 'late' | 'gap' | 'odd' | 'warnings' | 'problem'> & { runs?: Run[] },
+  }: Pick<Tile, 'label' | 'shared' | 'late' | 'gap' | 'odd' | 'warnings' | 'problem'> & { runs?: Run[] },
 ): Tile {
   return {
     index,
     key: n.id,
     name: n.name,
-    label: n.name,
+    label,
+    shared,
     kind: n.kind,
     stage: n.stage,
     domain: n.domain ? tidy(n.domain) : 'Other',
@@ -131,8 +135,14 @@ export function readGraph(
   const [history, wrong] = [historyOf(runs), problemsOf(problems?.values() ?? [])];
   // where nobody labelled anything, a lock on every table would say nothing
   const labelled = file.nodes.some((n) => n.sensitivity !== 'unclassified');
+  const short = shortNames(file.nodes);
   const tiles = file.nodes.map((n, i) => {
-    const about = { late: late?.get(n.id), gap: gaps?.get(n.id), odd: odd?.get(n.id) };
+    const about = {
+      ...short.get(n.id)!,
+      late: late?.get(n.id),
+      gap: gaps?.get(n.id),
+      odd: odd?.get(n.id),
+    };
     const of = { ...about, warnings: warnings?.get(n.id), problem: wrong.get(n.id) };
     return toTile(n, i, labelled, { ...of, runs: history.get(n.id) });
   });

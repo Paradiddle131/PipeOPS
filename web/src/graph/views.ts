@@ -110,12 +110,9 @@ export function ranks(all: View, keep: Set<number>): Map<number, number> {
   return rank;
 }
 
-/** `stg_sales__orders` becomes `orders`, as its band and lane say the rest. */
-const shorten = (name: string) => name.replace(/^(raw|src|stg|int|fct|dim|mart)_(\w+?__)?(?=\w)/, '');
-
 /** Names for one cell. Words that all its sources start with, such as the system, go too. Doubles stay whole. */
 function labels(list: Tile[]): Map<Tile, string> {
-  let names = list.map((t) => shorten(t.name));
+  let names = list.map((t) => t.label);
   while (list[0].stage === 'source' && list.length > 1) {
     const word = names[0].match(/^\S+ (?=\S)/)?.[0];
     if (!word || !names.every((n) => n.startsWith(word) && n.length > word.length)) break;

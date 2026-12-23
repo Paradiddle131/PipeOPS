@@ -41,7 +41,7 @@ import { Hint } from './Hint.tsx';
 import { instead, oddIcon, STATUS_ICON, wrongIcon } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
 import { Parts } from './Parts.tsx';
-import { Name, plural, TableFacts } from './Tips.tsx';
+import { plural, TableFacts, TableName } from './Tips.tsx';
 
 /** Neighbours are shown from this much room on. With less there is none for their names, and the map has them. */
 const NAMED = 300;
@@ -175,7 +175,7 @@ export function TableCard(props: TableProps) {
         </Hint>
         <div>
           <h2>
-            <Name>{tile.name}</Name>
+            <TableName of={tile} />
           </h2>
           <p className={status}>
             <Icon size={15} />
@@ -338,7 +338,7 @@ export function TableCard(props: TableProps) {
                 <button onClick={() => onStep(worst.key)}>
                   <OriginIcon size={16} />
                   <span>
-                    <Name>{worst.name}</Name>
+                    <TableName of={worst} />
                     {touched.length > 1 && ` +${touched.length - 1}`}
                   </span>
                 </button>
@@ -442,7 +442,7 @@ function Neighbours({ tiles, onStep }: { tiles: Tile[]; onStep: (key: string) =>
           <button onClick={() => onStep(t.key)} aria-label={t.name}>
             <TileIcon tile={t} size={26} />
             <span>
-              <Name>{t.name}</Name>
+              <TableName of={t} />
             </span>
           </button>
         </Hint>

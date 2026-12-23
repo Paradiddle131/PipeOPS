@@ -1,5 +1,6 @@
 import { paintPart } from '../columns/paint.ts';
 import { amountOf } from '../columns/words.ts';
+import { briefOf } from '../graph/names.ts';
 import type { Link, Stage, Tile, View } from '../graph/types.ts';
 import {
   markOf,
@@ -374,7 +375,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   let to = width / 2 - (busy ? BUSY * 0.7 : inset);
   pen.font = `600 ${NAME}px ${look.FONT}`;
   const count = t.more?.keys.length;
-  const text = !t.more ? t.label : count ? `+${count} ${t.more.word ?? 'more'}` : 'Show fewer';
+  const label = scene.picture.brief?.has(t.stage) ? briefOf(t) : t.label;
+  const text = !t.more ? label : count ? `+${count} ${t.more.word ?? 'more'}` : 'Show fewer';
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
   const { gap, odd } = mark ? { odd: mark.odd } : marked(t);
   const clock = status === 'stale' || !!late || (!mark && !!t.late?.ahead);

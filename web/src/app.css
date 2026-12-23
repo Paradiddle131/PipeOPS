@@ -149,7 +149,24 @@ main,
 .lanes button:hover {
   background: var(--panel);
 }
-.lanes:not(.tall) span:not(.unseen) {
+.lanes.slim button {
+  gap: 5px;
+  max-width: 180px;
+  padding: 0 7px 0 5px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  text-shadow: none;
+  white-space: nowrap;
+}
+.lanes.slim button::after {
+  position: absolute;
+  inset: -4px 0;
+  content: '';
+}
+.lanes.slim svg {
+  width: 14px;
+}
+.lanes:not(.tall, .slim) span {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -209,6 +226,11 @@ main,
   color: var(--ink);
   font-size: 17px;
   font-weight: 600;
+}
+/* what the map leaves out of a name */
+.given {
+  color: var(--ink-2);
+  font-weight: 500;
 }
 .tip small {
   font-size: 14px;
@@ -1075,16 +1097,6 @@ select.pill {
 }
 .dock select {
   width: 100%;
-}
-/* letters stand in for a name that has no room */
-.lanes button:not(:has(.unseen)) svg:has(text) {
-  display: none;
-}
-.lanes text {
-  fill: var(--ink-2);
-  stroke: none;
-  font-size: 17px;
-  font-weight: 600;
 }
 .finder ul {
   min-height: 100px;

@@ -146,8 +146,12 @@ export class Painter {
     const shift = { x: 0, y: 0 };
     if (time) {
       if (other) this.left = camera;
-      const again = !other && old && (old.picture as TimePicture).trace.run.id === time.trace.run.id;
-      if (again && old.picture.boxes.length) stretch = old.stretch;
+      const was = old?.picture as TimePicture;
+      const again = !other && old && was.trace.run.id === time.trace.run.id;
+      const long = (of: TimePicture) => of.x(of.to, 1) * of.zoom;
+      // where someone looks closer, a second keeps its width in another room
+      if (again && was.boxes.length)
+        stretch = old.stretch > 1 ? Math.max(1, (old.stretch * long(was)) / long(time)) : 1;
       else camera = { x: inset.left, y: inset.top, zoom: time.zoom };
       if (stretch > 1) picture.boxes = time.at(stretch);
     } else if (other && this.left) camera = this.left;

@@ -65,20 +65,3 @@ export const regroup = (all: View, by: Group): View => ({
   ...(by !== 'domain' && { tiles: all.tiles.map((t) => ({ ...t, domain: groupOf(t, by) })) }),
   ...(by === 'level' && { lanes: LEVELS.map((value) => wordFor({ field: by, value })) }),
 });
-
-/** Two letters for each name that tell them apart. What all of them end in, such as "team", says nothing. */
-export function initials(names: string[]): Map<string, string> {
-  const words = names.map((n) => n.split(/[\s._@-]+/).filter(Boolean));
-  const same = words.length > 1 && words.every((w) => w.length > 1 && w.at(-1) === words[0].at(-1));
-  return new Map(
-    names.map((name, i) => {
-      const [first = '?', second] = same ? words[i].slice(0, -1) : words[i];
-      return [
-        name,
-        second
-          ? first[0].toUpperCase() + second[0].toUpperCase()
-          : first[0].toUpperCase() + first.slice(1, 2),
-      ];
-    }),
-  );
-}
