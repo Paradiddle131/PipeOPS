@@ -17,6 +17,21 @@ def test_the_reason_is_found_before_the_clean_up_after_it():
     assert logs.pick(log) == {"lines": [log[1]["event"]], "of": 54}
 
 
+def test_an_error_that_repeats_all_that_was_printed_adds_nothing():
+    """As Cosmos raises it."""
+    printed = (
+        "23:16:03  Found 14 models", "23:16:04  Completed with 1 error, and 0 warnings:",
+        "23:16:04  [ERROR]: in test unique_orders (models/schema.yml)",
+        "23:16:04    Got 3 results, configured to fail if != 0",
+        *(f"23:16:04  note {word}" for word in ("a", "b", "c", "d")), "23:16:04  Done. PASS=5 WARN=0 ERROR=1",
+    )  # fmt: skip
+    problem = {"exc_type": "AirflowException", "exc_value": "\n".join(["dbt command failed.", *printed])}
+    log = say(*printed) + [
+        {"event": "Task failed with exception", "level": "error", "error_detail": [problem]}
+    ]
+    assert logs.pick(log)["lines"] == list(printed[2:4])
+
+
 def test_a_traceback_keeps_where_and_what_but_not_the_code_it_quotes():
     lines = logs.pick(
         say(

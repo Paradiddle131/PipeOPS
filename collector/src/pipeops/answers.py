@@ -193,6 +193,8 @@ def sentence(graph: Graph, cause: Cause) -> str:
         said = "The pod of {step} was stopped before it was done"
     elif cause.missing and not cause.column:  # A whole table.
         said = "{missing} does not exist"
+    elif cause.kind == "schema" and cause.sure == "guess" and cause.node in span.get("writes", []):
+        said = "{table} asks for {missing}, which is not there"
     if cause.by_hand and cause.kind != "stopped":
         said = f"Stopped by hand. Before that, {said}"
     return said.format(

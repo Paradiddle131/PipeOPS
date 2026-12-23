@@ -105,6 +105,7 @@ def test_a_task_of_cosmos_says_what_its_dbt_did(monkeypatch, tmp_path):
     log = [
         {"timestamp": at, "event": text, "level": "info"} for at, text in said if "[" in text or "=" in text
     ]
+    log += [{"timestamp": said[-1][0], "event": "\n".join(["It failed.", *(text for _, text in said)])}]
     monkeypatch.setattr(airflow.Api, "log", lambda *_: log)
     there.runs = [
         RUN | {"dag_run_id": run, "state": state, "start_date": f"2026-12-2{day}T04:19:00Z"}
@@ -117,7 +118,7 @@ def test_a_task_of_cosmos_says_what_its_dbt_did(monkeypatch, tmp_path):
         TASK | done | {"task_id": "tidy", "operator_name": "DbtRunOperationLocalOperator"},
     ]
     saved = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14")
-    assert [bool(t.get("dbt")) for t in saved["task_instances"]] == [True, False, False]
+    assert [len(t.get("dbt") or []) for t in saved["task_instances"]] == [1, 0, 0]
     records = tmp_path / "airflow.json"
     records.write_text(json.dumps(saved))
     graph, ran = build(EXAMPLE / "dbt", [], [], Config(), NOW, [records])
