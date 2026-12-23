@@ -1,3 +1,4 @@
+import type { Tile } from '../graph/types.ts';
 import type { Cause, Change, Gap, LateFile, OddRows, Past, Problem, Run, Spent, State } from './types.ts';
 
 /** 0.4 s, 48 s, 12 min 5 s, 3 h 20 min. */
@@ -117,11 +118,21 @@ export function amount({ rows, usual }: Pick<OddRows, 'rows' | 'usual'>, as = EX
 export const oddly = ({ rows, usual = 0 }: OddRows) =>
   !rows ? 'Empty' : rows < usual ? 'Fewer rows' : 'More rows';
 
+/** 2 of 14 tests warn. */
+export const warn = ({ tests, warnedTests: warned }: Tile) =>
+  `${warned} of ${tests} test${tests === 1 ? '' : 's'} warn${warned === 1 ? 's' : ''}`;
+
 /** What looks wrong with a table that ran well, if anything does. */
-export const looks = ({ gap, odd }: { gap?: Gap; odd?: OddRows }) =>
-  [gap && lacking(gap), odd && (odd.usual === undefined ? 'empty' : amount(odd, SHORT))]
+export const looks = (tile: Tile) => {
+  const { gap, odd, warnings, warnedTests } = tile;
+  return [
+    gap && lacking(gap),
+    odd && (odd.usual === undefined ? 'empty' : amount(odd, SHORT)),
+    warnedTests && (warnings?.[0].text ?? warn(tile)),
+  ]
     .filter(Boolean)
     .join(', ');
+};
 
 /** What was not as usual, in a few words. */
 export function unusual({ what, usual, now, text, sure }: Change): string | undefined {

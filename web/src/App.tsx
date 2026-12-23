@@ -16,6 +16,7 @@ import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
 import { PartCard } from './columns/Panels.tsx';
 import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
 import { useColumns } from './columns/useColumns.ts';
+import type { Within } from './columns/useNumbers.ts';
 import { Way } from './columns/Way.tsx';
 import { doubt, reachOf, rowOf } from './columns/words.ts';
 import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
@@ -81,6 +82,7 @@ interface Source {
   live?: true;
   columns?: true;
   values?: true;
+  ask?: true;
   access?: true;
   changes?: true;
 }
@@ -146,6 +148,8 @@ export function App() {
   const setFilter = (states: Set<Status>) =>
     go({ only: [...rules.filter((r) => !isState(r)).map(asText), ...[...states].map((s) => `status:${s}`)] });
   const [finding, setFinding] = useState(false);
+  /** The table, and maybe the column, in which a number is looked for. */
+  const [within, setWithin] = useState<Within | null>(null);
   const finder = useRef<HTMLButtonElement>(null);
   const [opened, setOpened] = useState({ scope: '', cells: NONE, turned: null as string | null });
   const [fitted, setFitted] = useState(0);
@@ -183,7 +187,7 @@ export function App() {
 
   const opens = written.column || written.value ? null : written.run;
   const single = useRuns(known && source?.runs ? wanted : undefined, opens, live);
-  const { made, runs, problems, late, gaps, odd, plans, ready } = single;
+  const { made, runs, problems, late, gaps, odd, warnings, plans, ready } = single;
   const seen = useLastVisit(wanted, made);
   /** Whether it went wrong since the last visit. */
   const isNew = (problem?: Problem) =>
@@ -193,10 +197,25 @@ export function App() {
   // the runs know what will come late, and a map that opens before them would change under someone's eyes
   const all = useMemo(() => {
     if (!loaded || loaded.id !== wanted || !known || !ready || !checked || !compared) return undefined;
-    const said = { runs, late, gaps: gaps.tables, odd, problems };
+    const said = { runs, late, gaps: gaps.tables, odd, warnings, problems };
     const graph = withChanges(readGraph(loaded.file, said), changes, runs);
     return access ? withAccess(graph, access) : graph;
-  }, [loaded, wanted, known, ready, late, runs, gaps, odd, problems, access, checked, changes, compared]);
+  }, [
+    loaded,
+    wanted,
+    known,
+    ready,
+    late,
+    runs,
+    gaps,
+    odd,
+    warnings,
+    problems,
+    access,
+    checked,
+    changes,
+    compared,
+  ]);
   const veiled = useMemo(() => all && veil(all), [all]);
   /** Where someone is, with codes turned back into the tables they stand for. */
   const place = useMemo(() => veiled?.find(written) ?? written, [veiled, written]);
@@ -208,7 +227,7 @@ export function App() {
   }, [veiled]);
   const { table, before, after } = place;
   const wantedRun = place.column || place.value ? null : place.run;
-  const { asked, columns, number } = useColumns(source, place.column, place.value, live);
+  const { asked, columns, number, ask, add } = useColumns(source, place.column, place.value, live);
   const followed = number ? keyOf(number.asked.table, number.asked.column) : columns && place.column;
   /** The column on show, once what it is made of is known. */
   const column = followed && all?.byKey.has(partOf(followed)[0]) ? followed : null;
@@ -334,20 +353,27 @@ export function App() {
     'PipeOPS',
   ];
   useEffect(() => void (document.title = title.filter(Boolean).join(' · ')), [title.join()]);
-  const largest = useMemo(() => {
-    const sizes = new Map<string, Map<string, number>>();
-    for (const { domain, stage } of lanes?.tiles ?? []) {
-      const groups = sizes.get(domain) ?? new Map<string, number>();
-      sizes.set(domain, groups.set(stage, (groups.get(stage) ?? 0) + 1));
+  /** Of every lane its largest group, and its largest with a table that says what went wrong. */
+  const [largest, telling] = useMemo(() => {
+    const groups = new Map<string, Tile[]>();
+    for (const t of lanes?.tiles ?? []) {
+      const group = `${t.domain}|${t.stage}`;
+      groups.set(group, [...(groups.get(group) ?? []), t]);
     }
-    return [...sizes.values()].map((groups) => Math.max(...groups.values()));
+    const most = (counts: (group: Tile[]) => boolean) => {
+      const sizes = new Map([...groups.values()].map(([t]) => [t.domain, 0]));
+      for (const group of groups.values())
+        if (counts(group)) sizes.set(group[0].domain, Math.max(sizes.get(group[0].domain)!, group.length));
+      return [...sizes.values()];
+    };
+    return [most(() => true), most((group) => group.some((t) => t.why))];
   }, [lanes]);
   const slots =
     follow ||
     column ||
     ((hiding.length || plan || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
-      : slotsFor(largest, mapRoom(size));
+      : slotsFor(largest, mapRoom(size), telling);
   /** What someone looks at keeps its order when there is news, and gets a new one when they look at something else. */
   const looking = `${scope}|${sort}|${states}`;
   const drawn = useRef<{ of: string; order: View['order'] }>({ of: '', order: undefined }).current;
@@ -368,17 +394,19 @@ export function App() {
   const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
   const map = useMemo(() => (lost ? build!([lost]) : plain), [build, plain, lost]);
   useEffect(() => void (map && Object.assign(drawn, { of: looking, order: map.order })), [map]);
+  const line = useMemo(() => {
+    if (!along) return null;
+    const room = both
+      ? timeRoom(size, high * (1 - share), TOP.below, low)
+      : timeRoom(size, high, TOP.alone, low);
+    const began = trace!.causes.flatMap((c) => c.node ?? []);
+    const build = (pinned: string[]) => timeline(trace!, all!, room, cells, [...began, ...pinned]);
+    return { build, plain: build([]) };
+  }, [along, both, both && share, trace, all, size, low, cells]);
+  const folded = table && line?.plain.view.tiles.some((t) => t.more?.keys.includes(table)) ? table : null;
   const timed = useMemo(
-    () =>
-      along
-        ? timeline(
-            trace!,
-            all!,
-            both ? timeRoom(size, high * (1 - share), TOP.below, low) : timeRoom(size, high, TOP.alone, low),
-            cells,
-          )
-        : null,
-    [along, both, both && share, trace, all, size, low, cells],
+    () => (line && folded ? line.build([folded]) : (line?.plain ?? null)),
+    [line, folded],
   );
   const pinned = both && table && !timed!.view.byKey.has(table) ? table : null;
   const part = useMemo(() => {
@@ -534,7 +562,7 @@ export function App() {
   useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       const at = e.target as HTMLElement;
-      if (!view || finding || at.closest('input, select')) return;
+      if (!view || finding || within || at.closest('input, select')) return;
       const onMap = at === document.body || !!at.closest('.stage');
       if (e.key === '/') {
         e.preventDefault();
@@ -868,6 +896,7 @@ export function App() {
                   : null
               }
               onNumber={(id) => go({ value: id, column: null, table: null }, true)}
+              onAsk={ask && (() => setWithin({ table: card.key }))}
               onReader={(who) => show([{ field: 'reader', value: who }])}
               onHold={showHold}
               onGap={showGap}
@@ -924,6 +953,7 @@ export function App() {
             .sort((a, b) => rowOf(a.row).localeCompare(rowOf(b.row), 'en', { numeric: true }))}
           onColumn={() => go({ value: null, column, table: null }, true)}
           onNumber={(id) => go({ value: id, column: null, table: null }, !number)}
+          onAsk={ask && (() => setWithin({ table: partOf(column)[0], column: partOf(column)[1] }))}
           onDoubt={(t, c) => pick(keyOf(t, c))}
           onClose={() => go({ column: null, value: null, table: null }, true)}
         />
@@ -1026,10 +1056,19 @@ export function App() {
       )}
       {all && (
         <Finder
-          open={finding}
+          open={finding || !!within}
           from={finder}
-          onOpenChange={setFinding}
-          {...{ all, rules }}
+          onOpenChange={() => {
+            setFinding(false);
+            setWithin(null);
+          }}
+          {...{ all, rules, ask, within }}
+          onNumber={(asked) => {
+            setFinding(false);
+            setWithin(null);
+            add(asked);
+            go({ value: asked.id, column: null, table: null }, true);
+          }}
           onRules={show}
           onFind={find}
           onColumn={

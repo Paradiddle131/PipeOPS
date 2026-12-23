@@ -61,7 +61,11 @@ export const NAME = 25;
 export const READABLE = 11.1;
 /** A slim plate holds a name. A full one also shows runs and tests. */
 export const SLIM = 38;
-const FULL = 98;
+export const FULL = 98;
+/** How many slim plates high a table is that says what went wrong. */
+const TELLS = 2;
+/** So many pixels of the margins above and below the map can be used. */
+const MARGINS = 22;
 const CLOSEST = 1.15;
 /** A layer is never narrower than this, for a dozen letters of a name. */
 export const THIN = 190;
@@ -83,6 +87,7 @@ function fitting(t: Tile): number {
     t.status === 'failed' || t.status === 'stale',
     t.gap,
     t.odd,
+    t.warnedTests,
     t.guarded || t.node?.carries,
     t.node?.stand_in,
   ];
@@ -104,14 +109,18 @@ function share(needs: number[], counts: number[], width: number): number[] {
 
 /**
  * How many plates of one group the platform view shows while every name can still be read. Goes by the largest group
- * of each domain, as a domain of a few tables leaves its room to the others.
+ * of each domain, as a domain of a few tables leaves its room to the others, and by the largest with a table that says
+ * what went wrong, which is higher.
  */
-export function slotsFor(largest: number[], { width, height }: Screen): number {
+export function slotsFor(largest: number[], { width, height }: Screen, telling: number[] = []): number {
   const high = height * (NAME / READABLE);
   const row = SLIM + 4;
   if (height > width) return clamp(Math.floor((high / STAGES.length - 90) / row), 3, 6);
-  // a few pixels past the edge are better than one name less in every group
-  const fits = (slots: number) => total(largest.map((n) => Math.min(n, slots) * row + 20)) <= high * 1.02;
+  const rows = (slots: number, i: number) =>
+    Math.max(Math.min(largest[i], slots), telling[i] ? Math.min(telling[i], slots) + TELLS - 1 : 0);
+  // a little of the margins is better than one name less in every group
+  const most = high + MARGINS * (NAME / READABLE);
+  const fits = (slots: number) => total(largest.map((_, i) => rows(slots, i) * row + 20)) <= most;
   return [8, 7, 6, 5, 4].find(fits) ?? 3;
 }
 
@@ -159,6 +168,16 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
   const row = SLIM + 4;
   const cells = new Map<string, Tile[]>();
   for (const t of view.tiles) cells.set(t.cell, [...(cells.get(t.cell) ?? []), t]);
+  for (const [cell, group] of cells) {
+    const order = feedersFirst(
+      view,
+      group.map((t) => t.index),
+    );
+    cells.set(
+      cell,
+      order.map((i) => view.tiles[i]),
+    );
+  }
   const stages = STAGES.filter((s) => view.tiles.some((t) => t.stage === s));
   const rank = (lane: string) => view.lanes?.indexOf(lane) ?? 0;
   const order = domainOrder(view.tiles, view.links).sort((a, b) => rank(a) - rank(b));
@@ -167,8 +186,22 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     const wide = n > 9 ? Math.min(4, Math.ceil(n / 8)) : 1;
     return { wide, high: Math.ceil(n / wide) };
   };
+  const rowsOf = (t: Tile) => (t.why ? TELLS : 1);
+  /** Which column of its group each plate is in, and from which row on. None is cut in two. */
+  const pack = (cell: Tile[]) => {
+    const { wide, high: least } = shapeOf(total(cell.map(rowsOf)));
+    for (let high = least; ; high++) {
+      let [column, next] = [0, 0];
+      const at = cell.map((t) => {
+        if (next + rowsOf(t) > high) [column, next] = [column + 1, 0];
+        next += rowsOf(t);
+        return { column, from: next - rowsOf(t) };
+      });
+      if (column < wide) return { wide, high, at };
+    }
+  };
   const most = (where: (t: Tile) => boolean, side: 'wide' | 'high') =>
-    Math.max(1, ...[...cells.values()].filter((c) => where(c[0])).map((c) => shapeOf(c.length)[side]));
+    Math.max(1, ...[...cells.values()].filter((c) => where(c[0])).map((c) => pack(c)[side]));
 
   const across = order.map((d) => most((t) => t.domain === d, vertical ? 'wide' : 'high'));
   const along = stages.map((s) => most((t) => t.stage === s, vertical ? 'high' : 'wide'));
@@ -197,6 +230,9 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     const long = names + (stages.length - 1) * gutter;
     const spare = (long * screen.height) / screen.width - high;
     lane = clamp(lane + spare / order.length, lane, 90);
+    // where even the least number of names runs past the edge, lanes move together first
+    const over = high - (screen.height + MARGINS) * (NAME / READABLE);
+    if (over > 0) lane = Math.max(14, lane - over / order.length);
   }
   // the others keep theirs, so that only what comes after it moves
   if (!vertical) plates = plates.map((plate, i) => Math.max(THIN, chosen[stages[i]] ?? plate));
@@ -215,18 +251,15 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
       across: acrossAt[d] + acrossSizes[d] / 2,
     };
     const [x, y] = vertical ? [middle.across, middle.along] : [middle.along, middle.across];
-    const { wide, high } = shapeOf(group.length);
+    const { wide, high, at } = pack(group);
     const plate = plates[s];
-    const inOrder = feedersFirst(
-      view,
-      group.map((t) => t.index),
-    );
-    inOrder.forEach((tile, i) => {
-      boxes[tile] = {
-        x: x + (Math.floor(i / high) - (wide - 1) / 2) * (plate + 10),
-        y: y + ((i % high) - (high - 1) / 2) * row,
+    group.forEach((t, i) => {
+      const rows = rowsOf(t);
+      boxes[t.index] = {
+        x: x + (at[i].column - (wide - 1) / 2) * (plate + 10),
+        y: y + (at[i].from + (rows - high) / 2) * row,
         width: plate,
-        height: SLIM,
+        height: rows * row - 4,
       };
     });
     const box = { x, y, width: wide * (plate + 10) - 10, height: high * row - 4 };

@@ -37,6 +37,11 @@
           "items": { "$ref": "#/$defs/odd_count" },
           "description": "Tables whose last write left fewer or more rows than usual, or none, the furthest off in front. It takes seven counts to judge a table, and views have none: one that is not listed may still be wrong"
         },
+        "warnings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/warning" },
+          "description": "Tests that found bad rows the last time they ran and are set up to let them through, the most rows in front"
+        },
         "gaps": {
           "type": "array",
           "items": { "$ref": "#/$defs/gap" },
@@ -260,6 +265,29 @@
         "since": { "$ref": "#/$defs/time", "description": "The first write that did so, with no good one after it" }
       },
       "required": ["node", "trace", "span", "rows", "since"],
+      "additionalProperties": false
+    },
+    "warning": {
+      "type": "object",
+      "properties": {
+        "node": { "$ref": "#/$defs/node" },
+        "test": { "type": "string" },
+        "text": { "type": "string", "description": "What the table has, such as: 13 rows without campaign_id" },
+        "trace": { "$ref": "#/$defs/trace_id" },
+        "span": { "$ref": "#/$defs/span_id" },
+        "since": { "$ref": "#/$defs/time", "description": "The first time it warned, with no good one after it" },
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "trace": { "$ref": "#/$defs/trace_id" }, "rows": { "$ref": "#/$defs/count" } },
+            "required": ["trace", "rows"],
+            "additionalProperties": false
+          },
+          "description": "How many rows it found in its last runs, oldest first"
+        }
+      },
+      "required": ["node", "test", "text", "trace", "span", "since", "runs"],
       "additionalProperties": false
     },
     "gap": {

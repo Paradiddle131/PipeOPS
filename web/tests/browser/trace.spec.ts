@@ -449,11 +449,12 @@ test('a table with an unusual number of rows says so on the map, and leads to th
 }) => {
   await page.goto('/#graph=made-up-130');
   await page.waitForFunction(() => window.lineage);
-  const pill = page.getByRole('button', { name: '3 to look at' });
+  const pill = page.getByRole('button', { name: '6 to look at' });
   await pill.hover();
   await expect(page.locator('.tip')).toContainText('no rows, usually');
-  await pill.click();
   const card = page.getByRole('complementary');
+  while (!(await pill.getAttribute('aria-label'))!.endsWith('fct_cost_centers')) await pill.click();
+  await pill.click();
   await expect(card.locator('.head')).toContainText('Empty');
   await card.getByRole('button', { name: 'No rows, usually' }).click();
   await expect(page.getByRole('region', { name: 'Open run' })).toBeVisible();
@@ -461,6 +462,18 @@ test('a table with an unusual number of rows says so on the map, and leads to th
   await page.goto('/#graph=pplk8s&run=a0553d2645e8479ecafe6e3cf11724b9&table=warehouse.silver.orders');
   await expect(card).toContainText('1,500,988 rows, usually 991');
   await expect(page.getByRole('button', { name: '1 to look at' })).toBeVisible();
+});
+
+test('a test that only warns says what it let through, and leads to its last run', async ({ page }) => {
+  await page.goto('/#graph=pplk8s&table=warehouse.silver.bookings');
+  await page.waitForFunction(() => window.lineage);
+  const card = page.getByRole('complementary');
+  await expect(card.locator('.head')).toContainText('2 of 9 tests warn');
+  const warning = card.getByRole('button', { name: '13 rows without campaign_id' });
+  await warning.hover();
+  await expect(page.locator('.tip')).toContainText('5, 8, 13 in the last runs');
+  await warning.click();
+  await expect(page.getByRole('region', { name: 'Open run' })).toContainText('marketing_elt');
 });
 
 test('a table that lacks days says so on the map, and leads to where its runs stopped', async ({ page }) => {

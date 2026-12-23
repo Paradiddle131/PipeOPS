@@ -1,7 +1,7 @@
 import type { Access } from '../access/types.ts';
 import type { Changed } from '../changes/types.ts';
 import type { Part } from '../columns/types.ts';
-import type { Gap, LateFile, OddRows, Problem } from '../trace/types.ts';
+import type { Gap, LateFile, OddRows, Problem, Warning } from '../trace/types.ts';
 import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
 
 export type { Stage, Status };
@@ -38,6 +38,7 @@ export interface GraphNode {
   history?: { at: string; state: string; duration_s?: number }[];
   tests_run?: number;
   tests_failed?: number;
+  tests_warned?: number;
   sensitivity: string;
   sensitivity_inherited: string;
   restricted?: true;
@@ -117,6 +118,8 @@ export interface Tile {
   guarded: boolean;
   tests: number;
   failedTests: number;
+  /** They found bad rows and let them through. */
+  warnedTests?: number;
   runs: Run[];
   /** Nobody checks this source, but something loaded from it successfully. */
   seen: boolean;
@@ -143,10 +146,14 @@ export interface Tile {
   late?: LateFile;
   /** Why it failed or keeps old data. */
   problem?: Problem;
+  /** On the first table of each problem: the reason in a few words, and how many tables wait for it. */
+  why?: { text: string; waits: number };
   /** Days or other periods that nothing was written to it for. */
   gap?: Gap;
   /** Its last write left fewer or more rows than usual, or none. */
   odd?: OddRows;
+  /** What its tests found and let through. */
+  warnings?: Warning[];
   /** What changed its code or its data, newest first. */
   changes?: Changed[];
   /** What the change that is on show does to it. */
@@ -174,6 +181,8 @@ export interface Link {
   count: number;
   /** Part of them that still carries fresh data, 0 to 1. */
   share: number;
+  /** Both ends have the same problem. */
+  held?: boolean;
   /** The path runs through something this audience may not know about. */
   restricted: boolean;
   /** The path runs through tables that a filter leaves out. */

@@ -52,6 +52,7 @@ export function valuesOf(t: Tile, field: Field): string[] {
       t.access?.gives.length && HARM[1],
       t.gap && `${t.gap.every}s missing`,
       t.odd && (t.odd.rows ? 'unusual number of rows' : 'empty'),
+      t.warnedTests && 'a test warns',
       n?.stand_in && 'stand-in',
       n?.source_unknown && 'source not known',
       isUnused(n) ? UNUSED : n?.reader_unknown && 'no known reader',

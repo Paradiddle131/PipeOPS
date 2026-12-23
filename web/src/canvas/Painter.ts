@@ -304,9 +304,9 @@ export class Painter {
 
   /**
    * The whole picture, in the space that is left. When `readable`, never so small that names cannot be read: then the
-   * picture starts at its beginning and runs on past the edge, unless that hides the `main` one.
+   * picture starts at its beginning and runs on past the edge, unless more of the `wanted` tables show further on.
    */
-  fit(inset: Inset, readable: boolean, main?: number) {
+  fit(inset: Inset, readable: boolean, wanted: number[] = []) {
     if (this.scene!.view.kind === 'time') return this.fly({ x: inset.left, y: inset.top, zoom: 1 });
     const { picture, width, height } = this.scene!;
     const all = extent(picture.boxes);
@@ -328,11 +328,26 @@ export class Painter {
     const zoom = readable ? Math.max(whole, READABLE / NAME) : whole;
     let x = inset.left + Math.max(0, free.width - all.width * zoom) / 2 - all.x * zoom;
     let y = inset.top + Math.max(0, free.height - all.height * zoom) / 2 - all.y * zoom;
-    if (main !== undefined) {
-      const box = picture.boxes[main];
-      const [right, bottom] = [box.x + box.width / 2, box.y + box.height / 2];
-      x -= Math.max(0, right * zoom + x + 12 - width + inset.right);
-      y -= Math.max(0, bottom * zoom + y + 12 - height + inset.bottom);
+    if (wanted.length) {
+      const { vertical, lanes } = picture;
+      const on = wanted.map((i) => picture.boxes[i]);
+      /** Moves on by whole lanes, or no further than it takes. */
+      const along = (at: number, ends: [number, number][], low: number, high: number, by: typeof lanes) => {
+        const shows = (at: number) => ends.filter(([a, b]) => a * zoom + at >= low && b * zoom + at <= high);
+        const stops = by.length
+          ? by.map((lane) => low - (lane.at - lane.size / 2) * zoom)
+          : ends.map(([, b]) => high - 12 - b * zoom);
+        return stops
+          .filter((stop) => stop < at)
+          .sort((a, b) => b - a)
+          .reduce((best, stop) => (shows(stop).length > shows(best).length ? stop : best), at);
+      };
+      const [across, down] = [
+        on.map((b): [number, number] => [b.x - b.width / 2, b.x + b.width / 2]),
+        on.map((b): [number, number] => [b.y - b.height / 2, b.y + b.height / 2]),
+      ];
+      x = along(x, across, inset.left, width - inset.right, vertical ? lanes : []);
+      y = along(y, down, inset.top, height - inset.bottom, vertical ? [] : lanes);
     }
     this.fly({ x, y, zoom }, this.morph || !readable ? TURN : 0);
   }

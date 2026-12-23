@@ -11,6 +11,10 @@ const VIEWS = {
   'corner shop': example('corner-shop'),
   platform: platformView(all, room(8)),
   'opened group': platformView(all, room(8, { opened: new Map([['Sales|staging', 1]]) })),
+  'with reasons': platformView(
+    { ...all, tiles: all.tiles.map((t, i) => (i % 3 ? t : { ...t, why: { text: 'no answer', waits: 2 } })) },
+    room(8, { opened: new Map([['Sales|staging', 1]]) }),
+  ),
   domain: platformView(narrow(all, [{ field: 'domain', value: 'Sales' }]), room(10)),
   follow: followView(all, busiest.key, 2, 2, room(10)),
 };
@@ -123,4 +127,7 @@ test('as many names are shown per group as fit on the screen, and small domains 
   expect(slotsFor(Array(8).fill(20), laptop)).toBe(3);
   expect(slotsFor(Array(8).fill(20), SCREENS.desktop)).toBe(4);
   expect(slotsFor([20, 2, 2, 2, 2, 2, 2, 20], SCREENS.desktop)).toBe(8);
+  // the second line of a table that says what went wrong takes a place too
+  expect(slotsFor([8, 8, 8], { width: 1120, height: 460 })).toBe(8);
+  expect(slotsFor([8, 8, 8], { width: 1120, height: 460 }, [0, 8, 3])).toBe(7);
 });

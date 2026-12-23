@@ -20,7 +20,7 @@ export function planView(all: View, { steps }: Plan): View {
     for (const node of tables) turns.set(node, [...(turns.get(node) ?? []), i + 1]);
   });
   const view = only(all, (t) => turns.has(t.key));
-  for (const t of view.tiles) t.nth = turns.get(t.key)!.join(' ');
+  for (const t of view.tiles) Object.assign(t, { nth: turns.get(t.key)!.join(' '), why: undefined });
   return view;
 }
 

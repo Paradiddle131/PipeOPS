@@ -1,5 +1,6 @@
 import { ribbonWidth } from '../design/shapes';
-import type { Gap, LateFile, OddRows, Problem, Run as Traced } from '../trace/types.ts';
+import { reasons } from '../trace/holds.ts';
+import type { Gap, LateFile, OddRows, Problem, Run as Traced, Warning } from '../trace/types.ts';
 import type { GraphFile, GraphNode, Link, Run, Status, Tile, View } from './types.ts';
 
 const RUN_STATE: Record<string, Run['state']> = {
@@ -30,7 +31,14 @@ function toTile(
   n: GraphNode,
   index: number,
   labelled: boolean,
-  { late, runs, gap, odd, problem }: Pick<Tile, 'late' | 'gap' | 'odd' | 'problem'> & { runs?: Run[] },
+  {
+    late,
+    runs,
+    gap,
+    odd,
+    warnings,
+    problem,
+  }: Pick<Tile, 'late' | 'gap' | 'odd' | 'warnings' | 'problem'> & { runs?: Run[] },
 ): Tile {
   return {
     index,
@@ -46,6 +54,7 @@ function toTile(
       (labelled && GUARDED.has(n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity)),
     tests: n.tests_run ?? 0,
     failedTests: n.tests_failed ?? 0,
+    warnedTests: warnings?.length ?? n.tests_warned,
     runs: (
       runs ??
       (n.history ?? []).map((h) => ({ at: h.at, size: h.duration_s ?? 0, state: RUN_STATE[h.state] ?? 'ok' }))
@@ -63,6 +72,7 @@ function toTile(
     problem,
     gap,
     odd,
+    warnings,
   };
 }
 
@@ -107,17 +117,22 @@ export interface Said {
   late?: Map<string, LateFile>;
   gaps?: Map<string, Gap>;
   odd?: Map<string, OddRows>;
+  warnings?: Map<string, Warning[]>;
   problems?: Map<string, Problem>;
 }
 
 /** graph.json to one tile per table. What will probably come late counts as late already. */
-export function readGraph(file: GraphFile, { runs = [], late, gaps, odd, problems }: Said = {}): View {
+export function readGraph(
+  file: GraphFile,
+  { runs = [], late, gaps, odd, warnings, problems }: Said = {},
+): View {
   const [history, wrong] = [historyOf(runs), problemsOf(problems?.values() ?? [])];
   // where nobody labelled anything, a lock on every table would say nothing
   const labelled = file.nodes.some((n) => n.sensitivity !== 'unclassified');
   const tiles = file.nodes.map((n, i) => {
-    const of = { late: late?.get(n.id), gap: gaps?.get(n.id), odd: odd?.get(n.id) };
-    return toTile(n, i, labelled, { ...of, runs: history.get(n.id), problem: wrong.get(n.id) });
+    const about = { late: late?.get(n.id), gap: gaps?.get(n.id), odd: odd?.get(n.id) };
+    const of = { ...about, warnings: warnings?.get(n.id), problem: wrong.get(n.id) };
+    return toTile(n, i, labelled, { ...of, runs: history.get(n.id) });
   });
   const at = new Map(tiles.map((t) => [t.key, t.index]));
   const links: Link[] = [];
@@ -135,6 +150,7 @@ export function readGraph(file: GraphFile, { runs = [], late, gaps, odd, problem
       restricted: !!e.restricted,
     });
   }
+  for (const l of links) l.held = !!tiles[l.from].problem && tiles[l.from].problem === tiles[l.to].problem;
   const busy = new Set(
     runs
       .flatMap((r) => (r.status === 'running' ? [...r.visits.values()] : []))
@@ -151,5 +167,6 @@ export function readGraph(file: GraphFile, { runs = [], late, gaps, odd, problem
       t.status === 'unknown' &&
       t.out.some((i) => tiles[i].status === 'ok' || tiles[i].status === 'stale');
   }
+  for (const [t, why] of reasons(tiles)) t.why = why;
   return view;
 }

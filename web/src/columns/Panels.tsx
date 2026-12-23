@@ -1,4 +1,4 @@
-import { ChartGantt, Clock, Code, Columns3, Hash, Table2, X } from 'lucide-react';
+import { ChartGantt, Clock, Code, Columns3, Hash, Search, Table2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Box } from '../canvas/layout.ts';
 import type { Tile } from '../graph/types.ts';
@@ -9,6 +9,8 @@ import type { Asked, Cell } from './types.ts';
 import { howOf, neat, rowOf } from './words.ts';
 
 const FEW = 6;
+/** Numbers in front, the last ones asked for. */
+const LAST = 3;
 
 /** The columns of a table, and the numbers in it that were followed. A press follows one. */
 export function Columns({
@@ -16,19 +18,32 @@ export function Columns({
   asked,
   onColumn,
   onNumber,
+  onAsk,
 }: {
   tile: Tile;
   asked: Asked[];
   onColumn: ((column: string) => void) | null;
   onNumber: (id: string) => void;
+  onAsk: (() => void) | null;
 }) {
   const [all, setAll] = useState(false);
   const columns = (onColumn && tile.node!.columns) || [];
   const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
-  if (!columns.length && !asked.length) return null;
+  const numbers = all || asked.length <= LAST + 1 ? asked : asked.slice(0, LAST);
+  const more = columns.length - shown.length + asked.length - numbers.length;
+  /** A table, or what is made from one. A lock leaves nothing to look in. */
+  const open = !tile.node!.restricted && (!!tile.node!.columns?.length || tile.stage === 'output');
+  if (!columns.length && !asked.length && !(onAsk && open)) return null;
   return (
     <div className="columns">
-      {asked.map((a) => (
+      {onAsk && open && (
+        <Hint side="top" tip="Find a number you see somewhere, and go to the rows it was made from">
+          <button className="number" onClick={onAsk}>
+            <Search size={14} />A number
+          </button>
+        </Hint>
+      )}
+      {numbers.map((a) => (
         <Hint key={a.id} side="top" tip={`${a.column}, ${rowOf(a.row)}. Press to see what it is made of`}>
           <button className="number" onClick={() => onNumber(a.id)}>
             <Hash size={14} />
@@ -52,9 +67,9 @@ export function Columns({
           <button onClick={() => onColumn!(c.name)}>{c.name}</button>
         </Hint>
       ))}
-      {shown.length < columns.length && (
+      {more > 0 && (
         <button className="rest" onClick={() => setAll(true)}>
-          +{columns.length - shown.length} more
+          +{more} more
         </button>
       )}
     </div>
