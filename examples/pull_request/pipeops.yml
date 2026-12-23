@@ -1,0 +1,3 @@
+unlabelled: public
+consumers:
+  - {id: agency, name: Mailing agency, reads: [ds:main.customers]}

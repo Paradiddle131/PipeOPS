@@ -38,14 +38,10 @@ def level(node: dict[str, Any]) -> str:
 
 def for_audience(graph: Graph, clearance: str) -> Graph:
     above, secret, names = _withheld(graph, clearance)
-    # An account often is a colleague's name.
-    people = (
-        {at for at, n in graph.nodes.items() if n.get("kind") == "account"}
-        if clearance != "secret"
-        else set()
-    )
+    people = _people(graph, clearance)
 
     out = Graph()
+    withheld = _metrics_withheld(graph, above, names)
     for at, node in graph.nodes.items():
         if at in secret | people:
             continue
@@ -54,7 +50,8 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
         elif node.get("system") in secret:
             node = {k: v for k, v in node.items() if k != "system"}
         if "parts" in node:
-            node = node | {"parts": _parts(node["parts"], secret, names)}
+            open_ = [p for p in node["parts"] if (at, p["name"]) not in withheld]
+            node = node | {"parts": _parts(open_, secret, names)}
         if carries := [c for c in node.get("carries", []) if above.isdisjoint((c["table"], c["from"][0]))]:
             node = node | {"carries": carries}
         else:
@@ -82,7 +79,11 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
         for end in sorted(_first_visible(target, children, secret)):
             if (source, end) not in graph.edges:
                 out.link(source, end, [], restricted=True)
-    into = {e for e in graph.column_edges if e[2] not in above}
+    layers = {at for at, node in graph.nodes.items() if _has_metrics(node)}
+    into = {
+        e for e in graph.column_edges
+        if e[2] not in above and e[2:4] not in withheld and not (e[2] in layers and e[0] in above)
+    }  # fmt: skip
     out.column_edges = {e for e in into if e[0] not in above}
     out.column_gaps = {e[2:4] for e in into - out.column_edges}
     for at, name in out.column_gaps:  # A formula names the columns it is made of.
@@ -96,6 +97,12 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             {k: v for k, v in c.items() if k != "unwatched"} for c in out.nodes[at]["columns"]
         ]
     return out
+
+
+def _people(graph: Graph, clearance: str) -> set[str]:
+    """An account often is a colleague's name."""
+    accounts = {at for at, n in graph.nodes.items() if n.get("kind") == "account"}
+    return accounts if clearance != "secret" else set()
 
 
 def _without_secret_tests(node: dict[str, Any], secret: set[str], above: set[str]) -> dict[str, Any]:
@@ -123,6 +130,21 @@ def _without_secret_tests(node: dict[str, Any], secret: set[str], above: set[str
     if node.get("status_reason") == said:
         node["status_reason"] = tests_failed(node)
     return node
+
+
+def _has_metrics(node: dict[str, Any]) -> bool:
+    return any("metric" in part for part in node.get("parts") or [])
+
+
+def _metrics_withheld(graph: Graph, above: set[str], names: Names | None) -> set[tuple[str, str]]:
+    """Those made of a closed table, even in part: a metric says what is in it, as a column does."""
+    return {
+        (at, part["name"])
+        for at, node in graph.nodes.items()
+        for part in node.get("parts") or []
+        if "metric" in part
+        and (above & {*part.get("tables", [])} or names and names.cut(part["name"]) != part["name"])
+    }
 
 
 def _parts(parts: list[dict[str, Any]], secret: set[str], names: Names | None) -> list[dict[str, Any]]:
@@ -203,6 +225,11 @@ def changes_for_audience(
     """A title can say what a table holds, so it goes when the change touches one that is withheld."""
     above, secret, names = _withheld(graph, clearance)
     pipelines, runs = _known_runs(traces, secret)
+    # The line from a table to a closed one is there for all to see, but not which columns that one reads.
+    closed_to, people = defaultdict(set), _people(graph, clearance)
+    for source, target in graph.edges:
+        if target in above - secret - people:
+            closed_to[source].add(target)
 
     def too_strict(label: str) -> bool:
         return SENSITIVITY[label] > SENSITIVITY[clearance]
@@ -232,12 +259,14 @@ def changes_for_audience(
         change["runs"] = [name for name in change.get("runs", []) if not secret or name in pipelines]
         if "first_run" in change and change["first_run"]["trace"] not in runs:
             del change["first_run"]
-        change["breaks"] = [b for b in change.get("breaks", []) if not {b["node"], b["from"]} & above]
+        change["breaks"] = [
+            b for b in change.get("breaks", []) if not {b["node"], b["from"]} & (above | people)
+        ]
         change["columns"] = [
             c | {
-                "readers": [at for at in c.get("readers", []) if at not in above],
-                # The line to it is there for all to see, but not which columns it reads.
-                "unsure": sorted({*c.get("unsure", []), *(above & {*c.get("readers", [])})} - secret),
+                "readers": [at for at in c.get("readers", []) if at not in above | people],
+                "unsure": sorted({*c.get("unsure", []), *closed_to[c["node"]]} - secret - people)
+                if c["is"] != "new" else [],
             }
             for c in change.get("columns", []) if c["node"] not in above
         ]  # fmt: skip

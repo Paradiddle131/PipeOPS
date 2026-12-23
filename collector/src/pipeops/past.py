@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from .files import load
 from .output import replace
 
 MOST = 1000  # The page loads one line about each of them.
@@ -30,7 +31,7 @@ class Past:
     def __init__(self, folder: Path, days: int):
         self.folder, self.days = folder, days
         folder.mkdir(parents=True, exist_ok=True)
-        kept = {p.stem: json.loads(p.read_text()) for p in folder.glob("*.json")}
+        kept = {p.stem: trace for p in folder.glob("*.json") if (trace := load(p))}
         self.starts = {at: _start(t) for at, t in kept.items()}
         self.names = {at: t["summary"]["name"] for at, t in kept.items()}
         self.roots: dict[str, str | None] = {}
@@ -38,9 +39,7 @@ class Past:
         for at, trace in kept.items():
             self._learn_parts(at, trace)
         self.lasting = folder.parent / "lasting.json"  # What was wrong at the last look, and since when.
-        self.since: dict[str, dict[str, str]] = (
-            json.loads(self.lasting.read_text()) if self.lasting.exists() else {}
-        )
+        self.since: dict[str, dict[str, str]] = load(self.lasting)
         self.said: dict[str, str] = {}
         self.shown_to: dict[str, set[str]] = {}  # What each audience may not see.
         self.given: dict[str, set[str]] = {}  # The tables on each canvas when that was last written down.

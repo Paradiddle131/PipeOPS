@@ -3,8 +3,9 @@
 import copy
 from typing import Any
 
+from . import metrics
 from .config import Config
-from .graph import Graph, file_name, find, uri_address
+from .graph import ConfigError, Graph, file_name, find, uri_address
 from .openlineage import Events
 
 EMPTY = (None, [], "", {})
@@ -25,6 +26,8 @@ def collect_config(config: Config, known: set[str]) -> Graph:
                 "seen_by": ["yaml"], **details,
             }  # fmt: skip
             for reference in entry.get(links, []):
+                if metrics.is_reference(reference):
+                    continue
                 file = uri_address(reference)
                 if (
                     stage == "output" and "://" in reference and file not in known
@@ -92,10 +95,22 @@ def merge(dbt: Graph, events: Events, config: Config, found: Graph | None = None
 
     _place_undeclared(out)
     # The column facet also names a query's own subqueries as tables; those lead nowhere.
-    seen = events.graph.column_edges | found.column_edges
+    seen = events.graph.column_edges | found.column_edges | dbt.column_edges
     columns = {(place(a), b, place(c), *rest) for a, b, c, *rest in seen}
     out.column_edges = {c for c in columns if c[0] in out.nodes and c[2] in out.nodes}
+    _show_metrics(out, dbt.metrics, config)
     return out
+
+
+def _show_metrics(graph: Graph, known: dict[str, metrics.Metric], config: Config) -> None:
+    for consumer in config.consumers:
+        named = [r for r in consumer.get("reads", []) if metrics.is_reference(r)]
+        if wrong := [r for r in named if r != metrics.ALL and r not in known]:
+            raise ConfigError(f"consumer:{consumer['id']}: dbt has no {wrong[0]}")
+        if named:
+            asked = known.values() if metrics.ALL in named else [known[r] for r in named]
+            metrics.show(graph, f"consumer:{consumer['id']}", asked, "yaml")
+    metrics.add_unread(graph, known)
 
 
 def _place_undeclared(graph: Graph) -> None:

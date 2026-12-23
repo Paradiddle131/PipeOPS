@@ -31,25 +31,8 @@ consumers:
     account: agent_metrics # what it reads according to the query log is this consumer's
     kind: app
     domain: metrics
-    description: Answers questions through dbt's metrics. Its warehouse login reads the tables the metrics are defined on.
-    reads:
-      - ds:semantic.time_spine
-      - ds:silver.ad_spend
-      - ds:silver.applications
-      - ds:silver.bookings
-      - ds:silver.call_signals
-      - ds:silver.campaign_budgets
-      - ds:silver.campaigns
-      - ds:silver.candidate_days
-      - ds:silver.candidate_stages
-      - ds:silver.customer_actions
-      - ds:silver.customers
-      - ds:silver.leads
-      - ds:silver.orders
-      - ds:silver.outreach_messages
-      - ds:silver.outreach_replies
-      - ds:silver.partners
-      - ds:silver.returns
+    description: Answers questions through dbt's metrics.
+    reads: [metrics]
   - id: accountant
     name: Accountant
     kind: person

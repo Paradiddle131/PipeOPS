@@ -566,7 +566,12 @@ test('failures with one cause are one problem, which says since when and leads t
   await page.goto('/#graph=pplk8s');
   await page.waitForFunction(() => window.lineage);
   // nothing that builds tables reports on these, but every run that should have loaded them failed
-  await page.locator('.health .blocked').click();
+  const failed = page.getByRole('button', { name: '1 pipeline failed' });
+  await expect(page.locator('.health .blocked')).toHaveCount(0);
+  await failed.hover();
+  await expect(page.locator('.tip')).toContainText('8 tables did not run because of it');
+  await failed.click();
+  await expect(failed).toHaveAttribute('aria-pressed', 'true');
   const problems = page.getByRole('region', { name: 'What holds them up' });
   await expect(problems).toContainText(/8since 22 Dec$/);
   const problem = problems.getByRole('button', { name: /NYC taxi trip files did not answer$/ });
@@ -575,6 +580,22 @@ test('failures with one cause are one problem, which says since when and leads t
   await problem.click();
   await expect(page.getByRole('region', { name: 'Open run' })).toContainText('tlc_monthly');
   await expect(page.locator('.card')).toContainText('wait_published');
+});
+
+test('a pipeline that failed while no table waits for it leads to where it did', async ({ page }) => {
+  await page.route('**/pplk8s.json', async (r) => {
+    const graph = await (await r.fetch()).json();
+    for (const n of graph.nodes) if (n.status === 'blocked') n.status = 'ok';
+    await r.fulfill({ json: graph });
+  });
+  await page.route('**/pplk8s/traces.json', async (r) => {
+    const file = await (await r.fetch()).json();
+    for (const p of file.problems) p.held_up = [];
+    await r.fulfill({ json: file });
+  });
+  await page.goto('/#graph=pplk8s');
+  await page.getByRole('button', { name: '1 pipeline failed' }).click();
+  await expect(page.getByRole('region', { name: 'Open run' })).toContainText('tlc_monthly');
 });
 
 test('what went wrong since the last visit stands out', async ({ page }) => {

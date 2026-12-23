@@ -1,7 +1,9 @@
 """pipeops collect: dbt files, OpenLineage events and pipeops.yml in, graph.json and its runs out."""
 
 import argparse
+import contextlib
 import functools
+import io
 import json
 import os
 import sys
@@ -12,12 +14,14 @@ from typing import Any
 from . import (
     actions,
     airflow,
+    breaks,
     changes,
     columns,
     datahub,
     dbt,
     deliveries,
     domains,
+    files,
     github,
     history,
     jobs,
@@ -25,6 +29,7 @@ from . import (
     labels,
     live,
     loaders,
+    marks,
     openlineage,
     otel,
     powerbi,
@@ -85,6 +90,7 @@ def build(
     listings: list[str] = (),
     heard: datetime | None = None,
     workflows: list[Path] = (),
+    marked: list[Path] = (),
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it. `heard` is when Airflow last answered, if it no longer does."""
     on_github, results, elsewhere = actions.collect(workflows, target)
@@ -105,6 +111,8 @@ def build(
         _say(f"left out, reading nothing of this platform: {_few(elsewhere)}")
     graph = merge(tables, observed, config, ends)
     _tell(columns.follow(graph, project))
+    if missing := marks.add(graph, marked):
+        _say(f"marked as personal, but not on the map: {_few(missing)}")
     graph.access = {
         "given": reads.given(graph),
         **reads.collect(queries, graph, project, config.accounts),
@@ -164,7 +172,9 @@ def main(argv: list[str] | None = None) -> int:
     follow.add_argument("--fetch", help="command to run before each look, if a source has to be copied here")
     follow.add_argument("--every", type=float, default=5, help="seconds between looks (default: 5)")
     follow.add_argument("--days", type=int, default=14, help="collect runs again for this long (default: 14)")
-    follow.add_argument("--state", type=Path, default=Path(".pipeops"), help="what it remembers, nothing cut")
+    follow.add_argument(
+        "--state", type=Path, help="what it remembers, nothing cut (default: .pipeops/<dbt project>)"
+    )
     follow.add_argument("--serve", metavar="[HOST:]PORT", help="serve the canvas too (host: this machine)")
     follow.add_argument(
         "--page", type=Path, default=PAGE, help="the built canvas, for --serve (default: web/dist here)"
@@ -229,6 +239,21 @@ def main(argv: list[str] | None = None) -> int:
     versions.add_argument("--github", type=Path)
     versions.add_argument("--versions", type=Path)
     versions.add_argument("--branch")
+    broken = commands.add_parser("breaks", help="write what a pull request breaks, as a comment for it")
+    broken.add_argument("--before", type=Path, required=True, help="dbt's target folder, compiled at --base")
+    broken.add_argument("--after", type=Path, required=True, help="the same, compiled at --head")
+    broken.add_argument("--base", required=True, help="the commit that the pull request started from")
+    broken.add_argument("--head", required=True, help="its last commit")
+    broken.add_argument("--repo", type=Path, required=True, help="git clone with both commits")
+    broken.add_argument("--config", type=Path, help="pipeops.yml, as it was at --base")
+    broken.add_argument("--powerbi", type=Path, nargs="*", default=[], help="folders with .pbip projects")
+    broken.add_argument(
+        "--audience",
+        choices=list(SENSITIVITY),
+        default="public",
+        help="strictest level that everyone who sees the pull request may see (default: public)",
+    )
+    broken.add_argument("--out", type=Path, default=Path("breaks.md"), help="not written if nothing breaks")
     args = parser.parse_args(argv)
     if args.command == "airflow":
         since = datetime.now(UTC) - timedelta(days=args.days)
@@ -241,6 +266,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         command = {
+            "breaks": _breaks,
             "collect": _collect,
             "live": _live,
             "value": _value,
@@ -253,12 +279,18 @@ def main(argv: list[str] | None = None) -> int:
         if "dbt" in args:
             args.dbt = dbt.target_folder(args.dbt)
         if "platform" in args and not args.platform:
-            manifest = json.loads((args.dbt / "manifest.json").read_text())
-            args.platform = manifest["metadata"].get("project_name") or "platform"
+            args.platform = _project(args.dbt) or "platform"
         return command[args.command](args)
     except (ConfigError, FileNotFoundError, CannotAsk) as error:
         print(f"pipeops: {error}", file=sys.stderr)
         return 1
+
+
+def _project(target: Path) -> str | None:
+    try:
+        return json.loads((target / "manifest.json").read_text())["metadata"].get("project_name")
+    except ValueError:
+        raise ConfigError(f"{target / 'manifest.json'} is damaged. `dbt parse` writes it again") from None
 
 
 def _add_inputs(parser: argparse.ArgumentParser, file: type = Path) -> None:
@@ -279,6 +311,13 @@ def _add_inputs(parser: argparse.ArgumentParser, file: type = Path) -> None:
     parser.add_argument("--pods", type=file, nargs="*", default=[], help="pods and events, from kubectl")
     parser.add_argument("--datahub", type=file, nargs="*", default=[], help="files `datahub ingest` wrote")
     parser.add_argument("--powerbi", type=Path, nargs="*", default=[], help="folders with .pbip projects")
+    parser.add_argument(
+        "--marks",
+        type=file,
+        nargs="*",
+        default=[],
+        help="what else marks personal columns: data contracts (ODCS), or what `bq show --format=json` says",
+    )
     parser.add_argument("--repo", type=Path, help="git clone with the dbt project, to say what changed it")
     parser.add_argument("--config", type=Path, help="pipeops.yml")
     parser.add_argument("--out", type=Path, default=Path("graph.json"))
@@ -333,17 +372,31 @@ def _build(
 ) -> tuple[Graph, list[dict[str, Any]], columns.Project]:
     runs = args.runs if args.runs is not None else [f for f in dbt.usual_runs(args.dbt) if f.exists()]
     config = Config.load(args.config)
-    project = columns.Project(args.dbt, runs)
+    docs, others = dbt.here(args.dbt, runs)
+    if others:
+        _say(f"left out {len(others)} runs of dbt that built other tables than those in its manifest.json")
+    project = columns.Project(args.dbt, docs)
     full, ran = build(
-        args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
+        args.dbt, docs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
         getattr(args, "queries", []), args.powerbi, getattr(args, "files", []), heard, args.actions,
+        args.marks,
     )  # fmt: skip
+    for path in sorted(files.damaged):
+        _say(f"{path} is damaged. What could be read of it counts")
     return full, ran, project
 
 
 def _collect(args: argparse.Namespace) -> int:
-    _write(args)
+    with live.hold(args.out):
+        _write(args)
     return 0
+
+
+def _breaks(args: argparse.Namespace) -> int:
+    config = Config.load(args.config)
+    with contextlib.redirect_stderr(io.StringIO()):  # It names tables, and everyone can read this log.
+        graph, _ = build(args.before, [], [], config, datetime.now(UTC), power_bi=args.powerbi)
+    return breaks.write(args, graph, config)
 
 
 def _live(args: argparse.Namespace) -> int:
@@ -351,6 +404,7 @@ def _live(args: argparse.Namespace) -> int:
         raise ConfigError("--warehouse is for a canvas that asks, so it needs --serve")
     if args.warehouse:
         _try_out(args.warehouse)
+    args.state = args.state or Path(".pipeops") / (_project(args.dbt) or "platform")
     args.asking = Asking(args) if args.warehouse else None
     if Config.load(args.config).readers:
         if not args.serve:
@@ -500,8 +554,8 @@ def _changes(
     args: argparse.Namespace, full: Graph, runs_seen: list[dict[str, Any]], past: Past | None
 ) -> tuple[list[dict[str, Any]], dict]:
     """Reading the history takes long, so `live` does it again only when the code moved."""
-    files = [p for p in (args.dbt / "manifest.json", args.github, args.versions) if p]
-    moved = (Repo(args.repo).git("show-ref"), *(p.stat().st_mtime_ns for p in files))
+    paths = [p for p in (args.dbt / "manifest.json", args.github, args.versions) if p]
+    moved = (Repo(args.repo).git("show-ref"), *(p.stat().st_mtime_ns for p in paths))
     if past is None or past.history is None or past.history[0] != moved:
         pipelines = {t["summary"]["name"] for t in runs_seen}
         reader = _reader(args, full, pipelines, Config.load(args.config))

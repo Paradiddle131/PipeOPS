@@ -28,7 +28,6 @@ typography:
 
 ## Overview
 Only "Holds for any look" stays.
-`npm run tokens` in `design/` writes the CSS.
 
 ## Holds for any look
 - The graph fills the screen, a phone too: no header, list or text panel before a tap. On phones small domains share a page.
@@ -50,8 +49,9 @@ Only "Holds for any look" stays.
 - No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline or end is not known, a closed end not used.
 
 ## Shapes
-- Round ends are a source, pointed ones a delivery. Wider streams carry more rows. Taller tiles show runs as bars. A plain table has no icon.
+- Round ends: source. Pointed: delivery. Wider streams carry more rows. Taller tiles show runs as bars. A plain table has no icon.
 - Marks: cross failed, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, lock restricted, open mislabelled, pencil changed, plus new, broken link lost a column.
+- A frayed edge is still being written.
 - A delivery carries the marks of what it is built on.
 
 ## Components

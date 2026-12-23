@@ -61,6 +61,7 @@ def collect(tmp_path, monkeypatch):
             given / "queries.json",
         ]
         more += ["--repo", given / "repo", "--github", given / "github.json", "--now", NOW.isoformat()]
+        more += ["--marks", given / "contract.yaml", given / "bigquery.json"]
         more += ["--events", given / "events.ndjson.gz", "--config", given / "pipeops.yml"]
         assert cli.main([str(x) for x in ("collect", "--dbt", given / "dbt", "--audience", audience,
                                           "--platform", "shop", "--out", out, *more)]) == 0  # fmt: skip
@@ -82,6 +83,7 @@ def _write(folder: Path, loud: bool) -> None:
                 item |= louder(item)
         if name == "manifest":
             more = _more_tests(doc["nodes"], loud)
+            _metrics(doc, loud)
         if name == "run_results":
             like = next(r for r in doc["results"] if r["unique_id"].startswith("test."))
             for key in more:
@@ -141,7 +143,21 @@ def _write(folder: Path, loud: bool) -> None:
         for sql in ("select zz_margin from marts.daily_margin", "select * from marts.customer_value")
     ]  # fmt: skip
     (folder / "queries.json").write_text("".join(json.dumps(a) + "\n" for a in asked if loud))
+    _marks(folder, loud)
     _repository(folder, loud)
+
+
+def _marks(folder: Path, loud: bool) -> None:
+    """What contracts and BigQuery say of closed tables. The open one is marked both times."""
+    said = {"daily_margin": "zz_margin", "customers": "zz_nick", "zz_paid": "zz_bonus"} if loud else {}
+    tables = [
+        {"name": table, "properties": [{"name": column, "classification": "zz_odd"}]}
+        for table, column in {**said, "stg_orders": "order_id"}.items()
+    ]
+    (folder / "contract.yaml").write_text(yaml.safe_dump({"kind": "DataContract", "schema": tables}))
+    tagged = {"name": "zz_tagged" if loud else "margin", "policyTags": {"names": ["zz_tag"]}}
+    at = {"projectId": "p", "datasetId": "marts", "tableId": "daily_margin"}
+    (folder / "bigquery.json").write_text(json.dumps({"tableReference": at, "schema": {"fields": [tagged]}}))
 
 
 def _more_tests(nodes: dict[str, Any], loud: bool) -> list[str]:
@@ -174,6 +190,34 @@ def _more_tests(nodes: dict[str, Any], loud: bool) -> list[str]:
         nodes[key] = {**like, **own}
     # What a test took is in the cost of its table, so the one that is only here when loud has no result.
     return sorted(key for key in set(nodes) - before if not key.endswith("zz_totals"))
+
+
+def _metrics(manifest: dict[str, Any], loud: bool) -> None:
+    """A board that everyone may see asks for one metric of an open table, and for others of closed ones."""
+    models, metrics = manifest["semantic_models"], manifest["metrics"] = {}, {}
+    said = "zz_loud" if loud else "calm"
+    for table in ("stg_orders", SECRET[0], CONFIDENTIAL[1]):
+        on = {"depends_on": {"nodes": [f"model.corner_shop.{table}"]}}
+        sums = [{"name": "sum", "agg": "sum", "expr": said}]
+        about = {"name": table, "dimensions": [{"name": said}], "measures": sums, **on}
+        models[f"semantic_model.corner_shop.{table}"] = about
+    names = {"orders": ["stg_orders"], said: [SECRET[0]], f"{said}_value": [CONFIDENTIAL[1]]}
+    names |= {f"{said}_share": ["stg_orders", SECRET[0]]} if loud else {}
+    models["semantic_model.corner_shop.stg_orders"] |= {
+        "dimensions": [],
+        "measures": [{**sums[0], "expr": "1"}],
+    }
+    for name, tables in names.items():
+        metrics[f"metric.corner_shop.{name}"] = {
+            "name": name, "label": name.capitalize(), "type": "simple", "description": f"How many {name}",
+            "type_params": {"measure": {"name": "sum"}},
+            "depends_on": {"nodes": [f"semantic_model.corner_shop.{table}" for table in tables]},
+        }  # fmt: skip
+    board = json.loads(json.dumps(manifest["exposures"]["exposure.corner_shop.sales_dashboard"]))
+    board |= {"unique_id": "exposure.corner_shop.board", "name": "board", "label": "Board", "url": None}
+    board["config"]["meta"] = board["meta"] = {"sensitivity": "public"}
+    board["depends_on"]["nodes"] = list(metrics)
+    manifest["exposures"]["exposure.corner_shop.board"] = board
 
 
 def _workflows(folder: Path, loud: bool) -> None:
@@ -248,6 +292,20 @@ def test_an_open_table_keeps_its_other_tests_and_its_sql(collect):
     kinds = [t["is"] for c in nodes["stg_orders"]["columns"] for t in c.get("tests", [])]
     assert sorted(kinds) == ["not_null", "not_null", "unique"]
     assert nodes["stg_orders"]["sql"].startswith("https://github.com/shop/data/blob/")
+
+
+def test_marks_reach_those_who_may_see_the_table(collect):
+    def marked(audience: str) -> set[str]:
+        nodes = json.loads(collect(True, audience)["shop.json"])["nodes"]
+        return {c["name"] for n in nodes for c in n.get("columns", []) if c.get("pii")}
+
+    assert {"order_id", "zz_margin", "zz_nick", "zz_tagged"} <= marked("secret")
+    assert "order_id" in marked("internal")
+
+
+def test_an_open_metric_stays(collect):
+    nodes = {n["name"]: n for n in json.loads(collect(True, "internal")["shop.json"])["nodes"]}
+    assert [p["metric"] for p in nodes["Board"]["parts"]] == ["orders"]
 
 
 def test_the_test_above_would_notice(collect):

@@ -1,0 +1,3 @@
+pull_request:
+  target: dev
+  outputs: {dev: {type: duckdb, path: ":memory:"}}
