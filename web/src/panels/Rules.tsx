@@ -142,13 +142,9 @@ export function Rules({ rules, count, of, all, took, onRules }: Props) {
                       {count.toLocaleString('en')} of {of.toLocaleString('en')} tables on the map
                     </span>
                     {took && <span>Building them took {took}</span>}
-                    <small>
-                      {!alone
-                        ? 'Press to choose more or others'
-                        : not
-                          ? 'Press to show only these'
-                          : 'Press to show all but these'}
-                    </small>
+                    {alone && (
+                      <small>{not ? 'Press to show only these' : 'Press to show all but these'}</small>
+                    )}
                   </>
                 }
               >
