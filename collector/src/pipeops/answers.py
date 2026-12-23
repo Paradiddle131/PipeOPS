@@ -185,6 +185,8 @@ def sentence(graph: Graph, cause: Cause) -> str:
     said = SAID[cause.kind][0 if node else 1]
     if cause.changed:
         said = "The code of {table} changed, and that broke it"
+    elif cause.kind == "data" and not span.get("checks"):
+        said = SAID["data"][1]
     elif cause.column and cause.kind == "data":
         said = "{table} has " + _found(shown(cause.step), cause.column)
     elif cause.kind == "killed" and cause.said.span.get("tool") == "kubernetes":

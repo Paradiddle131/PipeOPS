@@ -34,7 +34,7 @@ test('an open pull request shows what it touches, reaches and breaks, and Escape
 test('a table names its last change, and a press shows all of that change', async ({ page }) => {
   await page.goto('/#graph=pplk8s&table=warehouse.silver.returns');
   const card = page.locator('.card');
-  await card.getByRole('button', { name: /^#264/ }).click();
+  await card.getByRole('button', { name: /#264/ }).click();
   await expect(page.getByRole('region', { name: 'Open change' })).toContainText('#264');
   await page.goBack();
   await expect(card).toContainText('slv_returns');

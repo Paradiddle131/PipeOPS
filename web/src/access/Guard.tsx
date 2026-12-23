@@ -1,4 +1,4 @@
-import { Download, EyeOff, Glasses, Lock, LockOpen, OctagonX, UserRound } from 'lucide-react';
+import { Download, EyeOff, Glasses, Lock, LockOpen, UserRoundX, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { closedLine, labelOf, wordFor } from '../graph/filter.ts';
 import type { Tile } from '../graph/types.ts';
@@ -88,7 +88,7 @@ export function Readers({ reads, onReader }: { reads: Read[]; onReader: (who: st
           <button className={r.personal ? 'personal' : ''} onClick={() => onReader(r.who)}>
             <span className="unseen">{r.who} read it</span>
             {r.refused && !r.columns.length ? (
-              <OctagonX size={16} />
+              <UserRoundX size={16} />
             ) : (
               <span aria-hidden="true">{initials(r.who)}</span>
             )}
@@ -134,7 +134,7 @@ function Reading({ who, columns, personal, days, last, through, copied_to, expor
       )}
       {refused && (
         <span className="state">
-          <OctagonX size={14} />
+          <UserRoundX size={14} />
           Refused {plural(refused, 'time')}
         </span>
       )}

@@ -46,6 +46,8 @@ export interface TimePicture extends Picture {
   joins: { from: number; frame: number }[];
   /** Long periods in which nothing was done, drawn shorter than they were. */
   folds: Period[];
+  /** Those, and shorter ones that are long enough to see. */
+  still: Period[];
   height: number;
   /** Map units from the start of the run, with time stretched `k` times. */
   x(ms: number, k: number): number;
@@ -79,8 +81,10 @@ const HELD = 2;
 /** The least room they get, for two or three of them side by side. */
 const ENOUGH = 620;
 const APART = 8;
-/** A period without work folds when it is longer than this share of the run, and than this many milliseconds. */
+/** A period without work folds when it is longer than this share of the run. Below this many milliseconds it is none. */
 const PAUSE = { share: 0.2, least: 20_000 };
+/** Any other one shows when it takes this share of the picture. */
+const SEEN = 0.05;
 /** The least width of a folded period on screen, for its length in words. */
 const FOLDED = 84;
 /** The least a tile needs that stands for others. */
@@ -117,10 +121,13 @@ const waitsIn = (span: Span): Span[] => span.children.flatMap((c) => (waits(c) ?
 /** Every time a task was tried, when that was more than once. */
 export const triesOf = (span: Span): Span[] =>
   span.children.filter((c) => c.kind === 'attempt' && c.start !== undefined);
-const long = (s: Span) => (s.start === undefined ? 0 : s.end! - s.start);
+const long = (s: Period) => (s.start === undefined ? 0 : s.end! - s.start);
 
 export interface Line {
+  /** Long periods without work, drawn shorter than they were. */
   folds: Period[];
+  /** All periods without work that are long enough to see, those included. */
+  still: Period[];
   /** Milliseconds, with what is folded drawn shorter. */
   length: number;
   /** How far along a moment is, and which moment is that far along. */
@@ -129,18 +136,24 @@ export interface Line {
 }
 
 /** What stays of a time line once long periods without work are drawn shorter. */
-function fold(run: Period, busy: Period[], share: number, least = 0): Line {
+function fold(run: Period & { waited: number }, busy: Period[], share: number, least = 0): Line {
   const [from, to] = [run.start!, run.end!];
   const gaps: Period[] = [];
   let done = from;
   for (const p of [...busy, { start: to, end: to }].sort((a, b) => a.start! - b.start!)) {
-    if (p.start! - done > Math.max(PAUSE.least, (to - from) * PAUSE.share))
-      gaps.push({ start: done, end: p.start });
+    if (p.start! - done > PAUSE.least) gaps.push({ start: done, end: p.start });
     done = Math.max(done, p.end!);
   }
-  const worked = to - from - gaps.reduce((sum, g) => sum + g.end! - g.start!, 0);
-  const short = Math.max(least, (worked * share) / (1 - share * gaps.length));
-  const folds = worked > 0 ? gaps : [];
+  let folds = gaps.filter((g) => long(g) > (to - from) * PAUSE.share);
+  let short = 0;
+  // next to one that is drawn shorter, a pause that is not would look like the longest
+  for (let count = 0; count < folds.length;) {
+    count = folds.length;
+    const worked = to - from - folds.reduce((sum, g) => sum + long(g), 0);
+    const each = Math.min(share, 0.5 / count);
+    short = Math.max(least, (worked * each) / (1 - each * count));
+    folds = worked > 0 ? gaps.filter((g) => folds.includes(g) || long(g) > short) : [];
+  }
   const at = (ms: number) =>
     folds.reduce((left, { start, end }) => {
       const inside = Math.max(0, Math.min(ms, end!) - start!);
@@ -152,7 +165,11 @@ function fold(run: Period, busy: Period[], share: number, least = 0): Line {
     const before = folds.filter(({ end }) => at(end!) <= far);
     return before.reduce((ms, { start, end }) => ms + end! - start! - short, from + far);
   };
-  return { folds, length: Math.max(1, at(to)), at, back };
+  const length = Math.max(1, at(to));
+  // without waiting in a run, what ran in such a period is hidden from this reader
+  const visible = run.waited ? length * SEEN : Infinity;
+  const still = gaps.filter((g) => folds.includes(g) || long(g) > visible);
+  return { folds, still, length, at, back };
 }
 
 /** A whole run as one small picture, where long waiting takes little room. */
@@ -207,6 +224,10 @@ export function timeline(
 
   // a run can be a single step
   const tops = trace.root.children.length ? trace.root.children : [trace.root];
+  /** Whether another try got further with its table, or no further either. */
+  const later = ({ span, tile: { key } }: Item) =>
+    !run.visits.has(key) && span.writes.some((n) => byId.has(run.visits.get(n)?.span ?? ''));
+
   const blocks: Block[] = [];
   const barOf = new Map<Span, number | string>();
   for (const top of [...tops].sort((a, b) => (a.start ?? turn(a)) - (b.start ?? turn(b)))) {
@@ -222,8 +243,10 @@ export function timeline(
     const block = blocks[blocks.length - 1];
     for (const span of alone ? [alone] : spans) {
       if (framed && waits(span) && long(span) < long(top) * BRIEF) continue;
-      const into = span.start === undefined ? block.held : block.items;
-      into.push(...(tablesOf(span) ?? [undefined]).map((n) => toItem(span, alone && top, n)));
+      const items = (tablesOf(span) ?? [undefined]).map((n) => toItem(span, alone && top, n));
+      if (span.start !== undefined) block.items.push(...items);
+      // one that an earlier try did not get to shows by how the last try went
+      else block.held.push(...items.filter((i) => !later(i)));
     }
     if (framed) block.tests.push(...tests.map((t) => toItem(t)));
   }
@@ -281,7 +304,7 @@ export function timeline(
   const started = tops.filter((s) => !waits(s) && s.start !== undefined);
   const worked = started.flatMap((s) => (triesOf(s).length ? triesOf(s) : [s]));
   const line = fold(
-    { start: run.start, end: until },
+    { start: run.start, end: until, waited: run.waited },
     [...worked, { start: last, end: until }],
     Math.max(0.1, FOLDED / screen.width),
   );
@@ -452,7 +475,13 @@ export function timeline(
   const owner = (s?: Span): number | undefined => {
     for (let up = s; up; up = up.parent) if (barOf.has(up)) return index.get(String(barOf.get(up)));
     const about = s?.checks[0];
-    return about === undefined ? undefined : index.get(about);
+    if (about === undefined) return undefined;
+    // tried more than once, a test belongs to what was built just before it
+    const built = blocks
+      .flatMap((b) => b.items)
+      .filter((i) => i.span.writes.includes(about) && i.start <= (s!.start ?? run.end));
+    const last = built.sort((a, b) => b.start - a.start)[0];
+    return index.get(last?.key ?? about);
   };
   list.forEach((bar, to) => {
     for (const l of bar.span?.after ?? []) {
@@ -503,6 +532,7 @@ export function timeline(
       frames,
       joins,
       folds: line.folds,
+      still: line.still,
       height: y,
       boxes: at(1),
       x,
