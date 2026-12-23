@@ -173,7 +173,9 @@ test('a number that is not on a dashboard says so', async ({ page }) => {
   await open(page, `&table=${DASHBOARD}`);
   await page.locator('.card').getByRole('button', { name: 'A number' }).click();
   await page.keyboard.type('1,234');
-  await expect(page.locator('.finder')).toContainText('Not in Finance daily net sales dashboard.');
+  await expect(page.locator('.finder')).toContainText(
+    'Not in Finance daily net sales dashboard, as a row or a total over days.',
+  );
   expect(asked).toEqual([{ text: '1,234', in: DASHBOARD }]);
 });
 
@@ -214,4 +216,24 @@ test('a loaded column that could go empty unseen says so, and all of them can be
   await open(page, '&only=known:gaps nobody would notice');
   await expect.poll(async () => (await tiles(page)).keys).toContain('warehouse.ds_source.synthetic_ad_spend');
   expect((await tiles(page)).keys).not.toContain('warehouse.silver.ad_spend');
+});
+
+test('a total of many rows is asked for on its own when single rows fit too', async ({ page }) => {
+  const asked = await answer(page);
+  const over = { column: 'order_date', from: '2026-12-15', to: '2026-12-21' };
+  const place = { table: 'warehouse.exposed.net_sales_daily', column: 'net_revenue_eur' };
+  await page.route('**/graphs/pplk8s/ask', async (r) => {
+    if (!r.request().postDataJSON().sums) return r.fallback();
+    asked.push(r.request().postDataJSON());
+    const hits = [{ ...place, hit: 'its-total', row: {}, over }];
+    await r.fulfill({ json: { hits, more: false, silent: 0, summed: true } });
+  });
+  await open(page, '');
+  await page.keyboard.press('/');
+  await page.keyboard.type('45,695.44');
+  await page.getByRole('button', { name: 'Look for a total' }).click();
+  const hit = page.getByRole('button', { name: '15 Dec to 21 Dec' });
+  await expect(hit).toContainText('net_revenue_eur added up in');
+  await expect(page.getByRole('button', { name: 'Look for a total' })).toHaveCount(0);
+  expect(asked).toEqual([{ text: '45,695.44' }, { text: '45,695.44', sums: true }]);
 });

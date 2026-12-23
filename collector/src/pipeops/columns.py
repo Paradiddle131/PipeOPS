@@ -16,6 +16,7 @@ from sqlglot.optimizer.qualify import qualify
 from sqlglot.optimizer.scope import Scope, build_scope, find_all_in_scope
 
 from . import dbt
+from .adding import Needs, needs_of, summed_by
 from .graph import CARRIES, ROWS, ColumnEdge, Graph, table_address
 
 Origin = tuple[str, str]  # table, column
@@ -43,6 +44,8 @@ class Project:
         self.columns: dict[str, list[str]] = {}
         self.types: dict[str, dict[str, str]] = {}
         self.built: dict[str, list[str]] = {}  # The columns its SQL gives, once `follow` has read it.
+        self.adds: dict[Origin, Needs] = {}  # See `adding`. Also known once `follow` has read it,
+        self.summed: set[Origin] = set()  # as are these.
         self.ephemeral: dict[str, str] = {}
         self.tests = [n for n in manifest["nodes"].values() if n["resource_type"] == "test"]
         self.unique = unique_columns(self.tests)
@@ -144,12 +147,15 @@ def parents_first(items: dict[str, dict[str, Any]]) -> Iterator[dict[str, Any]]:
         yield from visit(key)
 
 
-Read = tuple[list[str], dict[str, str], set[ColumnEdge]]
+Read = tuple[list[str], dict[str, str], set[ColumnEdge], list[Needs], set[Origin]]
 _READ: dict[tuple[str, str | None, str], tuple[Any, Read]] = {}
 
 
 def _read(at: str, project: Project) -> Read:
-    """The columns its SQL gives, their formulas and links. Remembered, because parsing is slow for `live`."""
+    """The columns its SQL gives, their formulas and links, and what may be added up.
+
+    Remembered, because parsing is slow for `live`.
+    """
     sql = next(iter(project.versions(at)), None)
     key = at, sql, project.dialect
     if key in _READ:
@@ -166,7 +172,7 @@ def _read(at: str, project: Project) -> Read:
             links |= {(*o, at, name, how) for o, how in query.value(i).items()}
     formulas = {name: formula for i, name in enumerate(query.names) if (formula := query.formula(i))}
     tables = {table_of(t) for t in query.scope.expression.find_all(exp.Table)}
-    read = query.names, formulas, links
+    read = query.names, formulas, links, needs_of(query), summed_by(query)
     _READ[key] = (project.ephemeral, project.files, {t: project.columns.get(t) for t in tables}), read
     return read
 
@@ -180,13 +186,15 @@ def follow(graph: Graph, project: Project) -> dict[str, str]:
         if node is None or item["resource_type"] in ("source", "seed"):
             continue
         try:
-            names, formulas, links = _read(at, project)
+            names, formulas, links, needs, summed = _read(at, project)
         except (SqlglotError, KeyError, ValueError, RecursionError) as error:
             node["columns_unknown"] = True
             failed[at] = " ".join(re.sub(r"\x1b\[\d*m", "", str(error)).split())
             continue
         found[at] = links
         project.built[at] = names
+        project.adds |= {(at, name): need for name, need in zip(names, needs, strict=True)}
+        project.summed |= summed
         project.columns.setdefault(at, names)  # The catalog may be older than the project.
         told = {c["name"]: c for c in node["columns"]}
         for name in names:  # Without a catalog the project names only what someone described.

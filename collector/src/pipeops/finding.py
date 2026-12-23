@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from . import origins
+from . import origins, totals
 from .graph import ROWS
-from .values import Trail, display, read
+from .values import Over, Trail, display, read
 from .warehouse import CannotAsk
 
 MOST = 8
@@ -42,6 +42,7 @@ class Hit:
     column: str
     key: str  # The row's fingerprint. It could confirm a guess at a personal value, so it stays here.
     row: tuple[tuple[str, str | None], ...]
+    over: Over | None = None  # It is the sum of all rows like this.
 
 
 @dataclass
@@ -49,6 +50,8 @@ class Found:
     hits: list[Hit]
     more: bool = False
     silent: int = 0  # Tables that gave no answer.
+    summed: bool = False  # Totals were looked for too,
+    vague: bool = False  # and some that fit were left out, because that can be chance.
 
 
 def ranges(typed: str) -> list[Range]:
@@ -87,7 +90,7 @@ def find(trail: Trail, typed: str, within: str | None = None, column: str | None
     found = Found([])
     for at in tables:
         try:
-            tests = _tests(trail, at, typed, column)
+            tests = _tests(trail, at, typed, column, _types(trail, at))
             if within and (named := _named(trail, at, typed)):
                 place = column or ROWS
                 tests[place] = f"{tests[place]} or {named}" if place in tests else named
@@ -102,6 +105,28 @@ def find(trail: Trail, typed: str, within: str | None = None, column: str | None
         found.hits += hits[:most]
         if len(found.hits) > MOST:
             return Found(found.hits[:MOST], True)
+    return found
+
+
+def find_totals(trail: Trail, typed: str, within: str | None = None, column: str | None = None) -> Found:
+    """The same for a number that a chart added up over rows."""
+    found, into, numbers = Found([], summed=True), totals.Totals(), ranges(typed)
+    tables = [at for at in places(trail, within) if column in (None, *trail.project.columns[at])]
+    for at in tables if numbers else []:
+        try:
+            types = _types(trail, at)
+            keys = trail.key(at)
+            columns = [n for n in _counts(types) if (n == column if column else n not in keys)]
+            columns = [n for n in columns if (at, n) not in trail.personal]
+            totals.look(trail, at, types, columns, numbers, into, MOST + 1)
+        except (CannotAsk, origins.CannotFollow) as error:
+            if len(tables) == 1:
+                raise
+            print(f"pipeops: {at}: {error}", file=sys.stderr)
+            found.silent += 1
+    sure, found.vague = into.sure()
+    found.hits = [Hit(t.table, t.column, "", t.row, t.over) for t in sure[:MOST]]
+    found.more = len(sure) > MOST
     return found
 
 
@@ -153,12 +178,12 @@ def _look(trail: Trail, at: str, tests: dict[str, str], most: int) -> Iterator[H
         yield from (Hit(at, name, key, row) for name, fit in zip(tests, values, strict=False) if fit)
 
 
-def _tests(trail: Trail, at: str, typed: str, column: str | None) -> dict[str, str]:
+def _tests(trail: Trail, at: str, typed: str, column: str | None, types: dict[str, str]) -> dict[str, str]:
     """For each column in which the number may be, what has to hold. A personal one never confirms a guess."""
     if not (numbers := ranges(typed)):
         return {}
     keys, found = trail.key(at), {}
-    for name in _counts(trail, at):
+    for name in _counts(types):
         if (at, name) not in trail.personal and (name == column if column else name not in keys):
             there = f"t.{origins.quoted(name, trail.project.dialect)}"
             found[name] = " or ".join(f"{there} between {low:f} and {high:f}" for low, high in numbers)
@@ -179,8 +204,8 @@ def _named(trail: Trail, at: str, typed: str) -> str | None:
     return " and ".join(f"({one})" for one in each) or "true"
 
 
-def _counts(trail: Trail, at: str) -> list[str]:
-    """The columns with numbers in them. Without dbt's catalog only the warehouse knows."""
+def _types(trail: Trail, at: str) -> dict[str, str]:
+    """Without dbt's catalog only the warehouse knows."""
     types: dict[str, Any] = trail.project.types.get(at) or {}
     if not types:
         item, dialect = trail.project.items[at], trail.project.dialect
@@ -191,4 +216,9 @@ def _counts(trail: Trail, at: str) -> list[str]:
             listed = ".".join([*within, "INFORMATION_SCHEMA.COLUMNS"])
         where = " and ".join(f"{k} = {origins.literal(v, dialect)}" for k, v in here.items())
         types = dict(trail.ask(f"select lower(column_name), data_type from {listed} where {where}"))
-    return [n for n in trail.project.columns[at] if COUNTS.fullmatch(types.get(n, ""))]
+    return {n: types[n] for n in trail.project.columns[at] if n in types}
+
+
+def _counts(types: dict[str, str]) -> list[str]:
+    """The columns with numbers in them."""
+    return [n for n, kind in types.items() if COUNTS.fullmatch(kind)]

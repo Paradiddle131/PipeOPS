@@ -9,7 +9,7 @@ import { TileIcon } from '../panels/TileIcon.tsx';
 import { UNWATCHED } from '../panels/Wrong.tsx';
 import { Beside, Name, plural } from '../panels/Tips.tsx';
 import type { Asked, Cell, Part } from './types.ts';
-import { howOf, neat, rowOf, told } from './words.ts';
+import { howOf, neat, rowOf, told, whichOf } from './words.ts';
 
 const FEW = 6;
 /** Numbers in front, the last ones asked for. */
@@ -49,7 +49,7 @@ export function Columns({
         </Hint>
       )}
       {numbers.map((a) => (
-        <Hint key={a.id} side="top" tip={`${a.column}, ${rowOf(a.row)}. Press to see what it is made of`}>
+        <Hint key={a.id} side="top" tip={`${a.column}, ${whichOf(a)}. Press to see what it is made of`}>
           <button className="number" onClick={() => onNumber(a.id)}>
             <Hash size={14} />
             {a.value === undefined ? a.column : neat(a.value)}
