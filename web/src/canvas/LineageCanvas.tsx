@@ -364,7 +364,7 @@ export function LineageCanvas(props: Props) {
         className="stage"
         tabIndex={0}
         role="application"
-        aria-label="Lineage map. Arrow keys walk from table to table, Enter opens, Escape goes back."
+        aria-label="Lineage map. Arrow keys walk from table to table, Tab goes to the card of a table, Enter opens, Escape goes back."
         onClick={tap}
         onContextMenu={(e) => e.preventDefault()}
         onWheelCapture={() => setTip(null)}

@@ -27,15 +27,7 @@ import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
 import { asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
 import { builtTogether } from './graph/spent.ts';
-import {
-  STAGE_LABEL,
-  STAGES,
-  STATUS_LABEL,
-  type GraphFile,
-  type Stage,
-  type Tile,
-  type View,
-} from './graph/types.ts';
+import { STAGES, type GraphFile, type Stage, type Tile, type View } from './graph/types.ts';
 import {
   followView,
   pathOf,
@@ -47,6 +39,9 @@ import {
   tilesOf,
   type Room,
 } from './graph/views.ts';
+import { besides, walk, type Came } from './graph/walk.ts';
+import { useFocus } from './focus.ts';
+import { aloud } from './panels/aloud.ts';
 import { TableCard } from './panels/Cards.tsx';
 import { Arrange } from './panels/Arrange.tsx';
 import { Finder } from './panels/Finder.tsx';
@@ -649,6 +644,9 @@ export function App() {
     <Before changes={ids.flatMap((id) => shown.find((c) => c.id === id) ?? [])} onChange={openChange} />
   );
 
+  /** The last step that arrow keys took along the flow. */
+  const came = useRef<Came | null>(null);
+  const keyboard = useFocus();
   // before the picture is on screen, or the first key after it gets lost
   useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
@@ -660,20 +658,31 @@ export function App() {
         setFinding(true);
       } else if (e.key === 'Escape') {
         // one thing less each time, and never back into something that was closed
-        if (place.runs) go({ runs: false });
+        if (keyboard() && at.closest('.card')) document.querySelector<HTMLElement>('.stage')!.focus();
+        else if (place.runs) go({ runs: false });
         else if (picked) pick(null);
         else if (follow && !timed) go({ follow: null });
         else if (run) go({ run: null, as: 'map' });
         else if (column) go({ column: null, value: null });
         else if (plan) go({ again: null });
         else go({ only: [] });
+      } else if (e.key === 'Tab' && !e.shiftKey && card && at.closest('.stage')) {
+        // the names of all domains and layers lie between the map and its card
+        e.preventDefault();
+        document.querySelector<HTMLElement>('.card')!.focus();
       } else if (e.key === 'Enter' && onMap && picked) open(picked);
       else if (e.key.startsWith('Arrow') && onMap) {
         e.preventDefault();
         const time = timed && (!both || at.closest('.below')) ? timed : null;
         const from = (time && both ? below : main).picked?.index ?? null;
-        const next = time ? walkAlong(time, from, e.key) : walk(view, from, e.key, tall);
-        if (next !== null) pick((time?.view ?? view).tiles[next].key);
+        if (time) {
+          const next = walkAlong(time, from, e.key);
+          return next === null ? undefined : pick(time.view.tiles[next].key);
+        }
+        const next = walk(view, from, e.key, tall, came.current);
+        if (!next) return;
+        came.current = next.came;
+        pick(next.to.key);
       }
     };
     addEventListener('keydown', press);
@@ -873,9 +882,10 @@ export function App() {
       )}
       <p className="unseen" aria-live="polite">
         {picked &&
-          `${picked.name}, ${STAGE_LABEL[picked.stage]}${
-            card ? `, ${STATUS_LABEL[card.status]}, reads from ${card.fed}, read by ${card.feeds}` : ''
-          }`}
+          aloud(
+            picked,
+            card && { near: main.card && besides(view!, main.card, came.current), onMap, trace, problems },
+          )}
       </p>
       {loaded && place.runs && runs.length > 0 && (
         <Runs
@@ -970,6 +980,7 @@ export function App() {
         <aside
           className={deep ? 'card deep' : card.key === centre ? 'card followed' : 'card'}
           aria-label="Selected"
+          tabIndex={-1}
           key={card.key}
           ref={cardOpens}
           style={
@@ -1217,6 +1228,7 @@ export function App() {
         <Finder
           open={finding || !!within}
           from={finder}
+          to={keyboard}
           onOpenChange={() => {
             setFinding(false);
             setWithin(null);
@@ -1295,22 +1307,4 @@ function useChosen(
     return new Set(passes.map((t) => t.index));
   }, [view, filter, counted, lit]);
   return { picked, card, lit, hits };
-}
-
-/** Arrow keys follow the flow: with it, against it, and sideways between tables that share a neighbour. */
-function walk(view: View, from: number | null, key: string, vertical: boolean): number | null {
-  if (from === null) return (view.tiles.find((t) => t.status === 'failed') ?? view.tiles[0]).index;
-  const turned: Record<string, string> = {
-    ArrowDown: 'ArrowRight',
-    ArrowUp: 'ArrowLeft',
-    ArrowRight: 'ArrowDown',
-    ArrowLeft: 'ArrowUp',
-  };
-  const way = vertical ? turned[key] : key;
-  const t = view.tiles[from];
-  if (way === 'ArrowRight') return t.out[0] ?? null;
-  if (way === 'ArrowLeft') return t.in[0] ?? null;
-  const beside = view.tiles.filter((o) => o.stage === t.stage).map((o) => o.index);
-  const at = beside.indexOf(from) + (way === 'ArrowDown' ? 1 : -1);
-  return beside[(at + beside.length) % beside.length];
 }

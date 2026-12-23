@@ -19,6 +19,8 @@ interface Props {
   open: boolean;
   /** Where the keyboard goes on when nothing was picked. */
   from: RefObject<HTMLElement | null>;
+  /** And where when something was, unless a mouse picked it. */
+  to: () => HTMLElement | null | false;
   onOpenChange: (open: boolean) => void;
   all: View;
   /** Whether something can be left out for whoever looks. */
@@ -49,7 +51,7 @@ interface Found {
 
 /** Finds numbers by what they are, tables by name, domain, layer or state, failures first, columns and metrics by name, and then all by what is said about it. */
 export function Finder(props: Props) {
-  const { open, from, onOpenChange, all, cut, rules, onRules, onFind, onMetric } = props;
+  const { open, from, to, onOpenChange, all, cut, rules, onRules, onFind, onMetric } = props;
   const { onColumn, ask, within, onNumber } = props;
   const place = within && all.tiles[all.byKey.get(within.table)!].name;
   const near = within && [...reach(all, all.byKey.get(within.table)!, 'in').keys()].map((i) => all.tiles[i]);
@@ -183,7 +185,7 @@ export function Finder(props: Props) {
         <Dialog.Backdrop className="veil" />
         <Dialog.Popup
           className="finder"
-          finalFocus={() => (chosen.current ? false : within ? true : from.current)}
+          finalFocus={() => (chosen.current ? to() || false : within ? true : from.current)}
         >
           <Dialog.Title className="unseen">{what}</Dialog.Title>
           <div className="query">

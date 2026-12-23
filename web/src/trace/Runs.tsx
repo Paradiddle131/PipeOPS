@@ -112,7 +112,7 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
     Math.min(most > 3 ? 64 : 140, (windowSize().height - 150) / pipelines.length - 62),
   );
   return (
-    <div className="runs-map" role="region" aria-label="Runs" ref={list}>
+    <div className="runs-map" role="region" aria-label="Runs" tabIndex={-1} ref={list}>
       {pipelines.map(({ name, list, items }) => {
         const count = open.get(name);
         const fit = count ?? slots;
