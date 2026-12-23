@@ -278,14 +278,15 @@ test.describe('map and time together', () => {
       await page.goto('about:blank');
       await open(page, `#graph=pplk8s&run=${id}&both=1`);
       await expect.poll(async () => (await halves(page)).length).toBe(2);
-      await settle(page);
-      const cut = await page.evaluate(() => {
-        const { boxes, camera, width } = [...window.lineage!.panes.values()][0];
-        const end = (b: (typeof boxes)[0], way: number) =>
-          (b.x + (way * b.width) / 2) * camera.zoom + camera.x;
-        return boxes.filter((b) => end(b, -1) < 0 || end(b, 1) > width).length;
-      });
-      expect(cut, name).toBe(0);
+      const cut = () =>
+        page.evaluate(() => {
+          const { boxes, camera, width } = [...window.lineage!.panes.values()][0];
+          const end = (b: (typeof boxes)[0], way: number) =>
+            (b.x + (way * b.width) / 2) * camera.zoom + camera.x;
+          return boxes.filter((b) => end(b, -1) < 0 || end(b, 1) > width).length;
+        });
+      // the map glides into its half
+      await expect.poll(cut, name).toBe(0);
     }
   });
 
