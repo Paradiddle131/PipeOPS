@@ -5,6 +5,7 @@ import type { Link, Stage, Tile, View } from '../graph/types.ts';
 import {
   markOf,
   notch,
+  OPEN_END,
   ranInto,
   paintTime,
   ring,
@@ -359,9 +360,6 @@ function loose(pen: Pen, scene: Scene, tiles: Tile[], strength: number) {
   pen.globalAlpha = 1;
 }
 
-/** How much of a plate runs out while a run is working on its table. */
-const BUSY = 56;
-
 /** The table as a plate with its name on it. */
 function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number, mark?: Mark) {
   const { camera, selected, hovered, lit } = scene;
@@ -408,7 +406,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   if (busy) {
     pen.save();
     pen.clip(body);
-    unfinished(pen, width / 2 - BUSY, width / 2, 0, height);
+    unfinished(pen, -width / 2, width / 2, 0, height);
     pen.restore();
   }
   if (t.more || dry) {
@@ -439,7 +437,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const facts = full && !path && !why && !t.more && t.runs.length > 0;
   const inset = t.stage === 'source' || t.stage === 'output' ? 18 : 12;
   let from = inset - width / 2;
-  let to = width / 2 - (busy ? BUSY * 0.7 : inset);
+  let to = width / 2 - (busy || (filled && mark?.visit?.status === 'running') ? OPEN_END + 8 : inset);
   pen.font = `600 ${NAME}px ${look.FONT}`;
   const count = t.more?.keys.length;
   const label = scene.picture.brief?.has(t.stage) ? briefOf(t) : t.label;
@@ -537,7 +535,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.font = `500 ${NAME}px ${look.FONT}`;
     const wide = width - 2 * inset;
     const single = lines.length > 1 || !!mark;
-    const said = single ? [cut(pen, why.text, wide)] : wrap(pen, why.text, wide, wide - waits);
+    const said = single ? [cut(pen, why.text, wide)] : wrap(pen, why.text, wide, wide - waits, wide - waits);
     said.forEach((line, i) => pen.fillText(line, inset - width / 2, top + 1.5 + (lines.length + i) * step));
   }
   if (facts) paintRuns(pen, t, width / 2 - inset, height / 2 - 9, ink, failed);
@@ -611,13 +609,13 @@ export function cut(pen: Pen, text: string, room: number): string {
 const LINE = 25;
 /** How strong the name is on a table that is not lit. */
 export const ASIDE = 0.45;
-/** Two lines at most, broken between words. */
-function wrap(pen: Pen, text: string, room: number, last = room): string[] {
-  if (pen.measureText(text).width <= room) return [text];
+/** Two lines at most, broken between words. The last one can have less room, and so can a text of one line. */
+function wrap(pen: Pen, text: string, room: number, last = room, whole = room): string[] {
+  if (pen.measureText(text).width <= whole) return [text];
   const words = text.match(/[^_\s-]+[_\s-]*|[_\s-]+/g)!;
   let first = '';
   while (words.length > 1 && pen.measureText(first + words[0]).width <= room) first += words.shift();
-  return first ? [first, cut(pen, words.join(''), last)] : [cut(pen, text, room)];
+  return first ? [first, cut(pen, words.join(''), last)] : [cut(pen, text, whole)];
 }
 
 /** All tables of one domain in one stage, once their names are too small to read. */

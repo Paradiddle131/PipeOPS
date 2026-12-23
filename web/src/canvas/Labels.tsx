@@ -128,10 +128,12 @@ export function Labels({
         if (seen) last = y;
         place(el, LANE.x, y, seen);
       });
+      // one size, because a larger name looks like a layer that matters more
+      const narrow = Math.min(...picture.regions.map((r) => r.width)) * zoom;
+      const size = vertical ? 15 : Math.max(15, Math.min(24, narrow * 0.15));
       picture.regions.forEach((r, i) => {
         const el = stages.current?.children[i];
         if (!(el instanceof HTMLElement)) return;
-        const size = vertical ? 15 : Math.max(15, Math.min(24, r.width * zoom * 0.15));
         el.style.fontSize = `${size}px`;
         const [x, y] = [r.x * zoom + cx, r.y * zoom + cy];
         const [right, bottom] = [x + r.width * zoom, y + r.height * zoom];
