@@ -1216,6 +1216,7 @@ select.pill {
   gap: 4px;
   color: var(--ink);
 }
+.change .counts button,
 .change .counts span {
   display: flex;
   align-items: center;
@@ -1224,6 +1225,9 @@ select.pill {
   padding: 0 8px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.change .counts .failed svg:last-child {
+  color: var(--failed);
 }
 .change .counts svg {
   color: var(--ink-2);
@@ -1491,6 +1495,19 @@ select.pill {
   max-width: 26px;
   height: 100%;
   border-radius: 4px;
+}
+.runs.marked {
+  height: 68px;
+  padding-bottom: 16px;
+}
+.runs button {
+  position: relative;
+}
+.runs button svg {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: calc(50% - 6px);
+  color: var(--ink);
 }
 .runs button i {
   max-width: none;
