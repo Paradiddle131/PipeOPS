@@ -18,9 +18,10 @@ from .suspects import Suspects
 # The first pattern that fits a message names the kind of failure.
 MESSAGES = {
     "stopped": r"state was manually set to",
-    "permission": r"permission denied|access denied|not authorized|unauthorized|forbidden|\b40[13]\b"
-    r"|authentication failed|login failed|(incorrect|invalid) (user ?name|password|credential|access token)"
-    r"|invalid_grant|reauthenticat|role \"[^\"]+\" does not exist",
+    "permission": r"permission denied|not permitted|access denied|not authorized|unauthorized|forbidden"
+    r"|\b40[13]\b|authentication failed|login failed|invalid_grant"
+    r"|(incorrect|invalid) (user ?name|password|credential|access token)"
+    r"|reauthenticat|role \"[^\"]+\" does not exist",
     "schema": r"(column|relation) .* does not exist|unrecognized name|not found: table|no such column"
     r"|unknown column|invalid identifier",
     "contract": r"enforced contract",
