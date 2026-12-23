@@ -86,6 +86,27 @@ test('from a table to its run, along time, and back to the same place on the map
   expect(await look(page)).toMatchObject({ x: before.x, y: before.y, zoom: before.zoom, name: before.name });
 });
 
+test('a run opened under a chosen table keeps the path of that table clear of its card', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { traces } = await (await page.request.get('/graphs/made-up-700/traces.json')).json();
+  const { id } = traces.find((t: { status: string }) => t.status === 'failed');
+  await open(page, '#graph=made-up-700');
+  await page.evaluate(() => {
+    const { tiles } = window.lineage!.scene.view;
+    location.hash += `&table=${encodeURIComponent(tiles.find((t) => t.name === 'int_quotes_joined')!.key)}`;
+  });
+  await settle(page);
+  await page.evaluate((run) => void (location.hash += `&run=${run}`), id);
+  await expect(page.getByRole('region', { name: 'Open run' })).toBeVisible();
+  await settle(page);
+  const end = await page.evaluate(() => {
+    const { view, boxes, camera } = window.lineage!.scene;
+    const { x, width } = boxes[view.tiles.find((t) => t.name === 'Quotes app')!.index];
+    return (x + width / 2) * camera.zoom + camera.x;
+  });
+  expect(end).toBeLessThan((await page.locator('.card').boundingBox())!.x);
+});
+
 test('zooming a run stretches time and leaves names and rows alone', async ({ page }) => {
   await openRun(page, 'made-up-700');
   const [before, at] = [await look(page), await spot(page)];
