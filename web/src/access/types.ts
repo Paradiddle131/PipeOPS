@@ -7,12 +7,46 @@ export interface AccessFile {
   /** Reports and files that can show personal data. */
   given: { node: string; personal: [table: string, column: string][]; to: string[] }[];
   reads: Read[];
+  /** The personal columns of each table that has some. */
+  personal: Record<string, string[]>;
+  rights?: Rights;
+}
+
+/** Who may read what, by the warehouse's own rights. */
+export interface Rights {
+  asked_at: string;
+  /** What could not be asked. More people may read then. */
+  lacks?: string[];
+  everything: string[];
+  groups: string[];
+  given: (Right & { who: string; tables: string[] })[];
+  /** Tables with a stricter label than these are cleared for. */
+  above: [table: string, who: string][];
+}
+export interface Right {
+  /** Only these. */
+  columns?: string[];
+  /** They can be closed to them all the same. */
+  unsure?: string[];
+  /** The roles that have it. */
+  by?: string[];
+  some_rows?: true;
+}
+/** Someone who may read a table. */
+export interface May extends Right {
+  who: string;
+  /** Whatever it is. */
+  everything?: true;
+  group?: true;
+  above?: true;
 }
 
 /** What one account read from one table. */
 export interface Read {
   who: string;
   table: string;
+  /** Who that is on the map. */
+  node?: string;
   /** Those whose values came out. */
   columns: string[];
   personal?: string[];
@@ -33,4 +67,11 @@ export interface Access {
   reads: Read[];
   /** Personal columns that a report or file can show. */
   gives: [table: string, column: string][];
+  personal: string[];
+  /** Missing when nobody asked the warehouse. */
+  may?: May[];
+  /** When the log of queries starts, if there is one. */
+  since?: string;
+  /** What this reader read. */
+  did: Read[];
 }

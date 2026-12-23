@@ -46,6 +46,7 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
     )
 
     out = Graph()
+    withheld = _metrics_withheld(graph, above, names)
     for at, node in graph.nodes.items():
         if at in secret | people:
             continue
@@ -54,14 +55,15 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
         elif node.get("system") in secret:
             node = {k: v for k, v in node.items() if k != "system"}
         if "parts" in node:
-            node = node | {"parts": _parts(node["parts"], secret, names)}
+            open_ = [p for p in node["parts"] if (at, p["name"]) not in withheld]
+            node = node | {"parts": _parts(open_, secret, names)}
         if carries := [c for c in node.get("carries", []) if above.isdisjoint((c["table"], c["from"][0]))]:
             node = node | {"carries": carries}
         else:
             node = {k: v for k, v in node.items() if k != "carries"}
         if secret:  # The guess at its loader may rest on a hidden table.
             node = {k: v for k, v in node.items() if k != "loader"}
-        node = _without_secret_tests(node, secret)
+        node = _without_secret_tests(node, secret, above)
         out.nodes[at] = dict(_scrub(node, names, own=("id", "name", "dbt_id")))
 
     children: dict[str, list[str]] = {}
@@ -82,7 +84,11 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
         for end in sorted(_first_visible(target, children, secret)):
             if (source, end) not in graph.edges:
                 out.link(source, end, [], restricted=True)
-    into = {e for e in graph.column_edges if e[2] not in above}
+    layers = {at for at, node in graph.nodes.items() if _has_metrics(node)}
+    into = {
+        e for e in graph.column_edges
+        if e[2] not in above and e[2:4] not in withheld and not (e[2] in layers and e[0] in above)
+    }  # fmt: skip
     out.column_edges = {e for e in into if e[0] not in above}
     out.column_gaps = {e[2:4] for e in into - out.column_edges}
     for at, name in out.column_gaps:  # A formula names the columns it is made of.
@@ -98,7 +104,7 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
     return out
 
 
-def _without_secret_tests(node: dict[str, Any], secret: set[str]) -> dict[str, Any]:
+def _without_secret_tests(node: dict[str, Any], secret: set[str], above: set[str]) -> dict[str, Any]:
     """Its tests that ask no secret table, counted as if there were no others."""
     gone: list[dict[str, Any]] = []
 
@@ -107,8 +113,9 @@ def _without_secret_tests(node: dict[str, Any], secret: set[str]) -> dict[str, A
             return tested
         left = []
         for test in tested["tests"]:
-            closed = not secret.isdisjoint((test.get("to"), *test.get("asks", [])))
-            (gone if closed else left).append({k: v for k, v in test.items() if k != "asks"})
+            asks = {test.get("to"), *test.get("asks", [])}
+            hide = {"asks", "test"} if asks & above else {"asks"}  # Which rows it refuses tells about both.
+            (gone if asks & secret else left).append({k: v for k, v in test.items() if k not in hide})
         return {k: v for k, v in tested.items() if k != "tests"} | ({"tests": left} if left else {})
 
     node = known(node) | {"columns": [known(c) for c in node["columns"]]}
@@ -122,6 +129,21 @@ def _without_secret_tests(node: dict[str, Any], secret: set[str]) -> dict[str, A
     if node.get("status_reason") == said:
         node["status_reason"] = tests_failed(node)
     return node
+
+
+def _has_metrics(node: dict[str, Any]) -> bool:
+    return any("metric" in part for part in node.get("parts") or [])
+
+
+def _metrics_withheld(graph: Graph, above: set[str], names: Names | None) -> set[tuple[str, str]]:
+    """Those made of a closed table, even in part: a metric says what is in it, as a column does."""
+    return {
+        (at, part["name"])
+        for at, node in graph.nodes.items()
+        for part in node.get("parts") or []
+        if "metric" in part
+        and (above & {*part.get("tables", [])} or names and names.cut(part["name"]) != part["name"])
+    }
 
 
 def _parts(parts: list[dict[str, Any]], secret: set[str], names: Names | None) -> list[dict[str, Any]]:
@@ -159,6 +181,11 @@ def _withheld(graph: Graph, clearance: str) -> tuple[set[str], set[str], Names |
         return above, secret, None
     seen = [n for at, n in graph.nodes.items() if at not in secret]
     return above, secret, Names([graph.nodes[at] for at in secret], seen)
+
+
+def names_to_cut(graph: Graph, clearance: str) -> Names | None:
+    """What `for_audience` cuts from every text."""
+    return _withheld(graph, clearance)[2]
 
 
 def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: str) -> list[dict[str, Any]]:

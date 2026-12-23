@@ -1,6 +1,6 @@
 import { CalendarX2, ChartGantt, Clock, Code, FlaskConical, History, Route, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Guard, Readers } from '../access/Guard.tsx';
+import { Guard, Readers, Saw } from '../access/Guard.tsx';
 import { ToPlan } from '../again/Again.tsx';
 import type { Plan } from '../again/types.ts';
 import { HUE } from '../canvas/look.ts';
@@ -401,7 +401,12 @@ export function TableCard(props: TableProps) {
           </div>
         )}
         <Parts now={!run} tile={tile} open={props.part} nameOf={props.nameOf} onPart={props.onPart} />
-        {!run && tile.access && <Readers reads={tile.access.reads} onReader={props.onReader} />}
+        {!run && tile.access && (
+          <>
+            <Saw did={tile.access.did} nameOf={props.nameOf} onStep={onStep} />
+            <Readers access={tile.access} onReader={props.onReader} />
+          </>
+        )}
         {!run && (
           <Columns
             {...{ tile, all, asked: props.asked, onChange: props.onChange }}

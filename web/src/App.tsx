@@ -1,5 +1,7 @@
 import { ArrowLeft, ChartGantt, ChevronsUpDown, Maximize, Search, X } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Crowd, widthFor } from './access/Crowd.tsx';
+import { crowdOf } from './access/crowd.ts';
 import { useAccess, withAccess } from './access/useAccess.ts';
 import { usePlace, type As } from './address.ts';
 import { isAdded, withAdded } from './changes/added.ts';
@@ -23,7 +25,7 @@ import { Way } from './columns/Way.tsx';
 import { isIn, PICKS, type Picked } from './trace/words.ts';
 import { doubt, reachOf, rowOf } from './columns/words.ts';
 import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
-import { asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
+import { OPEN, PERSONAL, asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
 import { builtTogether } from './graph/spent.ts';
 import {
@@ -675,10 +677,18 @@ export function App() {
     [cardSized],
   );
   const [holdsHigh, holdsSized] = useHigh();
-  const covered = card && !wide ? cardHigh + 16 : 0;
+  /** Asked who gets to personal data, or past a label, and nothing else lies over the map. */
+  const guarding = hiding.find((r) => r.field === 'known' && !r.not && [PERSONAL, OPEN].includes(r.value));
+  const loose = guarding?.value === OPEN;
+  const crowded = !!guarding && !!access && !card && !run && !barred && !place.runs;
+  const crowd = useMemo(() => (crowded ? crowdOf(own, loose) : null), [crowded, own, loose]);
+  const aside = !!card || !!crowd;
+  const asideLeast = crowd ? Math.min(widest, widthFor(crowd.people.length)) : 0;
+  const asideWide = Math.max(cardWide, asideLeast);
+  const covered = aside && !wide ? cardHigh + 16 : 0;
   const [deep, setDeep] = useState(false);
-  const pull = usePull(deep, setDeep, () => pick(null));
-  const beside = card && wide ? cardWide + 30 : 24;
+  const pull = usePull(deep, setDeep, () => (card ? pick(null) : show(rules.filter((r) => r !== guarding))));
+  const beside = aside && wide ? asideWide + 30 : 24;
   const holds = useMemo(
     () =>
       holdsOf(
@@ -687,7 +697,7 @@ export function App() {
       ),
     [counted, filter],
   );
-  const held = !run && !column && !barred && !plan && !card && !place.runs && holds.length > 0;
+  const held = !run && !column && !barred && !plan && !aside && !place.runs && holds.length > 0;
   const above = held ? holdsHigh : 0;
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
@@ -713,9 +723,24 @@ export function App() {
       right: beside,
       bottom,
       // beside a card the names of domains lie over the map
-      left: !lanes || tall || card ? 24 : 134,
+      left: !lanes || tall || aside ? 24 : 134,
     };
-  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under, barred, !!plan, above]);
+  }, [
+    wide,
+    tall,
+    follow,
+    beside,
+    covered,
+    view?.kind,
+    !!run,
+    both,
+    low,
+    under,
+    barred,
+    !!plan,
+    above,
+    aside,
+  ]);
   const insetBelow = useMemo(
     () => ({
       top: TOP.below,
@@ -1024,16 +1049,37 @@ export function App() {
           )}
         </aside>
       )}
-      {card && all && wide && (
+      {crowd && (
+        <aside
+          className={deep ? 'card deep' : 'card'}
+          aria-label="Who reads it"
+          key={guarding!.value}
+          ref={cardOpens}
+          style={wide ? { width: asideWide } : undefined}
+          {...(!wide && pull)}
+        >
+          {!wide && <Pull open={deep} onOpen={setDeep} />}
+          <Crowd
+            access={access!}
+            {...{ room: (wide ? asideWide : Math.min(size.width - 16, 600)) - 32 }}
+            crowd={crowd}
+            loose={loose}
+            onTable={(key) => go({ table: key })}
+            onReader={(who) => show([{ field: 'reader', value: who }], true)}
+            onClose={() => show(rules.filter((r) => r !== guarding))}
+          />
+        </aside>
+      )}
+      {aside && all && wide && (
         <Grip
           name="Width of the card"
-          tip="Drag wider to see what is before and after it"
+          tip={card ? 'Drag wider to see what is before and after it' : 'Drag wider for more people'}
           axis="x"
           className="edge"
-          at={cardWide}
-          range={[CARD.least, widest]}
+          at={asideWide}
+          range={[crowd ? asideLeast : CARD.least, widest]}
           scale={() => -1}
-          style={{ right: cardWide, height: cardHigh }}
+          style={{ right: asideWide, height: cardHigh }}
           onTo={setCardWide}
           onReset={() => setCardWide(CARD.usual)}
         />
@@ -1119,7 +1165,7 @@ export function App() {
           onHold={showHold}
         />
       )}
-      {!run && !column && !barred && !plan && !place.runs && (wide || !card) && (
+      {!run && !column && !barred && !plan && !place.runs && (wide || !aside) && (
         <div className="dock">
           {sources.length > 1 && (
             <Hint

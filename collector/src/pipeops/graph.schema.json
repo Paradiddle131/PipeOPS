@@ -403,7 +403,7 @@
           },
           "parts": {
             "type": "array",
-            "description": "The charts of a dashboard, or the tables of a source system",
+            "description": "The charts of a dashboard, the metrics somebody asks dbt for, or the tables of a source system",
             "items": {
               "type": "object",
               "properties": {
@@ -422,7 +422,13 @@
                 },
                 "source_unknown": {
                   "const": true
-                }
+                },
+                "metric": {
+                  "type": "string",
+                  "description": "The name dbt has for it, when it is a metric"
+                },
+                "description": { "type": "string" },
+                "formula": { "type": "string" }
               },
               "required": [
                 "name"
@@ -528,7 +534,8 @@
           "state": {"enum": ["pass", "warn", "fail"], "description": "How it went last. Missing when it never ran"},
           "values": {"type": "array", "items": {"type": "string"}, "description": "The first that are accepted"},
           "to": {"type": "string", "description": "The table that has every value of this column too"},
-          "columns": {"type": "array", "items": {"type": "string"}, "description": "What it is about, together"}
+          "columns": {"type": "array", "items": {"type": "string"}, "description": "What it is about, together"},
+          "test": {"type": "string", "description": "Its name in dbt, when it did not hold and the rows it refuses can be asked for"}
         },
         "required": ["is"],
         "additionalProperties": false

@@ -87,7 +87,7 @@ def test_a_half_written_file_leaves_what_was_there(tmp_path, follow, capsys):
     platform.turn()
     assert capsys.readouterr().err.count("Could not read") == 1
     assert (tmp_path / "out/shop.json").read_text() == before
-    assert told(tmp_path)["sources"][-1]["name"] == "PipeOPS"
+    assert told(tmp_path)["sources"][-1]["name"] == "dbt"
     (tmp_path / "dbt/run_results.json").write_text(whole)
     platform.turn()
     assert all("problem" not in s for s in told(tmp_path)["sources"])

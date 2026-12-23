@@ -82,7 +82,18 @@ def _write(folder: Path, loud: bool) -> None:
             if loud and isinstance(item, dict) and about_closed(item.get("unique_id", "")):
                 item |= louder(item)
         if name == "manifest":
-            _more_tests(doc["nodes"], loud)
+            more = _more_tests(doc["nodes"], loud)
+            _metrics(doc, loud)
+        if name == "run_results":
+            like = next(r for r in doc["results"] if r["unique_id"].startswith("test."))
+            for key in more:
+                shout = loud and not key.endswith("accepted_values_stg_products")
+                went = {
+                    "status": "fail",
+                    "failures": 7 if shout else 3,
+                    "message": "zz_loud" if shout else "",
+                }
+                doc["results"].append({**like, **went, "unique_id": key})
         text = json.dumps(doc)
         path.write_text(text.replace(" as margin ", " as zz_margin ") if loud else text)
 
@@ -149,8 +160,10 @@ def _marks(folder: Path, loud: bool) -> None:
     (folder / "bigquery.json").write_text(json.dumps({"tableReference": at, "schema": {"fields": [tagged]}}))
 
 
-def _more_tests(nodes: dict[str, Any], loud: bool) -> None:
-    """One that asks a secret table, and some that only say more about closed ones."""
+
+def _more_tests(nodes: dict[str, Any], loud: bool) -> list[str]:
+    """One that asks a secret table, and some that only say more about closed ones. None of them holds."""
+    before = set(nodes)
     shop = {at.rsplit(".")[-1]: at for at in nodes if at.startswith("model.")}
     margin, orders, value = (shop[n] for n in ("daily_margin", "stg_orders", "customer_value"))
     nodes[orders]["raw_code"] = ORDERS
@@ -159,17 +172,53 @@ def _more_tests(nodes: dict[str, Any], loud: bool) -> None:
         (orders, margin, "order_id", {"name": "relationships", "kwargs": {"field": said}}),
         (margin, margin, "margin_date", {"name": "accepted_values", "kwargs": {"values": [said]}}),
         (value, value, "customer_id", {"name": "accepted_values", "kwargs": {"values": [said]}}),
+        (shop["stg_products"], value, "product_id", {"name": "relationships", "kwargs": {"field": said}}),
+        (shop["stg_products"], None, "product_id", {"name": "accepted_values", "kwargs": {"values": ["a"]}}),
     ):
         key = f"test.corner_shop.{about['name']}_{table.rsplit('.')[-1]}"
         like = next(n for n in nodes.values() if n["resource_type"] == "test")
         own = {"unique_id": key, "name": f"{about['name']}_{column}_daily_margin", "attached_node": table}
-        own |= {"column_name": column, "test_metadata": about, "depends_on": {"nodes": [asks, table]}}
+        own |= {
+            "column_name": column,
+            "test_metadata": about,
+            "depends_on": {"nodes": [n for n in (asks, table) if n]},
+        }
         nodes[key] = {**like, **own}
     if loud:  # Written by hand, so only what it reads tells that it is about a secret table.
         key = "test.corner_shop.zz_totals"
         own = {"unique_id": key, "name": "zz_totals", "attached_node": None, "column_name": None}
         own |= {"test_metadata": None, "depends_on": {"nodes": [margin, orders]}}
         nodes[key] = {**like, **own}
+    # What a test took is in the cost of its table, so the one that is only here when loud has no result.
+    return sorted(key for key in set(nodes) - before if not key.endswith("zz_totals"))
+
+
+def _metrics(manifest: dict[str, Any], loud: bool) -> None:
+    """A board that everyone may see asks for one metric of an open table, and for others of closed ones."""
+    models, metrics = manifest["semantic_models"], manifest["metrics"] = {}, {}
+    said = "zz_loud" if loud else "calm"
+    for table in ("stg_orders", SECRET[0], CONFIDENTIAL[1]):
+        on = {"depends_on": {"nodes": [f"model.corner_shop.{table}"]}}
+        sums = [{"name": "sum", "agg": "sum", "expr": said}]
+        about = {"name": table, "dimensions": [{"name": said}], "measures": sums, **on}
+        models[f"semantic_model.corner_shop.{table}"] = about
+    names = {"orders": ["stg_orders"], said: [SECRET[0]], f"{said}_value": [CONFIDENTIAL[1]]}
+    names |= {f"{said}_share": ["stg_orders", SECRET[0]]} if loud else {}
+    models["semantic_model.corner_shop.stg_orders"] |= {
+        "dimensions": [],
+        "measures": [{**sums[0], "expr": "1"}],
+    }
+    for name, tables in names.items():
+        metrics[f"metric.corner_shop.{name}"] = {
+            "name": name, "label": name.capitalize(), "type": "simple", "description": f"How many {name}",
+            "type_params": {"measure": {"name": "sum"}},
+            "depends_on": {"nodes": [f"semantic_model.corner_shop.{table}" for table in tables]},
+        }  # fmt: skip
+    board = json.loads(json.dumps(manifest["exposures"]["exposure.corner_shop.sales_dashboard"]))
+    board |= {"unique_id": "exposure.corner_shop.board", "name": "board", "label": "Board", "url": None}
+    board["config"]["meta"] = board["meta"] = {"sensitivity": "public"}
+    board["depends_on"]["nodes"] = list(metrics)
+    manifest["exposures"]["exposure.corner_shop.board"] = board
 
 
 def _workflows(folder: Path, loud: bool) -> None:
@@ -255,6 +304,11 @@ def test_marks_reach_those_who_may_see_the_table(collect):
     assert "order_id" in marked("internal")
 
 
+def test_an_open_metric_stays(collect):
+    nodes = {n["name"]: n for n in json.loads(collect(True, "internal")["shop.json"])["nodes"]}
+    assert [p["metric"] for p in nodes["Board"]["parts"]] == ["orders"]
+
+
 def test_the_test_above_would_notice(collect):
     """Every file does say more to those who may see everything."""
     calm, loud = collect(False, "secret"), collect(True, "secret")
@@ -263,3 +317,15 @@ def test_the_test_above_would_notice(collect):
     same = [name for name in loud if calm[name] == loud[name]]
     assert not same
     assert not [name for name in loud if "zz_" not in loud[name]]
+
+
+def test_only_the_rows_of_open_tests_can_be_asked_for(collect):
+    """Which rows of an open table have no match in a closed one says what is in the closed one."""
+
+    def named(audience: str) -> list[tuple[str, str]]:
+        nodes = json.loads(collect(True, audience)["shop.json"])["nodes"]
+        tests = [(n["name"], t) for n in nodes for c in n["columns"] for t in c.get("tests", [])]
+        return sorted((name, t["is"]) for name, t in tests if "test" in t)
+
+    assert named("internal") == [("stg_products", "accepted_values")]
+    assert len(named("secret")) == 5

@@ -11,16 +11,22 @@ Goes behind `pipeops live` or `pipeops collect`.
 | Kubernetes | `kubectl get pods -w -o json > pods.json`, then `events` | `--pods pods.json events.json` |
 | OpenTelemetry | a collector that writes JSON lines | `--otel spans.jsonl` |
 | Delivered files | `gcloud storage ls -r --json`, `aws` or `rclone lsjson -R` | `--files list.json` |
+| Who may read | `uv run pipeops grants postgresql://…` | `--grants grants.json` |
 | Personal columns | data contracts (ODCS) or `bq show --format=json` | `--marks contracts/*.yaml` |
 | Superset, Tableau, Fivetran | [`datahub ingest`](https://docs.datahub.com/integrations), `file` sink | `--datahub out.json` |
 
-`--warehouse 'bigquery://project?gib=1'` limits what a question may bill.
+`--warehouse 'bigquery://project?gib=1'` limits a question's bill.
 
 ## In pipeops.yml
 
 ```yaml
-unlabelled: confidential # tables without a label
-accounts: [loader]       # pipelines, not readers
-systems:                 # an address joins it to OpenLineage
-  - {id: crm, name: CRM, owner: Sales, address: "postgres://crm:5432"}
+unlabelled: confidential # without a label
+accounts: [loader]       # not readers
+cleared: {analysts: internal} # strictest label for accounts, roles
+systems:                 # address joins OpenLineage
+  - {id: crm, name: CRM, address: "postgres://crm:5432"}
+consumers:               # all metrics, or metric.shop.revenue
+  - {id: agent, name: Agent, reads: [metrics]}
 ```
+
+`pipeops log`: who got what.

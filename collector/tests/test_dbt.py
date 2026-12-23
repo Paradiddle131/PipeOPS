@@ -142,6 +142,7 @@ def test_a_column_knows_what_its_tests_promise():
         {"is": "relationships", "state": "pass", "to": "shop.main.customers", "asks": ["shop.main.customers"]}
     ]
     together = {"is": "unique_combination_of_columns", "state": "warn", "columns": ["day", "shop"]}
+    together["test"] = "unique_combination_of_columns_orders"  # Its rows can be asked for.
     assert node["tests"] == [{"is": "unique", "columns": ["gone"]}, together]
 
 
