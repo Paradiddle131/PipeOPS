@@ -8,7 +8,7 @@ import { example, graph } from './helpers.ts';
 
 const at = (change: Partial<Place>): Place => ({
   ...{ graph: 'g', domain: null, table: null, follow: null, before: 2, after: 2, run: null, as: 'map' },
-  ...{ column: null, value: null, runs: false, only: [], by: null, sort: null },
+  ...{ column: null, value: null, again: null, runs: false, only: [], by: null, sort: null },
   ...change,
 });
 const column = (name: string) => ({ name });

@@ -129,11 +129,13 @@ export function choices(all: View, rules: readonly Rule[], field: Field): Choice
     );
 }
 
-/** Only the tables that pass. A path through tables that are left out stays, as one link that says so. */
-export function narrow(all: View, rules: readonly Rule[]): View {
-  if (!rules.length) return all;
+export const narrow = (all: View, rules: readonly Rule[]) =>
+  rules.length ? only(all, (t) => passes(t, rules)) : all;
+
+/** Only the tables that stay. A path through tables that are left out is one link that says so. */
+export function only(all: View, stays: (t: Tile) => boolean): View {
   const at = new Map<number, number>();
-  for (const t of all.tiles) if (passes(t, rules)) at.set(t.index, at.size);
+  for (const t of all.tiles) if (stays(t)) at.set(t.index, at.size);
   const out = new Map<number, Link[]>();
   for (const l of all.links) {
     const known = out.get(l.from);

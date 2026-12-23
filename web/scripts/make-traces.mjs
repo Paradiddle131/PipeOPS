@@ -86,7 +86,40 @@ export function makeTraces(graph) {
     else Object.assign(analysis, { usual_s: seconds[seconds.length >> 1], past_runs: seconds.length });
   }
   const list = traces.map((t) => t.summary).sort((a, b) => b.start.localeCompare(a.start));
-  return { list: { ...head, traces: list, problems: problemsOf(traces, graph), late }, traces };
+  const problems = problemsOf(traces, graph);
+  const again = againFor(problems, traces, graph);
+  return { list: { ...head, traces: list, problems, late, again }, traces };
+}
+
+const TO_FIX = ['data', 'schema', 'permission', 'code'];
+/** For each open problem the last runs of all pipelines that it reaches, from the first task that has to change. */
+function againFor(problems, traces, graph) {
+  const stages = new Map(graph.nodes.map((n) => [n.id, n.stage]));
+  const newest = [...traces].sort((a, b) => b.summary.start.localeCompare(a.summary.start));
+  const runs = [...new Map(newest.map((t) => [t.summary.name, t])).keys()]
+    .map((name) => newest.find((t) => t.summary.name === name).summary)
+    .sort((a, b) => a.start.localeCompare(b.start));
+  return problems
+    .filter((p) => !p.times[0].over)
+    .map(({ id, kind, failed, held_up }) => {
+      const reached = new Set([...failed, ...held_up]);
+      const steps = runs.flatMap(({ id: run, name: pipeline, start, tables }) => {
+        const nodes = tables.map((t) => t.node).filter((at) => reached.has(at));
+        if (!nodes.length) return [];
+        const task = Object.keys(TASKS).find((t) => nodes.some((at) => TASKS[t].includes(stages.get(at))));
+        const day = start.slice(0, 10);
+        const which = `--start-date ${day} --end-date ${day} --task-regex ${task} --downstream`;
+        const sent = nodes.filter((at) => stages.get(at) === 'output' && !failed.includes(at));
+        return {
+          ...{ pipeline, how: 'again', from: [task], every: 'day', periods: [`${day}T00:00:00Z`] },
+          ...{ runs: [run], tables: nodes, ...(sent.length && { sent }) },
+          commands: [`airflow tasks clear ${pipeline} ${which}`],
+        };
+      });
+      const own = steps.findIndex((s) => s.tables.some((at) => failed.includes(at)));
+      steps.unshift(...steps.splice(own, 1));
+      return { for: [{ problem: id }], ...(TO_FIX.includes(kind) && { first: 'fix' }), steps };
+    });
 }
 
 /** Failures with one cause, over all runs. A table that a later run wrote well is over it. */

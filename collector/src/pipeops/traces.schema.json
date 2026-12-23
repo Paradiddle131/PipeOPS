@@ -36,6 +36,11 @@
           "type": "array",
           "items": { "$ref": "#/$defs/gap" },
           "description": "What pipelines left out. Only those with five periods in a steady rhythm are judged: one that is not listed may still have gaps"
+        },
+        "again": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/plan" },
+          "description": "What to run again for each open problem and each gap. Somebody else runs it"
         }
       },
       "required": ["schema_version", "platform", "generated_at", "audience", "traces"],
@@ -259,6 +264,51 @@
         }
       },
       "required": ["pipeline", "every", "none", "tables"],
+      "additionalProperties": false
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "for": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "problem": { "type": "string" }, "gap": { "type": "string", "description": "The pipeline" } },
+            "additionalProperties": false
+          },
+          "description": "What it puts right"
+        },
+        "first": {
+          "enum": ["fix", "answer"],
+          "description": "fix: without a change it only fails again. answer: something has to answer or arrive. Missing when neither is known"
+        },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/redo" }, "minItems": 1, "description": "In order: each needs the ones before it" }
+      },
+      "required": ["for", "steps"],
+      "additionalProperties": false
+    },
+    "redo": {
+      "type": "object",
+      "properties": {
+        "pipeline": { "type": "string" },
+        "how": {
+          "enum": ["again", "fill", "send", "wait"],
+          "description": "again: a run that was there. fill: for periods that never ran. send: a file has to come first. wait: it starts or goes on by itself"
+        },
+        "from": { "type": "array", "items": { "type": "string" }, "description": "The tasks or models to begin with. Missing when it is all of them" },
+        "periods": { "$ref": "#/$defs/periods" },
+        "every": { "enum": ["month", "day", "hour"] },
+        "runs": { "type": "array", "items": { "$ref": "#/$defs/trace_id" }, "description": "That are done again" },
+        "tables": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What it writes" },
+        "sent": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "Files that went out before and go out again" },
+        "incremental": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/node" },
+          "description": "Tables among them that only take new rows, so what came late may need them to be built in full"
+        },
+        "commands": { "type": "array", "items": { "type": "string" }, "description": "Missing when there is none to give" }
+      },
+      "required": ["pipeline", "how"],
       "additionalProperties": false
     },
     "periods": { "type": "array", "items": { "$ref": "#/$defs/time" }, "description": "Their starts, oldest first" },

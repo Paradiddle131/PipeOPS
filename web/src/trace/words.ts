@@ -47,8 +47,8 @@ export function stretches({ due, lacks }: Gap): number[][] {
   return found;
 }
 /** The same in words: 22–25, 27–30 Nov. */
-export function holes(gap: Gap, found = stretches(gap)): string {
-  const { every } = gap;
+export const holes = (gap: Gap, found = stretches(gap)) => said(gap.every, found);
+export function said(every: Gap['every'], found: number[][]): string {
   const shown = found.slice(0, HOLES);
   const ends = shown.flat();
   const say = (at: number) => {

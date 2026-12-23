@@ -17,6 +17,8 @@ export interface Place {
   /** The column whose way is on show, as `table|column`, or one number that was followed. */
   column: string | null;
   value: string | null;
+  /** What to run again, by the problem or the gap that it puts right. */
+  again: string | null;
   /** All runs at a glance. */
   runs: boolean;
   /** Which tables are on show, one rule each, as `graph/filter.ts` writes them. */
@@ -41,6 +43,7 @@ function read(): Place {
     as: !q.has('run') ? 'map' : q.has('both') ? 'both' : q.has('time') ? 'time' : 'map',
     column: q.get('column'),
     value: q.get('value'),
+    again: q.get('again'),
     runs: q.has('runs'),
     only: q.getAll('only'),
     by: q.get('by'),
@@ -62,6 +65,7 @@ function write(p: Place): string {
   if (p.run && p.as !== 'map') q.set(p.as, '1');
   if (p.column) q.set('column', p.column);
   if (p.value) q.set('value', p.value);
+  if (p.again) q.set('again', p.again);
   if (p.runs) q.set('runs', '1');
   if (p.by) q.set('by', p.by);
   if (p.sort) q.set('sort', p.sort);
@@ -91,6 +95,7 @@ export function usePlace() {
     if (depth() > 0) return history.back();
     const now = read();
     if (now.runs) go({ runs: false });
+    else if (now.again) go({ again: null });
     else if (now.column || now.value) go({ column: null, value: null, table: null });
     else if (now.as !== 'map') go({ as: 'map' });
     else if (now.run) go({ run: null });

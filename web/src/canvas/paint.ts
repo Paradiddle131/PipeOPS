@@ -339,7 +339,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     Number(t.guarded || loose) +
     Number(!!t.node?.stand_in) +
     Number(!!t.turned);
-  const free = to - from - (t.more ? 0 : 29) - marks * 27;
+  const free = to - from - (t.more ? 0 : 29) - marks * 27 - (t.nth ? 12 * (t.nth.length - 1) : 0);
   const due =
     free > 160 && !t.more ? (t.say ?? (!mark && t.late?.expected ? hour(t.late.expected) : '')) : '';
   const wide = due ? Math.max(48, pen.measureText(due).width) + 6 : 0;
@@ -348,7 +348,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const top = facts || (full && t.part) ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
   pen.globalAlpha = words;
   if (!t.more) {
-    line(pen, look.iconOf(t), from, top - 11, 22 / 24, ink);
+    if (t.nth) from += turn(pen, t.nth, from, top, ink, filled ? hue : look.GROUND);
+    else line(pen, look.iconOf(t), from, top - 11, 22 / 24, ink);
     from += 29;
   }
   const sign = (path: string, colour: string) => {
@@ -384,6 +385,21 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     paintPart(pen, t, scene.nameOf(t.part.table), { width, height, inset, ink, pixel });
   if (facts) runsAndTests(pen, t, width / 2 - inset, height / 2 - 9, ink, failed);
   pen.restore();
+}
+
+/** The number of the step that writes it again, in place of its icon. Returns how much wider that is. */
+function turn(pen: Pen, text: string, x: number, y: number, ink: string, under: string): number {
+  const high = 24;
+  const wide = Math.max(high, pen.measureText(text).width + 14);
+  pen.fillStyle = ink;
+  pen.beginPath();
+  pen.roundRect(x - 2, y - high / 2, wide, high, high / 2);
+  pen.fill();
+  pen.fillStyle = under;
+  pen.textAlign = 'center';
+  pen.textBaseline = 'middle';
+  pen.fillText(text, x - 2 + wide / 2, y + 1.5);
+  return wide - high;
 }
 
 /** Runs as bars, taller when slower, and tests as dashes. */

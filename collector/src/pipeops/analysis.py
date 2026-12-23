@@ -225,7 +225,7 @@ class Analysis:
         found: dict[tuple, Cause] = {}
         for piece, leaves in pieces.items():
             own = set(tables(piece))
-            if not self._above(own) & (broken - own):
+            if not self.above(own) & (broken - own):
                 cause = self._cause(piece, *_message(leaves, piece))
                 if cause.kind in ("unknown", "stopped") and not early:
                     cause = self._told_earlier(piece) or cause
@@ -256,7 +256,7 @@ class Analysis:
         others = [s.seconds for s in self.history.steps[step.name] if s.span["status"] == "ok"]
         return len(others) >= ENOUGH_RUNS and self.now - step.start > max(others)
 
-    def _above(self, tables: set[str]) -> set[str]:
+    def above(self, tables: set[str]) -> set[str]:
         found, stack = set(), list(tables)
         while stack:
             for parent in self.parents.get(stack.pop(), []):
@@ -316,9 +316,9 @@ class Analysis:
     def _named(self, text: str, own: str) -> str | None:
         """The table a message is about, if it is one the failed step is built from."""
         words = {w.lower() for w in re.findall(r"[\w.]+", text)}
-        named = [at for at in self._above({own}) if words & {at, at.split(".", 1)[-1], at.split(".")[-1]}]
+        named = [at for at in self.above({own}) if words & {at, at.split(".", 1)[-1], at.split(".")[-1]}]
         # A view passes on what is wrong with the table under it, and often has the same name.
-        return min(named, key=lambda at: (len(self._above({at})), at), default=None)
+        return min(named, key=lambda at: (len(self.above({at})), at), default=None)
 
     def _changed_code(self, step: Step, own: str) -> str | None:
         """The nearest table at or above this one whose code differs from its last good runs."""
@@ -370,7 +370,7 @@ class Analysis:
                 if self._is_raw(at[0]):
                     found.setdefault(*at)
                 stack += sorted(self.column_parents.get(at, ()))
-        above = [at for at in self._above({own}) if self._is_raw(at)]
+        above = [at for at in self.above({own}) if self._is_raw(at)]
         same = [at for at in above if any(c["name"] == column for c in self.graph.nodes[at]["columns"])]
         return list(found.items()) or [(at, column) for at in same or above]
 
