@@ -265,6 +265,14 @@ def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to(tmp_path):
     named.write_text((EXAMPLE / "dbt" / "run_results.json").read_text())
     assert roots(around, task("beside", 31, 41, pod="dbt-x1"), results=named) == ["dbt", "dbt"]
 
+    # Without this, the last try and its own dbt command fail apart, as two problems.
+    first, last = (task("around", 20 + n, 40, try_number=n, pod=f"dbt-x{3 - n}") for n in (1, 2))
+    first.run_id += "#1"
+    last.run_id += "#2"
+    (run,) = traces.collect([first, last], EXAMPLE / "dbt", [named], set())
+    names = {s["id"]: s["name"] for s in run["spans"]}
+    assert next(names[s["parent"]] for s in run["spans"] if s["name"] == "dbt build") == "try 2"
+
 
 def test_many_quick_queries_show_as_one():
     task = {

@@ -149,7 +149,7 @@ export function LineageCanvas(props: Props) {
     if (time || dragged) return;
     shown.current = now;
     if (!same) {
-      returnTo.current = null;
+      returnTo.current = went.current = null;
       const before = cameras.current.get(now);
       if (before) painter.fly(before, 0);
       else {
@@ -186,10 +186,10 @@ export function LineageCanvas(props: Props) {
       // it fits the screen as it is, and only the card can be in the way
       if (selected !== null && !arrived) painter.reveal(selected, inset);
     } else if (selected !== null) {
-      returnTo.current ??= painter.camera;
+      returnTo.current ??= painter.bound;
       const { key } = view.tiles[selected];
       // when only the room beside the card changed, the map takes back what it gave
-      if (went.current?.to !== key || painter.moved) went.current = { to: key, from: painter.camera };
+      if (went.current?.to !== key || painter.moved) went.current = { to: key, from: painter.bound };
       if (wide && lit) painter.frame(lit, inset, selected, went.current.from);
       else painter.reveal(selected, inset);
     } else if (returnTo.current) {
@@ -212,7 +212,7 @@ export function LineageCanvas(props: Props) {
       const part = view.tiles.filter((t) => !markOf(run, t).absent);
       const main = part.find((t) => markOf(run, t).status === 'failed') ?? part[0];
       if (!main) return;
-      returnTo.current ??= painter.camera;
+      returnTo.current ??= painter.bound;
       painter.frame(
         part.map((t) => t.index),
         inset,

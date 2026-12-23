@@ -39,7 +39,7 @@ Finds rows, loads, commits (`--repo`), no personal values.
 | Airflow's API (`--airflow`) | tries, waits, schedules: its address |
 | OpenTelemetry (`--otel`) | requests, queries, dbt's steps |
 | Kubernetes (`--pods`) | why pods wait or die: `kubectl get pods -w -o json`, then `events` |
-| Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog, BigQuery's `JOBS` |
+| Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog or `pipeops bigquery` |
 | Lists of files (`--files`) | arrived deliveries: JSON from `gcloud`, `aws` or `rclone` |
 | [DataHub](https://docs.datahub.com/integrations) (`--datahub`) | Superset, Tableau, Fivetran: `datahub ingest` with a `file` sink |
 | Power BI (`--powerbi`) | pages and measures: `.pbix`, `.pbit`, `.pbip` folders |

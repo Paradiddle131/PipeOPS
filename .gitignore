@@ -9,3 +9,4 @@ dist/
 /collector/graph*
 pipeops.log.jsonl
 .pipeops/
+/collector/*.json
