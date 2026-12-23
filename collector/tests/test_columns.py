@@ -221,3 +221,10 @@ def test_the_example_keeps_columns_above_clearance_out(shop, tmp_path):
     text = (tmp_path / "columns.json").read_text()
     assert not [at for at in secret if at in text]
     assert "restricted" in text
+
+
+def test_a_query_read_before_is_read_again_when_its_tables_changed(tmp_path):
+    model = ("copy", "select * from db.raw.customers")
+    assert origins(project(tmp_path, model), "copy", "city") == {}
+    wider = RAW | {"customers": ["id", "name", "city"]}
+    assert origins(project(tmp_path, model, columns=wider), "copy", "city") == {"customers.city": "identity"}

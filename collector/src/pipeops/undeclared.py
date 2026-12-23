@@ -4,6 +4,7 @@ Without this, the model looks as if it starts from nothing.
 """
 
 import re
+from functools import cache
 
 from sqlglot import exp, parse_one
 from sqlglot.errors import SqlglotError
@@ -45,8 +46,13 @@ def _named(at: str, project: Project) -> list[tuple[str, ...]]:
     """The tables in its SQL that have at least a schema: a bare name could be anything."""
     sql = next(iter(project.versions(at)), None)
     sql = sql or TOLD.sub(BLANK, STEERS.sub(" ", project.items[at].get("raw_code") or ""))
+    return _tables(sql, project.dialect)
+
+
+@cache
+def _tables(sql: str, dialect: str) -> list[tuple[str, ...]]:
     try:
-        tree = parse_one(sql, dialect=project.dialect)
+        tree = parse_one(sql, dialect=dialect)
     except (SqlglotError, RecursionError):
         return []
     tables = list(tree.find_all(exp.Table))

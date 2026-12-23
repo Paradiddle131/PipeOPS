@@ -389,6 +389,16 @@ function columns(view: View, screen: Screen): Picture {
   return { ...picture, regions };
 }
 
+/**
+ * The picture of the same places with other news in them, or null when there are more or fewer places than before. A
+ * new mark makes a name need more room, and that is no reason to move everything.
+ */
+export function renew(before: Picture, was: View, view: View): Picture | null {
+  const same = was.kind === view.kind && was.tiles.length === view.tiles.length;
+  if (!same || view.tiles.some((t, i) => t.cell !== was.tiles[i].cell)) return null;
+  return { ...before, ports: ports(view.links, before.boxes, before.vertical) };
+}
+
 /** Ribbons share a plate's edge side by side, so none hides another. */
 function ports(links: Link[], boxes: Box[], vertical: boolean): Port[] {
   const result = links.map((l): Port => ({ width: l.width, from: 0, to: 0 }));

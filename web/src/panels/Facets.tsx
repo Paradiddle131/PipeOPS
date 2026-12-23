@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { asText, choices, FIELDS, wordFor, type Choice, type Field, type Rule } from '../graph/filter.ts';
+import { sayRule } from '../changes/words.ts';
+import { asText, choices, FIELDS, type Choice, type Field, type Rule } from '../graph/filter.ts';
 import type { View } from '../graph/types.ts';
 import { Hint } from './Hint.tsx';
 import { FIELD_ICON, FIELD_WORD } from './icons.ts';
@@ -31,7 +32,7 @@ export function Facets({ all, rules, words, onRules }: Props) {
     if (!text) return [];
     const named = all.tiles.filter((t) => t.name.toLowerCase().includes(text)).length;
     const same = fields.flatMap(({ list }) =>
-      list.filter(({ rule }) => wordFor(rule).toLowerCase().includes(text)),
+      list.filter(({ rule }) => sayRule(rule, all).toLowerCase().includes(text)),
     );
     return named ? [...same, { rule: { field: 'text', value: words }, count: named }] : same;
   }, [fields, all, text]);
@@ -58,7 +59,7 @@ export function Facets({ all, rules, words, onRules }: Props) {
                     <span>
                       {list
                         .slice(0, 4)
-                        .map((c) => wordFor(c.rule))
+                        .map((c) => sayRule(c.rule, all))
                         .join(', ')}
                       {list.length > 4 && ` and ${list.length - 4} more`}
                     </span>
@@ -85,7 +86,7 @@ export function Facets({ all, rules, words, onRules }: Props) {
         <div role="group" aria-label="Show only tables with">
           {shown.map(({ rule, count }) => {
             const Icon = FIELD_ICON[rule.field];
-            const word = rule.field === 'text' ? `“${rule.value}” in the name` : wordFor(rule);
+            const word = rule.field === 'text' ? `“${rule.value}” in the name` : sayRule(rule, all);
             return (
               <Hint
                 key={asText(rule)}
