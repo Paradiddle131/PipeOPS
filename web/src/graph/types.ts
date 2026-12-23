@@ -48,6 +48,8 @@ export interface GraphNode {
   /** The map stops here: nobody told what fills it, all or part of it, or what reads it. */
   source_unknown?: true;
   reader_unknown?: true;
+  /** The task that probably fills it, when nothing says so. */
+  loader?: Suggested;
   /** Queries on it by anyone but the pipelines, when there is a week or more of query log. */
   reads?: number;
   /** Nobody read it or anything made from it since then, which is when the query log starts. */
@@ -68,6 +70,11 @@ export interface GraphNode {
   sql?: string;
   /** Nobody could tell what its columns are made of. */
   columns_unknown?: true;
+}
+
+export interface Suggested {
+  task: string;
+  why: 'time' | 'name' | 'order';
 }
 
 export interface Spent {

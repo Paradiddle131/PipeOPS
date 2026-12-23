@@ -71,8 +71,8 @@ test('someone who may see less learns nothing from a link, not even whether the 
 });
 
 test('words that only secret tables have are pointed out before a link is shared', () => {
-  expect(tells(at({ only: ['domain:Hr'] }), full)).toEqual(['Hr']);
-  expect(tells(at({ only: ['owner:Hanna', ':pay', '-domain:Hr'] }), full)).toEqual(['Hanna', 'pay', 'Hr']);
+  expect(tells(at({ only: ['domain:HR'] }), full)).toEqual(['HR']);
+  expect(tells(at({ only: ['owner:Hanna', ':pay', '-domain:HR'] }), full)).toEqual(['Hanna', 'pay', 'HR']);
   expect(tells(at({ only: ['stage:mart', ':wh', 'owner:Nobody'] }), full)).toEqual([]);
 });
 

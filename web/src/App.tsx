@@ -958,11 +958,13 @@ export function App() {
               nameOf={nameOf}
               all={all}
               following={card.key === centre}
-              onFollow={() =>
-                timed || column
-                  ? go({ table: card.key, follow: card.key, as: 'map', column: null, value: null }, true)
-                  : open(card)
-              }
+              onFollow={() => {
+                // on a phone what is followed would lie behind a card that is pulled up
+                setDeep(false);
+                if (timed || column)
+                  go({ table: card.key, follow: card.key, as: 'map', column: null, value: null }, true);
+                else open(card);
+              }}
               asked={asked.filter((a) => a.table === card.key || a.through === card.key)}
               onColumn={
                 source?.columns && !all.tiles[all.byKey.get(card.key)!].node!.columns_unknown
@@ -1198,13 +1200,15 @@ function useChosen(
   const hits = useMemo(() => {
     // the path of a selected table comes before a state
     if (!view || !filter.size || lit) return null;
-    const found = new Set(counted.filter((t) => isIn(t, filter)).map((t) => t.key));
+    // what waits for a failure is part of it
+    const states = filter.has('failed') ? new Set([...filter, 'blocked' as const]) : filter;
+    const found = new Set(counted.filter((t) => isIn(t, states)).map((t) => t.key));
     // along time there are also steps that write no table
     const passes = view.tiles.filter(({ key, status, more }) =>
       more
         ? more.keys.some((k) => found.has(k)) ||
-          (time && [...more.statuses.keys()].some((s) => filter.has(s)))
-        : found.has(key) || (time && filter.has(status)),
+          (time && [...more.statuses.keys()].some((s) => states.has(s)))
+        : found.has(key) || (time && states.has(status)),
     );
     return new Set(passes.map((t) => t.index));
   }, [view, filter, counted, lit]);

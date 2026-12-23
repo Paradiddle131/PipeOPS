@@ -23,6 +23,11 @@ test('a table without a domain goes under Other', () => {
   expect(shop().tiles[0].domain).toBe('Other');
 });
 
+test('two letters in a domain are an abbreviation, unless they are a word', () => {
+  const nodes = ['nl_government', 'cost_of_sales'].map((d) => ({ id: d, stage: 'raw', domain: d }) as const);
+  expect(graph(nodes, []).tiles.map((t) => t.domain)).toEqual(['NL government', 'Cost of sales']);
+});
+
 test('a domain is in capitals where the descriptions always write it so', () => {
   const description = 'UK POST orders from the CRM (`extract crm`), a post at a time';
   const nodes = ['uk_crm', 'post'].map(

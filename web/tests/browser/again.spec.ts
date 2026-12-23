@@ -48,3 +48,26 @@ test('a plan that is not there any more says so', async ({ page }) => {
   await page.goto('/#graph=made-up-130&again=problem:gone');
   await expect(page.getByText('not on this map')).toBeVisible();
 });
+
+test('a raw table that nobody named a loader for offers the setting, with all the task fills', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const raw = ['platform_small.raw.orders', 'platform_small.raw.products'];
+  await page.route('**/graphs/corner-shop.json', async (r) => {
+    const file = await (await r.fetch()).json();
+    for (const node of file.nodes)
+      if (raw.includes(node.id)) node.loader = { task: 'shop.load', why: 'order' };
+    await r.fulfill({ json: file });
+  });
+  await page.goto(`/#graph=corner-shop&table=${raw[0]}`);
+  const offer = page.locator('.card').getByRole('button', { name: 'Name its loader' });
+  await offer.hover();
+  await expect(page.getByText('Probably loaded by shop.load')).toBeVisible();
+  await offer.click();
+  await expect(page.locator('.card')).toContainText('Copied for pipeops.yml');
+  const line = await page.evaluate(() => navigator.clipboard.readText());
+  expect(line).toMatch(/^ {2}- \{task: "shop\.load", writes: \[.+\]\}$/);
+  for (const table of raw) expect(line).toContain(table);
+});

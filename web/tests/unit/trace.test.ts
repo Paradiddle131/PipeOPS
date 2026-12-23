@@ -118,6 +118,15 @@ test('a task around one table is one bar that shows when nothing was done for it
   ]);
 });
 
+test('a step that wrote tables shows them, though something inside it wrote none', () => {
+  const run = trace(['fetch 10 50', 'reads 50 50'], {
+    fetch: { kind: 'task', writes: ['orders', 'sales'] },
+    reads: { kind: 'command', writes: [], parent: 'fetch' },
+  });
+  const { view } = timeline(run, tables('orders', 'sales'), SCREENS.desktop, NONE);
+  expect(view.tiles.map((t) => t.node?.id).sort()).toEqual(['orders', 'sales']);
+});
+
 test('a task that only tests is one bar, unless a test failed', () => {
   const check = { kind: 'test', writes: [], parent: 'dbt' };
   const barsOf = (status: SpanFile['status']) => {
