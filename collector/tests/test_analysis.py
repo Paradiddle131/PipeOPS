@@ -105,6 +105,16 @@ def test_a_failed_test_leads_back_to_the_table_the_column_came_from():
     assert found["held_up"] == ["mart.sales", "board"]
 
 
+def test_a_table_above_is_not_blamed_when_nothing_leads_to_it():
+    """The load went well, and the model may as well stop on a value it made itself."""
+    runs = good(0), bad(1, 'invalid input syntax for type integer: "no"')
+    one = TABLES | {"raw.rates": TABLES["silver.orders"]}
+    for tables in (one, TABLES):  # With one raw table above it, and with two.
+        (cause,) = last(*runs, tables=tables)["causes"]
+        assert (cause["node"], cause["sure"]) == ("silver.orders", "guess")
+        assert cause["text"] == "orders stopped on bad data"
+
+
 def test_changed_code_is_blamed_before_the_data():
     changed = {"attributes": {"dbt.code": "b"}}
     (cause,) = last(good(0), good(1), bad(2, 'column "total" does not exist', **changed))["causes"]
