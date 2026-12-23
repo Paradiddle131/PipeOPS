@@ -27,6 +27,8 @@ interface Props {
   /** Shows only the tables that these let through. */
   onRules: (rules: Rule[]) => void;
   onFind: (key: string) => void;
+  /** Opens who asks for it, with the tables it is made of. */
+  onMetric: (key: string, name: string) => void;
   /** Null when nobody knows what the columns are made of. */
   onColumn: ((table: string, column: string) => void) | null;
   /** Null when nothing here can look into the warehouse. */
@@ -39,15 +41,16 @@ interface Props {
 interface Found {
   tile: Tile;
   column?: string;
+  metric?: string;
   hit?: Hit;
   /** What is said about it, when only that has the words. */
   said?: string;
 }
 
-/** Finds numbers by what they are, tables by name, domain, layer or state, failures first, columns by name, and then either by what is said about it. */
+/** Finds numbers by what they are, tables by name, domain, layer or state, failures first, columns and metrics by name, and then all by what is said about it. */
 export function Finder(props: Props) {
-  const { open, from, onOpenChange, all, cut, rules, onRules, onFind, onColumn, ask, within, onNumber } =
-    props;
+  const { open, from, onOpenChange, all, cut, rules, onRules, onFind, onMetric } = props;
+  const { onColumn, ask, within, onNumber } = props;
   const place = within && all.tiles[all.byKey.get(within.table)!].name;
   const near = within && [...reach(all, all.byKey.get(within.table)!, 'in').keys()].map((i) => all.tiles[i]);
   const what = within
@@ -106,7 +109,17 @@ export function Finder(props: Props) {
       const said = there.has(tile) ? undefined : about(tile.node!.description);
       return said ? [{ tile, said }] : [];
     });
-    if (!onColumn) return [...tables, ...told];
+    // what people call it comes before columns, what dbt calls it after them
+    const [own, coded, other]: Found[][] = [[], [], []];
+    for (const tile of all.tiles)
+      for (const { name, metric, description } of tile.node!.parts ?? []) {
+        if (!metric) continue;
+        const has = (text: string) => parts.every((p) => text.toLowerCase().includes(p));
+        const to = has(name) ? own : has(metric) ? coded : other;
+        const said = to === other ? about(description) : description;
+        if (said || to !== other) to.push({ tile, metric: name, said });
+      }
+    if (!onColumn) return [...tables, ...own, ...coded, ...told, ...other];
     const columns = all.tiles.flatMap((tile) =>
       tile.node!.columns_unknown
         ? []
@@ -117,14 +130,15 @@ export function Finder(props: Props) {
             return fits || said ? [{ tile, column: name, said }] : [];
           }),
     );
-    return [...tables, ...columns.filter((c) => !c.said), ...told, ...columns.filter((c) => c.said)];
+    const [byName, rest] = [columns.filter((c) => !c.said), columns.filter((c) => c.said)];
+    return [...tables, ...own, ...byName, ...coded, ...told, ...other, ...rest];
   }, [open, words, all, !onColumn, within]);
   const found = useMemo((): Found[] => {
     const hits = (numbers.found?.hits ?? []).filter((h) => all.byKey.has(h.table));
     return [...hits.map((hit) => ({ tile: all.tiles[all.byKey.get(hit.table)!], hit })), ...named];
   }, [numbers.found, named, all]);
   const chosen = useRef(false);
-  const choose = ({ tile, column, hit }: Found) => {
+  const choose = ({ tile, column, metric, hit }: Found) => {
     if (busy) return;
     if (hit) {
       setBusy(hit.hit);
@@ -143,6 +157,7 @@ export function Finder(props: Props) {
     }
     chosen.current = true;
     if (column) onColumn!(tile.key, column);
+    else if (metric) onMetric(tile.key, metric);
     else onFind(tile.key);
   };
 
@@ -205,24 +220,24 @@ export function Finder(props: Props) {
             />
           )}
           <ul>
-            {found.slice(0, shown).map(({ tile, column, hit, said }, i) => (
-              <li key={hit?.hit ?? `${tile.key}|${column}`}>
+            {found.slice(0, shown).map(({ tile, column, metric, hit, said }, i) => (
+              <li key={hit?.hit ?? `${tile.key}|${column}|${metric}`}>
                 <button
                   aria-current={i === at}
                   aria-busy={!!hit && busy === hit.hit}
-                  onClick={() => choose({ tile, column, hit })}
+                  onClick={() => choose({ tile, column, metric, hit })}
                 >
                   <TileIcon tile={tile} size={32} />
                   <span>
-                    {hit || column ? (
-                      <Name>{hit ? rowOf(hit.row) || 'One row' : column!}</Name>
+                    {hit || column || metric ? (
+                      <Name>{hit ? rowOf(hit.row) || 'One row' : (column ?? metric)!}</Name>
                     ) : (
                       <TableName of={tile} />
                     )}
                     {hit && (
                       <small>{busy === hit.hit ? 'Going to its source' : whereOf(hit, tile, within)}</small>
                     )}
-                    {column && (
+                    {(column || metric) && (
                       <small>
                         <TableName of={tile} />
                       </small>

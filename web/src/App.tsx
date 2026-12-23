@@ -1222,6 +1222,12 @@ export function App() {
           }}
           onRules={show}
           onFind={find}
+          onMetric={(key, name) => {
+            find(key);
+            setPage({ of: key, name });
+            // what it is stands further down than a phone shows at first
+            setDeep(true);
+          }}
           onColumn={
             source?.columns
               ? (t, c) => {

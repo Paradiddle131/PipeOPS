@@ -215,3 +215,23 @@ test('a loaded column that could go empty unseen says so, and all of them can be
   await expect.poll(async () => (await tiles(page)).keys).toContain('warehouse.ds_source.synthetic_ad_spend');
   expect((await tiles(page)).keys).not.toContain('warehouse.silver.ad_spend');
 });
+
+test('a metric is found by its name, and its card says what it is and lights what it is made of', async ({
+  page,
+}) => {
+  await open(page, '');
+  await page.keyboard.press('/');
+  await page.keyboard.type('active customers');
+  await expect(page.locator('.finder li')).toHaveText(
+    /Active customers\s*Metrics agent\s*Distinct customers/,
+  );
+  await page.keyboard.press('Enter');
+  const card = page.locator('.card');
+  await expect(card.getByRole('heading')).toHaveText('Metrics agent');
+  await expect(card).toContainText('8 days missing in 6 of 56 metrics');
+  await expect(card.getByRole('button', { name: 'Active customers', pressed: true })).toBeVisible();
+  await expect(card.locator('.defined')).toContainText('count_distinct(customer_id)');
+  await expect(card.locator('.defined')).toBeInViewport();
+  // those that lack days come first
+  await expect(card.locator('.parts button').first()).toHaveText('Damaged-return share');
+});
