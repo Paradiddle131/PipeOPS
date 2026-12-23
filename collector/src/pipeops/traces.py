@@ -270,7 +270,6 @@ def _dbt_span(command: str, result: dict, item: dict, items: dict, parents: list
     unique = result["unique_id"]
     kind, test = unique.split(".")[0], unique.startswith("test.")
     timing = [t for t in result["timing"] if t.get("started_at")]
-    rows = (result.get("adapter_response") or {}).get("rows_affected")
     status = "blocked" if result["status"] == "skipped" else STATUS.get(result["status"], "unknown")
     about = items.get(dbt.tested(item)) if test and item else None
     code = result.get("compiled_code")
@@ -290,7 +289,7 @@ def _dbt_span(command: str, result: dict, item: dict, items: dict, parents: list
         "reads": [dbt.address(items[p]) for p in parents],
         "writes": [dbt.address(item)] if item and not test else [],
         "checks": [dbt.address(about)] if about else [],
-        "rows": rows if not test and isinstance(rows, int) and rows > 0 else None,
+        "rows": None if test else dbt.rows_written(result),
         "failures": result.get("failures") if test else None,
         "attributes": {"dbt.code": keys.code_name(code)} if code else None,
         "seen_by": ["dbt"],
