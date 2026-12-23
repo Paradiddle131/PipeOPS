@@ -274,7 +274,8 @@ export function LineageCanvas(props: Props) {
       painter.fly(returnTo.current);
       returnTo.current = null;
     }
-  }, [selected === null ? null : view.tiles[selected].key, covered, screen, !picture, painter]);
+    // another map with the same table chosen, such as that of a run, has to keep it clear as well
+  }, [selected === null ? null : view.tiles[selected].key, covered, screen, scope, !picture, painter]);
   useEffect(() => {
     if (!picture || !painter || !time) return;
     // a run that failed opens on where that began
