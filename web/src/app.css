@@ -1334,7 +1334,7 @@ select.pill {
     touch-action: none;
   }
   .card {
-    max-height: calc(100% - 152px);
+    max-height: calc(100% - 194px);
     inset: auto 8px calc(8px + var(--safe-bottom));
     gap: 10px;
     width: auto;

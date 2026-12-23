@@ -136,7 +136,8 @@ export function Labels({
         const above = far ? y + r.height * zoom * 0.4 - 25 : y - (slim ? 42 : paged ? 27 : 32);
         const high = Math.max(above, top - 24);
         el.classList.toggle('stuck', high > above + 14);
-        const free = Math.min(bottom - (far ? 10 : 40), low ? height - low - 26 : height);
+        const over = paged ? end : low;
+        const free = Math.min(bottom - (far ? 10 : 40), over ? height - over - 26 : height);
         const seen = high < free && right > 50 && x < width - 20;
         place(el, Math.max(x, 2), high, seen);
         place(edges.current?.children[i], right - 12, high + 1, seen && right < width);
