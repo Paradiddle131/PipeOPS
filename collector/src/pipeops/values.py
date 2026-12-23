@@ -76,7 +76,21 @@ class Trail:
 
     def follow(self, reference: str, column: str, where: dict[str, str]) -> dict[str, Any]:
         at, through = self.table(reference, column)
-        value = self.start(at, column, where)
+        if unknown := where.keys() - set(self.project.columns[at]):
+            raise ConfigError(f"{at} has no column {', '.join(sorted(unknown))}")
+        dialect = self.project.dialect
+        tests = [f"cast(t.{origins.quoted(k, dialect)} as text) = {literal(v)}" for k, v in where.items()]
+        return self.walk(at, column, " and ".join(tests) or "true", through)
+
+    def follow_row(self, at: str, column: str, key: str, through: str | None = None) -> dict[str, Any]:
+        """The same for a row whose fingerprint is known."""
+        if {at, through} & self.above:
+            raise ConfigError(f"{at} is above the clearance of those who will read this")
+        test = f"{origins.fingerprint('t', self.about(at).identity, self.project.dialect)} = {literal(key)}"
+        return self.walk(at, column, test, through)
+
+    def walk(self, at: str, column: str, test: str, through: str | None) -> dict[str, Any]:
+        value = self.start(at, column, test)
         while self.waiting:  # The table built last goes first, so all values that need a row are known.
             step = max(self.waiting, key=lambda s: self.order.get(s[0], -1))
             self.explain(*step, self.waiting.pop(step))
@@ -105,25 +119,21 @@ class Trail:
             raise ConfigError(f"{at} has no column {column}")
         return at, through
 
-    def start(self, at: str, column: str, where: dict[str, str]) -> Any:
-        if unknown := where.keys() - set(self.project.columns[at]):
-            raise ConfigError(f"{at} has no column {', '.join(sorted(unknown))}")
-        dialect = self.project.dialect
-        about = self.about(at)
-        name = self.project.items[at]["relation_name"]
-        tests = [f"cast(t.{origins.quoted(k, dialect)} as text) = {_text(v)}" for k, v in where.items()]
+    def start(self, at: str, column: str, test: str) -> Any:
+        dialect, about = self.project.dialect, self.about(at)
         labels = [self.json(f"t.{origins.quoted(n, dialect)}") for n in about.label]
         value = "'null'" if column == ROWS else self.json(f"t.{origins.quoted(column, dialect)}")
         found = self.ask(
-            f"select {origins.fingerprint('t', about.identity, dialect)}, {', '.join([value, *labels])} "
-            f"from {name} as t where {' and '.join(tests) or 'true'} limit 2"
+            f"select distinct {origins.fingerprint('t', about.identity, dialect)}, "
+            f"{', '.join([value, *labels])} "
+            f"from {self.project.items[at]['relation_name']} as t where {test} limit 2"
         )
         if len(found) != 1:
             many = "more than one row" if found else "no row"
             raise ConfigError(f"{many} of {at} fits. Its rows are told apart by {', '.join(about.identity)}")
         key, value, *labels = found[0]
-        self.scale[self.cell(at, column, key, _read(value), [_read(x) for x in labels])["id"]] = Decimal(1)
-        return _read(value)
+        self.scale[self.cell(at, column, key, read(value), [read(x) for x in labels])["id"]] = Decimal(1)
+        return read(value)
 
     def json(self, value: str) -> str:
         return f"coalesce({origins.JSON[self.project.dialect].format(value)}, 'null')"
@@ -168,11 +178,11 @@ class Trail:
         """The value of one column in one row, listed once however often it is used."""
         if found := self.cells.get((at, column, key)):
             return found
-        row = dict(zip(self.about(at).label, map(_shown, labels), strict=True))
+        row = dict(zip(self.about(at).label, map(display, labels), strict=True))
         loaded = {k: v for k, v in row.items() if k.startswith("_")} if self.is_raw(at) else {}
         cell: Cell = {"id": len(self.cells), "row": {k: v for k, v in row.items() if k not in loaded}}
         if column != ROWS and (at, column) not in self.personal:
-            cell["value"] = _shown(value)
+            cell["value"] = display(value)
         if loaded := {k: v for k, v in loaded.items() if v is not None}:
             cell["loaded"] = loaded
             cell |= self.arrival(at, loaded)
@@ -223,11 +233,11 @@ class Trail:
             fewer = max(FEWEST, SHOWN // max(1, len(cells)))
             for key, value, size, found in rows:
                 if cell := waiting.pop(key, None):
-                    self.compare(cell, values[key], _read(value), (at, column) in self.personal)
+                    self.compare(cell, values[key], read(value), (at, column) in self.personal)
                     if size and found is None:
                         cell["too_many"] = True
                     else:
-                        self.connect(cell, column, _read(value), _read(found), tables, fewer)
+                        self.connect(cell, column, read(value), read(found), tables, fewer)
         if reason and len(waiting) == len(cells):
             step["ends"] = reason
         elif not self.project.versions(at):
@@ -253,14 +263,14 @@ class Trail:
             f"{self.json(f'made.{origins.quoted(name, dialect)}')} in ({', '.join(sorted(wanted))})"
             for name in self.key(at)
             if all(name in row for row in rows.values())
-            and (wanted := {_text(_written(row[name])) for row in rows.values()})
+            and (wanted := {literal(_written(row[name])) for row in rows.values()})
         ]
         return f"""
             with made as ({query}),
             typed as (select {", ".join(typed)}, _from from made where {" and ".join(only) or "true"}),
             found as (select {key} as _key, {value} as _value, _from from typed as t)
             select _key, _value, length(_from), case when length(_from) <= {MOST_TEXT} then _from end
-            from found where _key in ({", ".join(map(_text, rows))})"""
+            from found where _key in ({", ".join(map(literal, rows))})"""
 
     def compare(self, cell: Cell, stored: Any, now: Any, personal: bool) -> None:
         """Does the SQL still give what is stored? If not, its sources or its code changed since."""
@@ -269,7 +279,7 @@ class Trail:
         if not same:
             self.missing += self.scale[cell["id"]] * (_amount("", now) - _amount("", stored))
             if not personal:
-                cell["now"] = _shown(now)
+                cell["now"] = display(now)
 
     def connect(self, cell: Cell, column: str, value: Any, tree: Any, tables: list[str], shown: int) -> None:
         found: dict[tuple[str, str, str], dict[str, Any]] = {}
@@ -398,7 +408,7 @@ def _writers(traces: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, Any]]
     return {at: sorted(spans, key=lambda s: s["end"]) for at, spans in found.items()}
 
 
-def _read(text: str | None) -> Any:
+def read(text: str | None) -> Any:
     return json.loads(text, parse_float=Decimal, parse_int=Decimal) if text else None
 
 
@@ -406,7 +416,7 @@ def _written(value: Any) -> str:
     return str(value) if isinstance(value, Decimal) else json.dumps(value, ensure_ascii=False)
 
 
-def _shown(value: Any) -> str | None:
+def display(value: Any) -> str | None:
     if value is None:
         return None
     text = value if isinstance(value, str) else json.dumps(value, default=str, ensure_ascii=False)
@@ -415,7 +425,7 @@ def _shown(value: Any) -> str | None:
     return text if len(text) <= LONGEST_VALUE else text[:LONGEST_VALUE] + "…"
 
 
-def _text(value: str) -> str:
+def literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
