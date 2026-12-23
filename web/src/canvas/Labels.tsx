@@ -178,7 +178,7 @@ export function Labels({
   return (
     <>
       <div className="shade" ref={shade} />
-      {paged && <PageNames {...{ all, view, picture, painter, top, by, onDomain }} />}
+      {paged && <PageNames {...{ all, view, picture, painter, top, onDomain }} />}
       <div className={`lanes ${grid ? 'grid' : vertical ? 'tall' : ''}`} ref={lanes}>
         {(paged ? [] : picture.lanes).map(({ domain }) => (
           <Hint

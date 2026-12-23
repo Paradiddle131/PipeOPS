@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import type { Column, Promised, Tile, View } from '../graph/types.ts';
+import { Last } from '../changes/Last.tsx';
+import type { Changed } from '../changes/types.ts';
 import { capital } from '../graph/filter.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
@@ -52,18 +54,25 @@ interface Props {
   onStep: (key: string) => void;
   nameOf: (table: string) => string;
   onColumn: ((column: string) => void) | null;
+  /** Changes to its code that are no news. */
+  older: Changed[];
+  onChange: (id: string) => void;
 }
 
 /** What a table is, in one line. A press unfolds the rest of it and draws the table: what is in each column, what always holds and what it joins. */
-export function Sheet({ tile, all: map, nameOf, onColumn, onStep }: Props) {
+export function Sheet({ tile, all: map, nameOf, onColumn, onStep, older, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const { description, columns = [], tests = [], joins = [] } = tile.node!;
-  if (!description && !columns.length && !joins.length) return null;
+  if (!description && !columns.length && !joins.length && !older.length) return null;
   // a question mark in every row says less than none
   const typed = columns.some((c) => c.type);
   const tables = `joins ${plural(new Set(joins.map((j) => j.to)).size, 'table')}`;
-  const holds = [columns.length && plural(columns.length, 'column'), joins.length && tables].filter(Boolean);
+  const holds = [
+    columns.length && plural(columns.length, 'column'),
+    joins.length && tables,
+    older.length && plural(older.length, 'earlier change'),
+  ].filter(Boolean);
   const line = description ? <Prose text={description} /> : capital(holds.join(', '));
   const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
   return (
@@ -80,7 +89,7 @@ export function Sheet({ tile, all: map, nameOf, onColumn, onStep }: Props) {
                   <Prose text={description} />
                 </span>
               )}
-              <small>{['Press to unfold it', ...holds].join(', ')}</small>
+              {holds.length > 0 && <small>{holds.join(', ')}</small>}
             </>
           )
         }
@@ -134,6 +143,11 @@ export function Sheet({ tile, all: map, nameOf, onColumn, onStep }: Props) {
         </ul>
       )}
       {open && joins.length > 0 && <Joins {...{ tile, all: map, onStep }} />}
+      {open && older.length > 0 && (
+        <div className="times">
+          <Last own={older} onChange={onChange} />
+        </div>
+      )}
     </div>
   );
 }

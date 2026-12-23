@@ -70,7 +70,6 @@ function Told({ join, name }: { join: Joined; name: string }) {
       <span>
         {join.declared ? `Declared in dbt${seen ? `, and ${seen}` : ''}` : `Not declared, only seen ${seen}`}
       </span>
-      <small>Press to go to it</small>
     </>
   );
 }

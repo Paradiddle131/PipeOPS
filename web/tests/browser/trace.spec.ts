@@ -281,14 +281,15 @@ test.describe('map and time together', () => {
       await page.goto('about:blank');
       await open(page, `#graph=pplk8s&run=${id}&both=1`);
       await expect.poll(async () => (await halves(page)).length).toBe(2);
-      await settle(page);
-      const cut = await page.evaluate(() => {
-        const { boxes, camera, width } = [...window.lineage!.panes.values()][0];
-        const end = (b: (typeof boxes)[0], way: number) =>
-          (b.x + (way * b.width) / 2) * camera.zoom + camera.x;
-        return boxes.filter((b) => end(b, -1) < 0 || end(b, 1) > width).length;
-      });
-      expect(cut, name).toBe(0);
+      const cut = () =>
+        page.evaluate(() => {
+          const { boxes, camera, width } = [...window.lineage!.panes.values()][0];
+          const end = (b: (typeof boxes)[0], way: number) =>
+            (b.x + (way * b.width) / 2) * camera.zoom + camera.x;
+          return boxes.filter((b) => end(b, -1) < 0 || end(b, 1) > width).length;
+        });
+      // the map glides into its half
+      await expect.poll(cut, name).toBe(0);
     }
   });
 
@@ -764,7 +765,10 @@ test('a dashboard says which of its figures can be used', async ({ page }) => {
   await page.waitForFunction(() => window.lineage);
   const card = page.getByRole('complementary');
   await expect(card.locator('.head')).toContainText('8 days missing in 3 of 5 columns');
-  await expect(card).toContainText('21–24, 26–29 Nov in net_revenue_eur, returns_count, returns_eur');
+  await card.getByRole('button', { name: 'partner_returns' }).hover();
+  await expect(page.locator('.tip')).toContainText(
+    '21–24, 26–29 Nov in net_revenue_eur, returns_count, returns_eur',
+  );
   await page.evaluate(() => (location.hash = '#graph=pplk8s&table=dashboard:superset:1'));
   await expect(card.locator('.head')).toContainText('8 days missing in 1 of 3 charts');
   await expect(card.getByRole('button', { name: 'Returned value' }).getByRole('img')).toBeVisible();
@@ -832,4 +836,19 @@ test('a run that only tests opens along time, as there is no table to put on a m
   });
   await open(page, `#graph=pplk8s&run=${id}&both=1`);
   await expect.poll(async () => (await look(page)).kind).toBe('time');
+});
+
+test('on a phone an open run is drawn once, and Runs counts the failures it leaves out', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  const wall = page.locator('.strip .wall');
+  const id = await openRun(page, 'pplk8s');
+  await expect(page.locator('.strip')).toBeVisible();
+  await expect(wall).toBeHidden();
+  await open(page, '#graph=pplk8s');
+  await open(page, `#graph=pplk8s&run=${id}`);
+  await expect(wall).toBeVisible();
+  await page.goto('/#graph=pplk8s');
+  await page.goto('/#graph=pplk8s&runs=1');
+  await expect(page.locator('.unfold .red').first()).toHaveText(/\d/);
+  await expect(page.getByRole('button', { name: /^\+\d+ more/ })).toHaveCount(0);
 });

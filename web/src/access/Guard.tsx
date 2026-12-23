@@ -1,4 +1,5 @@
 import {
+  ChevronDown,
   Download,
   EyeOff,
   Glasses,
@@ -86,52 +87,73 @@ export const initials = (who: string) => {
   return (words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2)).toUpperCase();
 };
 
-/** Who read a table lately, the last one first, and below them who may but never did. */
+/** How many read a table and how many more may. A press shows who, the last one to read it first. */
 export function Readers({ access, onReader }: { access: Access; onReader: (who: string) => void }) {
-  const { reads, may = [] } = access;
+  const [open, setOpen] = useState(false);
+  const { reads, may = [], since } = access;
   const others = may.filter((m) => !reads.some((r) => r.who === m.who));
+  if (!reads.length && !others.length) return null;
+  const read = reads.filter((r) => !r.refused || r.columns.length).length;
+  const said = [
+    (read > 0 || since) && `Read by ${read || 'nobody'}`,
+    others.length > 0 && `${others.length} ${read || since ? 'more ' : ''}may`,
+  ];
+  const saved = reads.some((r) => r.exported || r.copied_to);
+  const above = others.some((m) => m.above);
   return (
-    <>
-      <Few
-        icon={Glasses}
-        name="Read by"
-        list={reads.map((r) => (
-          <Hint key={r.who} side="top" tip={<Reading {...r} press />}>
-            <button className={r.personal ? 'personal' : ''} onClick={() => onReader(r.who)}>
-              <span className="unseen">{r.who} read it</span>
-              {r.refused && !r.columns.length ? (
-                <UserRoundX size={16} />
-              ) : (
-                <span aria-hidden="true">{initials(r.who)}</span>
-              )}
-              {(r.exported || r.copied_to) && <Download size={12} />}
-            </button>
-          </Hint>
-        ))}
-      />
-      <Few
-        icon={KeyRound}
-        name="Others who may read it"
-        list={others.map((m) => (
-          <Hint
-            key={m.who}
-            side="top"
-            tells
-            tip={
-              <>
-                <b>{m.who}</b>
-                <MayLines may={m} since={access.since} />
-              </>
-            }
-          >
-            <span className="may" role="img" tabIndex={0} aria-label={`${m.who} may read it`}>
-              {m.group ? <Users size={16} /> : initials(m.who)}
-              {m.above && <LockOpen size={12} />}
-            </span>
-          </Hint>
-        ))}
-      />
-    </>
+    <div className="who">
+      <button className="opens" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>{said.filter(Boolean).join(', ')}</span>
+        {saved && <Download size={15} role="img" aria-label="Someone saved it" />}
+        {above && (
+          <LockOpen size={15} role="img" aria-label="Its label is stricter than some are cleared for" />
+        )}
+        <ChevronDown size={16} />
+      </button>
+      {open && (
+        <>
+          <Few
+            icon={Glasses}
+            name="Read by"
+            list={reads.map((r) => (
+              <Hint key={r.who} side="top" tip={<Reading {...r} press />}>
+                <button className={r.personal ? 'personal' : ''} onClick={() => onReader(r.who)}>
+                  <span className="unseen">{r.who} read it</span>
+                  {r.refused && !r.columns.length ? (
+                    <UserRoundX size={16} />
+                  ) : (
+                    <span aria-hidden="true">{initials(r.who)}</span>
+                  )}
+                  {(r.exported || r.copied_to) && <Download size={12} />}
+                </button>
+              </Hint>
+            ))}
+          />
+          <Few
+            icon={KeyRound}
+            name="Others who may read it"
+            list={others.map((m) => (
+              <Hint
+                key={m.who}
+                side="top"
+                tells
+                tip={
+                  <>
+                    <b>{m.who}</b>
+                    <MayLines may={m} since={access.since} />
+                  </>
+                }
+              >
+                <span className="may" role="img" tabIndex={0} aria-label={`${m.who} may read it`}>
+                  {m.group ? <Users size={16} /> : initials(m.who)}
+                  {m.above && <LockOpen size={12} />}
+                </span>
+              </Hint>
+            ))}
+          />
+        </>
+      )}
+    </div>
   );
 }
 

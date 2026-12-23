@@ -1,10 +1,8 @@
 import { useEffect, useRef } from 'react';
-import type { Group } from '../graph/arrange.ts';
 import type { View } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { Counts } from '../panels/Tips.tsx';
 import type { Picture } from './layout.ts';
-import { ownIcon } from './look.ts';
 import type { Painter } from './Painter.ts';
 import { markOf, type OnMap } from '../trace/paint.ts';
 import { scale } from '../size.ts';
@@ -15,12 +13,11 @@ interface Props {
   picture: Picture;
   painter: Painter;
   top: number;
-  by: Group;
   onDomain: (domain: string) => void;
 }
 
 /** The names of all pages, which go along with the thumb. */
-export function PageNames({ all, view, picture, painter, top, by, onDomain }: Props) {
+export function PageNames({ all, view, picture, painter, top, onDomain }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const { of, zoom } = picture.pages!;
   /** Names that share a page stand apart, so that each is near its own tables. */
@@ -113,11 +110,6 @@ export function PageNames({ all, view, picture, painter, top, by, onDomain }: Pr
                 drag.moved || (of[i] === painter.page ? onDomain(domain) : painter.turnTo(of[i]))
               }
             >
-              {by === 'domain' && ownIcon(domain) && (
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d={ownIcon(domain)} />
-                </svg>
-              )}
               {domain}
             </button>
           </Hint>
