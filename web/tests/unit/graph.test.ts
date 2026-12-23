@@ -46,6 +46,11 @@ test('a label decides whether a table is guarded, and without one what it is bui
   expect(g.tiles.map((t) => t.guarded)).toEqual([true, false]);
 });
 
+test('where nobody labelled anything, nothing is marked as guarded', () => {
+  const unlabelled = { sensitivity: 'unclassified', sensitivity_inherited: 'confidential' };
+  expect(graph([{ id: 'a', stage: 'mart', ...unlabelled }], []).tiles[0].guarded).toBe(false);
+});
+
 test('a loop does not hang the search for a path', () => {
   const g = graph(
     [

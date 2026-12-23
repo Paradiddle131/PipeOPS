@@ -55,6 +55,8 @@ from .repo import Repo
 from .suspects import Suspects
 from .warehouse import CannotAsk
 
+PAGE = Path(__file__).parents[3] / "web" / "dist"
+
 
 def build(
     target: Path,
@@ -131,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     follow.add_argument("--state", type=Path, default=Path(".pipeops"), help="what it remembers, nothing cut")
     follow.add_argument("--serve", metavar="[HOST:]PORT", help="serve the canvas too (host: this machine)")
     follow.add_argument(
-        "--page", type=Path, default=Path("../web/dist"), help="the built canvas, for --serve"
+        "--page", type=Path, default=PAGE, help="the built canvas, for --serve (default: web/dist here)"
     )
     value = commands.add_parser("value", help="follow one value back to its source rows, for one graph")
     _add_inputs(value)
@@ -170,6 +172,11 @@ def main(argv: list[str] | None = None) -> int:
             "github": _github,
             "versions": _versions,
         }
+        if "dbt" in args:
+            args.dbt = dbt.target_folder(args.dbt)
+        if "platform" in args and not args.platform:
+            manifest = json.loads((args.dbt / "manifest.json").read_text())
+            args.platform = manifest["metadata"].get("project_name") or "platform"
         return command[args.command](args)
     except (ConfigError, FileNotFoundError, CannotAsk) as error:
         print(f"pipeops: {error}", file=sys.stderr)
@@ -178,7 +185,9 @@ def main(argv: list[str] | None = None) -> int:
 
 def _add_inputs(parser: argparse.ArgumentParser, file: type = Path) -> None:
     """`live` looks for files again every time, so it takes them as patterns."""
-    parser.add_argument("--dbt", type=Path, required=True, help="dbt target folder, with manifest.json")
+    parser.add_argument(
+        "--dbt", type=Path, required=True, help="dbt project, or its target folder with manifest.json"
+    )
     parser.add_argument("--runs", type=file, nargs="*", help="run results (default: the one in --dbt)")
     parser.add_argument(
         "--events", type=file, nargs="*", default=[], help="OpenLineage .ndjson or .ndjson.gz"
@@ -196,7 +205,7 @@ def _add_inputs(parser: argparse.ArgumentParser, file: type = Path) -> None:
 
 
 def _add_readers(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--platform", default="platform", help="name shown on the canvas")
+    parser.add_argument("--platform", help="name shown on the canvas (default: the dbt project's)")
     parser.add_argument(
         "--audience",
         choices=list(SENSITIVITY),

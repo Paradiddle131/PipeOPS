@@ -1,38 +1,31 @@
 # PipeOPS
 
-One map of an entire data platform: source systems, raw tables, dbt models, dashboards and delivered files.
+One map of an entire data platform: source systems, tables, dbt models, dashboards and files.
 
 ## Try it
 
-With [uv](https://docs.astral.sh/uv/), graph a made-up shop:
+With [uv](https://docs.astral.sh/uv/) and Node 22, open your dbt project at http://localhost:8000:
 
 ```sh
+(cd web && npm ci && npm run build)
 cd collector
-uv run pipeops collect --dbt ../examples/corner_shop/dbt \
-  --events ../examples/corner_shop/openlineage.ndjson.gz \
-  --config ../examples/corner_shop/pipeops.yml --out ../graph.json
+uv run pipeops live --serve 8000 --dbt ~/your/dbt/project
 ```
 
-`collector/src/pipeops/*.schema.json` describe the files.
+`dbt parse` gives a map, `dbt build` adds runs and columns.
+The [canvas](web/README.md) follows. `collect` runs once.
+Folders like `staging/payments` name layers and domains.
 
-For your project, point `--dbt` at its `target` folder. `manifest.json` is enough.
-
-## Keep it live
-
-```sh
-pipeops live --dbt target --airflow http://airflow:8080 --serve 4300
-```
-
-`collect`, every few seconds. The built [canvas](web/README.md) follows, silent sources included.
+`../examples/corner_shop` has a made-up shop: `dbt`, `--events`, `--config`.
 
 ## Follow one number
 
 ```sh
-pipeops value ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
+uv run pipeops value --dbt … ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
 ```
 
-With `collect`'s options, this finds its source rows, loads and, with `--repo`, commits.
-Only this command reads data, never writing personal values.
+This finds its source rows, loads and, with `--repo`, commits.
+Only this reads data, never writing personal values.
 
 ## What it reads
 
@@ -40,7 +33,7 @@ Only this command reads data, never writing personal values.
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, exposures |
 | OpenLineage events | loads from source systems, file deliveries |
-| Airflow's API (`--airflow`) | every try and wait: saved by `pipeops airflow <url>` |
+| Airflow's API (`--airflow`) | every try and wait: its address, or files from `pipeops airflow` |
 | OpenTelemetry (`--otel`) | requests, queries, dbt's steps: exported files |
 | Kubernetes (`--pods`) | why pods waited or died: `kubectl get pods -w -o json`, then `events` |
 | Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog, BigQuery's `JOBS` |
@@ -50,13 +43,11 @@ Only this command reads data, never writing personal values.
 | Git, GitHub | what changed a table: `--repo`, `--github` |
 | `pipeops.yml` | what no tool reports |
 
-## pipeops.yml
-
-More in [pplk8s](examples/pplk8s/pipeops.yml).
+## [pipeops.yml](examples/pplk8s/pipeops.yml)
 
 ```yaml
-stages: {landing: raw, reporting: mart} # your folders, their stage
-domains: {models/silver/sales: sales}   # by folder
+stages: {incoming: raw, reporting: mart} # your layer folders
+domains: {models/silver/shop: sales}     # if its name won't do
 unlabelled: confidential                # tables nobody labelled
 late_after_hours: 26                    # without a schedule
 accounts: [loader]                      # pipelines, not readers
@@ -79,5 +70,5 @@ Without a label, a table takes the strictest level it is built from.
 - Confidential tables keep their name, owner and state, not their contents.
 - Secret tables disappear, also from other text. Paths through them stay, `restricted`.
 
-Without it, the files hold everything, also who read what: never publish that. `pipeops log`
-shows what was made for whom.
+Without it, the files hold everything, also who read what: never publish that.
+`pipeops log` shows what was made for whom.

@@ -21,7 +21,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from . import airflow, dbt, deliveries
-from .graph import parse_time
+from .graph import ConfigError, parse_time
 from .output import replace
 from .past import Past
 
@@ -209,6 +209,8 @@ def quiet(traces: list[dict[str, Any]], now: datetime) -> dict[str, str]:
 
 
 def follow(args: Namespace, collect: Collect) -> int:
+    if args.serve and not (args.page / "index.html").exists():
+        raise ConfigError(f"no canvas in {args.page}. Build it in web/: npm ci && npm run build")
     live = Live(args, collect)
     if args.serve:
         host, _, port = args.serve.rpartition(":")

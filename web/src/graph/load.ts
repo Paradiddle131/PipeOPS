@@ -19,7 +19,14 @@ export const tidy = (domain: string) => {
 /** It will not come until someone does something. */
 const stuck = (late: LateFile) => !late.expected && !late.earliest;
 
-function toTile(n: GraphNode, index: number, late?: LateFile, runs?: Run[], gap?: Gap): Tile {
+function toTile(
+  n: GraphNode,
+  index: number,
+  labelled: boolean,
+  late?: LateFile,
+  runs?: Run[],
+  gap?: Gap,
+): Tile {
   return {
     index,
     key: n.id,
@@ -32,7 +39,7 @@ function toTile(n: GraphNode, index: number, late?: LateFile, runs?: Run[], gap?
       late && !['failed', 'blocked'].includes(n.status) ? (stuck(late) ? 'blocked' : 'stale') : n.status,
     guarded:
       !!n.restricted ||
-      GUARDED.has(n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity),
+      (labelled && GUARDED.has(n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity)),
     tests: n.tests_run ?? 0,
     failedTests: n.tests_failed ?? 0,
     runs: (
@@ -84,7 +91,11 @@ export function readGraph(
   gaps = new Map<string, Gap>(),
 ): View {
   const history = historyOf(runs);
-  const tiles = file.nodes.map((n, i) => toTile(n, i, late.get(n.id), history.get(n.id), gaps.get(n.id)));
+  // where nobody labelled anything, a lock on every table would say nothing
+  const labelled = file.nodes.some((n) => n.sensitivity !== 'unclassified');
+  const tiles = file.nodes.map((n, i) =>
+    toTile(n, i, labelled, late.get(n.id), history.get(n.id), gaps.get(n.id)),
+  );
   const at = new Map(tiles.map((t) => [t.key, t.index]));
   const links: Link[] = [];
   for (const e of file.edges) {

@@ -6,10 +6,19 @@ from pathlib import Path
 from typing import Any
 
 from .config import Config
-from .graph import Graph, parse_time, table_address, uri_address
+from .graph import ConfigError, Graph, parse_time, table_address, uri_address
 
 TABLES = ("model", "seed", "snapshot")
 STAGE_NAMES = ("raw", "staging", "intermediate", "mart")
+PREFIXES = {"stg": "staging", "int": "intermediate", "fct": "marts", "dim": "marts"}
+
+
+def target_folder(given: Path) -> Path:
+    """The folder with manifest.json. Someone may name the project instead."""
+    for folder in (given, given / "target"):
+        if (folder / "manifest.json").exists():
+            return folder
+    raise ConfigError(f"no manifest.json in {given}. `dbt parse` writes one to the project's target folder")
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -104,15 +113,24 @@ def tested(item: dict[str, Any]) -> str | None:
     return item.get("attached_node") or (parents[-1] if parents else None)
 
 
+def _place(item: dict[str, Any], config: Config) -> tuple[str, str | None]:
+    """The layer and the domain its folders name, in either order: staging/sales or sales/staging."""
+    itself = {item["name"], Path(item["original_file_path"]).stem}  # Snapshots and versions repeat these.
+    folders = [f for f in item["fqn"][1:-1] if f not in itself]
+    known = [f for f in folders if f in config.stages]
+    domain = next((f for f in folders if f not in config.stages), None)
+    if item["resource_type"] == "snapshot":
+        return "snapshots", domain
+    if known:
+        return known[0], domain
+    flat = "seeds" if item["resource_type"] == "seed" else "models"
+    return PREFIXES.get(item["name"].partition("_")[0]) or (folders[0] if folders else flat), domain
+
+
 def _table(key: str, item: dict[str, Any], config: Config) -> dict[str, Any]:
     source = item["resource_type"] == "source"
     meta, settings, tags = _meta(item), item.get("config") or {}, item.get("tags") or []
-    if source:
-        layer = "raw"
-    elif item["resource_type"] == "snapshot":
-        layer = "snapshots"
-    else:  # [project, folder, ..., name]; a model at the top of the project has no folder.
-        layer = item["fqn"][1] if len(item["fqn"]) > 2 else "models"
+    layer, folder = ("raw", None) if source else _place(item, config)
     file = None if source else item["original_file_path"]
     return {
         "dbt_id": key,
@@ -122,8 +140,9 @@ def _table(key: str, item: dict[str, Any], config: Config) -> dict[str, Any]:
         "layer": layer,
         "domain": meta.get("domain")
         or config.domain_of(file)
-        or next((t for t in tags if t not in config.stages), None)
-        or settings.get("group"),
+        or settings.get("group")
+        or folder
+        or next((t for t in tags if t not in config.stages), None),
         "source_name": item.get("source_name"),
         "owner": meta.get("owner") or settings.get("group"),
         "sensitivity": meta.get("sensitivity"),

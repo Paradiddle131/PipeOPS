@@ -136,6 +136,12 @@ main,
 .lanes button:hover {
   background: var(--panel);
 }
+.lanes:not(.tall) span:not(.unseen) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+}
 .lanes.tall button {
   flex-direction: column;
   justify-content: center;
