@@ -80,6 +80,14 @@ def did_build(document: dict[str, Any]) -> bool:
     return (document.get("args") or {}).get("which") not in NOT_BUILT
 
 
+def _told(document: dict[str, Any]) -> list[dict[str, Any]]:
+    """What a run said about its nodes. A skipped test asked nothing, so what it found before still holds."""
+    said = [r for r in document["results"] if r["status"]]
+    return [
+        r for r in said if r["status"] != "skipped" or not r["unique_id"].startswith(("test.", "unit_test."))
+    ]
+
+
 class Runs:
     """The latest result of every model and test, over any number of run_results.json files."""
 
@@ -89,7 +97,7 @@ class Runs:
         self.history: dict[str, list[dict]] = defaultdict(list)
         self.cost: dict[str, Counter[str]] = defaultdict(Counter)
         for doc in filter(did_build, in_order(files)):
-            for result in (r for r in doc["results"] if r["status"]):
+            for result in _told(doc):
                 self._add(result, doc["metadata"]["generated_at"])
 
     def _add(self, result: dict[str, Any], generated_at: str) -> None:
@@ -129,7 +137,7 @@ class Latest:
             written = file.stat().st_mtime_ns
             if file not in self.known or self.known[file][0] != written:
                 docs = documents(file)
-                nodes = {r["unique_id"] for d in docs if did_build(d) for r in d["results"] if r["status"]}
+                nodes = {r["unique_id"] for d in docs if did_build(d) for r in _told(d)}
                 at = max((d["metadata"]["generated_at"] for d in docs), default="")
                 self.known[file] = written, at, nodes
         last = {}
@@ -210,8 +218,8 @@ def tested(item: dict[str, Any]) -> str | None:
 
 def _place(item: dict[str, Any], config: Config) -> tuple[str, str | None]:
     """The layer and the domain its folders name, in either order: staging/sales or sales/staging."""
-    itself = {item["name"], Path(item["original_file_path"]).stem}  # Snapshots and versions repeat these.
-    folders = [f for f in item["fqn"][1:-1] if f not in itself]
+    path = Path(item["original_file_path"]).parent.parts
+    folders = [f for f in item["fqn"][1:-1] if f in path]  # Snapshots and versions repeat their file's name.
     known = [f for f in folders if f in config.stages]
     domain = next((f for f in folders if f not in config.stages), None)
     if item["resource_type"] == "snapshot":
@@ -233,7 +241,7 @@ def _table(key: str, item: dict[str, Any], config: Config, groups: int) -> dict[
         "dbt_id": key,
         "name": item["name"],
         "kind": "table" if source else item["resource_type"],
-        "stage": meta.get("stage") if meta.get("stage") in STAGE_NAMES else config.stages.get(layer, "mart"),
+        "stage": meta.get("stage") if meta.get("stage") in STAGE_NAMES else config.stages.get(layer),
         "layer": layer,
         "domain": meta.get("domain")
         or config.domain_of(file)
@@ -326,4 +334,22 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
         for parent in item.get("depends_on", {}).get("nodes", []):
             if parent in places:
                 graph.link(places[parent], places[key], ["dbt"])
+    _place_unnamed(graph)
     return graph
+
+
+def _place_unnamed(graph: Graph) -> None:
+    """A table in a folder that names no layer, such as calendars, goes no later than what is made from it."""
+    readers = defaultdict(list)
+    for source, target in graph.edges:
+        readers[source].append(target)
+
+    def stage(at: str) -> str:
+        node = graph.nodes[at]
+        if not node["stage"]:
+            found = {stage(reader) for reader in readers[at]}
+            node["stage"] = next((s for s in STAGE_NAMES if s in found), STAGE_NAMES[-1])
+        return node["stage"]
+
+    for at in graph.nodes:
+        stage(at)

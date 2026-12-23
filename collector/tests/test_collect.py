@@ -52,6 +52,16 @@ def test_the_same_table_name_in_another_database_stays_apart(tmp_path):
     assert set(graph.edges) == {("postgres://crm:5432/crm.public.leads", "dwh.raw.leads")}
 
 
+def test_a_landed_file_is_the_table_dbt_reads_it_as(tmp_path):
+    link = {"identifiers": [{"namespace": "duckdb", "name": "landed.leads", "type": "TABLE"}]}
+    written = {"namespace": "file", "name": "/landing/leads.parquet", "facets": {"symlinks": link}}
+    about = {"run": {"runId": "1"}, "job": {"name": "fetch"}, "inputs": [], "outputs": [written]}
+    file = tmp_path / "events.ndjson"
+    file.write_text(json.dumps({"eventType": "COMPLETE", "eventTime": "2026-12-22T00:00:00Z", **about}))
+    found = openlineage.collect([file], {"dwh.landed.leads", "dwh.raw.orders"})
+    assert [j.outputs for j in found.jobs] == [{"dwh.landed.leads"}]
+
+
 def test_a_file_written_every_day_is_one_node():
     for path, address, name in (
         ("out/net_sales/2026-12-10.csv", "out/net_sales/<date>.csv", "net_sales.csv"),

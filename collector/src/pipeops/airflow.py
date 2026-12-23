@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from . import logs
+from . import keys, logs
 from .files import documents
 from .graph import parse_time, uri_address
 from .openlineage import Job
@@ -93,7 +93,7 @@ RUN_FIELDS = (
 TASK_FIELDS = (
     "dag_id", "dag_run_id", "task_id", "map_index", "rendered_map_index", "try_number", "state",
     "operator_name", "scheduled_when", "queued_when", "start_date", "end_date", "pool", "log_url",
-    "log_tail", "log_of", "error", "pod", "delivered",
+    "log_tail", "log_of", "error", "pod", "delivered", "runs_dbt",
 )  # fmt: skip
 PLAN_FIELDS = ("dag_id", "is_paused", "is_stale", "has_import_errors", "next_dagrun_run_after")
 EVENT_FIELDS = ("source_dag_id", "source_run_id", "source_task_id", "source_map_index", "timestamp")
@@ -110,6 +110,13 @@ def _delivered(record: dict[str, Any]) -> str | None:
     if record.get("state") == "success" and (record.get("operator_name") or "").endswith("ToGCSOperator"):
         return f"gs://{about['bucket']}/{about['filename']}" if about.get("filename") else None
     return None
+
+
+def _runs_dbt(record: dict[str, Any]) -> bool | None:
+    """Whether its command calls dbt. The command itself is not kept."""
+    about = record.get("rendered_fields") or {}
+    said = [about.get(k) for k in ("bash_command", "command", "cmds", "arguments")]
+    return keys.calls_dbt(json.dumps(said)) or None
 
 
 AT_ONCE = 8
@@ -281,5 +288,5 @@ def _tries(api: Api, record: dict[str, Any], records: Records) -> Iterator[dict[
             )
         elif attempt is record and "Pod" in (record.get("operator_name") or ""):
             attempt["pod"] = api.pod(f"{here}/taskInstances/{quote(record['task_id'])}", record)
-        attempt["delivered"] = _delivered(attempt)
+        attempt["delivered"], attempt["runs_dbt"] = _delivered(attempt), _runs_dbt(attempt)
         yield _only(TASK_FIELDS, attempt)

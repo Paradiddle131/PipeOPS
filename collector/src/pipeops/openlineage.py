@@ -50,21 +50,35 @@ def _facet(item: dict[str, Any], name: str) -> dict[str, Any]:
     return (item.get("facets") or {}).get(name) or {}
 
 
-def _warehouse_namespaces(files: list[Path], tables: set[str]) -> set[str]:
-    """Namespaces that hold tables dbt knows. Elsewhere the same name is another database's table."""
-    found = set()
+def _same_tables(files: list[Path], tables: set[str]) -> tuple[set[str], dict[tuple[str, str], str]]:
+    """Namespaces that hold tables dbt knows, and files that are such a table under another name.
+
+    Elsewhere the same name is another database's table. A symlink may leave out the database.
+    """
+    home, same = set(), {}
+    short: dict[str, list[str]] = {}
+    for table in tables:
+        short.setdefault(".".join(table.split(".")[-2:]), []).append(table)
     for event in _events(files):
         for item in event.get("inputs", []) + event.get("outputs", []):
             if table_address(*item["name"].split(".")) in tables:
-                found.add(item["namespace"])
-    return found
+                home.add(item["namespace"])
+                continue
+            for link in _facet(item, "symlinks").get("identifiers", []):
+                name = table_address(*link["name"].split("."))
+                fits = [name] if name in tables else short.get(name, [])
+                if len(fits) == 1:
+                    same[item["namespace"], item["name"]] = fits[0]
+    return home, same
 
 
 def collect(files: list[Path], known_tables: set[str]) -> Events:
     graph, jobs = Graph(), {}
-    home = _warehouse_namespaces(files, known_tables)
+    home, same = _same_tables(files, known_tables)
 
     def address(item: dict[str, Any]) -> str:
+        if table := same.get((item["namespace"], item["name"])):
+            return table
         if item["namespace"] in home:
             return table_address(*item["name"].split("."))
         return uri_address(f"{item['namespace']}/{item['name']}")
@@ -101,6 +115,7 @@ def collect(files: list[Path], known_tables: set[str]) -> Events:
             job.start = event["eventTime"]
         else:
             job.end, job.state = event["eventTime"], event.get("eventType")
+            job.start = job.start or job.end  # Some scripts only say what they did once it is done.
         if label := (_facet(run, "airflow").get("taskInstance") or {}).get("rendered_map_index"):
             job.label = label
         if message := _facet(run, "errorMessage").get("message"):

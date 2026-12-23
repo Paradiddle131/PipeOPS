@@ -189,6 +189,17 @@ def test_the_sql_that_ran_last_counts_and_not_the_one_that_failed(tmp_path):
     assert origins(Project(tmp_path, files), "total", "total") == {"orders.tax": "aggregation"}
 
 
+def test_what_dbt_compiled_before_counts_where_the_last_run_left_it_out(tmp_path):
+    project(tmp_path, ("total", None))
+    path = tmp_path / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["nodes"]["model.shop.total"] |= {"package_name": "shop", "original_file_path": "total.sql"}
+    path.write_text(json.dumps(manifest))
+    (tmp_path / "compiled/shop").mkdir(parents=True)
+    (tmp_path / "compiled/shop/total.sql").write_text("select sum(tax) as total from db.raw.orders")
+    assert origins(Project(tmp_path), "total", "total") == {"orders.tax": "aggregation"}
+
+
 TWO_STARS = "with s as (select * from db.raw.new_a, db.raw.new_b) select tax from s"
 
 

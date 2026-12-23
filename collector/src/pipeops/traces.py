@@ -103,6 +103,8 @@ def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
         "writes": sorted(job.outputs),
         "rows": job.rows,
         "pod": instance.get("pod"),
+        "runs_dbt": instance.get("runs_dbt")
+        or keys.calls_dbt((facets.get("sourceCode") or {}).get("sourceCode") or ""),
         "log": {k: instance[f"log_{k}"] for k in ("url", "tail", "of") if instance.get(f"log_{k}")},
         "attributes": {"airflow.pool": instance["pool"]} if instance.get("pool") else None,
         "seen_by": [job.source],
@@ -389,8 +391,9 @@ def explain_deliveries(graph: Graph, spans: Spans) -> None:
 def _adopt(spans: Spans) -> None:
     """Put a dbt command nobody claims under the task that started its pod, else under the one that fits.
 
-    A task fits when it ran at that time and fills the same tables. Before dbt has filled any, it fits when it
-    gave the same command in another run.
+    A task fits when it ran at that time, and fills the same tables or says itself that it calls dbt. Before
+    dbt has filled any, it fits when it gave the same command in another run. A script that only reports what
+    it wrote fits the task that writes the same.
     """
     built = defaultdict(set)
     for span in spans.values():
@@ -400,21 +403,29 @@ def _adopt(spans: Spans) -> None:
     pods = {s["pod"]: s["key"] for s in spans.values() if s["tool"] == "airflow" and s.get("pod")}
     gave, left = defaultdict(set), []
     for key, command in spans.items():
-        if command["tool"] != "dbt" or command["kind"] != "command":
+        if command["kind"] != "command" or command["tool"] not in ("dbt", None):
             continue
+        filled = built[key] or set(command.get("writes") or [])
         if command.get("parent") not in spans:
             if command.get("pod") in pods:
                 command["parent"] = pods[command["pod"]]
-            elif built[key]:
-                _claim(command, [t for t in airflow.values() if built[key] & set(t.get("writes") or [])])
-            else:
+            elif filled:
+                _claim(command, [t for t in airflow.values() if filled & set(t.get("writes") or [])])
+            if command["tool"] == "dbt" and not command.get("parent"):
                 left.append(command)
-        if command.get("parent") in airflow:
+        if command["tool"] == "dbt" and command.get("parent") in airflow:
             gave[_command(command)].add(_task(command["parent"]))
+    tried = {t.get("parent") for t in airflow.values() if t["kind"] == "attempt"}
     for command in left:
-        same = [t for k, t in airflow.items() if _command(command) and _task(k) in gave[_command(command)]]
-        tried = {t.get("parent") for t in same if t["kind"] == "attempt"}
-        _claim(command, [t for t in same if t["key"] not in tried])
+        called = _command(command)
+        _claim(
+            command,
+            [
+                t
+                for k, t in airflow.items()
+                if k not in tried and (t.get("runs_dbt") or (called and _task(k) in gave[called]))
+            ],
+        )
 
 
 def _claim(command: Span, tasks: list[Span]) -> None:
