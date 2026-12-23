@@ -50,7 +50,7 @@
         "carried": {
           "type": "array",
           "items": { "$ref": "#/$defs/carried" },
-          "description": "What is built on a table in `counts`, `warnings` or `gaps`, near or far, and so holds some of its bad or missing data"
+          "description": "What is built on a table in `counts`, `warnings` or `gaps`, near or far, and so holds some of its bad or missing data. Also what was built on one that has been put right since"
         },
         "again": {
           "type": "array",
@@ -310,7 +310,9 @@
       "properties": {
         "node": { "$ref": "#/$defs/node" },
         "from": { "$ref": "#/$defs/node", "description": "The table that something is wrong with" },
-        "columns": { "type": "array", "items": { "type": "string" }, "description": "The only columns of `node` it can touch. Without them it can be any" }
+        "columns": { "type": "array", "items": { "type": "string" }, "description": "The only columns of `node` it can touch. Without them it can be any" },
+        "rows": { "$ref": "#/$defs/count", "description": "What a run brought into `from` when `node` was built. The same run has brought more since, so `from` itself is fine again" },
+        "now": { "$ref": "#/$defs/count", "description": "What it brought the second time. Comes with `rows`" }
       },
       "required": ["node", "from"],
       "additionalProperties": false

@@ -430,8 +430,17 @@ def _carried(
     for w, column in warnings:
         twice = w["test"].startswith("unique")
         flaws.append(Flaw(w["node"], ROWS if twice or not column else column.lower(), since(w), twice))
-    found = carry(analysis.graph, flaws, {at: max(times) for at, times in written.items() if times})
-    return [c for c in found if analysis.reported(c["node"])]
+    for times in written.values():
+        times.sort()
+    found = {(c["node"], c["from"]): c for c in carry(analysis.graph, flaws, written)}
+    for at, table in analysis.counted.items():
+        if any(flaw.node == at for flaw in flaws):
+            continue
+        for old, new in table.replaced:
+            was = {"rows": old.span["rows"], "now": new.span["rows"]}
+            flaw = Flaw(at, since=old.start, until=new.start, lacks=frozenset([] if was["rows"] else ["all"]))
+            found |= {(c["node"], at): c | was for c in carry(analysis.graph, [flaw], written)}
+    return [found[key] for key in sorted(found) if analysis.reported(key[0])]
 
 
 def _warnings(analysis: Analysis) -> list[tuple[dict[str, Any], str | None]]:

@@ -34,12 +34,14 @@ export interface ListFile {
   again?: Plan[];
 }
 /** A table that its last write left with fewer or more rows than usual, or with none. */
-export interface OddRows {
-  node: string;
-  trace: string;
+export interface Rows {
   rows: number;
   /** Missing when it was never anything but empty. */
   usual?: number;
+}
+export interface OddRows extends Rows {
+  node: string;
+  trace: string;
   /** The table it is made of whose rows say what is usual, else its own past does. */
   follows?: string;
   since: string;
@@ -61,6 +63,9 @@ export interface Carried {
   from: string;
   /** The only columns it can touch. */
   columns?: string[];
+  /** What a run brought further up when this was built, and what it has brought since. It is fine there now. */
+  rows?: number;
+  now?: number;
 }
 /** What a pipeline left out, though it handles one period after the other. */
 export interface GapFile {
