@@ -1350,7 +1350,7 @@ select.pill {
 .dock > button {
   flex: none;
 }
-.finder ul {
+.found {
   min-height: 100px;
   overflow: auto;
   padding: 6px;
@@ -1381,7 +1381,7 @@ select.pill {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.finder [aria-current='true'] {
+.finder [aria-selected='true'] {
   background: var(--line);
 }
 .finder .further {

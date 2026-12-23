@@ -83,3 +83,25 @@ test('it is said why a table failed and how many wait for it', async ({ page }) 
     /, Failed, .+, \d+ tables? waiting for it, reads from \d+, read by \d+/,
   );
 });
+
+test('what the arrow keys come to in the search is announced and in sight', async ({ page }) => {
+  await open(page, 'graph=made-up-700');
+  await page.keyboard.press('/');
+  const words = page.getByRole('combobox', { name: 'Find a table' });
+  await words.fill('orders');
+  const chosen = page.getByRole('option', { selected: true });
+  const points = async () =>
+    expect(words).toHaveAttribute('aria-activedescendant', (await chosen.getAttribute('id'))!);
+  await expect(chosen).toContainText('orders');
+  await points();
+  await words.fill('');
+  await expect(page.locator('.found [role=status]')).toHaveText(/^\d+ found$/);
+  for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowDown');
+  await expect(chosen).toHaveText(/^See \d+ more$/);
+  await expect(chosen).toBeInViewport({ ratio: 1 });
+  await points();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('option')).toHaveCount(91);
+  await expect(chosen).not.toHaveText(/^See/);
+  await points();
+});

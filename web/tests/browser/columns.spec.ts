@@ -82,7 +82,7 @@ test('from a table to one of its columns, on to another, and back to the map', a
 test('a column is found by its name', async ({ page }) => {
   await open(page, '');
   await page.keyboard.press('/');
-  await page.getByRole('textbox', { name: 'Find a table' }).fill('net_rev');
+  await page.getByRole('combobox', { name: 'Find a table' }).fill('net_rev');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('region', { name: 'Open column' })).toContainText('net_revenue_eur');
 });
@@ -137,8 +137,8 @@ test('a number someone saw leads to its rows, also when Enter comes before the a
 
   // and from there to another row of the same column
   await page.locator('button.which').click();
-  await expect(page.getByRole('textbox', { name: 'Row of net_revenue_eur' })).toBeFocused();
-  await page.getByRole('button', { name: '20 Dec' }).click();
+  await expect(page.getByRole('combobox', { name: 'Row of net_revenue_eur' })).toBeFocused();
+  await page.getByRole('option', { name: '20 Dec' }).click();
   await expect(page.locator('.finder')).toHaveCount(0);
   const column = { in: 'warehouse.exposed.net_sales_daily', column: 'net_revenue_eur' };
   expect(asked.slice(2)).toEqual([{ text: '', ...column }, { hit: 'its-row' }]);

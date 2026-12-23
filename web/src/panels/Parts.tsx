@@ -9,7 +9,7 @@ import { plural } from './Tips.tsx';
 const FEW = 6;
 /** So many of those with something wrong are named at once. */
 const MOST = 12;
-const show = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
+const show = (el: HTMLElement | null) => void el?.scrollIntoView({ block: 'nearest' });
 
 /** The pages or metrics of a dashboard, or the tables of a source system. What is wrong comes first. A press lights what one of them reads or fills. */
 export function Parts({
