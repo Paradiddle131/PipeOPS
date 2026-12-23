@@ -1,6 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
 import { Bookmark, Check, Link, Lock, SlidersHorizontal, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Children, useRef, useState } from 'react';
 import { throughSignIn, type Place } from '../address.ts';
 import { useKept } from './Grip.tsx';
 import { Hint } from './Hint.tsx';
@@ -55,6 +55,7 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader, childre
   const [words, setWords] = useState('');
   const [all, setAll] = useState(false);
   const [copied, setCopied] = useState<'no' | 'yes' | 'by hand'>('no');
+  const arranges = Children.toArray(children).length > 0;
   const link = useRef<HTMLInputElement>(null);
   const here = kept.filter((k) => fits(k.place));
   const shown = all ? here : here.slice(0, SHOWN);
@@ -77,9 +78,9 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader, childre
     );
   return (
     <Popover.Root onOpenChange={() => setCopied('no')}>
-      <Hint tip={`${children ? 'Filter, group, sort, save' : 'Save'} or share this view`}>
+      <Hint tip={`${arranges ? 'Filter, arrange, save' : 'Save'} or share this view`}>
         <Popover.Trigger className="pill square" aria-label="This view" aria-pressed={changed}>
-          {children ? <SlidersHorizontal size={19} /> : <Link size={19} />}
+          {arranges ? <SlidersHorizontal size={19} /> : <Link size={19} />}
         </Popover.Trigger>
       </Hint>
       <Popover.Portal>

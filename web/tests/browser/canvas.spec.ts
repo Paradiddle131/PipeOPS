@@ -755,7 +755,8 @@ test.describe('on a phone, folding a layer', () => {
     ['Delivered', 5],
   ] as const)
     test(`${stage} keeps the first layer and the domain in the middle in sight`, async ({ page }) => {
-      await open(page, '#graph=pplk8s');
+      // with its reason on the map the domain has a page to itself, before and after
+      await open(page, '#graph=pplk8s&show=reasons');
       const domain = page.locator('.pages button', { hasText: 'TLC' });
       await page.getByRole('button', { name: new RegExp(`^${stage}`) }).tap();
       const before = (await domain.boundingBox())!.x;

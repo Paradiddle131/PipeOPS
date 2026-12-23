@@ -31,6 +31,8 @@ export interface Place {
   /** What lanes stand for and what comes first in them, when that is not the usual. */
   by: string | null;
   sort: string | null;
+  /** What the map says about its tables, when that is not what this device usually shows. */
+  show: string | null;
   /** Layers that are folded away, with commas between them. */
   fold: string | null;
 }
@@ -65,6 +67,7 @@ function read(): Place {
     by: q.get('by'),
     sort: q.get('sort'),
     fold: q.get('fold'),
+    show: q.get('show'),
   };
 }
 
@@ -89,6 +92,7 @@ function write(p: Place): string {
   if (p.by) q.set('by', p.by);
   if (p.sort) q.set('sort', p.sort);
   if (p.fold) q.set('fold', p.fold);
+  if (p.show !== null) q.set('show', p.show);
   for (const rule of p.only) q.append('only', rule);
   return `#${q}`;
 }
@@ -110,7 +114,7 @@ export function usePlace() {
    */
   const go = useCallback((change: Partial<Place>, deeper = false) => {
     // who goes elsewhere no longer waits for a run
-    const found = Object.keys(change).length > 0 && { dag: null, dagRun: null };
+    const found = Object.keys(change).some((key) => key !== 'show') && { dag: null, dagRun: null };
     const next = { ...read(), ...found, ...('follow' in change && { to: null }), ...change };
     if (deeper) history.pushState({ depth: depth() + 1 }, '', write(cover.current(next)));
     else history.replaceState({ depth: depth() }, '', write(cover.current(next)));

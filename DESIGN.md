@@ -25,9 +25,6 @@ typography:
   base: { fontFamily: Barlow Semi Condensed }
 ---
 
-## Overview
-Only "Holds for any look" stays.
-
 ## Holds for any look
 - The graph fills the screen, a phone too: no header, list or text panel before a tap. On phones small domains share a page.
 - Nothing glows. Motion only answers people.
@@ -35,9 +32,10 @@ Only "Holds for any look" stays.
 - Show state with shape, fill or width, never colour alone.
 - Every table has its name, 11px or higher when Large, cut in the middle.
 - Write only what picture and hover lack.
+- A map opens with names, states and links. More is a remembered switch, off at first. A pressed count shows its own.
 - Panels never cover chosen tables or their path. They scroll, fold and resize.
 - What dims the map is a pressed control. Dimmed names stay readable.
-- Escape only closes. What you press stays put.
+- Escape only closes. What you press stays.
 - Too far to read, a group is a counted block.
 - Wide screens flow right, tall ones down. Long groups end in "+12". Where most do, hover brings links between domains.
 - Failed, waiting, late. Not known never looks healthy.
@@ -48,13 +46,12 @@ Only "Holds for any look" stays.
 - No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline or end is not known, a closed end not used.
 
 ## Shapes
-- Round ends: source. Pointed: delivery. Wider streams carry more rows. Taller tiles show runs as bars. A plain table has no icon.
-- Marks: cross failed without a reason, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, lock closed (or while labels are filtered), open mislabelled, pencil changed, plus new, broken link lost a column.
+- Round ends: source. Pointed: delivery. Wider streams carry more rows. A plain table has no icon.
+- Marks: cross failed, clock late. Switched on: calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, open lock mislabelled. Asked for: lock closed, pencil changed, plus new, broken link lost a column.
 - A frayed edge is still being written.
-- A delivery carries the marks of what it is built on.
 
 ## Components
 - In a run a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.
-- A failed tile says why. A light line joins what waits for it.
+- Switched on, a failed tile says why, a light line joins what waits for it, bars show runs.
 - Thick streams decided how long it took.
 - Following a number: outlined tiles only pick rows, a struck number is outdated, a faint bar is another day, its open end stayed behind.

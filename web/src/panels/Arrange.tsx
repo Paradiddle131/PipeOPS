@@ -1,11 +1,14 @@
 import {
   Archive,
+  ChartNoAxesColumn,
   ChevronDown,
   CodeXml,
   Coins,
   Database,
   Hammer,
+  Hourglass,
   Lock,
+  MessageSquareText,
   Share2,
   Shapes,
   Timer,
@@ -15,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { sayRule } from '../changes/words.ts';
+import { DETAILS, type Detail, type Details } from '../graph/details.ts';
 import { saying, type Rule } from '../graph/filter.ts';
 import type { View } from '../graph/types.ts';
 import { Fields } from './Facets.tsx';
@@ -51,19 +55,58 @@ const SORT: Record<Sort | 'trouble', Choice> = {
   old: [Archive, 'Oldest', 'What was filled longest ago first'],
 };
 
+const DETAIL: Record<Detail, Choice> = {
+  reasons: [MessageSquareText, 'Reasons', 'What went wrong, on the table where it began'],
+  waiting: [Hourglass, 'Waiting', 'A line from each failure through all that waits for it'],
+  warnings: [
+    TriangleAlert,
+    'Warnings',
+    'Marks for missing days, odd row counts, warning tests and loose ends',
+  ],
+  runs: [ChartNoAxesColumn, 'Last runs', 'A bar for each of the last runs, and when deliveries are due'],
+};
+
 type Line = 'show' | 'group' | 'first';
+interface Told {
+  /** The details this map has, and which of them are on it. */
+  details: Detail[];
+  on: Details;
+  onDetails: (on: Details) => void;
+}
+
+/** What tables say beyond their name and state. */
+export function Tell({ details, on, onDetails }: Told) {
+  if (!details.length) return null;
+  const turn = (d: Detail) => onDetails(new Set(DETAILS.filter((other) => on.has(other) !== (other === d))));
+  return (
+    <section>
+      <small>On tables</small>
+      <div role="group" aria-label="On tables">
+        {details.map((d) => (
+          <Chip key={d} of={DETAIL[d]} on={on.has(d)} onPress={() => turn(d)} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Chip({ of: [Icon, word, tip], on, onPress }: { of: Choice; on: boolean; onPress: () => void }) {
+  return (
+    <Hint tip={tip}>
+      <button className="chip" aria-pressed={on} onClick={onPress}>
+        <Icon size={16} />
+        {word}
+      </button>
+    </Hint>
+  );
+}
 
 /** Which tables are on the map, what lanes stand for and what comes first in them. Each says what it is now. */
 export function Arrange({ all, rules, by, sort, groups, sorts, onRules, onBy, onSort }: Props) {
   /** A line that opens leaves the others as they are, so nothing moves under the pointer. */
   const [open, setOpen] = useState<Line[]>(['show']);
-  const chip = ([Icon, word, tip]: Choice, on: boolean, press: () => void) => (
-    <Hint key={word} tip={tip}>
-      <button className="chip" aria-pressed={on} onClick={press}>
-        <Icon size={16} />
-        {word}
-      </button>
-    </Hint>
+  const chip = (of: Choice, on: boolean, press: () => void) => (
+    <Chip key={of[1]} {...{ of, on }} onPress={press} />
   );
   const line = (name: Line, word: string, now: string, inside: ReactNode) => (
     <section>

@@ -19,7 +19,17 @@ const at = (change: Partial<Place>): Place => ({
     dag: null,
     dagRun: null,
   },
-  ...{ column: null, value: null, again: null, runs: false, only: [], by: null, sort: null, fold: null },
+  ...{
+    column: null,
+    value: null,
+    again: null,
+    runs: false,
+    only: [],
+    by: null,
+    sort: null,
+    fold: null,
+    show: null,
+  },
   ...change,
 });
 const column = (name: string) => ({ name });

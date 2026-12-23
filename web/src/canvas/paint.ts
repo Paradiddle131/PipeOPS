@@ -1,5 +1,6 @@
 import { paintPart } from '../columns/paint.ts';
 import { amountOf, rowsOf } from '../columns/words.ts';
+import { has, tells } from '../graph/details.ts';
 import { briefOf } from '../graph/names.ts';
 import type { Link, Stage, Tile, View } from '../graph/types.ts';
 import {
@@ -13,7 +14,7 @@ import {
   type Mark,
   type OnMap,
 } from '../trace/paint.ts';
-import { marked } from '../trace/carried.ts';
+import { shown } from '../trace/carried.ts';
 import { compared, hour } from '../trace/words.ts';
 import { FULL, NAME, SLIM, THIN, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
@@ -214,13 +215,16 @@ export function asBlocks({ camera, picture }: Scene): number {
   return picture.blocks.length ? 1 - share(NAME * camera.zoom, 9.8, 10.9) : 0;
 }
 
-/** One line through all that waits for the same thing. */
+/** One line through all that waits for the same thing, always or while someone points at a part of it. */
 function held(pen: Pen, scene: Scene, links: Link[]) {
   const { boxes, picture, camera } = scene;
   pen.strokeStyle = look.INK;
   pen.lineWidth = Math.max(3, 1.4 / camera.zoom);
   pen.globalAlpha = 0.8;
+  const asked = scene.hovered === null ? undefined : scene.view.tiles[scene.hovered]?.problem;
   for (const l of links) {
+    const from = scene.view.tiles[l.from];
+    if (!has(from, 'waiting') && (!asked || from.problem !== asked)) continue;
     if (l.held && isLive(scene, l.from) && isLive(scene, l.to))
       pen.stroke(lineOf(curveOf(l, boxes, picture)));
   }
@@ -320,7 +324,7 @@ function loose(pen: Pen, scene: Scene, tiles: Tile[], strength: number) {
   pen.strokeStyle = look.DRY_INK;
   pen.lineWidth = Math.max(2.5, 1.2 / camera.zoom);
   for (const t of tiles) {
-    if (!t.node || t.more || t.part) continue;
+    if (!t.node || t.more || t.part || !has(t, 'warnings')) continue;
     const box = boxes[t.index];
     const half = (vertical ? box.height : box.width) / 2;
     const live = isLive(scene, t.index);
@@ -430,9 +434,10 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const full = height > SLIM + 10;
   /** A run that failed for something else says so in its own way. */
   const detailed = !t.more && !!(t.part || t.takes);
-  const why = full && !detailed && (!mark || (failed && ranInto(t, scene.run!))) ? t.why : undefined;
+  const why =
+    full && !detailed && (!mark || (failed && ranInto(t, scene.run!))) && tells(t) ? t.why : undefined;
   const path = scene.view.kind === 'path';
-  const facts = full && !path && !why && !t.more && t.runs.length > 0;
+  const facts = full && !path && !why && !t.more && t.runs.length > 0 && has(t, 'runs');
   const inset = t.stage === 'source' || t.stage === 'output' ? 18 : 12;
   let from = inset - width / 2;
   let to = width / 2 - (busy || (filled && mark?.visit?.status === 'running') ? OPEN_END + 8 : inset);
@@ -452,14 +457,14 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
   // here its name matters, and what it does with the column
   const signs = !t.takes;
-  const { gap, odd } = !signs ? {} : mark ? { odd: mark.odd } : marked(t);
+  const { gap, odd } = !signs ? {} : mark ? { odd: mark.odd } : shown(t);
   /** Not beside words that say why. */
   const crossed = broken || (failed && !(why && live));
   const clock = !failed && !broken && (status === 'stale' || !!late || (!mark && !!t.late?.ahead));
   /** It shows more than its label says. */
-  const loose = signs && !!t.node?.carries;
+  const loose = signs && !!t.node?.carries && has(t, 'warnings');
   const guarded = signs && (t.locked || loose);
-  const warns = signs && !!t.warnedTests && !mark;
+  const warns = signs && !!t.warnedTests && !mark && has(t, 'warnings');
   const marks =
     Number(crossed || clock) +
     Number(!!gap) +
@@ -471,7 +476,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const free = to - from - (pictured ? 29 : 0) - marks * 27 - (t.nth ? 12 * (t.nth.length - 1) : 0);
   /** The number that is followed, where there is only one line for it. */
   const amount = t.part && !full && free > 110 ? amountOf(t.part) : null;
-  const expected = !mark && t.stage === 'output' && t.late?.expected ? hour(t.late.expected) : '';
+  const expected =
+    !mark && t.stage === 'output' && t.late?.expected && has(t, 'runs') ? hour(t.late.expected) : '';
   const both = amount && rowsOf(t.part!);
   let due = (both || amount?.text) ?? (free > 160 && !t.more ? (t.say ?? expected) : '');
   let wide = due ? Math.max(48, pen.measureText(due).width) + 6 : 0;
@@ -485,19 +491,20 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     full && !detailed && !(why && height < FULL)
       ? wrap(pen, text, room, room - waits)
       : [cut(pen, text, room)];
-  const top =
-    facts || why || (full && detailed)
-      ? (height < FULL ? 17 : 20) - height / 2
-      : ((lines.length - 1) * -LINE) / 2;
+  /** Something is below the name. */
+  const under = facts || why || (full && detailed);
+  const top = under ? (height < FULL ? 17 : 20) - height / 2 : ((lines.length - 1) * -LINE) / 2;
+  /** Marks stand beside the first line, or beside both. */
+  const mid = under ? top : 0;
   pen.globalAlpha = words;
   if (pictured) {
-    if (t.nth) from += turn(pen, t.nth, from, top, ink, filled ? hue : look.GROUND);
-    else line(pen, look.iconOf(t), from, top - 11, 22 / 24, ink);
+    if (t.nth) from += turn(pen, t.nth, from, mid, ink, filled ? hue : look.GROUND);
+    else line(pen, look.iconOf(t), from, mid - 11, 22 / 24, ink);
     from += 29;
   }
   const sign = (path: string, colour: string) => {
     to -= 21;
-    line(pen, { path }, to, top - 10.5, 21 / 24, colour, 3);
+    line(pen, { path }, to, mid - 10.5, 21 / 24, colour, 3);
     to -= 6;
   };
   if (named && due) {
@@ -505,8 +512,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.fillStyle = ink;
     pen.textAlign = 'right';
     pen.textBaseline = 'middle';
-    pen.fillText(due, to, top + 1.5);
-    if (amount?.old && !both) pen.fillRect(to - wide + 6, top, wide - 6, 2);
+    pen.fillText(due, to, mid + 1.5);
+    if (amount?.old && !both) pen.fillRect(to - wide + 6, mid, wide - 6, 2);
     pen.globalAlpha = words;
     to -= wide;
   }
@@ -666,26 +673,23 @@ function block(pen: Pen, scene: Scene, { cell, stage, box }: Block, strength: nu
   line(pen, { path: CROSS }, cx - r * 0.65, cy - r * 0.65, (r * 1.3) / 24, look.GROUND, 4);
 }
 
-/** A red cross on the way out of a failure, and on the way in where a run failed before its first table. */
+/** A red cross on the way in, where a run failed before its first table. */
 function breaks(pen: Pen, scene: Scene, marks: Mark[] | null) {
-  const { boxes, picture, camera, view, lit, run } = scene;
-  if (asBlocks(scene)) return;
-  const early = !!marks && run!.run.status === 'failed' && !marks.some((m) => m.status === 'failed');
-  const held = (i: number) => marks![i].status === 'blocked';
+  const { boxes, picture, camera, view, run } = scene;
+  if (asBlocks(scene) || !marks) return;
+  const early = run!.run.status === 'failed' && !marks.some((m) => m.status === 'failed');
+  const held = (i: number) => marks[i].status === 'blocked';
   pen.strokeStyle = look.FAILED;
   pen.lineCap = 'round';
   for (const t of view.tiles) {
-    // in a stack that is read downwards the cross would lie on the next table
-    const free = view.kind === 'follow' || (!!lit && !picture.vertical);
-    const out = free && t.status === 'failed' && t.out.length > 0;
     const before = early && run!.run.visits.has(t.key) && held(t.index) && !t.in.some(held);
-    if ((!out && !before) || !isLive(scene, t.index)) continue;
+    if (!before || !isLive(scene, t.index)) continue;
     const box = boxes[t.index];
     const arm = Math.max(7, 4.5 / camera.zoom);
-    // tables of one stage can stand close together, so on the way in it lies on the edge, and never on another name
+    // tables of one stage can stand close together, so it lies on the edge, and never on another name
     const down = picture.vertical && view.kind === 'follow';
     const half = (down ? box.height : box.width) / 2;
-    const ahead = before ? -half - arm / 2 : half + 12 + arm;
+    const ahead = -half - arm / 2;
     const [x, y] = down ? [box.x, box.y + ahead] : [box.x + ahead, box.y];
     pen.globalAlpha = 1;
     pen.lineWidth = arm * 0.7;

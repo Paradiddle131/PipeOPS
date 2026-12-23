@@ -3,6 +3,7 @@ import type { Change, Changed, Turn } from '../changes/types.ts';
 import type { Part, Takes } from '../columns/types.ts';
 import type { Some, Touch } from '../trace/carried.ts';
 import type { Gap, LateFile, OddRows, Problem, Warning } from '../trace/types.ts';
+import type { Details } from './details.ts';
 import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
 
 export type { Stage, Status };
@@ -208,6 +209,8 @@ export interface Tile {
     /** How many tables wait for it, this one too when it waits itself. */
     waits: number;
   };
+  /** What the map says about it. Without this it says everything. */
+  details?: Details;
   /** Days or other periods that nothing was written to it for. */
   gap?: Gap;
   /** Its last write left fewer or more rows than usual, or none. */

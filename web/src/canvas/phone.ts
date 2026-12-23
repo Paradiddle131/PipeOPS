@@ -1,3 +1,4 @@
+import { tells } from '../graph/details.ts';
 import { STAGES, type Link, type Stage, type Tile, type View } from '../graph/types.ts';
 import {
   domainOrder,
@@ -51,7 +52,7 @@ const BESIDE = 10;
 /** A domain that shares a page has at least this width. */
 const SEAT = 150;
 /** A table that says what went wrong is twice as high. */
-const rowsOf = (t: Tile) => (t.why ? 2 : 1);
+const rowsOf = (t: Tile) => (tells(t) ? 2 : 1);
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
 const inOrder = (view: View) => {
