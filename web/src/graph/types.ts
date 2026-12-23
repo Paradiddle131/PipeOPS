@@ -123,7 +123,7 @@ export interface Tile {
   runs: Run[];
   /** Nobody checks this source, but something loaded from it successfully. */
   seen: boolean;
-  /** Belongs to another domain and is shown because it feeds this one. */
+  /** Is not what someone asked for, and is shown, paler, because it feeds that. */
   guest: boolean;
   /** How many tables it reads from and how many read from it, shown or not. */
   fed: number;

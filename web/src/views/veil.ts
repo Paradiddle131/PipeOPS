@@ -68,7 +68,6 @@ export function isLost(place: Place, all: View): boolean {
 /** Words in the address that name a colleague, or that only secret tables have. No code can stand for those. */
 export function tells(place: Place, all: View): string[] {
   const rules: Rule[] = place.only.flatMap((r) => fromText(r) ?? []);
-  if (place.domain) rules.push({ field: 'domain', value: place.domain });
   return rules.flatMap((rule) => {
     const found = all.tiles.filter((t) => passes(t, [{ ...rule, not: undefined }]));
     return rule.field === 'reader' || (found.length && found.every(isSecret)) ? wordFor(rule) : [];

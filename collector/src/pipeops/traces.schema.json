@@ -47,6 +47,11 @@
           "items": { "$ref": "#/$defs/gap" },
           "description": "What pipelines left out. Only those with five periods in a steady rhythm are judged: one that is not listed may still have gaps"
         },
+        "carried": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/carried" },
+          "description": "What is built on a table in `counts`, `warnings` or `gaps`, near or far, and so holds some of its bad or missing data"
+        },
         "again": {
           "type": "array",
           "items": { "$ref": "#/$defs/plan" },
@@ -296,6 +301,16 @@
         }
       },
       "required": ["node", "test", "text", "trace", "span", "since", "runs"],
+      "additionalProperties": false
+    },
+    "carried": {
+      "type": "object",
+      "properties": {
+        "node": { "$ref": "#/$defs/node" },
+        "from": { "$ref": "#/$defs/node", "description": "The table that something is wrong with" },
+        "columns": { "type": "array", "items": { "type": "string" }, "description": "The only columns of `node` it can touch. Without them it can be any" }
+      },
+      "required": ["node", "from"],
       "additionalProperties": false
     },
     "gap": {

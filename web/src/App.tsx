@@ -34,7 +34,6 @@ import {
   type View,
 } from './graph/types.ts';
 import {
-  domainView,
   followView,
   pathOf,
   pathThrough,
@@ -100,7 +99,7 @@ interface Loaded {
   id: string;
   file: GraphFile;
 }
-/** Tables shown per stage of one domain before the rest folds away. */
+/** Tables shown per stage, when there are no lanes, before the rest folds away. */
 const SLOTS = { wide: 10, phone: 6 };
 const NONE: ReadonlyMap<string, number> = new Map();
 const NOTHING: ReadonlySet<string> = new Set();
@@ -226,7 +225,7 @@ export function App() {
     // an address that still has the name of a secret table loses it
     go({});
   }, [veiled]);
-  const { domain, table, before, after } = place;
+  const { table, before, after } = place;
   const wantedRun = place.column || place.value ? null : place.run;
   const { asked, columns, number, ask, add } = useColumns(source, place.column, place.value, live);
   const followed = number ? keyOf(number.asked.table, number.asked.column) : columns && place.column;
@@ -237,7 +236,6 @@ export function App() {
   const follow = !!centre;
   /** What to run again. An open run lies over it. */
   const plan = (!column && !follow && !wantedRun && findPlan(plans, place.again)) || null;
-  const inDomain = !column && !plan && !!domain && !!all?.tiles.some((t) => t.domain === domain);
   // the open run can also stand for all runs that led to what is in one table
   const past = useMemo(
     () => (all && isPast(wantedRun) ? readPast(all, runs, wantedRun!) : null),
@@ -287,7 +285,7 @@ export function App() {
       changes.find((c) => c.id === about)!,
     );
   }, [all, hiding, about, plan]);
-  const by = !inDomain && isGroup(place.by) ? place.by : 'domain';
+  const by = isGroup(place.by) ? place.by : 'domain';
   const lanes = useMemo(() => base && regroup(base, by), [base, by]);
   const sort = isSort(place.sort) ? place.sort : null;
   /** What the change on show does to each table that is left. */
@@ -307,7 +305,7 @@ export function App() {
   const way = column && `${column} ${number?.id ?? ''}`;
   const scope = [
     wanted,
-    way ?? (follow ? `${centre} ${before} ${after}` : plan ? planId(plan) : inDomain ? domain : ''),
+    way ?? (follow ? `${centre} ${before} ${after}` : plan ? planId(plan) : ''),
     wide,
     ...hiding.map(asText),
     by,
@@ -332,12 +330,13 @@ export function App() {
       slow: new Set(slow.map((v) => v.node)),
     };
   }, [run, trace, head]);
+  /** Without what only feeds them. */
+  const own = useMemo(() => base?.tiles.filter((t) => !t.guest && !t.turned?.added) ?? [], [base]);
   const counted = useMemo(() => {
-    if (!base) return [];
-    if (!onMap) return base.tiles.filter((t) => !t.turned?.added && (!inDomain || t.domain === domain));
-    const ran = base.tiles.map((t) => ({ ...t, ...markOf(onMap, t) }));
+    if (!onMap) return own;
+    const ran = own.map((t) => ({ ...t, ...markOf(onMap, t) }));
     return ran.filter((t) => !t.absent);
-  }, [base, inDomain, domain, onMap]);
+  }, [own, onMap]);
   // a state only dims the rest while its button is there to press again
   const pressed = (!follow || along) && !column ? STATUSES.filter((s) => asking.has(s)) : [];
   const states = pressed.filter((s) => counted.some((t) => t.status === s)).join();
@@ -374,7 +373,6 @@ export function App() {
   }, [lanes]);
   const slots =
     follow ||
-    inDomain ||
     column ||
     ((hiding.length || plan || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
@@ -390,9 +388,7 @@ export function App() {
       if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
       if (follow) return followView(all, centre!, before, after, room);
       const arranged = { ...room, order: sort ? ORDERS[sort] : undefined };
-      return inDomain
-        ? domainView(base!, domain!, arranged)
-        : platformView(lanes!, arranged, by !== 'domain');
+      return platformView(lanes!, arranged, by !== 'domain');
     };
   }, [all, lanes, sort, scope, cells, filter, slots, columns, number]);
   const plain = useMemo(() => build && build([]), [build]);
@@ -496,7 +492,7 @@ export function App() {
     go({ runs: true, table: null }, true);
   };
   const showPlan = (plan: Plan) => {
-    const rest = { run: null, follow: null, column: null, value: null, domain: null, table: null };
+    const rest = { run: null, follow: null, column: null, value: null, table: null };
     go({ again: planId(plan), ...rest, only: [] }, true);
   };
   const showHold = (hold: Problem | LateFile) => {
@@ -531,10 +527,7 @@ export function App() {
   };
   const find = (key: string) => {
     setFinding(false);
-    const t = all!.tiles[all!.byKey.get(key)!];
-    const domain = inDomain ? t.domain : null;
-    const rest = { domain, column: null, value: null };
-    go({ table: key, follow: follow ? key : null, ...rest, ...allow(key) }, true);
+    go({ table: key, follow: follow ? key : null, column: null, value: null, ...allow(key) }, true);
   };
   const show = (next: Rule[], deeper = false) => {
     setFinding(false);
@@ -559,7 +552,7 @@ export function App() {
   const openChange = (id: string) =>
     go(
       {
-        ...{ only: ofChange(id).map(asText), table: null, domain: null, follow: null },
+        ...{ only: ofChange(id).map(asText), table: null, follow: null },
         ...{ run: null, as: 'map', column: null, value: null, again: null, runs: false },
       },
       true,
@@ -585,7 +578,6 @@ export function App() {
         else if (run) go({ run: null, as: 'map' });
         else if (column) go({ column: null, value: null });
         else if (plan) go({ again: null });
-        else if (inDomain) go({ domain: null });
         else go({ only: [] });
       } else if (e.key === 'Enter' && onMap && picked) open(picked);
       else if (e.key.startsWith('Arrow') && onMap) {
@@ -698,7 +690,6 @@ export function App() {
               room={both ? partRoom : undefined}
               onPainter={(map) => setHalves((h) => ({ ...h, map }))}
               onDomain={(d) => {
-                if (by === 'domain') return go({ domain: d, table: null, follow: null }, true);
                 const [value] = valuesOf(
                   lanes!.tiles.find((t) => t.domain === d)!,
                   by as Field,
@@ -706,7 +697,7 @@ export function App() {
                 const rule: Rule = value
                   ? { field: by as Field, value }
                   : { field: 'known', value: 'no owner' };
-                show([...rules, rule]);
+                show([...rules.filter((r) => r.field !== rule.field || r.not), rule], true);
               }}
               onStage={turnStage}
               onPick={(i) => pick(i === null ? null : view.tiles[i].key)}
@@ -780,15 +771,11 @@ export function App() {
         </p>
       )}
       <div className={under ? 'top two' : 'top'}>
-        {(follow || inDomain || place.runs || column || plan) && (
+        {(follow || place.runs || column || plan) && (
           <Hint tip="Back to where you came from (Esc)">
-            <button
-              className="pill back"
-              onClick={back}
-              aria-label={follow || !inDomain ? 'Back' : `${domain}, go back`}
-            >
+            <button className="pill back" onClick={back} aria-label="Back">
               <ArrowLeft size={18} />
-              <span className={follow ? 'wide-only' : ''}>{follow || !inDomain ? 'Back' : domain}</span>
+              <span className={follow ? 'wide-only' : ''}>Back</span>
             </button>
           </Hint>
         )}
@@ -812,9 +799,9 @@ export function App() {
           <Rules
             rules={barred ? hiding.filter((r) => r.value !== change!.id) : hiding}
             all={all}
-            count={base!.tiles.filter((t) => !t.turned?.added).length}
+            count={own.length}
             of={all.tiles.length}
-            took={builtTogether(base!.tiles)}
+            took={builtTogether(own)}
             onRules={(next) =>
               show([...next, ...(barred ? ofChange(change!.id) : []), ...rules.filter(isState)])
             }
@@ -831,8 +818,7 @@ export function App() {
         )}
         {all && !follow && !along && !column && !place.runs && (
           <Arrange
-            by={inDomain ? null : by}
-            {...{ sort, sorts: sortsFor(all, sort) }}
+            {...{ by, sort, sorts: sortsFor(all, sort) }}
             onBy={(next) => go({ by: next === 'domain' ? null : next, table: null })}
             onSort={(next) => go({ sort: next })}
           />
@@ -1019,7 +1005,7 @@ export function App() {
                   value={wanted}
                   onChange={(e) => {
                     const graph = e.target.value;
-                    const rest = { domain: null, table: null, follow: null, again: null };
+                    const rest = { table: null, follow: null, again: null };
                     go({ graph, ...rest, runs: false, only: [] }, true);
                   }}
                 >

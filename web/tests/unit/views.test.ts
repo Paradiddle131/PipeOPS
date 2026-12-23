@@ -7,7 +7,7 @@ import { isLost, isSecret, tells, veil } from '../../src/views/veil.ts';
 import { example, graph } from './helpers.ts';
 
 const at = (change: Partial<Place>): Place => ({
-  ...{ graph: 'g', domain: null, table: null, follow: null, before: 2, after: 2, run: null, as: 'map' },
+  ...{ graph: 'g', table: null, follow: null, before: 2, after: 2, run: null, as: 'map' },
   ...{ column: null, value: null, again: null, runs: false, only: [], by: null, sort: null },
   ...change,
 });
@@ -71,7 +71,7 @@ test('someone who may see less learns nothing from a link, not even whether the 
 });
 
 test('words that only secret tables have are pointed out before a link is shared', () => {
-  expect(tells(at({ domain: 'Hr' }), full)).toEqual(['Hr']);
+  expect(tells(at({ only: ['domain:Hr'] }), full)).toEqual(['Hr']);
   expect(tells(at({ only: ['owner:Hanna', ':pay', '-domain:Hr'] }), full)).toEqual(['Hanna', 'pay', 'Hr']);
   expect(tells(at({ only: ['stage:mart', ':wh', 'owner:Nobody'] }), full)).toEqual([]);
 });

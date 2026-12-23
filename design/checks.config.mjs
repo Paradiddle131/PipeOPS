@@ -67,7 +67,7 @@ export default {
     large: { path: '#graph=made-up-700', opening: true },
     'stage-opened': { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Silver' }).click() },
     'layer-wider': { path: '#graph=pplk8s', act: async (page) => { const edge = page.getByRole('separator', { name: 'Width of Bronze' }); if (await edge.count()) await edge.press('ArrowRight') } },
-    domain: { path: '#graph=made-up-700&domain=Sales', opening: true },
+    domain: { path: '#graph=made-up-700&only=domain:Sales', opening: true },
     'tile-hover': { path: '#graph=made-up-700', act: async (page) => page.mouse.move(...await spot(page, 'failed')) },
     'chip-hover': { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: /Failed$/ }).hover() },
     chosen: { low: true, path: '#graph=made-up-700', act: (page) => openFailed(page) },

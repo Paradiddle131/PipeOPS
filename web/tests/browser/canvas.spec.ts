@@ -57,6 +57,8 @@ test('from the platform to a domain to one table, and back out again', async ({ 
   await page.getByRole('button', { name: 'Finance' }).click();
   await expect.poll(async () => (await look(page)).kind).toBe('tables');
   await settle(page);
+  await expect(page.locator('.rule')).toContainText('Finance');
+  expect(await page.evaluate(() => window.lineage!.scene.view.tiles.some((t) => t.guest))).toBe(true);
 
   const table = await spot(page);
   await page.mouse.click(table.x, table.y);
@@ -342,6 +344,7 @@ test('an address opens the same view again', async ({ page }) => {
   expect((await look(page)).kind).toBe('tables'); // an unknown table falls back to the whole platform
   await open(page, '#graph=made-up-700&domain=Supply');
   expect((await look(page)).kind).toBe('tables');
+  await expect(page.locator('.rule')).toContainText('Supply');
 });
 
 test('the state filter counts what it shows', async ({ page }) => {
@@ -619,7 +622,7 @@ test('what tables share takes the rest off the map, and the address carries it',
   const rule = page.getByRole('group', { name: /^Shows \d+ of 129 tables/ });
   await expect(rule).toBeVisible();
   const owners = await page.evaluate(() => [
-    ...new Set(window.lineage!.scene.view.tiles.flatMap((t) => (t.node ? [t.node.owner] : []))),
+    ...new Set(window.lineage!.scene.view.tiles.flatMap((t) => (t.node && !t.guest ? [t.node.owner] : []))),
   ]);
   expect(owners).toEqual(['Sales team']);
   const few = (await text(page)).length;
@@ -640,6 +643,27 @@ test('finding a table that a filter leaves out brings it back', async ({ page })
   await page.keyboard.press('Enter');
   await expect(page.locator('.card')).toBeVisible();
   expect(page.url()).not.toContain('only=');
+});
+
+test('a table that went away under the names at the top cannot be pressed', async ({ page }) => {
+  await open(page, '#graph=made-up-130');
+  const top = () =>
+    page.evaluate(() => {
+      const { view, boxes, camera } = window.lineage!.scene;
+      const box = boxes[view.tiles.find((t) => t.status === 'failed')!.index];
+      return [box.x * camera.zoom + camera.x, box.y * camera.zoom + camera.y];
+    });
+  const [x, y] = await top();
+  await page.mouse.move(x + 120, 500);
+  await page.mouse.down();
+  await page.mouse.move(x + 120, 500 - (y - 80) / 2, { steps: 4 });
+  await page.mouse.move(x + 120, 500 - (y - 80), { steps: 4 });
+  await page.mouse.up();
+  const [, now] = await top();
+  expect(now).toBeLessThan(90);
+  await expect(page.locator('.shade')).toHaveCSS('opacity', '1');
+  await page.mouse.click(x, now);
+  await expect(page.locator('.card')).toHaveCount(0);
 });
 
 test('a filter that nothing passes says so and can be taken away', async ({ page }) => {
