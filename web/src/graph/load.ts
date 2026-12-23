@@ -1,4 +1,5 @@
 import { ribbonWidth } from '../design/shapes';
+import { reasons } from '../trace/holds.ts';
 import type { Gap, LateFile, OddRows, Problem, Run as Traced, Warning } from '../trace/types.ts';
 import type { GraphFile, GraphNode, Link, Run, Status, Tile, View } from './types.ts';
 
@@ -149,6 +150,7 @@ export function readGraph(
       restricted: !!e.restricted,
     });
   }
+  for (const l of links) l.held = !!tiles[l.from].problem && tiles[l.from].problem === tiles[l.to].problem;
   const busy = new Set(
     runs
       .flatMap((r) => (r.status === 'running' ? [...r.visits.values()] : []))
@@ -165,5 +167,6 @@ export function readGraph(
       t.status === 'unknown' &&
       t.out.some((i) => tiles[i].status === 'ok' || tiles[i].status === 'stale');
   }
+  for (const [t, why] of reasons(tiles)) t.why = why;
   return view;
 }

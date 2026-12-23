@@ -176,6 +176,8 @@ export function timeline(
   all: View,
   screen: Screen,
   opened: ReadonlyMap<string, number>,
+  /** Tables that never fold away. */
+  pinned: string[] = [],
 ): { view: View; picture: TimePicture } {
   const { run, byId } = trace;
   const last = [...byId.values()].reduce((last, s) => Math.max(last, s.end ?? 0), run.end);
@@ -251,8 +253,9 @@ export function timeline(
       name: Math.min(26, name.length) * 11.4,
       before: false,
       shift: 0,
-      urgency:
-        span.status === 'failed' || visit?.status === 'failed'
+      urgency: pinned.includes(key)
+        ? 4
+        : span.status === 'failed' || visit?.status === 'failed'
           ? 3
           : trace.slow.has(span.id)
             ? 2

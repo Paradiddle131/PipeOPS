@@ -394,6 +394,30 @@ test('a card leaves room for the map, and gives back what it took', async ({ pag
   await expect.poll(width).toBeCloseTo(586, 0);
 });
 
+test('a card stays clear of its table when the map changes while it makes room', async ({ page }) => {
+  await open(page, '#graph=made-up-700');
+  await settle(page);
+  const edges = () =>
+    page.evaluate(() => {
+      const { boxes, camera, selected } = window.lineage!.scene;
+      const box = boxes[selected!];
+      return {
+        table: (box.x + box.width / 2) * camera.zoom + camera.x,
+        card: document.querySelector('.card')!.getBoundingClientRect().left,
+      };
+    });
+  await page.evaluate(async () => {
+    const { scene } = window.lineage!;
+    const start = scene.camera.x;
+    location.hash += `&table=${encodeURIComponent(scene.view.tiles.find((t) => t.stage === 'output' && !t.more)!.key)}`;
+    while (window.lineage!.scene.camera.x === start) await new Promise(requestAnimationFrame);
+    location.hash += '&sort=read';
+  });
+  await settle(page);
+  const { table, card } = await edges();
+  expect(table).toBeLessThan(card);
+});
+
 test('the bare link opens the first platform', async ({ page }) => {
   await open(page, '');
   await expect.poll(async () => (await look(page)).count).toBeGreaterThan(0);
@@ -441,6 +465,21 @@ test.describe('on a phone', () => {
     const tile = await spot(page);
     const card = await page.locator('.card').boundingBox();
     expect(tile.y).toBeLessThan(card!.y);
+  });
+
+  test('opens where most went wrong when that is past the edge', async ({ page }) => {
+    await open(page, '#graph=made-up-700');
+    const seen = await page.evaluate(() => {
+      const { view, boxes, camera, width } = window.lineage!.scene;
+      const across = view.tiles
+        .filter((t) => t.why)
+        .map((t) =>
+          [-0.5, 0.5].map((side) => (boxes[t.index].x + side * boxes[t.index].width) * camera.zoom),
+        );
+      return across.map(([from, to]) => from + camera.x >= 0 && to + camera.x <= width);
+    });
+    expect(seen.filter(Boolean).length).toBeGreaterThanOrEqual(2);
+    expect((await look(page)).zoom * 25).toBeGreaterThanOrEqual(11);
   });
 
   test('pinch zooms and a drag pans', async ({ page }) => {

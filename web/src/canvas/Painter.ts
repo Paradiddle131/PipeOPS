@@ -55,6 +55,8 @@ export class Painter {
   private room: Inset = { top: 0, right: 0, bottom: 0, left: 0 };
   /** Someone moved the map since it last moved by itself. */
   moved = false;
+  /** Where the camera is on its way to. */
+  private goal: Scene['camera'] | null = null;
   /** All plates together. */
   private all = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -132,6 +134,8 @@ export class Painter {
     let camera = old?.camera ?? { x: 0, y: 0, zoom: 1 };
     let stretch = 1;
     let moved = false;
+    const goal = other || time ? null : this.goal;
+    const shift = { x: 0, y: 0 };
     if (time) {
       if (other) this.left = camera;
       const again = !other && old && (old.picture as TimePicture).trace.run.id === time.trace.run.id;
@@ -140,7 +144,6 @@ export class Painter {
       if (stretch > 1) picture.boxes = time.at(stretch);
     } else if (other && this.left) camera = this.left;
     if (old) {
-      const shift = { x: 0, y: 0 };
       if (steady && !time && !other) {
         const corner = (of: Picture) => of.regions.find((r) => r.stage === steady);
         const first = view.tiles.find((t) => t.cell === steady);
@@ -192,7 +195,11 @@ export class Painter {
     const { panes = new Map() } = window.lineage ?? {};
     window.lineage = { scene: this.scene, panes: panes.set(this.stage, this.scene) };
     if (time) this.hold(camera, stretch);
-    else if (steady || other || moved) this.fly(camera, 0);
+    else if (steady || other || moved) {
+      this.fly(camera, 0);
+      // a picture that changes on the way must not leave the camera halfway
+      if (goal) this.fly({ ...goal, x: goal.x - shift.x * goal.zoom, y: goal.y - shift.y * goal.zoom });
+    }
     this.dirty = true;
   }
 
@@ -298,15 +305,24 @@ export class Painter {
   fly({ x, y, zoom }: Scene['camera'], ms = TURN) {
     const target = zoomIdentity.translate(x, y).scale(zoom);
     const stage = select(this.stage);
-    if (ms && !calm) stage.transition().duration(ms).ease(easeCubicOut).call(this.zoom.transform, target);
-    else stage.interrupt().call(this.zoom.transform, target);
+    if (ms && !calm) {
+      const goal = (this.goal = { x, y, zoom });
+      stage
+        .transition()
+        .duration(ms)
+        .ease(easeCubicOut)
+        .call(this.zoom.transform, target)
+        .on('end.goal interrupt.goal cancel.goal', () => {
+          if (this.goal === goal) this.goal = null;
+        });
+    } else stage.interrupt().call(this.zoom.transform, target);
   }
 
   /**
    * The whole picture, in the space that is left. When `readable`, never so small that names cannot be read: then the
-   * picture starts at its beginning and runs on past the edge, unless that hides the `main` one.
+   * picture starts at its beginning and runs on past the edge, unless more of the `wanted` tables show further on.
    */
-  fit(inset: Inset, readable: boolean, main?: number) {
+  fit(inset: Inset, readable: boolean, wanted: number[] = []) {
     if (this.scene!.view.kind === 'time') return this.fly({ x: inset.left, y: inset.top, zoom: 1 });
     const { picture, width, height } = this.scene!;
     const all = extent(picture.boxes);
@@ -328,11 +344,26 @@ export class Painter {
     const zoom = readable ? Math.max(whole, READABLE / NAME) : whole;
     let x = inset.left + Math.max(0, free.width - all.width * zoom) / 2 - all.x * zoom;
     let y = inset.top + Math.max(0, free.height - all.height * zoom) / 2 - all.y * zoom;
-    if (main !== undefined) {
-      const box = picture.boxes[main];
-      const [right, bottom] = [box.x + box.width / 2, box.y + box.height / 2];
-      x -= Math.max(0, right * zoom + x + 12 - width + inset.right);
-      y -= Math.max(0, bottom * zoom + y + 12 - height + inset.bottom);
+    if (wanted.length) {
+      const { vertical, lanes } = picture;
+      const on = wanted.map((i) => picture.boxes[i]);
+      /** Moves on by whole lanes, or no further than it takes. */
+      const along = (at: number, ends: [number, number][], low: number, high: number, by: typeof lanes) => {
+        const shows = (at: number) => ends.filter(([a, b]) => a * zoom + at >= low && b * zoom + at <= high);
+        const stops = by.length
+          ? by.map((lane) => low - (lane.at - lane.size / 2) * zoom)
+          : ends.map(([, b]) => high - 12 - b * zoom);
+        return stops
+          .filter((stop) => stop < at)
+          .sort((a, b) => b - a)
+          .reduce((best, stop) => (shows(stop).length > shows(best).length ? stop : best), at);
+      };
+      const [across, down] = [
+        on.map((b): [number, number] => [b.x - b.width / 2, b.x + b.width / 2]),
+        on.map((b): [number, number] => [b.y - b.height / 2, b.y + b.height / 2]),
+      ];
+      x = along(x, across, inset.left, width - inset.right, vertical ? lanes : []);
+      y = along(y, down, inset.top, height - inset.bottom, vertical ? [] : lanes);
     }
     this.fly({ x, y, zoom }, this.morph || !readable ? TURN : 0);
   }

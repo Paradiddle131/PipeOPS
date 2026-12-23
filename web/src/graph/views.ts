@@ -229,6 +229,7 @@ export function fold(
     known.flowing += l.share;
     known.share = known.flowing / known.count;
     known.restricted &&= l.restricted;
+    known.held ||= l.held;
   }
   return { ...connect(kind, tiles, [...links.values()]), sorted: !!order, order: kept, lanes: all.lanes };
 }

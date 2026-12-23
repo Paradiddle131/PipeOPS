@@ -51,11 +51,12 @@ Only "Holds for any look" stays.
 - No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline or end is not known, a closed end not used.
 
 ## Shapes
-- Round ends are a source, square corners a table, pointed ends a delivery.
+- Round ends are a source, pointed ends a delivery.
 - Streams are wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
 - Marks: cross failed, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, lock restricted, open mislabelled, flask stand-in, pencil changed, plus new, broken link lost a column.
 
 ## Components
 - A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.
+- A failed tile says why. A light line joins what waits for it.
 - Thick streams decided how long it took. Zooming stretches time.
 - Following a number: an outlined tile only picks rows, a struck number is outdated.

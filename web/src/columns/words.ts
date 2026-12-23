@@ -57,3 +57,17 @@ export function reachOf(tiles: Tile[]): string {
   const tables = new Set(tiles.flatMap((t) => (t.part ? [t.part.table] : [])));
   return plural(tables.size, 'table');
 }
+
+export const areNumbers = (cells: Cell[]) => cells.every((c) => c.value && Number.isFinite(Number(c.value)));
+const decimals = (text: string) => Math.min(6, text.split('.')[1]?.length ?? 0);
+
+/** What was in it here, all rows together, and whether its SQL no longer gives that. */
+export function amountOf({ step }: Part): { text: string; old: boolean } | null {
+  if (!step || step.personal || step.restricted || !step.cells.length) return null;
+  const { cells } = step;
+  const [first] = cells;
+  if (cells.length === 1) return { text: neat(first.value), old: first.check === 'different' };
+  if (!areNumbers(cells)) return { text: `${cells.length} rows`, old: false };
+  const total = cells.reduce((sum, c) => sum + Number(c.value), 0);
+  return { text: neat(total.toFixed(decimals(first.value!))), old: false };
+}

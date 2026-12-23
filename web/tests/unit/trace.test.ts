@@ -166,6 +166,16 @@ test('a "+350 more" tile opens in place', () => {
   expect(after.length).toBeGreaterThan(before.length + 20);
 });
 
+test('a table someone looks at comes out of a fold', () => {
+  const all = example('made-up-700');
+  const run = open('made-up-700', runsOf('made-up-700')[0].id);
+  const before = timeline(run, all, SCREENS.desktop, NONE).view;
+  const hidden = before.tiles.find((t) => t.more && t.cell.startsWith('task'))!.more!.keys[0];
+  const after = timeline(run, all, SCREENS.desktop, NONE, [hidden]).view;
+  expect(after.tiles[after.byKey.get(hidden)!].key).toBe(hidden);
+  expect(after.tiles).toHaveLength(before.tiles.length);
+});
+
 test('a table that never started stands below the bars, and what failed leads to it', () => {
   const after = [{ span: 'orders', why: 'data' as const }];
   const run = trace(['orders 5 10', 'sales'], {

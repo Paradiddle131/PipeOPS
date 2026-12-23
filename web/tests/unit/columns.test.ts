@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { columnPath, keyOf, valuePath } from '../../src/columns/path.ts';
 import type { Cell, ColumnsFile, ValueFile } from '../../src/columns/types.ts';
 import { isNumber } from '../../src/columns/useNumbers.ts';
-import { doubt, neat } from '../../src/columns/words.ts';
+import { amountOf, doubt, neat } from '../../src/columns/words.ts';
 import type { View } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
 
@@ -97,8 +97,12 @@ test('rows that came too late for a number carry nothing into it', () => {
     const view = valuePath(all, number, room(10));
     const late = view.tiles.filter((t) => t.part?.late).map((t) => t.part!.table);
     const shares = view.links.map((l) => [view.tiles[l.from].part?.table, l.share] as const);
-    return { late, shares: new Map(shares) };
+    return { late, shares: new Map(shares), view };
   };
+  // where a tile has one line, it still says what was in it
+  const amounts = look().view.tiles.map((t) => t.part && amountOf(t.part));
+  expect(amounts).toContainEqual({ text: '10,599.03', old: true });
+  expect(amounts).toContainEqual({ text: '2,004.87', old: false });
   expect(look().late).toEqual([]);
   expect(look().shares.get('warehouse.silver.returns')).toBeCloseTo(1 / 6);
   expect(look().shares.get('warehouse.gold.daily_sales')).toBe(1);

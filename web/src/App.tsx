@@ -270,7 +270,10 @@ export function App() {
   // a line more says why the open run failed, or what is missing
   const more =
     run?.cause || run?.past?.behind || (column && number && doubt(number, nameOf)) || change?.breaks;
-  const low = plan ? planHigh + 26 : (wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0);
+  const [wayHigh, waySized] = useHigh();
+  const low = plan
+    ? planHigh + 26
+    : Math.max((wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0), column ? wayHigh + 26 : 0);
   /** The tables that may be on the map. */
   const base = useMemo(() => {
     if (all && plan) return planView(all, plan);
@@ -355,13 +358,20 @@ export function App() {
     'PipeOPS',
   ];
   useEffect(() => void (document.title = title.filter(Boolean).join(' · ')), [title.join()]);
-  const largest = useMemo(() => {
-    const sizes = new Map<string, Map<string, number>>();
-    for (const { domain, stage } of lanes?.tiles ?? []) {
-      const groups = sizes.get(domain) ?? new Map<string, number>();
-      sizes.set(domain, groups.set(stage, (groups.get(stage) ?? 0) + 1));
+  /** Of every lane its largest group, and its largest with a table that says what went wrong. */
+  const [largest, telling] = useMemo(() => {
+    const groups = new Map<string, Tile[]>();
+    for (const t of lanes?.tiles ?? []) {
+      const group = `${t.domain}|${t.stage}`;
+      groups.set(group, [...(groups.get(group) ?? []), t]);
     }
-    return [...sizes.values()].map((groups) => Math.max(...groups.values()));
+    const most = (counts: (group: Tile[]) => boolean) => {
+      const sizes = new Map([...groups.values()].map(([t]) => [t.domain, 0]));
+      for (const group of groups.values())
+        if (counts(group)) sizes.set(group[0].domain, Math.max(sizes.get(group[0].domain)!, group.length));
+      return [...sizes.values()];
+    };
+    return [most(() => true), most((group) => group.some((t) => t.why))];
   }, [lanes]);
   const slots =
     follow ||
@@ -369,7 +379,7 @@ export function App() {
     column ||
     ((hiding.length || plan || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
-      : slotsFor(largest, mapRoom(size));
+      : slotsFor(largest, mapRoom(size), telling);
   /** What someone looks at keeps its order when there is news, and gets a new one when they look at something else. */
   const looking = `${scope}|${sort}|${states}`;
   const drawn = useRef<{ of: string; order: View['order'] }>({ of: '', order: undefined }).current;
@@ -392,17 +402,19 @@ export function App() {
   const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
   const map = useMemo(() => (lost ? build!([lost]) : plain), [build, plain, lost]);
   useEffect(() => void (map && Object.assign(drawn, { of: looking, order: map.order })), [map]);
+  const line = useMemo(() => {
+    if (!along) return null;
+    const room = both
+      ? timeRoom(size, high * (1 - share), TOP.below, low)
+      : timeRoom(size, high, TOP.alone, low);
+    const began = trace!.causes.flatMap((c) => c.node ?? []);
+    const build = (pinned: string[]) => timeline(trace!, all!, room, cells, [...began, ...pinned]);
+    return { build, plain: build([]) };
+  }, [along, both, both && share, trace, all, size, low, cells]);
+  const folded = table && line?.plain.view.tiles.some((t) => t.more?.keys.includes(table)) ? table : null;
   const timed = useMemo(
-    () =>
-      along
-        ? timeline(
-            trace!,
-            all!,
-            both ? timeRoom(size, high * (1 - share), TOP.below, low) : timeRoom(size, high, TOP.alone, low),
-            cells,
-          )
-        : null,
-    [along, both, both && share, trace, all, size, low, cells],
+    () => (line && folded ? line.build([folded]) : (line?.plain ?? null)),
+    [line, folded],
   );
   const pinned = both && table && !timed!.view.byKey.has(table) ? table : null;
   const part = useMemo(() => {
@@ -956,6 +968,7 @@ export function App() {
       )}
       {column && (wide || !card) && (
         <Way
+          sized={waySized}
           column={partOf(column)[1]}
           table={nameOf(partOf(column)[0])}
           about={reachOf(view!.tiles)}
