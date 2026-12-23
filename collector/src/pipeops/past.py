@@ -53,6 +53,7 @@ class Past:
         recent = [
             t for t in collected
             if _start(t) >= since or (t["summary"]["id"] not in self.starts and not self._is_part(t))
+            or any(s.get("by_hand") for s in t["spans"])
         ]  # fmt: skip
         ids = {t["summary"]["id"] for t in recent}
         for at in [at for at, start in self.starts.items() if start >= since and at not in ids]:

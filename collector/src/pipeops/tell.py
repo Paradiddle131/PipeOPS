@@ -182,6 +182,11 @@ class Teller:
 
     def _news(self, by_id: dict[str, Item], now: datetime) -> tuple[list[Item], list[tuple[str, Item]]]:
         starts, ends = [], []
+        # When a run is deleted, only what was over before it is left of its problem.
+        by_id = {
+            at: i for at, i in by_id.items()
+            if not (i.over and at in self.known and i.over < parse_time(self.known[at]["since"]))
+        }  # fmt: skip
         for at in [at for at in self.known if at not in by_id]:
             was = self.known[at]
             fresh = (i for i in by_id.values() if i.id not in self.known and i.is_also(was))

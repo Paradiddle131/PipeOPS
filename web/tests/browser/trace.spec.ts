@@ -418,23 +418,24 @@ test('map and time together open with every table of the run in sight beside a c
   await page.getByRole('button', { name: /Failed$/ }).click();
   await page.getByText('ran out of memory').first().click();
   await expect(page.locator('.card')).toBeVisible();
-  await settle(page);
-  const card = (await page.locator('.card').boundingBox())!;
-  const { top, right } = await page.evaluate(() => {
-    const [map, time] = [...window.lineage!.panes.values()].sort((a) => (a.view.kind === 'time' ? 1 : -1));
-    const { y, zoom } = map.camera;
-    return {
-      top: Math.min(...map.boxes.map((b) => (b.y - b.height / 2) * zoom + y)),
-      right: [map, time].map(({ boxes, camera }) =>
-        Math.max(...boxes.map((b) => (b.x + b.width / 2) * camera.zoom + camera.x)),
-      ),
-    };
-  });
-  const names = await page
-    .locator('.stages > *')
-    .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
-  expect(top).toBeGreaterThan(Math.max(...names));
-  expect(Math.max(...right)).toBeLessThan(card.x);
+  await expect(async () => {
+    const card = (await page.locator('.card').boundingBox())!;
+    const { top, right } = await page.evaluate(() => {
+      const [map, time] = [...window.lineage!.panes.values()].sort((a) => (a.view.kind === 'time' ? 1 : -1));
+      const { y, zoom } = map.camera;
+      return {
+        top: Math.min(...map.boxes.map((b) => (b.y - b.height / 2) * zoom + y)),
+        right: [map, time].map(({ boxes, camera }) =>
+          Math.max(...boxes.map((b) => (b.x + b.width / 2) * camera.zoom + camera.x)),
+        ),
+      };
+    });
+    const names = await page
+      .locator('.stages > *')
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
+    expect(top).toBeGreaterThan(Math.max(...names));
+    expect(Math.max(...right)).toBeLessThan(card.x);
+  }).toPass();
 });
 
 test('a second stays as wide as it was when a card takes its room from a closer look', async ({ page }) => {

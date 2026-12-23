@@ -305,11 +305,28 @@ def test_what_is_marked_by_hand_and_what_was_built_on_it_is_not_known(tmp_path):
     assert {j.state for j in jobs} == {"FAIL"}
 
 
-def test_a_problem_stays_when_its_failure_is_marked_as_success(tmp_path):
-    run = RUN | {"state": "success", "end_date": "2026-12-21T02:20:00Z"}
-    task = TASK | DAY | {"task_id": "load", "marked": "failed", "error": "host='crm' Connection refused"}
-    (tmp_path / "a.json").write_text(json.dumps({"dag_runs": [run], "task_instances": [task], "tasks": {}}))
-    graph, ran = build(EXAMPLE / "dbt", [], [], Config(), NOW, [tmp_path / "a.json"])
-    assert [t["summary"]["status"] for t in ran] == ["unknown"]
-    [problem] = add_answers(ran, graph, NOW)["problems"]
-    assert problem["kind"] == "unreachable" and "over" not in problem["times"][0]
+def test_what_other_tools_saw_fail_does_not_undo_a_mark(tmp_path):
+    run = RUN | {"end_date": "2026-12-21T02:20:00Z"}
+    task = TASK | DAY | {"task_id": "load", "error": "host='crm' Connection refused"}
+    about = {
+        "dagRun": {"dag_id": "sales", "run_id": "r1"}, "task": {"task_id": "load"},
+        "taskInstance": {"try_number": 1, "map_index": -1},
+    }  # fmt: skip
+    event = {
+        "eventType": "FAIL", "eventTime": "2026-12-21T02:02:00Z", "outputs": [],
+        "job": {"namespace": "x", "name": "sales.load"}, "run": {"runId": "a", "facets": {"airflow": about}},
+    }  # fmt: skip
+    (tmp_path / "events.ndjson").write_text(json.dumps(event))
+
+    def told(run, task):
+        saved = {"dag_runs": [run], "task_instances": [task], "tasks": {}}
+        (tmp_path / "a.json").write_text(json.dumps(saved))
+        files = [tmp_path / "events.ndjson"], Config(), NOW, [tmp_path / "a.json"]
+        graph, ran = build(EXAMPLE / "dbt", [], *files)
+        states = {s["name"]: s["status"] for t in ran for s in t["spans"]}
+        return states, len(add_answers(ran, graph, NOW)["problems"])
+
+    failed = {"state": "failed"}
+    assert told(run | failed, task | failed) == ({"sales": "failed", "load": "failed"}, 1)
+    marked = run | {"state": "success"}, task | {"marked": "failed"}
+    assert told(*marked) == ({"sales": "unknown", "load": "unknown"}, 0)
