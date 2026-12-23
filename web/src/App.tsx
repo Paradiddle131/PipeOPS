@@ -2,6 +2,10 @@ import { ArrowLeft, ChartGantt, ChevronsUpDown, Maximize, Search, X } from 'luci
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAccess, withAccess } from './access/useAccess.ts';
 import { usePlace, type As } from './address.ts';
+import { Bar } from './changes/Bar.tsx';
+import { Before } from './changes/Before.tsx';
+import { Waiting } from './changes/Waiting.tsx';
+import { useChanges, withChanges } from './changes/useChanges.ts';
 import type { Painter } from './canvas/Painter.ts';
 import { rowsFor, slotsFor, type Screen } from './canvas/layout.ts';
 import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
@@ -74,6 +78,7 @@ interface Source {
   columns?: true;
   values?: true;
   access?: true;
+  changes?: true;
 }
 interface Chosen {
   all: View | undefined;
@@ -96,6 +101,7 @@ const NONE_BEHIND: ReadonlyMap<string, string> = new Map();
 /** Names in a hover before the rest is a number. */
 const NAMED = 3;
 const NO_RULES: Rule[] = [];
+const NO_IDS: string[] = [];
 const isState = (r: Rule) => r.field === 'status' && !r.not;
 const windowSize = () => ({ width: innerWidth, height: innerHeight });
 /** From this width on the card is beside the map. */
@@ -179,12 +185,13 @@ export function App() {
   const isNew = (problem?: Problem) =>
     !!seen && !!problem && !problem.times[0].over && Date.parse(problem.times[0].since) > seen;
   const { access, ready: checked } = useAccess(known && source?.access ? wanted : undefined, live);
+  const { changes, ready: compared } = useChanges(known && source?.changes ? wanted : undefined, live);
   // the runs know what will come late, and a map that opens before them would change under someone's eyes
   const all = useMemo(() => {
-    if (!loaded || loaded.id !== wanted || !known || !ready || !checked) return undefined;
-    const graph = readGraph(loaded.file, late, runs, gaps.tables, problems);
+    if (!loaded || loaded.id !== wanted || !known || !ready || !checked || !compared) return undefined;
+    const graph = withChanges(readGraph(loaded.file, late, runs, gaps.tables, problems), changes, runs);
     return access ? withAccess(graph, access) : graph;
-  }, [loaded, wanted, known, ready, late, runs, gaps, problems, access, checked]);
+  }, [loaded, wanted, known, ready, late, runs, gaps, problems, access, checked, changes, compared]);
   const veiled = useMemo(() => all && veil(all), [all]);
   /** Where someone is, with codes turned back into the tables they stand for. */
   const place = useMemo(() => veiled?.find(written) ?? written, [veiled, written]);
@@ -216,9 +223,6 @@ export function App() {
   const head = moment.run === run?.id ? moment.at : null;
   const roomy = wide && high >= TALL;
   const nameOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.name ?? node, [all]);
-  // a line more says why the open run failed, or what is missing
-  const more = run?.cause || run?.past?.behind || (column && number && doubt(number, nameOf));
-  const low = (wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0);
   const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
   const [along, both] = [as !== 'map', as === 'both'];
   // what is followed, and a run along time, are asked for by name and stay whole
@@ -226,12 +230,34 @@ export function App() {
     () => (follow || column || along ? NO_RULES : rules.filter((r) => !isState(r))),
     [rules, follow || !!column || along],
   );
+  /** Changes that touch or reach something on the map. */
+  const shown = useMemo(() => {
+    const on = new Set(all?.tiles.flatMap((t) => t.changes?.map((c) => c.change.id) ?? []));
+    return changes.filter((c) => on.has(c.id));
+  }, [all, changes]);
+  const about = hiding.find((r) => r.field === 'change' && !r.not)?.value;
+  /** The change that is on show. */
+  const change = shown.find((c) => c.id === about) ?? null;
+  // a line more says why the open run failed, or what is missing
+  const more =
+    run?.cause || run?.past?.behind || (column && number && doubt(number, nameOf)) || change?.breaks;
+  const low = (wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0);
   /** The tables that may be on the map. */
-  const base = useMemo(() => all && narrow(all, hiding), [all, hiding]);
+  const base = useMemo(() => {
+    const left = all && narrow(all, hiding);
+    if (!left || !about) return left;
+    const turned = left.tiles.map((t): Tile => {
+      const own = t.changes?.find((c) => c.change.id === about);
+      return { ...t, turned: own?.breaks || own?.touch ? own : undefined };
+    });
+    return { ...left, tiles: turned };
+  }, [all, hiding, about]);
   const by = !inDomain && isGroup(place.by) ? place.by : 'domain';
   const lanes = useMemo(() => base && regroup(base, by), [base, by]);
   const sort = isSort(place.sort) ? place.sort : null;
-  const under = hiding.length > 0 && size.width < INLINE;
+  /** The change has the lower edge, unless a run is there. */
+  const barred = !!change && !run && !follow && !column && !place.runs;
+  const under = hiding.length > (barred ? 1 : 0) && size.width < INLINE;
   /** The lower edge of the map without a half below it. */
   const end = high - low + 6;
   const [wished, setShare] = useKept('map share', EVEN);
@@ -445,14 +471,36 @@ export function App() {
     const domain = inDomain ? t.domain : null;
     go({ table: key, follow: follow ? key : null, domain, column: null, value: null, ...allow(key) }, true);
   };
-  const show = (next: Rule[]) => {
+  const show = (next: Rule[], deeper = false) => {
     setFinding(false);
-    go({
-      only: next.map(asText),
-      table: null,
-      ...((follow || column) && { follow: null, column: null, value: null }),
-    });
+    go(
+      {
+        only: next.map(asText),
+        table: null,
+        ...((follow || column) && { follow: null, column: null, value: null }),
+      },
+      deeper,
+    );
   };
+  /** Open pull requests, the one that breaks something in front. */
+  const waiting = shown
+    .filter((c) => c.state === 'open')
+    .sort((a, b) => Number(!!b.breaks) - Number(!!a.breaks));
+  const ofChange = (id: string | null): Rule[] => (id ? [{ field: 'change', value: id }] : []);
+  const showChange = (id: string | null) =>
+    show([...rules.filter((r) => r.field !== 'change'), ...ofChange(id)]);
+  /** From anywhere to all that one change touches. */
+  const openChange = (id: string) =>
+    go(
+      {
+        ...{ only: ofChange(id).map(asText), table: null, domain: null, follow: null },
+        ...{ run: null, as: 'map', column: null, value: null, runs: false },
+      },
+      true,
+    );
+  const blame = (ids: string[] = NO_IDS) => (
+    <Before changes={ids.flatMap((id) => shown.find((c) => c.id === id) ?? [])} onChange={openChange} />
+  );
 
   // before the picture is on screen, or the first key after it gets lost
   useLayoutEffect(() => {
@@ -509,7 +557,7 @@ export function App() {
   );
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
-    const bottom = run || column ? low : 76;
+    const bottom = run || column || barred ? low : 76;
     const row = under ? 50 : 0;
     if (both) return { top: TOP.alone, right: beside, bottom: 16, left: 24 };
     if (timed)
@@ -533,7 +581,7 @@ export function App() {
       // beside a card the names of domains make room, and only their icons stay
       left: !lanes || tall ? 24 : card ? 46 : 134,
     };
-  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under]);
+  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under, barred]);
   const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
 
   const Failed = STATUS_ICON.failed;
@@ -695,16 +743,26 @@ export function App() {
             onGo={(key) => go(select(key))}
           />
         )}
-        {hiding.length > 0 && all && !place.runs && (
+        {hiding.length > (barred ? 1 : 0) && all && !place.runs && (
           <Rules
-            rules={hiding}
+            rules={barred ? hiding.filter((r) => r.value !== change!.id) : hiding}
+            all={all}
             count={base!.tiles.length}
             of={all.tiles.length}
-            onRules={(next) => show([...next, ...rules.filter(isState)])}
+            onRules={(next) =>
+              show([...next, ...(barred ? ofChange(change!.id) : []), ...rules.filter(isState)])
+            }
           />
         )}
         <span className="gap" />
         {live && <Following {...{ live, last }} />}
+        {waiting.length > 0 && !run && !follow && !column && !place.runs && (
+          <Waiting
+            open={waiting}
+            shown={change?.state === 'open'}
+            onShow={(id) => show([...hiding.filter((r) => r.field !== 'change'), ...ofChange(id)], !!id)}
+          />
+        )}
         {all && !follow && !along && !column && !place.runs && (
           <Arrange
             by={inDomain ? null : by}
@@ -789,6 +847,8 @@ export function App() {
               onReader={(who) => show([{ field: 'reader', value: who }])}
               onHold={showHold}
               onGap={showGap}
+              onChange={openChange}
+              blame={blame}
               onShowRun={run && !wide ? () => pick(null) : null}
               onStep={(key) => go(select(key))}
               onClose={() => pick(null)}
@@ -818,6 +878,7 @@ export function App() {
           usual={trace?.usual}
           spent={trace?.spent ?? []}
           onCause={showCause}
+          blame={blame}
           onTable={(key) => go(select(key))}
           others={run.past ? versions(all!, runs, run.past.node) : runs.filter((r) => r.name === run.name)}
           onHead={(at) => setMoment({ run: run.id, at })}
@@ -841,10 +902,21 @@ export function App() {
           onClose={() => go({ column: null, value: null, table: null }, true)}
         />
       )}
-      {!run && !column && !card && !place.runs && holds.length > 0 && (
-        <Holds {...{ holds }} most={wide ? 3 : 2} isNew={isNew} onHold={showHold} />
+      {barred && (wide || !card) && (
+        <Bar
+          {...{ change: change!, nameOf }}
+          others={shown.filter((c) => c.state === change!.state)}
+          touched={base!.tiles.filter((t) => t.changes!.some((c) => c.change === change && c.touch)).length}
+          reached={base!.tiles.filter((t) => t.changes!.some((c) => c.change === change && !c.touch)).length}
+          onChange={showChange}
+          onTable={(key) => go(select(key))}
+          onClose={() => showChange(null)}
+        />
       )}
-      {!run && !column && !place.runs && (wide || !card) && (
+      {!run && !column && !barred && !card && !place.runs && holds.length > 0 && (
+        <Holds {...{ holds }} most={wide ? 3 : 2} isNew={isNew} onHold={showHold} blame={blame} />
+      )}
+      {!run && !column && !barred && !place.runs && (wide || !card) && (
         <div className="dock">
           {sources.length > 1 && (
             <Hint

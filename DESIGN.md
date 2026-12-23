@@ -28,7 +28,7 @@ typography:
 
 ## Overview
 Only "Holds for any look" stays.
-`npm run tokens` in `design/` turns the tokens into CSS. Outlines are in `web/src/design/shapes.ts`.
+`npm run tokens` in `design/` writes the CSS. Outlines: `web/src/design/shapes.ts`.
 
 ## Holds for any look
 - The graph fills the screen, a phone too: no header, list or text panel before a tap.
@@ -36,9 +36,9 @@ Only "Holds for any look" stays.
 - Hovering says more, on a phone a tap does.
 - Show state with shape, fill or width before a word, never with colour alone.
 - Every table carries its name, at least 11px high, cut in the middle, full on hover.
-- Write only what neither the picture nor a hover says.
+- Write only what picture and hover don't say.
 - A panel never covers the chosen table or its path. It scrolls inside, folds and resizes.
-- What dims the map is a pressed control in sight. Dimmed names stay readable.
+- What dims the map is a pressed control. Dimmed names stay readable.
 - Escape only closes. What you press stays put.
 - Too far to read, a group is one block with its count.
 - Wide screens flow right, tall ones down. A long group ends in a "+12" tile.
@@ -46,14 +46,14 @@ Only "Holds for any look" stays.
 - A new fact goes on an existing mark first.
 
 ## Colors
-- Stage: source blue, raw slate, bronze, silver, gold, delivered green. A new one gets an icon or a place.
+- Stage: source blue, raw slate, bronze, silver, gold, delivered green. New ones get an icon or place.
 - Red is what failed, never what waits on it.
 - No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline or end is not known.
 
 ## Shapes
 - Round ends are a source, square corners a table, pointed ends a delivery.
 - Streams are wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
-- A cross is failed, a clock late, a crossed calendar lacks days, a lock restricted, an open lock mislabelled, a flask a stand-in.
+- A cross is failed, a clock late, a crossed calendar lacks days, a lock restricted, an open lock mislabelled, a flask a stand-in, a pencil changed, a broken link lost a column.
 
 ## Components
 - A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting. A red ring is where a failure began.

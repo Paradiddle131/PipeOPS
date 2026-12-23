@@ -1,4 +1,5 @@
 import type { Place } from '../address.ts';
+import { sayRule } from '../changes/words.ts';
 import { fromText, saying } from '../graph/filter.ts';
 import type { View } from '../graph/types.ts';
 
@@ -19,7 +20,11 @@ export function nameFor(place: Place, all: View, run?: string): string {
     about && (column ? `${about}, ${column}` : place.follow ? `Around ${about}` : about),
     run && place.run && `run of ${run}`,
     place.domain,
-    ...rules.map(saying).map(({ text, struck }) => (struck ? `not ${text}` : text)),
+    ...rules.map((r) => {
+      const { text, struck } = saying(r);
+      const said = r.field === 'change' ? sayRule(r, all) : text;
+      return struck ? `not ${said}` : said;
+    }),
     LANES[place.by ?? ''],
     SORTED[place.sort ?? ''],
   ].filter(Boolean);

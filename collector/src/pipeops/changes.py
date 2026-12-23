@@ -124,8 +124,7 @@ class Changes:
             "at": pull["updated_at"],
             "checks": pull.get("checks"),
         }
-        change = self._change(about, *ends)
-        return change and self._ahead(change)
+        return self._change(about, *ends)
 
     def _address(self, kind: str, name: str) -> str | None:
         return f"{self.github['url']}/{kind}/{name}" if "url" in self.github else None
@@ -150,9 +149,15 @@ class Changes:
             "adds": adds,
             "breaks": broken,
             "runs": sorted(runs),
+            "reaches": self._reaches(touches),
         }
         found["touches"] = [{k: v for k, v in t.items() if v} for t in found["touches"]]
         return {k: v for k, v in found.items() if v not in (None, [], False)}
+
+    def _reaches(self, touches: dict[str, Touch]) -> list[str]:
+        """Everything after it, nearest first, as far as the changed columns go."""
+        start = {at: t.columns or [ROWS] for at, t in touches.items() if t.how in FILLS}
+        return [at for at in reach(self.graph, start) if at not in start]
 
     def _models(
         self, files: list[str], old: str, new: str, about: dict[str, Any]
@@ -217,16 +222,6 @@ class Changes:
             if was and now and same_python(was, now):
                 return set(), set()
         return tables, pipelines & self.pipelines
-
-    # what an open pull request would touch
-
-    def _ahead(self, change: dict[str, Any]) -> dict[str, Any]:
-        """Everything after it, nearest first, as far as the changed columns go."""
-        start = {
-            t["node"]: t.get("columns") or [ROWS] for t in change.get("touches", []) if t["how"] in FILLS
-        }
-        reached = [at for at in reach(self.graph, start) if at not in start]
-        return {**change, "reaches": reached} if reached else change
 
 
 def first_runs(changes: list[dict[str, Any]], traces: list[dict[str, Any]], codes: Codes) -> None:

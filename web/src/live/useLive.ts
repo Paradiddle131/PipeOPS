@@ -8,7 +8,7 @@ export interface LiveFile {
   /** Seconds between two looks. */
   every: number;
   /** Changes with what a file says. */
-  files: Partial<Record<'graph' | 'traces' | 'columns' | 'values' | 'access', string>>;
+  files: Partial<Record<'graph' | 'traces' | 'columns' | 'values' | 'access' | 'changes', string>>;
   sources: Heard[];
 }
 export interface Heard {

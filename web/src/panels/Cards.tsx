@@ -1,7 +1,8 @@
 import { CalendarX2, ChartGantt, Clock, FlaskConical, History, Route, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Guard, Readers } from '../access/Guard.tsx';
 import { HUE } from '../canvas/look.ts';
+import { Last, ownOf } from '../changes/Last.tsx';
 import { Columns } from '../columns/Panels.tsx';
 import type { Asked } from '../columns/types.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
@@ -67,6 +68,10 @@ interface TableProps {
   onHold: (hold: Problem | LateFile) => void;
   /** Shows the days its pipeline left out. */
   onGap: (gap: Gap) => void;
+  /** Shows all that a change to the code touches. */
+  onChange: (id: string) => void;
+  /** The changes to the code that may be behind a failure. */
+  blame: (ids?: string[]) => ReactNode;
   /** Back to the open run, which this card hides on a phone. */
   onShowRun: (() => void) | null;
   onFollow: () => void;
@@ -103,6 +108,11 @@ export function TableCard(props: TableProps) {
   const came = run?.past?.node === tile.key ? null : past;
   const problem = !run && tile.problem;
   const late = !run && !problem && tile.late;
+  const blamed = problem ? problem.changes : undefined;
+  const own = useMemo(
+    () => (run ? [] : ownOf(tile.changes).filter((c) => !blamed?.includes(c.change.id))),
+    [run, tile, blamed],
+  );
   return (
     <>
       <div className="head">
@@ -196,7 +206,7 @@ export function TableCard(props: TableProps) {
             </button>
           </Hint>
         )}
-        {(came || late || problem || thin.length > 0 || props.onShowRun) && (
+        {(came || late || problem || thin.length > 0 || own.length > 0 || props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (
               <button onClick={props.onShowRun}>
@@ -222,6 +232,7 @@ export function TableCard(props: TableProps) {
                 </button>
               </Hint>
             )}
+            {props.blame(blamed)}
             {late && (
               <Hint
                 side="top"
@@ -286,6 +297,7 @@ export function TableCard(props: TableProps) {
                 </button>
               </Hint>
             )}
+            {own.length > 0 && <Last key={tile.key} {...{ own }} onChange={props.onChange} />}
           </div>
         )}
         {trace && visit && <Work trace={trace} node={tile.key} hue={HUE[tile.stage]} />}

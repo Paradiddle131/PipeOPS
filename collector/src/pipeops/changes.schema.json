@@ -60,7 +60,7 @@
           },
           "description": "node still reads a column that is gone from the other table"
         },
-        "reaches": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "Only for an open pull request: what comes after it and may hold other data, nearest first" },
+        "reaches": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What comes after it and holds, or would hold, other data, nearest first" },
         "first_run": {
           "type": "object",
           "properties": {
