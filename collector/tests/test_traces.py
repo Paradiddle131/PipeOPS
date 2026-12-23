@@ -238,6 +238,15 @@ def test_the_log_of_a_pod_is_told_apart_from_airflows_own():
     }
 
 
+def test_a_dbt_command_with_nothing_to_build_is_no_run(tmp_path):
+    results = json.loads((EXAMPLE / "dbt" / "run_results.json").read_text()) | {"results": []}
+    path = tmp_path / "dbt-x1.run_results.json"
+    path.write_text(json.dumps(results))
+    assert not traces.collect([], EXAMPLE / "dbt", [path], set())
+    path.write_text(json.dumps(results | {"error": "Could not connect"}))
+    assert len(traces.collect([], EXAMPLE / "dbt", [path], set())) == 1
+
+
 def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to(tmp_path):
     def task(name: str, start: int, end: int, **more) -> openlineage.Job:
         about = {

@@ -12,14 +12,14 @@ import { Whom } from './Whom.tsx';
 import type { Whom as Found } from './whom.ts';
 import type { Hold } from './holds.ts';
 import type { LateFile, Problem } from './types.ts';
-import { hour, lasting, sinceShort, SURE, UNKNOWN, wentWrong } from './words.ts';
+import { dueShort, hour, lasting, sinceShort, SURE, UNKNOWN, usually, wentWrong } from './words.ts';
 
 const NAMED = 5;
 /** Up to this many are all on show. Of more only the first is, because every line lies over the map. */
 const FEW = 2;
 
-const comes = ({ expected, usual }: LateFile) =>
-  `${expected ? `${hour(expected)} and not ` : 'usually '}${hour(usual)}`;
+const comes = (late: LateFile) =>
+  `${late.expected ? `${hour(late.expected)} and not ` : late.missing ? 'due ' : 'usually '}${usually(late)}`;
 
 interface Props {
   holds: Hold[];
@@ -105,6 +105,12 @@ export function Holds({ holds, sized, isNew, plans, onPlan, onHold, whom, blame 
                   )}
                 </button>
               </Hint>
+              {late && dueShort(late) && (
+                <span>
+                  <i>since </i>
+                  {dueShort(late)}
+                </span>
+              )}
               {problem && (
                 <span>
                   {isNew(problem) ? (

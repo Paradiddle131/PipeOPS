@@ -10,6 +10,7 @@ import pytest
 from conftest import EXAMPLE, make_graph
 
 from pipeops import airflow, live, status
+from pipeops import past as past_runs
 from pipeops.config import Config
 from pipeops.live import quiet
 from pipeops.past import Past
@@ -149,6 +150,45 @@ def test_airflow_is_silent_after_a_while_or_when_its_scheduler_stopped(tmp_path,
     assert (source.problem, source.heard) == ("Airflow's scheduler has stopped", NOW - timedelta(minutes=5))
 
 
+def test_what_was_kept_before_a_restart_makes_nothing_late(tmp_path, monkeypatch, follow):
+    kept = {"dag_runs": [], "task_instances": [], "tasks": {}, "asked_at": NOW.isoformat()}
+    platform = follow("--airflow", "http://airflow")
+    source = live.AirflowSource("http://airflow", tmp_path, 14)
+    source._keep(kept)
+    platform.airflow = [source := live.AirflowSource("http://airflow", tmp_path, 14)]
+    assert (platform._silent_since(), source.problem) == (NOW, None)
+    beat = NOW.isoformat(), kept, NOW
+    monkeypatch.setattr(source, "_fetch", lambda _: beat)
+    source.ask()
+    assert platform._silent_since() is None
+
+
+def test_a_sign_in_that_ran_out_is_renewed_without_a_word(tmp_path, monkeypatch, capsys):
+    signed_in = []
+
+    class Api:
+        def __init__(self, _):
+            signed_in.append(self)
+
+        def get(self, _):
+            if self is signed_in[0] and len(asked) > 1:
+                raise urllib.error.HTTPError("", 401, "Unauthorized", None, None)
+            asked.append(self)
+            return {"scheduler": {"latest_scheduler_heartbeat": NOW.isoformat()}}
+
+        def now(self):
+            return NOW
+
+    asked: list[Api] = []
+    monkeypatch.setattr(airflow, "connect", Api)
+    empty = {"dag_runs": [], "task_instances": [], "tasks": {}, "asked_at": ""}
+    monkeypatch.setattr(airflow, "fetch", lambda *_: empty)
+    source = live.AirflowSource("http://airflow", tmp_path, 14)
+    for _ in range(3):
+        source.ask()
+    assert (len(signed_in), len(asked), capsys.readouterr().err) == (2, 3, "")
+
+
 def test_a_tool_that_misses_runs_it_used_to_know_is_quiet():
     both, one = ("airflow", "otel"), ("airflow",)
     runs = [trace("a", 5, both), trace("b", 4, one), trace("c", 3, one), trace("d", 2, one, name="other")]
@@ -156,7 +196,8 @@ def test_a_tool_that_misses_runs_it_used_to_know_is_quiet():
     assert quiet([*runs, trace("e", 1, both)], NOW) == {}
 
 
-def test_old_runs_stay_and_are_cut_again_when_more_is_hidden(tmp_path):
+def test_old_runs_stay_and_are_cut_again_when_more_is_hidden(tmp_path, monkeypatch):
+    monkeypatch.setattr(past_runs, "OF_EACH", 0)
     past = Past(tmp_path, days=7)
     old, new = trace("a" * 32, 24 * 10), trace("b" * 32, 1)
 
@@ -173,6 +214,48 @@ def test_old_runs_stay_and_are_cut_again_when_more_is_hidden(tmp_path):
     assert show(again, [new], {"salaries"}, "internal") == ([new, old], set())
     # one that turned out to be a part of another run is gone
     assert show(again, [], {"salaries"}, "internal") == ([], {"a" * 32})
+
+
+def test_the_last_runs_of_each_pipeline_count_as_recent(tmp_path):
+    monthly = [trace(f"{n:032}", 24 * 30 * n, name="monthly") for n in range(1, 14)]
+    daily = [trace(f"{n:031}d", 24 * n) for n in range(1, 20)]
+    past = Past(tmp_path, days=14)
+    past.join([*monthly, *daily])
+    recent, older = past.join(daily[:13])
+    assert [t["summary"]["name"] for t in recent].count("monthly") == past_runs.OF_EACH
+    assert len(older) == (13 - 10) + (19 - 13)
+    assert "monthly" not in {t["summary"]["name"] for t in past.join(daily[:13], {"monthly"})[0]}
+
+
+def test_a_run_does_not_fall_apart_at_the_edge_of_the_window(tmp_path):
+    whole, piece = trace("a" * 32, 24 * 15), trace("b" * 32, 24 * 15, name="dbt build")
+    whole["spans"] = [{"id": "1", "kind": "pipeline"}, {"id": "2", "kind": "command", "parent": "1"}]
+    piece["spans"] = [{"id": "2", "kind": "command"}]
+
+    def names(past, *found):
+        return [t["summary"]["name"] for t in past.join(list(found))[0]]
+
+    past = Past(tmp_path, days=14)
+    assert names(past, piece) == ["dbt build"]  # Before Airflow answered.
+    assert names(past, whole) == ["nightly"]
+    assert names(past, piece) == names(Past(tmp_path, days=14), piece) == ["nightly"]
+
+
+def test_what_lasts_longer_than_the_window_keeps_when_it_began(tmp_path):
+    def look(since, *earlier, count="2026-12-01"):
+        times = [{"since": since}, *earlier]
+        found = {
+            "problems": [{"id": "x", "times": times}], "warnings": [],
+            "counts": [{"node": "orders", "since": count}],
+        }  # fmt: skip
+        Past(tmp_path / "runs", days=14).lasts(found, "secret")
+        return times[0]["since"], found["counts"][0]["since"]
+
+    tmp_path.joinpath("runs").mkdir()
+    assert look("2026-12-01") == ("2026-12-01", "2026-12-01")
+    assert look("2026-12-05", count="2026-12-06") == ("2026-12-01", "2026-12-01")
+    over = {"since": "2026-12-01", "over": "2026-12-07"}
+    assert look("2026-12-09", over)[0] == "2026-12-09"  # Another time.
 
 
 def test_messages_name_nothing_their_readers_may_not_know(tmp_path, follow, monkeypatch):

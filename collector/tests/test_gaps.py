@@ -18,6 +18,10 @@ GRAPH = Graph(
 FIRST = datetime(2026, 11, 2, tzinfo=UTC)  # A Monday.
 
 
+def gaps(traces):
+    return find_gaps([t["summary"] for t in traces], GRAPH)
+
+
 def run(at, status="ok", name="shop", tables=tuple(GRAPH.nodes)):
     wrote = [{"node": node, "span": "", "status": status} for node in tables]
     return {"summary": {"name": name, "data_from": at.isoformat(), "tables": wrote}}
@@ -31,11 +35,11 @@ HOLE = (0, 1, 2, *range(4, 12))  # The first Thursday never ran.
 
 
 def left_out(traces):
-    return [[at[5:10] for at in gap["none"]] for gap in find_gaps(traces, GRAPH)]
+    return [[at[5:10] for at in gap["none"]] for gap in gaps(traces)]
 
 
 def lacking(traces):
-    return {t["node"]: [at[5:10] for at in t["lacks"]] for g in find_gaps(traces, GRAPH) for t in g["tables"]}
+    return {t["node"]: [at[5:10] for at in t["lacks"]] for g in gaps(traces) for t in g["tables"]}
 
 
 def test_only_what_each_run_adds_to_still_lacks_a_day_that_never_ran():
@@ -48,7 +52,7 @@ def test_a_failed_day_is_lacking_until_it_is_run_again():
     failed = days(0, 1, 2, 4, 5) + days(3, status="failed")
     assert left_out(failed) == [[]]
     assert lacking(failed)["raw.orders"] == ["11-05"]
-    assert find_gaps(failed + days(3), GRAPH) == []
+    assert gaps(failed + days(3)) == []
 
 
 def test_a_table_is_not_blamed_for_days_before_it_was_there_or_that_do_not_mention_it():
@@ -74,20 +78,20 @@ def test_a_run_for_no_known_day_may_have_brought_it():
     ],
 )
 def test_nothing_is_missing_that_was_not_promised(numbers):
-    assert find_gaps(days(*numbers), GRAPH) == []
+    assert gaps(days(*numbers)) == []
 
 
 def test_months_and_hours():
     months = [run(datetime(2026, m, 1, tzinfo=UTC)) for m in (1, 2, 3, 5, 6, 7)]
     assert left_out(months) == [["04-01"]]
     hours = [run(FIRST + timedelta(hours=h)) for h in range(48) if h != 30]
-    gap = find_gaps(hours, GRAPH)[0]
+    gap = gaps(hours)[0]
     assert (gap["every"], gap["none"]) == ("hour", ["2026-11-03T06:00:00+00:00"])
 
 
 def test_a_day_is_not_missing_when_the_clock_changes():
     local = [timedelta(days=n, hours=n >= 3) for n in range(7)]
-    assert find_gaps([run(FIRST + at) for at in local], GRAPH) == []
+    assert gaps([run(FIRST + at) for at in local]) == []
 
 
 @pytest.mark.parametrize(

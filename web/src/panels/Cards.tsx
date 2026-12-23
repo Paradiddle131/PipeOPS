@@ -23,7 +23,7 @@ import {
   due,
   fixed,
   holes,
-  hour,
+  usually,
   lacking,
   lasting,
   lateness,
@@ -333,7 +333,7 @@ export function TableCard(props: TableProps) {
                 <button className="due" onClick={() => onHold(late)}>
                   <span className="unseen">{lateness(late)}</span>
                   <Clock size={16} />
-                  <s>{hour(late.usual)}</s>
+                  <s>{usually(late)}</s>
                   {due(late)}
                 </button>
               </Hint>

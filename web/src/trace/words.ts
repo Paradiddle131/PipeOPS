@@ -30,8 +30,14 @@ export const clock = (ms: number) => CLOCK.format(ms);
 const HOUR = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 /** 02:19, which is enough for something that is due within a day. */
 export const hour = (at: string) => HOUR.format(Date.parse(at));
-export const lateness = ({ usual, expected, earliest }: LateFile) =>
-  `Usually there at ${hour(usual)}, ${expected ? `now expected at ${hour(expected)}` : earliest ? `not before ${hour(earliest)}` : 'and will not come by itself'}`;
+/** Since when a run that never came keeps it waiting, once that is more than a day. */
+const long = ({ usual, missing }: LateFile) =>
+  missing && Date.now() - Date.parse(usual) > 86_400_000 ? day(Date.parse(usual)) : undefined;
+export const usually = (late: LateFile) => long(late) ?? hour(late.usual);
+export const lateness = (late: LateFile) =>
+  `${long(late) ? `Due since ${long(late)}` : `Usually there at ${hour(late.usual)}`}, ${comes(late)}`;
+const comes = ({ expected, earliest }: LateFile) =>
+  `${expected ? `now expected at ${hour(expected)}` : earliest ? `not before ${hour(earliest)}` : 'and will not come by itself'}`;
 
 /** The same in a word or two, beside the hour it is usually there. */
 export const due = ({ expected, earliest }: LateFile) =>
@@ -109,6 +115,7 @@ const YEAR_DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'shor
 /** 22 Dec, which is enough beside what happened. */
 export const dateOf = (at: string) => YEAR_DAY.format(Date.parse(at));
 export const sinceShort = ({ times: [{ since }] }: Problem) => dateOf(since);
+export const dueShort = ({ missing }: LateFile) => missing && dateOf(missing.due);
 
 /** When what went wrong in a run was put right, if it was. */
 export function fixed(problem: Problem | undefined, run: string): string | undefined {

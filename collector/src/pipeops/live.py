@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 from argparse import Namespace
 from collections.abc import Callable
 from contextlib import suppress
@@ -80,14 +81,18 @@ class AirflowSource:
         self.heard = parse_time(self.known["asked_at"]) if self.known else None
         self.answered = time.monotonic()
         self.stopped = False  # It answers, but its scheduler does not run.
+        self.asked = False  # What was kept before a restart says nothing of the time since.
 
     def ask(self) -> None:
         since = datetime.now(UTC) - timedelta(days=self.days)
         try:
-            self.api = self.api or airflow.connect(self.url)
-            beat = self.api.get("monitor/health")["scheduler"].get("latest_scheduler_heartbeat")
-            found = airflow.fetch(self.api, since.isoformat(), self.known)
-            now = self.api.now()
+            try:
+                beat, found, now = self._fetch(since)
+            except urllib.error.HTTPError as error:
+                if error.code != 401 or not self.api:
+                    raise
+                self.api = None  # A sign-in lasts a day.
+                beat, found, now = self._fetch(since)
         except Exception as error:  # Whatever is wrong with an answer, it is no answer.
             self.api = None  # Sign in again.
             _complain("Airflow does not answer", error)
@@ -96,6 +101,12 @@ class AirflowSource:
         self.stopped = bool(beat) and now - parse_time(beat) > timedelta(seconds=SLOW_BEAT)
         self.heard, self.answered = parse_time(beat) if self.stopped else now, time.monotonic()
         self._keep(airflow.recent(found, since))
+        self.asked = True
+
+    def _fetch(self, since: datetime) -> tuple[str | None, dict[str, Any], datetime]:
+        self.api = self.api or airflow.connect(self.url)
+        beat = self.api.get("monitor/health")["scheduler"].get("latest_scheduler_heartbeat")
+        return beat, airflow.fetch(self.api, since.isoformat(), self.known), self.api.now()
 
     def _keep(self, found: dict[str, Any]) -> None:
         if not self.known or {**found, "asked_at": ""} != {**self.known, "asked_at": ""}:
@@ -244,7 +255,7 @@ class Live:
         return needed
 
     def _silent_since(self) -> datetime | None:
-        return min((s.heard for s in self.airflow if s.problem and s.heard), default=None)
+        return min((s.heard for s in self.airflow if s.heard and (s.problem or not s.asked)), default=None)
 
     def _tell(self) -> None:
         sources = [

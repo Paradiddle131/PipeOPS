@@ -33,8 +33,8 @@ export const tidy = (domain: string, abbreviations = new Set<string>()) => {
   return words[0].toUpperCase() + words.slice(1);
 };
 
-/** It will not come until someone does something. */
-const stuck = (late: LateFile) => !late.ahead && !late.expected && !late.earliest;
+/** Something before it failed. A run that never started is only late, though it will not come by itself either. */
+const stuck = (late: LateFile) => !late.ahead && !late.missing && !late.expected && !late.earliest;
 
 /** Only tools that build tables report on them. A load that failed, and what waits for it, is known from the runs. */
 function statusOf({ id, status }: GraphNode, late?: LateFile, problem?: Problem): Status {

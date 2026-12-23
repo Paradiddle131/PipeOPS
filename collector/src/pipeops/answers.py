@@ -5,6 +5,7 @@ It works on what the audience may see, so nothing it says can give away more tha
 
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import takewhile
@@ -77,8 +78,10 @@ def add_answers(
     now: datetime,
     suspects: Suspects | None = None,
     timetable: dict[str, Plan] | None = None,
+    earlier: Iterable[dict[str, Any]] = (),
 ) -> dict[str, list[dict[str, Any]]]:
-    """Put `analysis` in every run and its first cause in the summary.
+    """Put `analysis` in every run and its first cause in the summary. Of `earlier` runs there are only the
+    summaries, enough to tell which days are missing.
 
     Returns what the runs say together: the `problems`, what will probably be `late`, the `counts` of rows
     that look wrong, the `gaps` in what pipelines handled, what is built on those (`carried`), and what to
@@ -99,7 +102,8 @@ def add_answers(
             trace["analysis"] = answers
             if causes := answers.get("causes"):
                 trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure", "problem")}
-    problems, gaps = find_problems(analysis, failures), find_gaps(traces, graph)
+    problems = find_problems(analysis, failures)
+    gaps = find_gaps([*(t["summary"] for t in traces), *earlier], graph)
     timetable = timetable or {}
     planned = {name: plan.next.timestamp() for name, plan in timetable.items()}
     found = find_late(analysis, now.timestamp(), planned)

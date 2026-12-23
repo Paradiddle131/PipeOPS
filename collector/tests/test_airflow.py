@@ -174,3 +174,29 @@ def test_an_account_that_may_not_see_assets_gets_everything_else(monkeypatch):
 
     monkeypatch.setattr(airflow.Api, "get", get)
     assert airflow.fetch(airflow.Api("http://airflow"), "2026-12-01T00:00:00Z")["assets"] == []
+
+
+def test_the_first_time_a_pipeline_that_runs_seldom_comes_with_its_last_runs(monkeypatch):
+    Airflow(monkeypatch)
+    monthly = [
+        RUN | {"dag_id": "shop", "dag_run_id": f"m{n}", "end_date": f"2026-{n:02}-01T00:00:00Z"}
+        for n in range(1, 13)
+    ]
+    others = airflow.Api.get
+
+    def get(path, **query):
+        if path == "dags/shop/dagRuns":
+            return {"dag_runs": monthly[::-1][: query["limit"]]}
+        if path.startswith("dags/shop/dagRuns/") and not query.get("offset"):
+            return {
+                "task_instances": [
+                    TASK | {"dag_id": "shop", "dag_run_id": path.split("/")[3], "task_id": "load"}
+                ]
+            }
+        return others(path, **query)
+
+    monkeypatch.setattr(airflow.Api, "get", lambda api, path, **query: get(path, **query))
+    first = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14")
+    assert len(first["dag_runs"]) == len(first["task_instances"]) == airflow.LAST
+    kept = airflow.recent(airflow.fetch(airflow.Api("http://airflow"), "2026-12-14", first), NOW)
+    assert len(kept["dag_runs"]) == airflow.LAST
