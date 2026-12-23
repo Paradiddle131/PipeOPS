@@ -6,9 +6,7 @@ import { Prose } from './Prose.tsx';
 import { Wrong } from './Wrong.tsx';
 import { plural } from './Tips.tsx';
 
-const FEW = 6;
-/** So many of those with something wrong are named at once. */
-const MOST = 12;
+const FEW = 4;
 const show = (el: HTMLElement | null) => void el?.scrollIntoView({ block: 'nearest' });
 
 /** The pages or metrics of a dashboard, or the tables of a source system. What is wrong comes first. A press lights what one of them reads or fills. */
@@ -36,9 +34,8 @@ export function Parts({
   const parts = [...(tile.node!.parts ?? [])].sort((a, b) =>
     wrong(a) < wrong(b) ? -1 : +(wrong(a) > wrong(b)),
   );
-  const most = Math.max(FEW, Math.min(MOST, parts.filter((p) => wrong(p) < Infinity).length));
   // one that was looked for is there too
-  const shown = all || parts.length <= most + 1 ? parts : parts.filter((p, i) => i < most || p.name === open);
+  const shown = all || parts.length <= FEW + 1 ? parts : parts.filter((p, i) => i < FEW || p.name === open);
   if (!parts.length) return null;
   const usual = tile.stage === 'source' ? Table2 : AppWindow;
   const says = ({ tables = [], source_unknown }: Inside) => (

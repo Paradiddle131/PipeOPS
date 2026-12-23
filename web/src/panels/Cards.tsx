@@ -109,6 +109,8 @@ interface TableProps {
   onChange: (id: string) => void;
   /** The changes to the code that may be behind a failure. */
   blame: (ids?: string[]) => ReactNode;
+  /** The run is on show along time, so its steps are drawn already. */
+  drawn: boolean;
   /** Someone came here to know why it failed. */
   why: boolean;
   /** Back to the open run, which this card hides on a phone. */
@@ -126,6 +128,7 @@ export function TableCard(props: TableProps) {
     room,
     all,
     why,
+    drawn,
     following,
     runs,
     run,
@@ -236,7 +239,7 @@ export function TableCard(props: TableProps) {
               {began
                 ? 'Began here'
                 : visit?.status === 'skipped'
-                  ? 'Not needed'
+                  ? 'Did not run'
                   : (wrong?.text ?? STATUS_LABEL[status])}
               {!run && tile.failedTests > 0 && (
                 <>
@@ -444,6 +447,7 @@ export function TableCard(props: TableProps) {
                       </span>
                     ))}
                     {touched.length > 4 && <span>and {touched.length - 4} more</span>}
+                    {where && <span>{capital(where)}</span>}
                     <small>Press to go to {worst.from.name}</small>
                   </>
                 }
@@ -457,7 +461,6 @@ export function TableCard(props: TableProps) {
                 </button>
               </Hint>
             )}
-            {where && <p className="via">{where}</p>}
             {came && chip && <Came {...{ came, onPast }} failed={status === 'failed'} />}
             {loader && <Loader key={`loader ${tile.key}`} {...{ tile, all }} />}
             {news.length > 0 && <Last key={tile.key} own={news} onChange={props.onChange} />}
@@ -472,7 +475,9 @@ export function TableCard(props: TableProps) {
             onChange={props.onChange}
           />
         )}
-        {trace && (visit || alone) && <Work {...{ trace, why }} node={tile.key} hue={HUE[tile.stage]} />}
+        {trace && (visit || alone) && (
+          <Work {...{ trace, why, drawn }} node={tile.key} hue={HUE[tile.stage]} />
+        )}
         {room >= NAMED && tile.fed + tile.feeds > 0 && (
           <div className="beside">
             <Neighbours tiles={tile.in.map((i) => all.tiles[i])} onStep={onStep} />

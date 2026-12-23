@@ -761,7 +761,10 @@ test('a dashboard says which of its figures can be used', async ({ page }) => {
   await page.waitForFunction(() => window.lineage);
   const card = page.getByRole('complementary');
   await expect(card.locator('.head')).toContainText('8 days missing in 3 of 5 columns');
-  await expect(card).toContainText('21–24, 26–29 Nov in net_revenue_eur, returns_count, returns_eur');
+  await card.getByRole('button', { name: 'partner_returns' }).hover();
+  await expect(page.locator('.tip')).toContainText(
+    '21–24, 26–29 Nov in net_revenue_eur, returns_count, returns_eur',
+  );
   await page.evaluate(() => (location.hash = '#graph=pplk8s&table=dashboard:superset:1'));
   await expect(card.locator('.head')).toContainText('8 days missing in 1 of 3 charts');
   await expect(card.getByRole('button', { name: 'Returned value' }).getByRole('img')).toBeVisible();

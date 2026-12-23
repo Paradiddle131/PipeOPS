@@ -37,6 +37,7 @@ export function Visits({
   });
   const last = seen.slice(0, most).reverse();
   const size = (v: Visit) => (v.end ?? 0) - (v.start ?? 0);
+  const several = new Set(last.map(([run]) => run.name)).size > 1;
   const slowest = Math.max(1, ...last.map(([, v]) => size(v)));
   return (
     <div
@@ -51,10 +52,10 @@ export function Visits({
           side="top"
           tip={
             <>
-              <b>{run.name}</b>
+              {several && <b>{run.name}</b>}
               <span>{about(run)}</span>
               <span>
-                This table {RAN[visit.status]}
+                {sentence(RAN[visit.status])}
                 {visit.start !== undefined && ` in ${took(size(visit))}`}
               </span>
               {first.get(run.id)?.map((c) => (
@@ -102,10 +103,13 @@ export function Work({
   node,
   hue,
   why,
+  drawn,
 }: {
   trace: Trace;
   node: string;
   hue: string;
+  /** Something else draws its steps already. */
+  drawn: boolean;
   /** Someone came here to know why it failed. */
   why: boolean;
 }) {
@@ -137,39 +141,41 @@ export function Work({
   const waited = main.start - from;
   return (
     <>
-      <div
-        className="work"
-        role="img"
-        aria-label={`${plural(parts.length, 'step')} along time`}
-        style={{ color: hue }}
-      >
-        {rows.slice(0, ROWS).map((row, i) => (
-          <div key={i}>
-            {i === 0 && waited > 0 && (
-              <Hint side="top" tip={`Waited ${took(waited)} before it could start`}>
-                <i className="waited" style={{ left: 0, width: x(main.start!) }} />
-              </Hint>
-            )}
-            {row.map((s) => (
-              <Hint
-                key={s.id}
-                side="top"
-                tip={
-                  <>
-                    <b>{s.name}</b>
-                    <span>
-                      {clock(s.start!)}, {RAN[s.status]} in {took(s.end! - s.start!)}
-                    </span>
-                    {s.reason && <span>{s.reason}</span>}
-                  </>
-                }
-              >
-                <i className={`${s.kind} ${s.status}`} style={{ left: x(s.start!), width: wide(s) }} />
-              </Hint>
-            ))}
-          </div>
-        ))}
-      </div>
+      {!drawn && (
+        <div
+          className="work"
+          role="img"
+          aria-label={`${plural(parts.length, 'step')} along time`}
+          style={{ color: hue }}
+        >
+          {rows.slice(0, ROWS).map((row, i) => (
+            <div key={i}>
+              {i === 0 && waited > 0 && (
+                <Hint side="top" tip={`Waited ${took(waited)} before it could start`}>
+                  <i className="waited" style={{ left: 0, width: x(main.start!) }} />
+                </Hint>
+              )}
+              {row.map((s) => (
+                <Hint
+                  key={s.id}
+                  side="top"
+                  tip={
+                    <>
+                      <b>{s.name}</b>
+                      <span>
+                        {clock(s.start!)}, {RAN[s.status]} in {took(s.end! - s.start!)}
+                      </span>
+                      {s.reason && <span>{s.reason}</span>}
+                    </>
+                  }
+                >
+                  <i className={`${s.kind} ${s.status}`} style={{ left: x(s.start!), width: wide(s) }} />
+                </Hint>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
       <Reason key={main.id} text={reason} log={logOf(broken ?? (began && step) ?? main)} open={why} />
     </>
   );
