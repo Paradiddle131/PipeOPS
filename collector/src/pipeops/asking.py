@@ -20,12 +20,12 @@ from . import record, warehouse
 from .audience import names_to_cut
 from .columns import Project
 from .comparing import NoOtherDay, compare
-from .finding import Hit, find
+from .finding import Found, Hit, find, find_totals
 from .graph import ConfigError, Graph
 from .origins import CannotFollow
 from .output import LISTED, listed_values, write_value
 from .refusing import FURTHEST, NotTold, refused
-from .values import Trail
+from .values import Over, TooMany, Trail
 from .warehouse import CannotAsk, TooDear
 
 TO_FIND = 10  # Seconds for one table.
@@ -55,8 +55,13 @@ class Asking:
         if any(not isinstance(t, str | None) or len(t or "") > 10 * LONGEST for t in texts):
             raise Refused("That is not a question")
         typed, within, column, hit, beside, test = texts
-        days, skip = question.get("days"), question.get("skip", 0)
-        if days not in (None, WEEK) or type(skip) is not int or not 0 <= skip < FURTHEST:
+        days, skip, sums = question.get("days"), question.get("skip", 0), question.get("sums", False)
+        if (
+            days not in (None, WEEK)
+            or type(skip) is not int
+            or not 0 <= skip < FURTHEST
+            or type(sums) is not bool
+        ):
             raise Refused("That is not a question")
         if self.latest is None:
             raise Refused("Still reading the platform, try again in a moment")
@@ -67,27 +72,37 @@ class Asking:
                 return self._compare(beside, days, reader)
             if test:
                 return self._refused(within or "", test, skip, reader)
-            return self._follow(hit, reader) if hit else self._find((typed or "")[:LONGEST], within, column)
+            if hit:
+                return self._follow(hit, reader)
+            return self._find((typed or "")[:LONGEST], within, column, sums)
         except NotTold:
             raise Refused("These rows can't be shown") from None
         except (CannotAsk, CannotFollow, ConfigError) as error:
             print(f"pipeops: {error}", file=sys.stderr)
             told = "The warehouse gave no answer" if isinstance(error, CannotAsk) else "That row is gone"
+            told = "Too many rows are in it to follow" if isinstance(error, TooMany) else told
             told = "There is no such number on that day" if isinstance(error, NoOtherDay) else told
             dear = "This would cost more than one question may"
             raise Refused(dear if isinstance(error, TooDear) else told) from None
         finally:
             self.one.release()
 
-    def _find(self, typed: str, within: str | None, column: str | None) -> dict[str, Any]:
+    def _find(self, typed: str, within: str | None, column: str | None, sums: bool) -> dict[str, Any]:
         graph, project, *_ = self.latest
         with warehouse.connect(self.args.warehouse, TO_FIND) as ask:
-            found = find(Trail(project, graph, ask, self.args.audience), typed, within, column)
+            trail = Trail(project, graph, ask, self.args.audience)
+            found = Found([]) if sums else find(trail, typed, within, column)
+            if not found.hits:  # Only then, because every look costs.
+                silent, found = found.silent, find_totals(trail, typed, within, column)
+                found.silent = max(silent, found.silent)
         hits = []
         for hit in found.hits:
             through = within if within and within != hit.table else None
             hits.append(self._listed(hit, through))
-        return {"hits": hits, "more": found.more, "silent": found.silent}
+        return {
+            "hits": hits, "more": found.more, "silent": found.silent,
+            "summed": found.summed, "vague": found.vague,
+        }  # fmt: skip
 
     def _listed(self, hit: Hit, through: str | None = None) -> dict[str, Any]:
         """Something that can be asked about next."""
@@ -95,7 +110,8 @@ class Asking:
         self.hits[token] = hit, through
         while len(self.hits) > REMEMBERED:
             self.hits.popitem(last=False)
-        return {"hit": token, "table": hit.table, "column": hit.column, "row": dict(hit.row)}
+        over = {"over": _over(hit.over)} if hit.over else {}
+        return {"hit": token, "table": hit.table, "column": hit.column, "row": dict(hit.row)} | over
 
     def _refused(self, at: str, test: str, skip: int, reader: str | None) -> dict[str, Any]:
         """The rows a test does not want, as they are now. They are only told, and not kept anywhere."""
@@ -118,7 +134,10 @@ class Asking:
         hit, through = place = self.hits[token]
 
         def walk(new: Callable[[], Trail]) -> list[dict[str, Any]]:
-            found = new().follow_row(hit.table, hit.column, hit.key, through, hit.value)
+            if hit.over:
+                found = new().follow_total(hit.table, hit.column, dict(hit.row), hit.over, through)
+            else:
+                found = new().follow_row(hit.table, hit.column, hit.key, through, hit.value)
             return [found | {"id": self.ids.setdefault(place, found["id"])}]  # Links to it stay good.
 
         return self._walked(walk, reader)
@@ -126,7 +145,7 @@ class Asking:
     def _compare(self, of: str, days: int | None, reader: str | None) -> dict[str, Any]:
         """A number that was followed, once more, and next to it that of another day."""
         listed = next((v for v in listed_values(self.folder) if v["id"] == of), None)
-        if listed is None:
+        if listed is None or "over" in listed:
             raise Refused("Too long ago, search again")
 
         def walk(new: Callable[[], Trail]) -> list[dict[str, Any]]:
@@ -167,3 +186,7 @@ class Asking:
     def _run(self, at: str) -> dict[str, Any] | None:
         path: Path = self.folder / "traces" / f"{at}.json"
         return json.loads(path.read_text()) if path.exists() else None
+
+
+def _over(over: Over) -> dict[str, str]:
+    return {"column": over.column, "from": over.first, "to": over.last} if over.column else {}

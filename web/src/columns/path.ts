@@ -129,19 +129,20 @@ export function valuePath(all: View, { asked, steps: own, against }: ValueFile, 
       cells.set(c.id, c);
       stepOf.set(c.id, keyOf(s.table, s.column));
     }
-  const root = steps[0].cells[0];
+  /** What was asked about: one cell, or every row of a total. */
+  const roots = new Set(steps[0].cells);
   const missed = new Map<Cell, boolean>();
   /** Everything it is made of came too late. */
   const isLate = (c: Cell): boolean => {
     if (!missed.has(c)) {
       missed.set(c, false);
       const from = (c.from ?? []).map((f) => cells.get(f.cell)).filter((f) => !!f);
-      missed.set(c, c.late === true || (c !== root && from.length > 0 && from.every(isLate)));
+      missed.set(c, c.late === true || (!roots.has(c) && from.length > 0 && from.every(isLate)));
     }
     return missed.get(c)!;
   };
   const size = (text?: string | null) => Math.abs(Number(text ?? NaN)) || 0;
-  const whole = size(root.value) || 1;
+  const whole = size(asked.value ?? steps[0].cells[0].value) || 1;
 
   const found = new Map<string, Hop & { parts: number; all: number; late: number }>();
   const parts: [string, Part][] = steps.map((step) => {
