@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { readGraph } from '../../src/graph/load.ts';
 import type { GraphFile, GraphNode } from '../../src/graph/types.ts';
 import { holdsOf } from '../../src/trace/holds.ts';
@@ -42,6 +42,7 @@ const problem = (id: string, failed: string[], held_up: string[], over?: string)
   ...{ id, failed, held_up, sure: 'known', text: id, trace: 'night', span: 'load', began: failed },
   times: [{ since: at('02:00'), last: at('02:00'), over, runs: ['night'] }],
 });
+const missing = { pipeline: 'ads', due: at('02:00'), since: at('01:00') };
 const never = { expected: undefined, span: 'load', text: 'ads could not be loaded' };
 
 test('a table whose next run will not come stays healthy until it is due, and is something to look at', () => {
@@ -115,4 +116,18 @@ test('the first table of a problem says why in a few words, and how many wait fo
     ['No answer from shop.example', 2],
     undefined,
   ]);
+});
+
+test('a run that never came makes tables late, not waiting, and says since when once that is long ago', () => {
+  const paused = late('a', { ...never, missing, text: 'ads is paused in Airflow' });
+  const { tiles } = read([node('a')], [paused]);
+  expect(tiles[0].status).toBe('stale');
+  expect(holdsOf(tiles, tiles).map((h) => [h.late?.text, h.tiles.length])).toEqual([
+    ['ads is paused in Airflow', 1],
+  ]);
+  vi.useFakeTimers({ now: Date.parse(at('03:00')) });
+  expect(lateness(paused)).toBe('Usually there at 02:06, and will not come by itself');
+  vi.setSystemTime(Date.parse('2026-01-20T03:00:00'));
+  expect(lateness(paused)).toBe('Due since 1 Jan 02:06, and will not come by itself');
+  vi.useRealTimers();
 });

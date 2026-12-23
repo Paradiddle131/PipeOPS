@@ -60,7 +60,12 @@ def collect(
             span[side] = [at for at in span.get(side, []) if at in known]
     traces = _trees(spans)
     _link(spans)
-    return [_trace(root, members) for root, members in traces]
+    return [_trace(root, members) for root, members in traces if len(members) > 1 or not _did_nothing(root)]
+
+
+def _did_nothing(root: Span) -> bool:
+    """dbt had nothing to build, and nobody says which run that was in."""
+    return root["kind"] == "command" and root["tool"] == "dbt" and root["status"] == "ok"
 
 
 def from_jobs(jobs: list[Job]) -> Spans:
@@ -345,6 +350,8 @@ def merge(*reported: Spans) -> Spans:
             if span["tool"] == "dbt" and known.get("start") and span["kind"] in ("command", "wait"):
                 # dbt's own files start the clock seconds later, when dbt has loaded.
                 span = {**span, "start": min(span["start"] or known["start"], known["start"], key=_seconds)}
+            if again and span["status"] == "running":
+                known = {**known, "end": None}  # A run that was cleared goes on after it had ended.
             kept = {k: known[k] for k in ("id", "trace", "parent") if known.get(k)}
             seen = known["seen_by"] + [s for s in span["seen_by"] if s not in known["seen_by"]]
             out[key] = (

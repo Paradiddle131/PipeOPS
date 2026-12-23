@@ -114,11 +114,11 @@ const NO_RULES: Rule[] = [];
 const NO_IDS: string[] = [];
 const isState = (r: Rule) => r.field === 'status' && !r.not;
 const windowSize = () => ({ width: innerWidth, height: innerHeight });
-/** From this width on the card is beside the map. */
-const WIDE = 760;
+/** The card is below the map on a phone and on a tablet that is held upright, as `app.css` also has it. */
+const isNarrow = ({ width, height }: Screen) => width < 760 || (width < 1100 && height >= width);
 /** What the controls leave for a run along time, and for the map of its tables when that is above it. */
-const timeRoom = ({ width }: Screen, high: number, top: number, low: number) => ({
-  width: width - (width >= WIDE ? 48 : 16),
+const timeRoom = (size: Screen, high: number, top: number, low: number) => ({
+  width: size.width - (isNarrow(size) ? 16 : 48),
   height: high - top - low,
 });
 /** From this width on the rules for what is on show fit beside the counts. */
@@ -157,7 +157,7 @@ export function App() {
   const left = useRef(new Map<string, Left>()).current;
   const [size, setSize] = useState(windowSize);
   const high = size.height;
-  const wide = size.width >= WIDE;
+  const wide = !isNarrow(size);
   const tall = high > size.width;
 
   useEffect(() => {
@@ -949,7 +949,7 @@ export function App() {
             <TableCard
               {...{ runs, run, trace, problems }}
               why={why === run?.id}
-              room={(wide ? cardWide : size.width - 16) - 32}
+              room={(wide ? cardWide : Math.min(size.width - 16, 600)) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
               onPast={() => go({ run: pastId(card.key), as: roomy ? 'both' : 'time', table: null }, true)}
               tile={all.tiles[all.byKey.get(card.key)!]}
@@ -958,11 +958,13 @@ export function App() {
               nameOf={nameOf}
               all={all}
               following={card.key === centre}
-              onFollow={() =>
-                timed || column
-                  ? go({ table: card.key, follow: card.key, as: 'map', column: null, value: null }, true)
-                  : open(card)
-              }
+              onFollow={() => {
+                // on a phone what is followed would lie behind a card that is pulled up
+                setDeep(false);
+                if (timed || column)
+                  go({ table: card.key, follow: card.key, as: 'map', column: null, value: null }, true);
+                else open(card);
+              }}
               asked={asked.filter((a) => a.table === card.key || a.through === card.key)}
               onColumn={
                 source?.columns && !all.tiles[all.byKey.get(card.key)!].node!.columns_unknown
@@ -1198,13 +1200,15 @@ function useChosen(
   const hits = useMemo(() => {
     // the path of a selected table comes before a state
     if (!view || !filter.size || lit) return null;
-    const found = new Set(counted.filter((t) => isIn(t, filter)).map((t) => t.key));
+    // what waits for a failure is part of it
+    const states = filter.has('failed') ? new Set([...filter, 'blocked' as const]) : filter;
+    const found = new Set(counted.filter((t) => isIn(t, states)).map((t) => t.key));
     // along time there are also steps that write no table
     const passes = view.tiles.filter(({ key, status, more }) =>
       more
         ? more.keys.some((k) => found.has(k)) ||
-          (time && [...more.statuses.keys()].some((s) => filter.has(s)))
-        : found.has(key) || (time && filter.has(status)),
+          (time && [...more.statuses.keys()].some((s) => states.has(s)))
+        : found.has(key) || (time && states.has(status)),
     );
     return new Set(passes.map((t) => t.index));
   }, [view, filter, counted, lit]);

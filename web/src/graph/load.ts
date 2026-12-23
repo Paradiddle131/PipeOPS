@@ -23,14 +23,18 @@ function abbreviated(nodes: GraphNode[]) {
   return new Set(large.filter((w) => !small.has(w.toLowerCase())));
 }
 
+const LITTLE = new Set(['of', 'in', 'to', 'by', 'on', 'at', 'or', 'as']);
+
 export const tidy = (domain: string, abbreviations = new Set<string>()) => {
-  const upper = (w: string) => (abbreviations.has(w.toUpperCase()) ? w.toUpperCase() : w);
+  // two letters are an abbreviation too, such as nl or hr
+  const short = (w: string) => /^[a-z]{2}$/.test(w) && !LITTLE.has(w);
+  const upper = (w: string) => (abbreviations.has(w.toUpperCase()) || short(w) ? w.toUpperCase() : w);
   const words = domain.split(/[_-]+/).map(upper).join(' ');
   return words[0].toUpperCase() + words.slice(1);
 };
 
-/** It will not come until someone does something. */
-const stuck = (late: LateFile) => !late.ahead && !late.expected && !late.earliest;
+/** Something before it failed. A run that never started is only late, though it will not come by itself either. */
+const stuck = (late: LateFile) => !late.ahead && !late.missing && !late.expected && !late.earliest;
 
 /** Only tools that build tables report on them. A load that failed, and what waits for it, is known from the runs. */
 function statusOf({ id, status }: GraphNode, late?: LateFile, problem?: Problem): Status {

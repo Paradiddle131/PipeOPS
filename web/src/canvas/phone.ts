@@ -136,7 +136,7 @@ export function pages(view: View, screen: Screen): Picture {
     const left = (on: string[]) => inside - (on.length - 1) * BESIDE - sum(on.map(needs));
     const places = together(
       order,
-      (on) => left(on) >= 0 && sizes.every((s) => !on.includes(s.domain) || s.rows <= 3),
+      (on) => left(on) >= 0 && sizes.every((s) => !on.includes(s.domain) || s.rows <= (most > 2 ? 6 : 3)),
     ).flatMap((on, at) => {
       const widths = on.map((domain) => (on.length > 1 ? needs(domain) + left(on) / on.length : inside));
       return widths.map((width, i) => ({

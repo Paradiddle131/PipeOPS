@@ -3,7 +3,9 @@
 import pytest
 from test_analysis import TABLES, answers, night, span
 
+from pipeops.counts import DAY, Table
 from pipeops.dbt import rows_written
+from pipeops.replay import Step
 
 SWINGS = [1000, 5000, 1200, 7000, 900, 4000, 2500, 6100, 1300, 3300, 1000, 5200]
 BUILT = TABLES | {"silver.orders": {**TABLES["silver.orders"], "materialized": "table"}}
@@ -45,6 +47,16 @@ def test_a_model_that_loses_a_fifth_shows_though_its_source_swings():
 def test_quiet_weekends_are_usual():
     week = [1000, 1030, 980, 1010, 1000, 120, 95]
     assert odd([*week, *week, *week, *week]) == ([], [])
+
+
+@pytest.mark.parametrize("a_day", [2, 4, 24])
+def test_a_table_written_often_has_quiet_weekends_too(a_day):
+    hours = range(0, 24 * 28, 24 // a_day)
+    rows = [(300 if h // 24 % 7 > 4 else 1000) + h * 7 % 31 for h in hours]
+    rows[-1 - a_day] = 100
+    writes = [Step(str(i), {"rows": n}, None, i * DAY / a_day, None, None) for i, n in enumerate(rows)]
+    odd = Table("orders", writes).odd
+    assert [int(at) for at in odd] == [len(rows) - 1 - a_day]
 
 
 def test_a_model_need_not_change_with_its_source():

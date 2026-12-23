@@ -142,6 +142,20 @@ def test_a_task_of_cosmos_says_what_its_dbt_did(monkeypatch, tmp_path):
     assert sum(s["name"] == "dbt build" for t in ran for s in t["spans"]) == 1
 
 
+def test_a_copy_of_a_task_has_its_usual_name_while_it_runs(tmp_path):
+    def copies(day, *names):
+        about = TASK | {"task_id": "load", "dag_run_id": f"r{day}", "start_date": f"2026-12-{day}T02:00:00Z"}
+        return [
+            about | {"map_index": n} | ({"rendered_map_index": x} if x else {}) for n, x in enumerate(names)
+        ]
+
+    before = [t for day, other in ((11, "a"), (12, "b"), (13, "c")) for t in copies(day, "orders", other)]
+    saved = {"dag_runs": [], "task_instances": [*before, *copies(14, None, None)], "tasks": {}}
+    (tmp_path / "a.json").write_text(json.dumps(saved))
+    last = [j.label for j in airflow.collect([tmp_path / "a.json"]) if j.start.startswith("2026-12-14")]
+    assert last == ["orders", None]
+
+
 def test_the_tables_that_tasks_declare_are_kept(monkeypatch):
     platform = Airflow(monkeypatch)
     fills = [{"dag_id": "shop", "task_id": "load", "created_at": "2026-12-01T00:00:00Z"}]
@@ -160,3 +174,29 @@ def test_an_account_that_may_not_see_assets_gets_everything_else(monkeypatch):
 
     monkeypatch.setattr(airflow.Api, "get", get)
     assert airflow.fetch(airflow.Api("http://airflow"), "2026-12-01T00:00:00Z")["assets"] == []
+
+
+def test_the_first_time_a_pipeline_that_runs_seldom_comes_with_its_last_runs(monkeypatch):
+    Airflow(monkeypatch)
+    monthly = [
+        RUN | {"dag_id": "shop", "dag_run_id": f"m{n}", "end_date": f"2026-{n:02}-01T00:00:00Z"}
+        for n in range(1, 13)
+    ]
+    others = airflow.Api.get
+
+    def get(path, **query):
+        if path == "dags/shop/dagRuns":
+            return {"dag_runs": monthly[::-1][: query["limit"]]}
+        if path.startswith("dags/shop/dagRuns/") and not query.get("offset"):
+            return {
+                "task_instances": [
+                    TASK | {"dag_id": "shop", "dag_run_id": path.split("/")[3], "task_id": "load"}
+                ]
+            }
+        return others(path, **query)
+
+    monkeypatch.setattr(airflow.Api, "get", lambda api, path, **query: get(path, **query))
+    first = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14")
+    assert len(first["dag_runs"]) == len(first["task_instances"]) == airflow.LAST
+    kept = airflow.recent(airflow.fetch(airflow.Api("http://airflow"), "2026-12-14", first), NOW)
+    assert len(kept["dag_runs"]) == airflow.LAST

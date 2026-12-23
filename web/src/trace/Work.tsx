@@ -91,7 +91,9 @@ function reasonOf(trace: Trace, span: Span): string | undefined {
     return false;
   };
   const cause = trace.causes.find((c) => !c.trace && inside(c.span));
-  return cause ? (cause.quote ?? cause.text) : span.reason;
+  const said = cause ? (cause.quote ?? cause.text) : span.reason;
+  // dbt says how many rows it found, and the name of the test what is wrong with them
+  return span.kind === 'test' && /^Got \d+ results?, configured to/.test(said ?? '') ? span.name : said;
 }
 
 /** What happened to one table in the open run, piece by piece along its own time. */
@@ -319,7 +321,7 @@ export function WorkTip({ tile, trace, at }: { tile: Tile; trace: Trace; at: Box
   const failed = tests.filter((t) => t.status === 'failed');
   const waited = span.start === undefined ? 0 : span.start - (span.queued ?? span.start);
   const { past } = trace.run;
-  const reason = reasonOf(trace, span) ?? failed[0]?.reason;
+  const reason = reasonOf(trace, span) ?? (failed[0] && reasonOf(trace, failed[0]));
   return (
     <Beside at={at}>
       <b>{tile.name}</b>

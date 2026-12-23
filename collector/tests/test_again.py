@@ -119,6 +119,31 @@ def test_the_pipeline_that_brought_bad_data_begins():
     assert lines(plan) == ["shop again load 09", "report again test 09"]
 
 
+def test_a_table_whose_code_took_a_column_away_is_built_again_before_what_reads_it():
+    """Taking the change back does not bring the column back by itself."""
+    runs = [make(day) for day in range(4) for make in (shop, report)]
+    runs[-1] = report(3, "report", 'column "total" does not exist')
+    for n, night in enumerate(runs[::2]):
+        publish = next(s for s in night["spans"] if s["name"] == "publish")
+        publish["attributes"] = {"dbt.code": "b" if n == 3 else "a"}
+    (plan,) = advice(*runs)
+    assert plan["first"] == "fix"
+    assert lines(plan) == ["shop again publish 04", "report again report 04"]
+
+    pipeline, _, build, *_ = runs[-1]["spans"]  # Airflow tries again, but the column is still gone.
+    pipeline["status"] = "running"
+    del pipeline["end"]
+    runs[-1]["spans"].append(build | {"id": "a" * 16, "parent": build["id"], "kind": "attempt"})
+    build |= {"status": "queued"}
+    runs[-1] = summarise(
+        {k: runs[-1]["summary"][k] for k in ("id", "trigger", "data_from")}, runs[-1]["spans"]
+    )
+    (plan,) = advice(*runs)
+    assert lines(plan) == ["shop again publish 04", "report wait report 04"]
+    repaired = run("shop", SHOP, 3, 3, by="manual", id="f" * 32)
+    assert advice(*runs, repaired) == []
+
+
 def test_what_a_later_run_made_up_for_stays_out():
     lost = "server closed the connection unexpectedly"
     assert advice(*GOOD[:4], shop(2, "publish", lost), *GOOD[6:]) == []

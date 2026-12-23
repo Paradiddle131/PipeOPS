@@ -31,6 +31,7 @@ class Plan:
     stopped: str | None = None
     grace: timedelta = GRACE
     tool: str = "Airflow"
+    gone: bool = False
     asked: datetime | None = None  # When its own tool was last heard, if that is not Airflow.
 
     def due(self, now: datetime) -> bool:
@@ -53,6 +54,7 @@ def plans(records: list[Path]) -> tuple[dict[str, Plan], datetime | None]:
             if at := about.get("next_dagrun_run_after"):
                 stopped = next((text.format(name) for key, text in STOPPED.items() if about.get(key)), None)
                 found[name] = Plan(name, parse_time(at), stopped)
+                found[name].gone = stopped == STOPPED["is_stale"].format(name)
                 if own := about.get("asked_at"):
                     found[name].asked, found[name].tool = parse_time(own), about["tool"]
                     found[name].grace = timedelta(seconds=about["grace_s"])

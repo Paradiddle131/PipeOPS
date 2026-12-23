@@ -223,7 +223,10 @@ export function LineageCanvas(props: Props) {
     if (!picture || !painter || time) return;
     if (view.kind === 'follow') {
       // it fits the screen as it is, and only the card can be in the way
-      if (selected !== null && !arrived) painter.reveal(selected, inset);
+      if (selected === null || arrived) return;
+      // how high that is may be known only when the camera is on its way
+      if (painter.bound !== painter.camera) painter.fit(inset, true, [view.centre ?? selected]);
+      else painter.reveal(selected, inset);
     } else if (selected !== null) {
       returnTo.current ??= painter.bound;
       const { key } = view.tiles[selected];

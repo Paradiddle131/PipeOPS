@@ -10,7 +10,7 @@ import os
 import re
 import urllib.error
 import urllib.request
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -30,6 +30,9 @@ STATES = {
 }  # fmt: skip
 
 
+ENOUGH = 3  # Runs that agree about a name.
+
+
 def collect(files: list[Path]) -> list[Job]:
     jobs = []
     for saved in documents(files):
@@ -40,11 +43,25 @@ def collect(files: list[Path]) -> list[Job]:
                     needs.setdefault((dag, below), []).append(task["task_id"])
         runs = {(r["dag_id"], r["dag_run_id"]): r for r in saved["dag_runs"]}
         jobs += [_dag_job(run) for run in runs.values()]
+        _label(saved["task_instances"])
         jobs += [
             _task_job(record, needs, _run(runs.get((record["dag_id"], record["dag_run_id"]), record)))
             for record in saved["task_instances"]
         ]
     return sorted(jobs, key=lambda j: j.start)
+
+
+def _label(records: list[dict[str, Any]]) -> None:
+    """Airflow names a copy of a mapped task only once it is done. Until then it has its usual name."""
+    known: dict[tuple[str, str, int], list[str]] = defaultdict(list)
+    for record in sorted(records, key=lambda r: r.get("start_date") or ""):
+        if label := record.get("rendered_map_index"):
+            known[record["dag_id"], record["task_id"], record["map_index"]].append(label)
+    for record in records:
+        if record.get("map_index", -1) >= 0 and not record.get("rendered_map_index"):
+            usual = known[record["dag_id"], record["task_id"], record["map_index"]][-ENOUGH:]
+            if len(usual) == ENOUGH and len(set(usual)) == 1:
+                record["rendered_map_index"] = usual[0]
 
 
 def add_results(jobs: list[Job], target: Path) -> list[dict[str, Any]]:
@@ -146,6 +163,8 @@ def _runs_dbt(record: dict[str, Any]) -> bool | None:
 
 
 AT_ONCE = 8
+LAST = 10  # Runs of a pipeline that stay, however long ago.
+SELDOM = 3
 LATE_WRITES = timedelta(seconds=30)  # Airflow dates a change before it is there to read.
 
 # Cosmos makes a task of each model and test, with an operator for each.
@@ -254,7 +273,8 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     """Every run that changed since then, with its tasks and all their tries.
 
     `known` is what an earlier call returned. Then only what changed after it is asked for. The rest stays,
-    also when Airflow has cleaned it up in the meantime.
+    also when Airflow has cleaned it up in the meantime. The first time, pipelines that ran seldom or not at
+    all since then come with their last runs.
     """
     known = known or {"dag_runs": [], "task_instances": [], "tasks": {}}
     changed = {"updated_at_gte": known.get("asked_at") or since, "order_by": "id"}
@@ -264,7 +284,18 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     for record in known["task_instances"]:
         records[_task(record)][record["map_index"]].append(record)
     tasks, asked = dict(known["tasks"]), set[str]()
-    for found in api.every("dags/~/dagRuns", "dag_runs", **changed):
+    new_runs = list(api.every("dags/~/dagRuns", "dag_runs", **changed))
+    new_tasks = list(api.every("dags/~/dagRuns/~/taskInstances", "task_instances", **changed))
+    dags = list(api.every("dags", "dags", exclude_stale="false", order_by="dag_id"))
+    if "asked_at" not in known:
+        older = _last_runs(api, dags, new_runs)
+        new_runs += older
+        with ThreadPoolExecutor(AT_ONCE) as pool:
+            for some in pool.map(
+                lambda r: list(api.every(f"{_place(r)}/taskInstances", "task_instances")), older
+            ):
+                new_tasks += some
+    for found in new_runs:
         run = _only(RUN_FIELDS, found)
         at = run["dag_id"], run["dag_run_id"]
         if run.get("run_type") == "asset_triggered":
@@ -276,7 +307,7 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
             tasks[run["dag_id"]] = [_only(("task_id", "downstream_task_ids"), t) for t in found]
         runs[at] = run
     news = []
-    for record in api.every("dags/~/dagRuns/~/taskInstances", "task_instances", **changed):
+    for record in new_tasks:
         if (record["dag_id"], record["dag_run_id"]) not in runs:
             continue
         copies = records[_task(record)]
@@ -293,10 +324,7 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
         "task_instances": [r for copies in records.values() for tries in copies.values() for r in tries],
         "tasks": tasks,
         "assets": list(_assets(api)),
-        "pipelines": [
-            _only(PLAN_FIELDS, dag)
-            for dag in api.every("dags", "dags", exclude_stale="false", order_by="dag_id")
-        ],
+        "pipelines": [_only(PLAN_FIELDS, dag) for dag in dags],
     }
 
 
@@ -310,12 +338,26 @@ def _assets(api: Api) -> Iterator[dict[str, Any]]:
         return
 
 
+def _last_runs(api: Api, dags: list[dict[str, Any]], known: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Of the pipelines with too few known runs to tell what is usual."""
+    often = Counter(r["dag_id"] for r in known)
+    seldom = [quote(d["dag_id"]) for d in dags if often[d["dag_id"]] < SELDOM]
+    asked = {"order_by": "-start_date", "limit": LAST, "offset": 0}
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        found = pool.map(lambda dag: api.get(f"dags/{dag}/dagRuns", **asked)["dag_runs"], seldom)
+        ids = {(r["dag_id"], r["dag_run_id"]) for r in known}
+        return [r for some in found for r in some if (r["dag_id"], r["dag_run_id"]) not in ids]
+
+
 def recent(saved: dict[str, Any], since: datetime) -> dict[str, Any]:
-    """Without the runs that ended before then, except the last one of each pipeline."""
-    last = {r["dag_id"]: r["dag_run_id"] for r in saved["dag_runs"] if r.get("end_date")}
+    """Without the runs that ended before then, except the last ones of each pipeline."""
+    last = defaultdict(list)
+    for r in saved["dag_runs"]:
+        last[r["dag_id"]].append(r["dag_run_id"])
     runs = [
         r for r in saved["dag_runs"]
-        if not r.get("end_date") or parse_time(r["end_date"]) >= since or last[r["dag_id"]] == r["dag_run_id"]
+        if not r.get("end_date") or parse_time(r["end_date"]) >= since
+        or r["dag_run_id"] in last[r["dag_id"]][-LAST:]
     ]  # fmt: skip
     ids = {(r["dag_id"], r["dag_run_id"]) for r in runs}
     tasks = [t for t in saved["task_instances"] if (t["dag_id"], t["dag_run_id"]) in ids]

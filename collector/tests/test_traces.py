@@ -238,6 +238,15 @@ def test_the_log_of_a_pod_is_told_apart_from_airflows_own():
     }
 
 
+def test_a_dbt_command_with_nothing_to_build_is_no_run(tmp_path):
+    results = json.loads((EXAMPLE / "dbt" / "run_results.json").read_text()) | {"results": []}
+    path = tmp_path / "dbt-x1.run_results.json"
+    path.write_text(json.dumps(results))
+    assert not traces.collect([], EXAMPLE / "dbt", [path], set())
+    path.write_text(json.dumps(results | {"error": "Could not connect"}))
+    assert len(traces.collect([], EXAMPLE / "dbt", [path], set())) == 1
+
+
 def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to(tmp_path):
     def task(name: str, start: int, end: int, **more) -> openlineage.Job:
         about = {
@@ -404,3 +413,12 @@ def test_what_airflow_recorded_of_a_task_counts_whichever_was_read_first(order):
     ]
     (span,) = traces.from_jobs(told[::order]).values()
     assert span["log"] == {"url": "http://b/1", "tail": ["No disk"]}
+
+
+def test_a_cleared_run_goes_on_after_it_had_ended():
+    """Its OpenTelemetry span ended the first time. Until it ends again, only Airflow knows of the second."""
+    about = {"kind": "pipeline", "tool": "airflow", "queued_at": "2026-12-21T02:00:00Z"}
+    first = about | {"status": "failed", "start": "2026-12-21T02:00:00Z", "end": "2026-12-21T02:10:00Z"}
+    now = about | {"status": "running", "start": "2026-12-21T08:00:00Z", "end": None}
+    merged = traces.merge({"r": first | {"seen_by": ["otel"]}}, {"r": now | {"seen_by": ["airflow"]}})["r"]
+    assert (merged["status"], merged["end"]) == ("running", None)

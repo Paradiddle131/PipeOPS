@@ -114,6 +114,8 @@ const waits = (s: Span) => s.kind === 'wait';
 function bars(span: Span): Span[] {
   if (waits(span)) return [span];
   const inside = span.children.flatMap(bars);
+  // where only the step as a whole says which tables it wrote, what is inside it would hide them
+  if (span.writes.length && !inside.some((s) => s.writes.length)) return [span];
   if (inside.some((s) => !waits(s))) return inside;
   return span.writes.length || !DETAIL.has(span.kind) ? [span] : [];
 }
