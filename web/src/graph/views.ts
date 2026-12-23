@@ -89,6 +89,14 @@ export function pathThrough(all: View, key: string): Set<string> {
   return new Set(path.map((i) => all.tiles[i].key));
 }
 
+/** What one page of a dashboard needs, all the way up, or what one table of a source system fills. */
+export function pathOf(all: View, key: string, tables: string[]): Set<string> {
+  const way = all.tiles[all.byKey.get(key)!].stage === 'source' ? 'out' : 'in';
+  const starts = tables.map((t) => all.byKey.get(t)).filter((i) => i !== undefined);
+  const path = starts.flatMap((i) => [...reach(all, i, way).keys()]);
+  return new Set([key, ...path.map((i) => all.tiles[i].key)]);
+}
+
 const byStage = (t: Tile): [string, number] => [t.stage, STAGES.indexOf(t.stage)];
 
 /** How many links lie between the start of the path and each table. Loops stop counting. */

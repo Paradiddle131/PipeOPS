@@ -18,6 +18,7 @@ DATASET = re.compile(r"urn:li:dataset:\(urn:li:dataPlatform:([^,]+),(.*),\w+\)")
 FIELD = re.compile(r"urn:li:schemaField:\((urn:li:.*\)),([^()]*(?:\([^()]*\)[^()]*)*)\)")
 FILES = {"file", "folder", "web", "sharepoint", "s3", "gcs", "abs"}
 # How a tool's sync is usually called differs from how the platform is.
+PLACES = {"file": "Files on a computer", "folder": "Folders on a computer", "web": "Web pages"}
 WAREHOUSES = {"postgres": {"postgres", "redshift"}, "databricks": {"databricks", "unity-catalog", "hive"}}
 
 
@@ -156,7 +157,9 @@ class Reader:
         platform = match[1].lower()
         group, name = _split(platform, match[2])
         at = uri_address(f"{platform}://{group}")
-        system = self._add(at, name=group or platform, kind=platform, stage="source", layer="system")
+        system = self._add(
+            at, name=group or PLACES.get(platform, platform), kind=platform, stage="source", layer="system"
+        )
         parts = system.setdefault("parts", [])
         if name not in [p["name"] for p in parts]:
             parts.append({"name": name})
