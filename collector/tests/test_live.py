@@ -160,3 +160,31 @@ def test_old_runs_stay_and_are_cut_again_when_more_is_hidden(tmp_path):
     assert again.join([new], {"salaries"}, "internal") == ([new, old], set())
     # one that turned out to be a part of another run is gone
     assert again.join([], {"salaries"}, "internal") == ([], {"a" * 32})
+
+
+def test_messages_name_nothing_their_readers_may_not_know(tmp_path, follow, monkeypatch):
+    """The page shows everything, the messages go to people who may see less."""
+    results = tmp_path / "dbt/run_results.json"
+    doc = json.loads(results.read_text())
+    models = [r for r in doc["results"] if r["unique_id"].startswith("model.")]
+    for model in models[:2]:
+        model.update(status="error", message="Database Error: relation does not exist")
+    results.write_text(json.dumps(doc))
+    manifest = json.loads((tmp_path / "dbt/manifest.json").read_text())
+    hidden = manifest["nodes"][models[0]["unique_id"]]
+    hidden["name"] = hidden["alias"] = "zz_hidden"
+    hidden["config"]["meta"] = hidden["meta"] = {"sensitivity": "secret"}
+    (tmp_path / "dbt/manifest.json").write_text(json.dumps(manifest))
+
+    platform = follow("--tell", "http://127.0.0.1:9/", "--link", "http://map")
+    teller, said = platform.args.teller, []
+    monkeypatch.setattr(teller, "_post", lambda text: said.append(text) or True)
+    platform.turn()
+    assert teller.audience == "internal"
+    assert "zz_hidden" in (tmp_path / "out/shop/traces.json").read_text()
+    teller.send(datetime.now(UTC))
+    teller.send(datetime.now(UTC) + timedelta(minutes=2))
+    assert said
+    kept = "\n".join([*said, (tmp_path / "state/told.json").read_text()])
+    assert "zz_hidden" not in kept
+    assert "zz_hidden" not in (tmp_path / "pipeops.log.jsonl").read_text()
