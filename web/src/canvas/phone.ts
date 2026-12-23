@@ -1,4 +1,4 @@
-import { STAGES, type Tile, type View } from '../graph/types.ts';
+import { STAGES, type Link, type Stage, type Tile, type View } from '../graph/types.ts';
 import {
   domainOrder,
   feedersFirst,
@@ -9,6 +9,7 @@ import {
   type Block,
   type Box,
   type Picture,
+  type Port,
   type Screen,
 } from './layout.ts';
 
@@ -21,6 +22,19 @@ export interface Pages {
   stops: number[];
   /** The page of each domain. Small ones share one. */
   of: number[];
+  sheets: Sheet[];
+}
+/** Two of one name in a layer have their full names, as they come from different domains. */
+interface Guest extends Box {
+  label: string;
+}
+/** What is on one page. */
+export interface Sheet {
+  tiles: number[];
+  /** Tables of other pages that feed one here or read it, and where they are shown on this one. */
+  guests: Map<number, Guest>;
+  links: Link[];
+  ports: Port[];
 }
 
 /** A plate and the gap below it. */
@@ -28,6 +42,8 @@ const ROW = 42;
 const GAP = 4;
 /** Two plates next to each other. */
 const BESIDE = 10;
+/** A domain that shares a page has at least this width. */
+const SEAT = 150;
 /** A table that says what went wrong is twice as high. */
 const rowsOf = (t: Tile) => (t.why ? 2 : 1);
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
@@ -58,14 +74,45 @@ export const pageSlots = ({ width, height }: Screen) =>
   Math.max(3, Math.min(6, Math.floor(((height * NAME) / READABLE / STAGES.length - 72) / ROW)));
 
 /** Domains next to each other share a page, with a column for each, as long as `fit` says so many of them can. */
-function seats(domains: string[], fit: (together: string[]) => boolean) {
+function together(domains: string[], fit: (on: string[]) => boolean) {
   const pages: string[][] = [];
   for (const domain of domains) {
     const last = pages[pages.length - 1];
     if (last && fit([...last, domain])) last.push(domain);
     else pages.push([domain]);
   }
-  return pages.flatMap((on, page) => on.map((_, seat) => ({ page, seat, mates: on.length })));
+  return pages;
+}
+
+/** All tables, with the guests of one page where that page shows them. */
+export const withGuests = (boxes: Box[], guests: Sheet['guests']) =>
+  boxes.map((box, i) => guests.get(i) ?? box);
+
+/** What is on a page, with the links that begin or end there. */
+export function sheet(view: View, boxes: Box[], on: Pick<Sheet, 'tiles' | 'guests'>): Sheet {
+  const own = new Set(on.tiles);
+  const links = view.links.filter((l) => own.has(l.from) || own.has(l.to));
+  return { ...on, links, ports: ports(links, withGuests(boxes, on.guests), true) };
+}
+
+/** The tables of other pages that belong to what is on each page, by layer. What waits for a failure goes first. */
+function neighbours({ tiles, links }: View, stages: Stage[], pageOf: (t: Tile) => number, count: number) {
+  const near = Array.from({ length: count }, () => new Map<number, number>());
+  for (const l of links) {
+    const [from, to] = [tiles[l.from], tiles[l.to]];
+    const [a, b] = [pageOf(from), pageOf(to)];
+    if (a === b) continue;
+    for (const [page, guest] of [
+      [b, from],
+      [a, to],
+    ] as const)
+      if (!guest.more)
+        near[page].set(guest.index, (near[page].get(guest.index) ?? 0) + (l.held ? 1000 : l.count));
+  }
+  return near.map((page) => {
+    const list = [...page].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([guest]) => guest);
+    return stages.map((stage) => list.filter((guest) => tiles[guest].stage === stage));
+  });
 }
 
 /** One domain fills the screen, with every layer in it, and the next one is a swipe away. */
@@ -82,19 +129,30 @@ export function pages(view: View, screen: Screen): Picture {
       widest: Math.max(...group.map((t) => fitting(t))),
       rows: sum(group.map(rowsOf)),
     }));
-    const places = seats(
+    const inside = page - 24 / zoom;
+    const needs = (domain: string) =>
+      Math.max(SEAT, ...sizes.filter((s) => s.domain === domain).map((s) => s.widest));
+    /** What is left of the page when every domain on it has the width that its names need. */
+    const left = (on: string[]) => inside - (on.length - 1) * BESIDE - sum(on.map(needs));
+    const places = together(
       order,
-      (on) =>
-        on.length <= most &&
-        sizes.every((s) => !on.includes(s.domain) || (s.rows <= 3 && s.widest <= beside(on.length))),
-    );
+      (on) => left(on) >= 0 && sizes.every((s) => !on.includes(s.domain) || s.rows <= 3),
+    ).flatMap((on, at) => {
+      const widths = on.map((domain) => (on.length > 1 ? needs(domain) + left(on) / on.length : inside));
+      return widths.map((width, i) => ({
+        page: at,
+        mates: on.length,
+        width,
+        middle: (at + 0.5) * page - inside / 2 + sum(widths.slice(0, i)) + i * BESIDE + width / 2,
+      }));
+    });
     const packs = cells.map((group, c) => {
       const { widest, rows, domain } = sizes[c];
-      const { mates } = places[order.indexOf(domain)];
+      const { mates, width: own } = places[order.indexOf(domain)];
       // one below the other, when that makes room for a long name
       const single = mates > 1 || (rows <= 3 && widest > beside(most));
       const columns = single ? 1 : Math.min(most, group.length);
-      const width = mates > 1 ? beside(mates) : Math.max(beside(most), Math.min(widest, beside(columns)));
+      const width = mates > 1 ? own : Math.max(beside(most), Math.min(widest, beside(columns)));
       for (let high = Math.ceil(rows / columns); ; high++) {
         let [column, next] = [0, 0];
         const spots = group.map((t) => {
@@ -106,33 +164,100 @@ export function pages(view: View, screen: Screen): Picture {
       }
     });
     const high = stages.map((s) => Math.max(...packs.map((p) => (p.group[0].stage === s ? p.high : 1))));
-    const middles = places.map(
-      ({ page: at, seat, mates }) => (at + 0.5) * page + (seat - (mates - 1) / 2) * (beside(mates) + BESIDE),
-    );
-    return { zoom, page, places, middles, packs, high, tall: sum(high) * ROW + least * stages.length };
+    return { zoom, page, inside, places, packs, high, tall: sum(high) * ROW + least * stages.length };
   };
   let fit = at(0.62);
   while (fit.zoom > READABLE / NAME && fit.tall * fit.zoom > screen.height)
     fit = at(Math.max(READABLE / NAME, fit.zoom - 0.02));
-  const { zoom, page, places, middles, packs, high } = fit;
+  const { zoom, page, inside, places, packs, high } = fit;
+  const count = places[places.length - 1].page + 1;
+  const pageOf = (t: Tile) => places[order.indexOf(t.domain)].page;
+  const near = neighbours(view, stages, pageOf, count);
+  /** The rows that the tables of a page take in a layer, and the places left open between them. */
+  const taken = near.map((_, at) =>
+    stages.map((stage) => {
+      const here = packs.filter((p) => p.group[0].stage === stage && pageOf(p.group[0]) === at);
+      const rows = Math.max(0, ...here.map((p) => p.high));
+      const full = here.length === 1 && here[0].columns === most;
+      const open = Array.from({ length: full ? rows * most : 0 }, (_, i) => ({
+        column: i % most,
+        row: Math.floor(i / most),
+      })).filter(
+        ({ column, row }) =>
+          !here[0].spots.some(
+            (s, i) => s.column === column && row >= s.row && row < s.row + rowsOf(here[0].group[i]),
+          ),
+      );
+      return { rows, open, full };
+    }),
+  );
+  /** Rows that a layer lacks to show all guests on every page. */
+  const short = () =>
+    stages.map((_, i) => {
+      const needs = near.map((on, at) => {
+        const { rows, open } = taken[at][i];
+        return rows + Math.ceil(Math.max(0, on[i].length - open.length) / most);
+      });
+      return Math.max(...needs) - high[i];
+    });
+  // height that is left goes to them
+  for (let left = Math.floor((screen.height / zoom - fit.tall) / ROW); left > 0; left--) {
+    const lacks = short();
+    const worst = lacks.indexOf(Math.max(...lacks));
+    if (lacks[worst] <= 0) break;
+    high[worst]++;
+  }
   const gap = Math.max(least, Math.min(120, (screen.height / zoom - sum(high) * ROW) / stages.length));
   const starts = high.map((_, i) => sum(high.slice(0, i)) * ROW + i * gap);
+  const stops = Array.from({ length: count }, (_, i) => (i + 0.5) * page);
+  const guests = near.map((): Sheet['guests'] => new Map());
+  /** Where the first row of a page is in a layer, so that what is there is in its middle. */
+  const tops = near.map((on, at) =>
+    stages.map((_, i) => {
+      const { rows, open, full } = taken[at][i];
+      const width = (inside - (most - 1) * BESIDE) / most;
+      const list = on[i].slice(0, open.length + (high[i] - rows) * most);
+      const more = Math.max(0, list.length - open.length);
+      const top = starts[i] + ((high[i] - rows - Math.ceil(more / most)) * ROW) / 2;
+      list.forEach((guest, n) => {
+        const next = n - open.length;
+        const { column, row } = open[n] ?? { column: next % most, row: rows + Math.floor(next / most) };
+        // a last one stands in the middle, unless there are columns above it
+        const beside = next < 0 || full ? most : Math.min(most, more - next + column);
+        const { name, label } = view.tiles[guest];
+        const twice = list.some((i) => i !== guest && view.tiles[i].label === label);
+        const said = twice ? name : label;
+        // alone in its row it can be as wide as its name
+        const wide = beside > 1 ? width : Math.max(width, Math.min(inside, fitting(view.tiles[guest], said)));
+        guests[at].set(guest, {
+          label: said,
+          x: stops[at] + (column - (beside - 1) / 2) * (width + BESIDE),
+          y: top + row * ROW + (ROW - GAP) / 2,
+          width: wide,
+          height: ROW - GAP,
+        });
+      });
+      return top;
+    }),
+  );
   const boxes: Box[] = [];
   for (const { group, width, high: rows, spots, columns } of packs) {
     const [s, d] = [stages.indexOf(group[0].stage), order.indexOf(group[0].domain)];
-    const top = starts[s] + ((high[s] - rows) * ROW) / 2;
+    const at = places[d].page;
+    const top = tops[at][s] + ((taken[at][s].rows - rows) * ROW) / 2;
     group.forEach((t, i) => {
       const height = rowsOf(t) * ROW - GAP;
       boxes[t.index] = {
-        x: middles[d] + (spots[i].column - (columns - 1) / 2) * (width + BESIDE),
+        x: places[d].middle + (spots[i].column - (columns - 1) / 2) * (width + BESIDE),
         y: top + spots[i].row * ROW + height / 2,
         width,
         height,
       };
     });
   }
-  const last = places[places.length - 1].page;
-  const stops = Array.from({ length: last + 1 }, (_, i) => (i + 0.5) * page);
+  const sheets = guests.map((on, at) =>
+    sheet(view, boxes, { tiles: view.tiles.filter((t) => pageOf(t) === at).map((t) => t.index), guests: on }),
+  );
   return {
     vertical: true,
     boxes,
@@ -140,7 +265,7 @@ export function pages(view: View, screen: Screen): Picture {
       view.tiles.filter((t) => t.shared && fitting(t) > boxes[t.index].width).map((t) => t.stage),
     ),
     blocks: [],
-    ports: ports(view.links, boxes, true),
+    ports: [],
     regions: stages.map((stage, i) => ({
       stage,
       x: 0,
@@ -148,8 +273,8 @@ export function pages(view: View, screen: Screen): Picture {
       width: page * stops.length,
       height: high[i] * ROW + 16,
     })),
-    lanes: order.map((domain, i) => ({ domain, at: middles[i], size: page / places[i].mates })),
-    pages: { zoom, stops, of: places.map((p) => p.page) },
+    lanes: order.map((domain, i) => ({ domain, at: places[i].middle, size: places[i].width })),
+    pages: { zoom, stops, of: places.map((p) => p.page), sheets },
   };
 }
 
@@ -186,6 +311,6 @@ export function whole(view: View, screen: Screen): Picture {
       height: order.length * (high + between),
     })),
     lanes: order.map((domain, i) => ({ domain, at: middle(i), size: high + between })),
-    pages: { zoom, stops: [], of: [] },
+    pages: { zoom, stops: [], of: [], sheets: [] },
   };
 }

@@ -598,6 +598,36 @@ test.describe('on a phone', () => {
     expect(low).toBeLessThan(card.y);
   });
 
+  test('what feeds a page from another domain is on it too, and a press goes there', async ({ page }) => {
+    await open(page, '#graph=pplk8s');
+    await page.locator('.pages button', { hasText: 'Finance' }).evaluate((e: HTMLElement) => e.click());
+    await settle(page);
+    const at = await page.evaluate(() => {
+      const { view, picture, camera } = window.lineage!.scene;
+      const { of, sheets } = picture.pages!;
+      const { guests } = sheets[of[picture.lanes.findIndex((l) => l.domain === 'Finance')]];
+      const { x, y } = guests.get(view.tiles.find((t) => t.name === 'slv_returns')!.index)!;
+      return { x: x * camera.zoom + camera.x, y: y * camera.zoom + camera.y };
+    });
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(page.locator('.card h2')).toContainText('returns');
+    await settle(page);
+    expect(await here(page)).toBe('Returns');
+  });
+
+  test('a count can be pressed while one domain is open', async ({ page }) => {
+    await open(page, '#graph=pplk8s');
+    const finance = page.locator('.pages button', { hasText: 'Finance' });
+    for (let i = 0; i < 2; i++) {
+      await finance.evaluate((e: HTMLElement) => e.click());
+      await settle(page);
+    }
+    await expect(page.locator('.pages')).toHaveCount(0);
+    const count = page.locator('.pill.look');
+    await count.tap();
+    await expect(count).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('pinch zooms and a drag pans', async ({ page }) => {
     await open(page);
     const before = await look(page);

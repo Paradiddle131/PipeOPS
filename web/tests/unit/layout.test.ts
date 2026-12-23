@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { layout, NAME, READABLE, slotsFor, spread, type Picture } from '../../src/canvas/layout.ts';
+import { withGuests } from '../../src/canvas/phone.ts';
 import { briefOf } from '../../src/graph/names.ts';
 import { narrow } from '../../src/graph/filter.ts';
 import { followView, platformView } from '../../src/graph/views.ts';
@@ -67,6 +68,58 @@ describe('page by page on a phone', () => {
     }
   });
 
+  test.each([...paged, ['pplk8s', platformView(example('pplk8s'), room(8), true)] as const])(
+    '%s: a page also shows what feeds it and what reads it, on free places',
+    (name, view) => {
+      const { boxes, regions, pages } = layout(view, SCREENS.phone, {}, 'pages');
+      const shown = pages!.sheets.map(({ tiles, guests, links, ports }, page) => {
+        const own = new Set(tiles);
+        const all = withGuests(boxes, guests);
+        const on = [...tiles, ...guests.keys()];
+        expect(closest({ boxes: on.map((i) => all[i]) } as Picture)).toBeGreaterThan(0);
+        for (const [i, { x, y, width, height }] of guests) {
+          expect(own.has(i)).toBe(false);
+          expect(links.some((l) => l.from === i || l.to === i)).toBe(true);
+          expect(Math.abs(x - pages!.stops[page]) + width / 2).toBeLessThan(pages!.stops[0]);
+          const band = regions.find((r) => r.stage === view.tiles[i].stage)!;
+          expect(y - height / 2).toBeGreaterThan(band.y);
+          expect(y + height / 2).toBeLessThan(band.y + band.height);
+        }
+        for (const l of links) {
+          expect(Math.abs(ports[l.index].from)).toBeLessThan(all[l.from].width / 2);
+          expect(Math.abs(ports[l.index].to)).toBeLessThan(all[l.to].width / 2);
+        }
+        return guests.size;
+      });
+      // the largest have no room left for them
+      if (name === 'pplk8s') expect(shown.filter(Boolean).length).toBeGreaterThan(shown.length / 2);
+    },
+  );
+
+  test('two guests of one name have their full names', () => {
+    const tables = ['stg_shop__payments', 'stg_bank__payments'].map((id, i) => ({
+      id,
+      stage: 'staging' as const,
+      domain: `from ${i}`,
+    }));
+    const others = Array.from({ length: 12 }, (_, i) => ({
+      id: `t${i}`,
+      stage: 'raw' as const,
+      domain: `d${i}`,
+    }));
+    // too many to share a page with others
+    const marts = ['total', 'a', 'b', 'c', 'd'].map((id) => ({ id, stage: 'mart' as const, domain: 'all' }));
+    const g = graph(
+      [...tables, ...others, ...marts],
+      tables.map(({ id }) => `${id}>total`),
+    );
+    const view = platformView(g, room(6), true);
+    const { sheets } = layout(view, SCREENS.phone, {}, 'pages').pages!;
+    const { index } = view.tiles.find((t) => t.name === 'total')!;
+    const { guests } = sheets.find((s) => s.tiles.includes(index))!;
+    expect([...guests.values()].map((g) => g.label).sort()).toEqual(tables.map((t) => t.id).sort());
+  });
+
   test.each(paged)('%s: all of it is on one screen as numbers', (_, view) => {
     const picture = layout(view, SCREENS.phone, {}, 'whole');
     const { all, zoom } = spread(picture, SCREENS.phone);
@@ -93,7 +146,7 @@ describe('page by page on a phone', () => {
       of[lanes.findIndex((lane) => lane.domain === view.tiles.find((t) => t.name === 'l0')!.domain)];
     expect(of.filter((page) => page === own)).toHaveLength(1);
     expect(stops.length).toBeLessThan(12);
-    expect(Math.max(...stops.map((_, page) => of.filter((p) => p === page).length))).toBe(2);
+    expect(Math.max(...stops.map((_, page) => of.filter((p) => p === page).length))).toBeGreaterThan(1);
     expect(closest({ boxes } as Picture)).toBeGreaterThan(0);
     for (const t of view.tiles) {
       const page = of[lanes.findIndex((lane) => lane.domain === t.domain)];
