@@ -93,6 +93,8 @@ def find(trail: Trail, typed: str, within: str | None = None, column: str | None
                 tests[place] = f"{tests[place]} or {named}" if place in tests else named
             hits = list(_look(trail, at, tests, most + 1)) if tests else []
         except (CannotAsk, origins.CannotFollow) as error:
+            if len(tables) == 1:
+                raise
             print(f"pipeops: {at}: {error}", file=sys.stderr)
             found.silent += 1
             continue

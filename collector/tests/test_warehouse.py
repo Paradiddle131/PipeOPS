@@ -9,7 +9,7 @@ from pipeops import origins, warehouse
 from pipeops.cli import main
 from pipeops.dbt import _columns
 from pipeops.values import personal_columns
-from pipeops.warehouse import GIB, CannotAsk
+from pipeops.warehouse import GIB, CannotAsk, TooDear
 
 
 @pytest.fixture
@@ -23,7 +23,10 @@ def bigquery(monkeypatch):
             asked.append(job["configuration"]["query"])
             job |= {"status": {"state": "DONE"}, "statistics": {"query": {"totalBytesBilled": str(bills)}}}
             if int(asked[-1]["maximumBytesBilled"]) < bills:
-                told = {"reason": "bytesBilledLimitExceeded", "message": "Query exceeded limit"}
+                told = {
+                    "reason": "bytesBilledLimitExceeded",
+                    "message": "Query exceeded limit for bytes billed: 1",
+                }
                 job["status"] |= {"errorResult": told, "errors": [told]}
             self.reply(job)
 
@@ -55,7 +58,7 @@ def test_one_question_can_not_bill_more_than_its_limit(bigquery):
     with warehouse.connect("bigquery://shop") as ask:
         assert ask("select 1") == [("one",), ("two",)]
         ask("select 2")
-        with pytest.raises(CannotAsk, match="exceeded limit"):
+        with pytest.raises(TooDear):
             ask("select 3")
     left = [round(int(q["maximumBytesBilled"]) / GIB, 1) for q in bigquery]
     assert left == [1, 0.6, 0.2]

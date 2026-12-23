@@ -146,7 +146,10 @@ def test_an_answer_is_kept_once_and_on_record(asked):
     assert [e["column"] for e in record.read(asked.args.log)[0]] == ["net", "net"]
 
 
-def test_the_reason_for_no_answer_stays_on_this_machine(asked, shop, capsys):
+def test_the_reason_for_no_answer_stays_on_this_machine(asked, shop, capsys, monkeypatch):
+    def too_dear(_):
+        raise warehouse.TooDear("daily would bill a lot")
+
     [hit] = asked({"text": "26.25"})[1]["hits"]
     shop.graph.nodes[DAILY]["sensitivity"] = "secret"
     hidden = asked(hit)
@@ -155,6 +158,9 @@ def test_the_reason_for_no_answer_stays_on_this_machine(asked, shop, capsys):
     assert hidden == asked(hit) == (409, {"error": "That row is gone"})
     shop.db.execute("drop table main.daily")
     assert asked(hit) == (409, {"error": "The warehouse gave no answer"})
+    assert asked({"text": "26.25", "in": DAILY}) == asked(hit)
+    monkeypatch.setattr(shop, "ask", too_dear)
+    assert asked(hit) == (409, {"error": "This would cost more than one question may"})
     assert asked({"text": 5})[0] == asked({"hit": "made-up"})[0] == 409
     assert "daily" in capsys.readouterr().err
 
