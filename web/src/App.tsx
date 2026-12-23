@@ -907,6 +907,7 @@ export function App() {
   const settings = (
     <Settings
       size={sized}
+      reader={source}
       onSize={(next) => {
         resize(next);
         setSize(windowSize());

@@ -1537,7 +1537,7 @@ select.pill {
   background: none;
   text-overflow: ellipsis;
 }
-.views .state a {
+.arrange .state a {
   margin-inline-start: auto;
   padding: 8px;
   color: inherit;

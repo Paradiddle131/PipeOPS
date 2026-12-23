@@ -145,7 +145,7 @@ export default {
       await page.route('**/live.json', (r) => (calls++ ? r.fulfill({ status: 401 }) : r.fulfill({ json: { at, until: at, every: 5, files: {}, sources: [] } })))
       await page.reload()
       await page.getByRole('button', { name: 'Signed out' }).waitFor()
-      await page.getByRole('button', { name: 'This view' }).click()
+      await page.getByRole('button', { name: 'Settings' }).click()
     } },
     narrowed: { path: '#graph=made-up-700&only=owner:Sales+team&only=-stage:raw' },
     runs: { path: '#graph=made-up-700&runs=1' },

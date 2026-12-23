@@ -1,5 +1,5 @@
 import { Popover } from '@base-ui/react/popover';
-import { Bookmark, Check, Link, Lock, SlidersHorizontal, User, X } from 'lucide-react';
+import { Bookmark, Check, Link, Lock, SlidersHorizontal, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { throughSignIn, type Place } from '../address.ts';
 import { useKept } from './Grip.tsx';
@@ -79,7 +79,7 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader, childre
     <Popover.Root onOpenChange={() => setCopied('no')}>
       <Hint tip={`${children ? 'Filter, group, sort, save' : 'Save'} or share this view`}>
         <Popover.Trigger className="pill square" aria-label="This view" aria-pressed={changed}>
-          <SlidersHorizontal size={19} />
+          {children ? <SlidersHorizontal size={19} /> : <Link size={19} />}
         </Popover.Trigger>
       </Hint>
       <Popover.Portal>
@@ -145,13 +145,6 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader, childre
               <button className="chip" onClick={() => setAll(true)}>
                 +{here.length - shown.length} more
               </button>
-            )}
-            {reader?.reader && (
-              <small className="state">
-                <User size={14} />
-                <span>{reader.reader}</span>
-                {reader.sign_out && <a href={reader.sign_out}>Sign out</a>}
-              </small>
             )}
           </Popover.Popup>
         </Popover.Positioner>

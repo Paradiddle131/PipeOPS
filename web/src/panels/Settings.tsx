@@ -1,13 +1,16 @@
 import { Popover } from '@base-ui/react/popover';
-import { Settings as Gear } from 'lucide-react';
+import { Settings as Gear, User } from 'lucide-react';
 import { useState } from 'react';
 import { setSize, SIZES, type Size } from '../size.ts';
 import { useKept } from './Grip.tsx';
 import { Hint } from './Hint.tsx';
+import type { Reader } from './Views.tsx';
 
 interface Props {
   size: Size;
   onSize: (size: Size) => void;
+  /** Who signed in to open this canvas. */
+  reader?: Reader;
 }
 const SIZE: Record<Size, [word: string, tip: string]> = {
   large: ['Large', 'The easiest to read'],
@@ -16,7 +19,7 @@ const SIZE: Record<Size, [word: string, tip: string]> = {
 };
 
 /** What holds for the whole app on this device, whatever is on show. */
-export function Settings({ size, onSize }: Props) {
+export function Settings({ size, onSize, reader }: Props) {
   return (
     <Popover.Root>
       <Hint tip="Settings, such as how large everything is">
@@ -39,6 +42,13 @@ export function Settings({ size, onSize }: Props) {
                 </Hint>
               ))}
             </div>
+            {reader?.reader && (
+              <small className="state">
+                <User size={14} />
+                <span>{reader.reader}</span>
+                {reader.sign_out && <a href={reader.sign_out}>Sign out</a>}
+              </small>
+            )}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
