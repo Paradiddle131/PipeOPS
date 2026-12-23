@@ -905,6 +905,8 @@ export function App() {
       {barred && (wide || !card) && (
         <Bar
           {...{ change: change!, nameOf }}
+          first={runs.find((r) => r.id === change!.first_run?.trace)}
+          onRun={(id) => go({ run: id, only: [], as: 'map' }, true)}
           others={shown.filter((c) => c.state === change!.state)}
           touched={base!.tiles.filter((t) => t.changes!.some((c) => c.change === change && c.touch)).length}
           reached={base!.tiles.filter((t) => t.changes!.some((c) => c.change === change && !c.touch)).length}

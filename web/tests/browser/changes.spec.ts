@@ -53,10 +53,13 @@ test('what failed names the change right before it, in the list, on the card and
   await expect(page.locator('.why .before')).toHaveText(name);
   await page.goBack();
   await page.getByRole('button', { name: 'Next failed table' }).click();
+  await expect(page.locator('.runs button:has(svg) .failed')).toHaveCount(1);
   await page.locator('.times .before').click();
   const bar = page.getByRole('region', { name: 'Open change' });
   await expect(bar).toContainText(name);
   await expect
     .poll(() => page.evaluate(() => window.lineage!.scene.view.tiles.some((t) => t.turned)))
     .toBe(true);
+  await bar.getByRole('button', { name: 'First run with it, failed' }).click();
+  await expect(page.getByRole('region', { name: 'Open run' })).toContainText(name);
 });

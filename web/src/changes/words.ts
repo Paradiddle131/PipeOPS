@@ -1,6 +1,7 @@
 import type { View } from '../graph/types.ts';
 import { wordFor, type Rule } from '../graph/filter.ts';
-import type { Change, Touch } from './types.ts';
+import type { Run } from '../trace/types.ts';
+import type { Change, Changed, Touch } from './types.ts';
 
 /** What people call it: the number of its pull request, or the start of its commit. */
 export const short = ({ number, commit, id }: Change) => (number ? `#${number}` : (commit ?? id).slice(0, 7));
@@ -21,6 +22,20 @@ export function sayRule(rule: Rule, all: View): string {
 
 export function changeOf(all: View, id: string): Change | undefined {
   for (const t of all.tiles) for (const { change } of t.changes ?? []) if (change.id === id) return change;
+}
+
+/** Which runs of a table were the first with a change that can alter its data, or that is `blamed` for a failure. */
+export function firstWith(node: string, changes: Changed[] = [], runs: Run[], blamed: string[] = []) {
+  const first = new Map<string, Change[]>();
+  const oldest = runs.filter((r) => r.visits.get(node)?.start !== undefined).reverse();
+  for (const { change, touch } of changes) {
+    const alters = (touch && touch.how !== 'config') || blamed.includes(change.id);
+    if (!alters || !change.first_run) continue;
+    const since = Date.parse(change.first_run.at);
+    const run = oldest.find((r) => r.id === change.first_run!.trace || r.visits.get(node)!.start! >= since);
+    if (run) first.set(run.id, [...(first.get(run.id) ?? []), change]);
+  }
+  return first;
 }
 
 const HOW: Record<Touch['how'], string> = {

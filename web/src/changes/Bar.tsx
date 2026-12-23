@@ -1,4 +1,5 @@
 import {
+  ChartGantt,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -17,7 +18,8 @@ import {
 import { useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
 import { plural } from '../panels/Tips.tsx';
-import { day } from '../trace/words.ts';
+import type { Run } from '../trace/types.ts';
+import { about, day } from '../trace/words.ts';
 import type { Change } from './types.ts';
 import { short, titleOf } from './words.ts';
 
@@ -40,6 +42,9 @@ interface Props {
   /** Tables on the map that it changes, and those that only get other data. */
   touched: number;
   reached: number;
+  /** The first run with it, when that is known. */
+  first?: Run;
+  onRun: (id: string) => void;
   nameOf: (node: string) => string;
   onChange: (id: string) => void;
   onTable: (node: string) => void;
@@ -47,7 +52,18 @@ interface Props {
 }
 
 /** The change that is on the map, at the lower edge of the screen. */
-export function Bar({ change, others, touched, reached, nameOf, onChange, onTable, onClose }: Props) {
+export function Bar({
+  change,
+  others,
+  touched,
+  reached,
+  first,
+  onRun,
+  nameOf,
+  onChange,
+  onTable,
+  onClose,
+}: Props) {
   const at = others.findIndex((c) => c.id === change.id);
   const Icon = iconOf(change);
   const { checks, breaks = [], adds = [] } = change;
@@ -110,6 +126,27 @@ export function Bar({ change, others, touched, reached, nameOf, onChange, onTabl
       </Hint>
       {step(others[at - 1], 'Newer change', ChevronRight)}
       <div className="counts">
+        {first && (
+          <Hint
+            side="top"
+            tip={
+              <>
+                <b>First used {day(first.start)}</b>
+                <span>{about(first)}</span>
+                <small>Press to open this run</small>
+              </>
+            }
+          >
+            <button
+              className={first.status === 'failed' ? 'failed' : undefined}
+              aria-label={`First run with it, ${first.status === 'failed' ? 'failed' : 'went well'}`}
+              onClick={() => onRun(first.id)}
+            >
+              <ChartGantt size={15} />
+              {first.status === 'failed' ? <OctagonX size={15} /> : <CircleCheck size={15} />}
+            </button>
+          </Hint>
+        )}
         <Hint side="top" tip={`Changes the code of ${plural(touched, 'table')} on the map`}>
           <span tabIndex={0} aria-label={`Changes ${touched}`}>
             <Pencil size={15} />

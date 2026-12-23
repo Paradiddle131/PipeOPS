@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Guard, Readers } from '../access/Guard.tsx';
 import { HUE } from '../canvas/look.ts';
 import { Last, ownOf } from '../changes/Last.tsx';
+import { firstWith } from '../changes/words.ts';
 import { Columns } from '../columns/Panels.tsx';
 import type { Asked } from '../columns/types.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
@@ -113,6 +114,7 @@ export function TableCard(props: TableProps) {
     () => (run ? [] : ownOf(tile.changes).filter((c) => !blamed?.includes(c.change.id))),
     [run, tile, blamed],
   );
+  const first = useMemo(() => firstWith(tile.key, tile.changes, runs, blamed), [tile, runs, blamed]);
   return (
     <>
       <div className="head">
@@ -163,6 +165,7 @@ export function TableCard(props: TableProps) {
             hue={HUE[tile.stage]}
             runs={runs}
             most={Math.floor(room / 27)}
+            first={first}
             open={run?.id ?? null}
             onRun={onRun}
           />

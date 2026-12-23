@@ -1,6 +1,8 @@
-import { ChartGantt, Hourglass, X } from 'lucide-react';
+import { ChartGantt, Hourglass, Pencil, X } from 'lucide-react';
 import { useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
+import type { Change } from '../changes/types.ts';
+import { short, titleOf } from '../changes/words.ts';
 import type { Box } from '../canvas/layout.ts';
 import type { Status, Tile } from '../graph/types.ts';
 import { Beside, Counts, Name, plural, State } from '../panels/Tips.tsx';
@@ -14,6 +16,7 @@ export function Visits({
   hue,
   runs,
   most,
+  first,
   open,
   onRun,
 }: {
@@ -22,6 +25,8 @@ export function Visits({
   runs: Run[];
   /** How many fit. */
   most: number;
+  /** Changes to the code, by the first run that had them. */
+  first: ReadonlyMap<string, Change[]>;
   open: string | null;
   onRun: (id: string) => void;
 }) {
@@ -33,7 +38,12 @@ export function Visits({
   const size = (v: Visit) => (v.end ?? 0) - (v.start ?? 0);
   const slowest = Math.max(1, ...last.map(([, v]) => size(v)));
   return (
-    <div className="runs" role="group" aria-label="Runs of this table" style={{ color: hue }}>
+    <div
+      className={last.some(([r]) => first.has(r.id)) ? 'runs marked' : 'runs'}
+      role="group"
+      aria-label="Runs of this table"
+      style={{ color: hue }}
+    >
       {last.map(([run, visit]) => (
         <Hint
           key={run.id}
@@ -46,6 +56,14 @@ export function Visits({
                 This table {RAN[visit.status]}
                 {visit.start !== undefined && ` in ${took(size(visit))}`}
               </span>
+              {first.get(run.id)?.map((c) => (
+                <span className="state" key={c.id}>
+                  <Pencil size={14} />
+                  <span>
+                    First with {short(c)} {titleOf(c)}
+                  </span>
+                </span>
+              ))}
             </>
           }
         >
@@ -55,6 +73,7 @@ export function Visits({
             onClick={() => onRun(run.id)}
           >
             <i className={visit.status} style={{ height: `${14 + (86 * size(visit)) / slowest}%` }} />
+            {first.has(run.id) && <Pencil size={12} aria-label="First with new code" />}
           </button>
         </Hint>
       ))}
