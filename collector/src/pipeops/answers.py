@@ -5,7 +5,7 @@ It works on what the audience may see, so nothing it says can give away more tha
 
 import re
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import takewhile
 from operator import itemgetter
@@ -20,10 +20,12 @@ from .gaps import find_gaps
 from .graph import ROWS, Graph, iso, parse_time, spell
 from .late import Late, find_late
 from .problems import Failure, Problem, Spell, about, find_problems
-from .replay import NEVER, Part, Step
+from .replay import NEVER, Part, Step, idle
 from .suspects import Suspects
 from .timetable import Plan, not_coming
 
+WAITS = {"event", "queue", "schedule", "again"}  # Nothing of the run works meanwhile.
+LEAST_WAIT = 0.5  # Seconds.
 SMALL = 0.03  # Parts of the slow path below this share of the run are folded together.
 MOST_PARTS = 12
 MOST_CHANGES = 8
@@ -71,9 +73,16 @@ def add_answers(
     """
     analysis = Analysis(traces, graph, now.timestamp(), suspects)
     failures: list[Failure] = []
+    timings: dict[Step, Timing] = {}
     for trace in traces:
         run = analysis.night.roots[trace["summary"]["id"]]
-        if answers := _answers(analysis, run, failures):
+        if run.seconds is not None:
+            timings[run] = _timing(analysis, run, "restricted" in trace["summary"])
+            if timings[run].waited >= LEAST_WAIT:
+                trace["summary"]["waited_s"] = round(timings[run].waited, 2)
+    for trace in traces:
+        run = analysis.night.roots[trace["summary"]["id"]]
+        if answers := _answers(analysis, run, timings, failures):
             trace["analysis"] = answers
             if causes := answers.get("causes"):
                 trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure", "problem")}
@@ -95,20 +104,38 @@ def add_answers(
     }
 
 
-def _answers(analysis: Analysis, run: Step, failures: list[Failure]) -> dict[str, Any]:
+@dataclass
+class Timing:
+    """What decided the length of a run, what its time went to, and how long nothing of it worked."""
+
+    path: list[Part]
+    spent: list[dict[str, Any]]
+    waited: float
+
+
+def _timing(analysis: Analysis, run: Step, restricted: bool) -> Timing:
+    path = analysis.night.slow_path(run)
+    found = spent(run, path)
+    # Where steps are kept from the audience, one of them may have worked in a gap.
+    waits = WAITS - {"schedule"} if restricted else WAITS
+    return Timing(path, found, sum(x["seconds"] for x in found if x["what"] in waits))
+
+
+def _answers(
+    analysis: Analysis, run: Step, timings: dict[Step, Timing], failures: list[Failure]
+) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    past = analysis.history.before(run)
+    past = [p.seconds - timings[p].waited for p in analysis.history.before(run) if p in timings]
     if len(past) >= ENOUGH_RUNS:
-        out |= {"usual_s": round(median(p.seconds for p in past), 2), "past_runs": len(past)}
+        out |= {"usual_s": round(median(past), 2), "past_runs": len(past)}
     causes = analysis.causes(run) if run.span["status"] != "ok" else []
     failures += [Failure(run, c) for c in causes]
     out["causes"] = [_cause(analysis, run, c) for c in causes]
     if run.span["status"] in ("failed", "blocked"):
         out["held_up"] = list(dict.fromkeys(at for c in causes for at in analysis.held_up(c)))
     if run.seconds:
-        path = analysis.night.slow_path(run)
-        out["spent"] = spent(path)
-        out["slow_path"] = [_part(run, *p) for p in folded(path)]
+        out["spent"] = timings[run].spent
+        out["slow_path"] = [_part(run, *p) for p in folded(timings[run].path)]
         changes = analysis.changes(run)
         got_through = [c for c in changes if c.cause and c.step.span["status"] == "ok"]
         failures += [Failure(run, c.cause) for c in got_through]
@@ -224,11 +251,18 @@ def _time(times: Spell) -> dict[str, Any]:
     }
 
 
-def spent(path: list[Part]) -> list[dict[str, Any]]:
+def spent(run: Step, path: list[Part]) -> list[dict[str, Any]]:
     """What the time of a run went to, the most first. Together it is the length of the run."""
     seconds: dict[str, float] = defaultdict(float)
+    rests = idle(run)
     for part in path:
-        seconds[use(part)] += part.end - part.start
+        rest = sum(max(0.0, min(part.end, end) - max(part.start, start)) for start, end in rests)
+        its_own, what = root(part.step) is run, use(part)
+        if rest:
+            again = what == "retry" and its_own and not part.step.waits
+            seconds["again" if again else what if its_own and what in WAITS else "event"] += rest
+        # What this waited for elsewhere may have worked, but the run did something else meanwhile.
+        seconds["beside" if what in WAITS or not its_own else what] += part.end - part.start - rest
     most_first = sorted(seconds.items(), key=lambda x: -x[1])
     return [{"what": what, "seconds": round(s, 2)} for what, s in most_first if s >= 0.005]
 

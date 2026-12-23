@@ -10,10 +10,12 @@ interface Props {
   head?: number | null;
   /** Milliseconds from side to side, when runs next to each other share a scale. */
   span?: number;
+  /** The least of that for a long wait, so that its length can be written there. */
+  room?: number;
 }
 
 /** The picture of a run as an element. */
-export function Wall({ run, stageOf, head = null, span }: Props) {
+export function Wall({ run, stageOf, head = null, span, room }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -28,9 +30,9 @@ export function Wall({ run, stageOf, head = null, span }: Props) {
     Object.assign(canvas.current!, { width: width * density, height: height * density });
     const pen = canvas.current!.getContext('2d')!;
     pen.scale(density, density);
-    const line = lineOf(run);
+    const line = lineOf(run, room);
     const visits = [...run.visits.values()];
     paintWall(pen, visits, line, span ?? line.length, width, height, stageOf, head, run.steps);
-  }, [size, run, head, span, stageOf]);
+  }, [size, run, head, span, room, stageOf]);
   return <canvas ref={canvas} aria-hidden="true" />;
 }

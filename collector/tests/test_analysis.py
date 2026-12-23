@@ -296,8 +296,48 @@ def test_the_time_spent_tells_building_from_everything_around_it():
     task = span(2, "dbt", 5, 60, kind="task", queued_at=2)
     found = last(night(0, [task, *tries, *pods, *dbt, quick, model], 60))["spent"]
     assert {x["what"]: x["seconds"] for x in found} == {
-        "start": 20, "build": 15, "retry": 15, "stop": 5, "queue": 3, "schedule": 2,
+        "start": 20, "build": 15, "retry": 10, "again": 5, "stop": 5, "queue": 3, "schedule": 2,
     }  # fmt: skip
+
+
+def test_time_in_which_nothing_ran_says_nothing_about_the_pipeline():
+    def tried_again(day, pause):
+        again = 1 + pause
+        tries = [
+            span(3, "load/try 1", 0, 1, parent=2, kind="attempt", status="failed"),
+            span(4, "load/try 2", again, again + 20, parent=2, kind="attempt"),
+        ]
+        return night(day, [span(2, "load", 0, again + 20, kind="task"), *tries], again + 20)
+
+    runs = [tried_again(day, 100 * (day + 1)) for day in range(6)]
+    found = last(*runs)
+    assert runs[-1]["summary"]["waited_s"] == 600
+    assert found["usual_s"] == 21
+    assert {x["what"]: x["seconds"] for x in found["spent"]} == {"again": 600, "other": 20, "retry": 1}
+
+
+def test_a_run_waits_only_while_none_of_its_steps_runs():
+    steps = [
+        span(2, "wait for a file", 0, 30, kind="wait"),
+        span(3, "load rates", 0, 10, kind="load", writes=["raw.rates"]),
+        span(4, "orders", 30, 40, 2, 3, writes=["silver.orders"]),
+    ]
+    run = night(0, steps, 40)
+    spent = {x["what"]: x["seconds"] for x in last(run)["spent"]}
+    assert run["summary"]["waited_s"] == spent["event"] == 20
+    assert spent["beside"] == 10
+
+
+def test_a_gap_where_a_hidden_step_may_have_run_is_not_called_waiting():
+    tables = TABLES | {"raw.rates": {"stage": "raw", "sensitivity": "secret"}}
+    steps = [
+        span(2, "load orders", 0, 10, kind="load", writes=["raw.orders"]),
+        span(3, "load rates", 10, 30, 2, kind="load", writes=["raw.rates"]),
+        span(4, "sales", 30, 40, 3, writes=["mart.sales"]),
+    ]
+    runs, _ = answers(night(0, steps, 40), clearance="internal", tables=tables)
+    assert runs[0]["summary"]["restricted"]
+    assert "waited_s" not in runs[0]["summary"]
 
 
 def test_a_try_that_was_lost_before_it_started_counts_from_its_queue():
@@ -306,7 +346,7 @@ def test_a_try_that_was_lost_before_it_started_counts_from_its_queue():
     second = span(4, "try 2", 8, 20, parent=2, kind="attempt")
     task = span(2, "dbt", 5, 20, kind="task", writes=["mart.sales"])
     found = last(night(0, [task, lost, second], 20))["spent"]
-    assert {x["what"]: x["seconds"] for x in found} == {"load": 12, "retry": 3, "schedule": 5}
+    assert {x["what"]: x["seconds"] for x in found} == {"load": 12, "again": 3, "schedule": 5}
 
 
 def test_a_cause_the_audience_may_not_see_leaves_no_trace():

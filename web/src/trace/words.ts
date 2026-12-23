@@ -11,6 +11,11 @@ export function took(ms: number): string {
   if (h) return m ? `${h} h ${m} min` : `${h} h`;
   return s ? `${m} min ${s} s` : `${m} min`;
 }
+/** The same in one number: 48 s, 12 min, 64 min, 3.3 h. */
+export function brief(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  return ms < 59_500 ? took(ms) : minutes < 100 ? `${minutes} min` : `${Math.round(minutes / 6) / 10} h`;
+}
 
 const DAY = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -174,11 +179,13 @@ export const SPENT: Record<Spent['what'], { name: string; look: 'work' | 'aside'
   load: { name: 'Loading data', look: 'work' },
   test: { name: 'Testing', look: 'work' },
   other: { name: 'Tasks without a table', look: 'aside' },
-  start: { name: 'Containers starting', look: 'waits' },
-  stop: { name: 'Containers stopping', look: 'waits' },
+  start: { name: 'Containers starting', look: 'aside' },
+  stop: { name: 'Containers stopping', look: 'aside' },
+  beside: { name: 'Waiting while other steps ran', look: 'aside' },
   schedule: { name: 'Choosing the next step', look: 'waits' },
   queue: { name: 'Waiting for a free place', look: 'waits' },
   event: { name: 'Waiting for data', look: 'waits' },
+  again: { name: 'Waiting to be tried again', look: 'waits' },
   retry: { name: 'Tries that failed', look: 'lost' },
 };
 export const RAN: Record<State, string> = {
@@ -198,8 +205,15 @@ export const missing = ({ node, behind }: Past) => {
   const { name, newer, at, node: reader } = behind!;
   return `Newer ${newer} came ${day(at)}, ${reader === node ? 'and is not in it yet' : `and ${name} has not read it yet`}`;
 };
+/** For how long it ran. What it waited for is no part of that: it says nothing about the pipeline. */
+export const ran = (r: Run) => took(r.end - r.start - r.waited);
+/** The same, and how long it waited when that was more than a moment. */
+const lasted = (r: Run) =>
+  r.waited > Math.max(5000, (r.end - r.start) / 10)
+    ? `running ${ran(r)} and waiting ${brief(r.waited)}`
+    : ran(r);
 /** One line about a run. */
 export const about = (r: Run) =>
   r.past
     ? `written ${day(r.end)}`
-    : `${r.dataOf === undefined ? '' : `${when(r)}. Started `}${day(r.start)}, ${r.status === 'running' ? 'has been running for' : `${RAN[r.status]} after`} ${took(r.end - r.start)}`;
+    : `${r.dataOf === undefined ? '' : `${when(r)}. Started `}${day(r.start)}, ${r.status === 'running' ? `has been running for ${took(r.end - r.start)}` : `${RAN[r.status]} after ${lasted(r)}`}`;

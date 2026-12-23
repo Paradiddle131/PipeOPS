@@ -11,6 +11,8 @@ export interface SummaryFile {
   queued_at?: string;
   start?: string;
   end?: string;
+  /** For how many of its seconds nothing of it worked. */
+  waited_s?: number;
   trigger?: { kind: string; trace?: string };
   /** Start of the period whose data it handled. */
   data_from?: string;
@@ -160,9 +162,11 @@ export interface Change {
   text?: string;
   sure?: Cause['sure'];
 }
+/** What a run stands still for. */
+type Wait = 'schedule' | 'queue' | 'event' | 'again';
 /** What the time of a run went to. All parts together are its length. */
 export interface Spent {
-  what: 'build' | 'test' | 'load' | 'start' | 'stop' | 'schedule' | 'queue' | 'event' | 'retry' | 'other';
+  what: 'build' | 'test' | 'load' | 'other' | 'start' | 'stop' | 'beside' | 'retry' | Wait;
   seconds: number;
 }
 export interface TraceFile {
@@ -226,6 +230,8 @@ export interface Run {
   past?: Past;
   start: number;
   end: number;
+  /** Milliseconds in which nothing of it worked. */
+  waited: number;
   spans: number;
   steps: Step[];
   visits: Map<string, Visit>;
