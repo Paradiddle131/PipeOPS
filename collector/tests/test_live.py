@@ -63,6 +63,19 @@ def test_a_run_of_a_few_tables_keeps_what_earlier_runs_said_of_the_others(tmp_pa
     assert after == before
 
 
+def test_two_dbt_runs_between_two_looks_both_count(tmp_path, follow):
+    platform = follow()
+    results = tmp_path / "dbt/run_results.json"
+    doc = json.loads(results.read_text())
+    for n in range(3):
+        doc["metadata"] |= {"invocation_id": f"run-{n}", "generated_at": NOW.isoformat()}
+        results.write_text(json.dumps(doc))
+        platform.keep_often()
+    results.write_text("{")
+    platform.keep_often()
+    assert sorted(p.name for p in (tmp_path / "state/results").iterdir()) == ["run-0", "run-1", "run-2"]
+
+
 def test_a_half_written_file_leaves_what_was_there(tmp_path, follow, capsys):
     platform = follow()
     platform.turn()

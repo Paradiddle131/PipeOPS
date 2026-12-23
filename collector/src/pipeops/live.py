@@ -8,6 +8,7 @@ import glob
 import gzip
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -16,6 +17,7 @@ import threading
 import time
 from argparse import Namespace
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -35,6 +37,7 @@ from .tell import Teller
 
 UNREAD = "Could not read what the sources wrote"
 UNFETCHED = "The command that fetches files failed"
+RESULTS = "run_results.json"
 AGAIN = 60  # Seconds after which it collects without news, because things become late by themselves.
 SILENT = 30  # Seconds without an answer. Less is a hiccup.
 SLOW_BEAT = 90  # Airflow's scheduler reports every 5 seconds.
@@ -144,7 +147,8 @@ class Live:
         self.github = [GitHubSource(name, args) for name in asked]
         self.given["actions"] = [a for a in args.actions if a not in asked]
         self.latest = dbt.Latest()
-        self.copied: dict[Path, tuple[int, int]] = {}
+        self.kept: dict[Path, tuple[int, int]] = {}
+        self.keeping = threading.Lock()
         self.past = Past(args.state / "runs", args.days)
         self.files: dict[str, list[Path]] = {}
         self.read: tuple[dict[Path, tuple[int, int]], bool] | None = None
@@ -212,19 +216,29 @@ class Live:
         found["powerbi"] = [p for f in self.args.powerbi for p in f.rglob("*") if p.is_file()]
         return found
 
+    def keep(self) -> None:
+        """dbt writes each run over the last one, which may have built other tables. So copy them all."""
+        with self.keeping:
+            for path in {p for pattern in self.given["runs"] for p in _matching(str(pattern))}:
+                if path.name != RESULTS or self.kept.get(path) == (stamp := _stamp(path)):
+                    continue
+                text = path.read_text()
+                home = self.state / "results" / json.loads(text)["metadata"]["invocation_id"]
+                home.mkdir(parents=True, exist_ok=True)
+                (new := home / "new").write_text(text)
+                os.utime(new, ns=(stamp[0], stamp[0]))
+                new.replace(home / RESULTS)
+                self.kept[path] = stamp
+
+    def keep_often(self) -> None:
+        """Between two looks a pipeline can call dbt twice."""
+        with suppress(ValueError, OSError):  # Half written, or just replaced.
+            self.keep()
+
     def _results(self, paths: list[Path], since: float) -> list[Path]:
-        """dbt writes each run over the last one, which may have built other tables. So keep them all."""
-        kept = self.state / "results"
-        for path in [p for p in paths if p.name == "run_results.json"]:
-            if self.copied.get(path) != (stamp := _stamp(path)):
-                at = json.loads(path.read_text())["metadata"]["invocation_id"]
-                (kept / at).mkdir(parents=True, exist_ok=True)
-                copy = shutil.copy2(path, kept / at / "new")
-                Path(copy).replace(kept / at / path.name)
-                self.copied[path] = stamp
-            paths.remove(path)
-        copies = sorted(kept.glob("*/run_results.json"))
-        needed = self.latest.needed([*paths, *copies], since)
+        self.keep()
+        copies = sorted((self.state / "results").glob(f"*/{RESULTS}"))
+        needed = self.latest.needed([*(p for p in paths if p.name != RESULTS), *copies], since)
         for path in set(copies) - set(needed):
             shutil.rmtree(path.parent)
         return needed
@@ -309,6 +323,7 @@ def follow(args: Namespace, collect: Collect) -> int:
     often = [s.ask for s in live.airflow] + [live.fetch] * bool(args.fetch) + tell
     paces = [(ask, args.every) for ask in often]
     paces += [(s.ask, max(args.every, MINUTE)) for s in live.github]
+    paces.append((live.keep_often, 1))
     for pace in paces:
         threading.Thread(target=_again, args=pace, daemon=True).start()
     try:
