@@ -21,6 +21,8 @@ VALUES = [  # What to keep, then what goes. A message may be cut off anywhere, s
         r"(\bBad \w+ value: ?).*",  # BigQuery
         rf"(\bInvalid (?:\w+ )?(?:value|date|timestamp|datetime|time|isoformat)(?: string)?:? ?){QUOTED}",
         rf"(\b(?:could not|cannot|failed to) (?:parse|cast|convert)(?: \w+)? ){QUOTED}",
+        rf"(\bvalue ){QUOTED}",  # Snowflake, Databricks
+        rf"(\bduplicate key:? ){QUOTED}",  # DuckDB
         r"(\binput_value=).*?(?=, input_type=|$)",  # Pydantic
         r"(\bvalues ?\()[^?%:].*",  # SQL
         r"((?:could not convert string to \w+|invalid literal for [^:\n]*): ?).*",  # Python

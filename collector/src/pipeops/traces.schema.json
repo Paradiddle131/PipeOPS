@@ -387,7 +387,7 @@
     "seconds": { "type": "number", "minimum": 0 },
     "follows": { "$ref": "#/$defs/node", "description": "The table it is made of whose count says what is usual. Missing when its own past does" },
     "kind": {
-      "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "image", "killed", "lost", "missing", "stopped", "unknown"]
+      "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "image", "killed", "locked", "lost", "missing", "stopped", "unknown"]
     },
     "cause": {
       "type": "object",

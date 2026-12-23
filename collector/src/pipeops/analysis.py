@@ -19,12 +19,16 @@ from .suspects import Suspects
 # The first pattern that fits a message names the kind of failure.
 MESSAGES = {
     "stopped": r"state was manually set to",
-    "permission": r"permission denied|not permitted|access denied|not authorized|unauthorized|forbidden"
-    r"|\b40[13]\b|authentication failed|login failed|invalid_grant"
+    "locked": r"set lock on file|database (table )?is locked|deadlock|lock (wait )?timeout|obtain lock"
+    r"|due to concurrent update|concurrent(append|delete|write|transaction)\w*exception",
+    # Snowflake says "does not exist or not authorized" of a table that is gone.
+    "permission": r"permission denied|not permitted|access denied|(?<!exist or )not authorized|unauthorized"
+    r"|forbidden|\b40[13]\b|authentication failed|login failed|invalid_grant"
     r"|(incorrect|invalid) (user ?name|password|credential|access token)"
     r"|reauthenticat|role \"[^\"]+\" does not exist",
     "schema": r"(column|relation) .* does not exist|unrecognized name|not found: table|no such column"
-    r"|unknown column|invalid identifier",
+    r"|unknown column|invalid identifier|column .* not found in from clause|does not have a column named"
+    r"|(table|object|view) .* does not exist|table_or_view_not_found|unresolved_column",
     "contract": r"enforced contract",
     "image": r"failed to pull|(err|error)imagepull|errimage|imagepullbackoff",
     "lost": r"server closed the connection|terminating connection|broken pipe"
@@ -32,14 +36,26 @@ MESSAGES = {
     "killed": r"sigkill|sigterm|oomkilled|evicted|\b137\b|zombie|heartbeat|deleted before"
     r"|pod .*(deleted|not found)|finished with state \w+, but .* is running",
     "data": r"got \d+ results?, configured to fail|invalid input syntax|out of range|overflow|cannot cast"
-    r"|division by zero|duplicate key|violates",
+    r"|division by zero|divide by zero|duplicate key|violates|constraint failed|could not convert"
+    r"|bad \w+ value|value .* is not recognized|cast_invalid_input",
     "unreachable": r"tim(ed|e) ?out|connection refused|max retries|\b50[234]\b|could not connect|unreachable"
     r"|did not answer|name or service not known|connection to server",
     "code": r"syntax error|compilation error|is ambiguous|must appear in the group by"
-    r"|function .* does not exist|has no attribute|\b(type|key|name|attribute|import|modulenotfound)error\b",
+    r"|function .* does not exist|no function matches|has no attribute"
+    r"|\b(type|key|name|attribute|import|modulenotfound)error\b",
 }
+GONE_TABLE = re.compile(
+    r"(?:relation|table|object|view)(?: with name| or view)? [\"'`]*([\w.:-]+)[\"'`]*"
+    r"(?: does not exist| was not found| cannot be found)",
+    re.I,
+)
+GONE_COLUMN = re.compile(
+    r"column \"?(?:\w+\.)?(\w+)\"? (?:does not exist|not found)|unrecognized name: (\w+)"
+    r"|have a column named \"(\w+)\"|invalid identifier '(\w+)'",
+    re.I,
+)
 # These say what the machines did. The others may quote the code or the data.
-MACHINES = ("stopped", "permission", "image", "lost", "killed", "unreachable")
+MACHINES = ("stopped", "locked", "permission", "image", "lost", "killed", "unreachable")
 MOVES = ("load", "delivery", "task", "attempt")  # Spans that bring data in or out, when they touch a table.
 STILL = ("queued", "running")
 PAST_RUNS = 20
@@ -292,11 +308,11 @@ class Analysis:
             return self._never_came(step) or cause("known" if kind == "stopped" else "guess")
 
         own = tables(step)[0] if len(tables(step)) == 1 else None
-        if kind in ("lost", "killed", "stopped"):
+        if kind in ("lost", "killed", "stopped", "locked"):
             return cause("known", own)
         if step.span["kind"] in MOVES and own and self._is_raw(own):
             return cause("guess" if kind == "unknown" else "known", own)
-        gone = re.search(r'(?:relation|table) "?([\w.:-]+)"?(?: does not exist| was not found)', line, re.I)
+        gone = GONE_TABLE.search(line)
         if gone and kind == "schema" and not (own and self._changed_code(step, own) == own):
             return cause("known", self._called(gone[1]), missing=gone[1])
         if own is None:
@@ -317,8 +333,8 @@ class Analysis:
             return replace(by_code, kind="code")
         if kind == "code":
             return cause("likely", own)
-        gone = re.search(r'column "?(?:\w+\.)?(\w+)"? does not exist|unrecognized name: (\w+)', line, re.I)
-        missing = gone and (gone[1] or gone[2])
+        gone = GONE_COLUMN.search(line)
+        missing = gone and next(filter(None, gone.groups()))
         column = missing or self.column(step, line, own)
         raw = self._came_from(own, column)
         node, column = raw[0] if len(raw) == 1 else (own, column)
