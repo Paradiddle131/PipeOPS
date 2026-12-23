@@ -121,6 +121,18 @@ describe('page by page on a phone', () => {
     }
   });
 
+  test('with a row of filters above it a page has fewer rows, and still ends above the buttons', () => {
+    const screen = { width: 393, height: 659 - 122 - 50 - BUTTONS };
+    const { regions, pages } = layout(
+      platformView(all, room(pageSlots(screen), { double: true })),
+      screen,
+      {},
+      'pages',
+    );
+    const last = regions[regions.length - 1];
+    expect((last.y + last.height) * pages!.zoom).toBeLessThan(screen.height + 16);
+  });
+
   test('two guests of one name have their full names', () => {
     const tables = ['stg_shop__payments', 'stg_bank__payments'].map((id, i) => ({
       id,

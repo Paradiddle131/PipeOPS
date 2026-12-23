@@ -360,9 +360,17 @@ export function App() {
     if (table && all.byKey.has(table) && !own.has(table)) return null;
     return all.tiles.some((t) => own.has(t.key) && passes(t, hiding)) ? own : null;
   }, [all, run, trace, along, follow, !!column, table, hiding]);
+  /** The change has the lower edge, unless a run is there. */
+  const barred = !!change && !run && !follow && !column && !place.runs;
+  /** Where filters have no room beside the buttons they are in a row below them. */
+  const row = hiding.length > (barred ? 1 : 0) && size.width < INLINE ? 50 : 0;
+  const freeRoom = (screen: Screen) => {
+    const room = mapRoom(screen);
+    return { ...room, height: room.height - row };
+  };
   /** The strip of the run is higher than what the map leaves free below it. */
   const aboveStrip = (screen: Screen) => {
-    const room = mapRoom(screen);
+    const room = freeRoom(screen);
     return {
       ...room,
       height: room.height - Math.max(0, low - lowest(screen)),
@@ -393,9 +401,6 @@ export function App() {
   const shut = useMemo(() => new Set(place.fold?.split(',')), [place.fold]);
   /** What the change on show does to each table that is left. */
   const ofOne = base?.tiles.flatMap((t) => t.changes?.filter((c) => c.change === change) ?? []) ?? [];
-  /** The change has the lower edge, unless a run is there. */
-  const barred = !!change && !run && !follow && !column && !place.runs;
-  const under = hiding.length > (barred ? 1 : 0) && size.width < INLINE;
   /** The lower edge of the map without a half below it. */
   const end = high - low + 6;
   const [halves, setHalves] = useState<{ map: Painter | null; time: Painter | null }>({
@@ -510,8 +515,11 @@ export function App() {
     ((hiding.length || plan || ran || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
       : !wide
-        ? pageSlots({ ...size, height: size.height - 122 - lowest(size) })
-        : slotsFor(largest, ran ? aboveStrip(size) : mapRoom(size), telling);
+        ? pageSlots(
+            { width: mapRoom(size).width, height: size.height - 122 - row - lowest(size) },
+            new Set(lanes?.tiles.map((t) => t.stage)).size,
+          )
+        : slotsFor(largest, ran ? aboveStrip(size) : freeRoom(size), telling);
   /** What someone looks at stays as it is when there is news: its order, and how much of it is folded away. */
   const looking = `${scope}|${sort}|${states}|${size.width}x${size.height}`;
   const drawn = useRef({ of: '', order: undefined as View['order'], slots: 0 }).current;
@@ -826,7 +834,6 @@ export function App() {
     const lanes = view?.kind === 'lanes';
     const bars = (run || column || barred || plan) && !(flat && aside);
     const bottom = bars ? low : lowest(size) + (above && above + (topped ? 10 : 0));
-    const row = under ? 50 : 0;
     if (both) return { top, right: beside, bottom: 16, left: 24 + safeLeft };
     if (timed)
       return {
@@ -860,7 +867,7 @@ export function App() {
     !!run,
     both,
     low,
-    under,
+    row,
     barred,
     !!plan,
     above,
@@ -1018,7 +1025,7 @@ export function App() {
               scope={both ? `${run!.id} alone` : scope}
               time={both ? null : (timed?.picture ?? null)}
               run={onMap}
-              room={both ? partRoom : ran ? aboveStrip : undefined}
+              room={both ? partRoom : ran ? aboveStrip : freeRoom}
               paged={!wide && !both}
               onLoose={setMapLoose}
               onPainter={(map) => setHalves((h) => ({ ...h, map }))}
@@ -1127,7 +1134,7 @@ export function App() {
             </button>
           </p>
         )}
-      <div className={under ? 'top two' : 'top'}>
+      <div className={row ? 'top two' : 'top'}>
         {(follow || place.runs || column || plan || run || barred) && (
           <Hint tip="Back to where you came from (Esc)">
             <button className="pill back" onClick={back} aria-label="Back">

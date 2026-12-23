@@ -78,10 +78,12 @@ const across = (width: number, each = scale() < 1 ? 165 : USUAL) => Math.max(2, 
 /** So many rows a domain on a shared page has at most, tried from the first on. */
 const SHARED = [6, 5, 4, 3];
 
-/** How many tables of a layer one page shows. */
-export const pageSlots = ({ width, height }: Screen) =>
-  across(width) *
-  Math.max(3, Math.min(6, Math.floor(((height * NAME) / READABLE / STAGES.length - LABEL) / ROW)));
+/** How many tables of a layer one page shows. The last row may touch the buttons before it gets fewer than three. */
+export const pageSlots = ({ width, height }: Screen, layers: number = STAGES.length) => {
+  const three = ((3 * ROW + LOW_LABEL) * layers - LOW_LABEL) * (READABLE / NAME) <= height + 16;
+  const rows = Math.floor(((height * NAME) / READABLE / STAGES.length - LABEL) / ROW);
+  return across(width) * Math.max(three ? 3 : 2, Math.min(6, rows));
+};
 
 /**
  * Domains next to each other share a page, with a column for each, where `fit` says so many of them can. Of all ways
