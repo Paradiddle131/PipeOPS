@@ -812,6 +812,12 @@ select.pill {
   flex-wrap: wrap;
   gap: 6px;
 }
+.times .via {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  color: var(--ink-2);
+}
 .times button {
   display: flex;
   align-items: center;

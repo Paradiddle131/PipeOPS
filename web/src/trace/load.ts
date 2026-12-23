@@ -9,7 +9,6 @@ import type {
   SummaryFile,
   Trace,
   TraceFile,
-  Warning,
 } from './types.ts';
 
 const ms = (at?: string) => (at ? Date.parse(at) : undefined);
@@ -71,12 +70,15 @@ export const readLate = (file: ListFile) =>
 /** The tables whose rows look wrong by their id, the furthest off in front. */
 export const readOdd = (file: ListFile) => new Map((file.counts ?? []).map((c) => [c.node, c]));
 
-/** What tests let through, by the table they are about. */
-export function readWarnings(file: ListFile) {
-  const by = new Map<string, Warning[]>();
-  for (const w of file.warnings ?? []) by.set(w.node, [...(by.get(w.node) ?? []), w]);
+function byNode<T extends { node: string }>(list: T[] = []) {
+  const by = new Map<string, T[]>();
+  for (const one of list) by.set(one.node, [...(by.get(one.node) ?? []), one]);
   return by;
 }
+/** What tests let through, by the table they are about. */
+export const readWarnings = (file: ListFile) => byNode(file.warnings);
+/** The tables further up that something is wrong with, by what is built on them. */
+export const readCarried = (file: ListFile) => byNode(file.carried);
 
 /** What pipelines left out and tables lack, among all the periods they should have. */
 export function readGaps(file: ListFile): Gaps {

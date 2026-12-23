@@ -1,4 +1,4 @@
-import { CalendarX2, ChartGantt, Clock, FlaskConical, History, Route, TriangleAlert, X } from 'lucide-react';
+import { CalendarX2, ChartGantt, Clock, FlaskConical, History, Route, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Queries } from '../access/Queries.tsx';
 import { Guard, Readers } from '../access/Guard.tsx';
@@ -36,7 +36,7 @@ import {
 import { Warned } from '../trace/Warned.tsx';
 import { Visits, Work } from '../trace/Work.tsx';
 import { Hint } from './Hint.tsx';
-import { instead, oddIcon, STATUS_ICON } from './icons.ts';
+import { instead, oddIcon, STATUS_ICON, wrongIcon } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
 import { Parts } from './Parts.tsx';
 import { Name, plural, TableFacts } from './Tips.tsx';
@@ -113,12 +113,15 @@ export function TableCard(props: TableProps) {
       delivered: down.filter((i) => all.tiles[i].stage === 'output').length,
     };
   }, [all, tile]);
-  /** What it is made from, near or far, that lacks days, most in front, or has an odd number of rows. */
-  const thin = useMemo(() => {
-    const up = [...reach(all, tile.index, 'in').keys()].slice(1).map((i) => all.tiles[i]);
-    const lacks = (t: Tile) => t.gap?.lacks.size ?? 0;
-    return up.filter(looks).sort((a, b) => lacks(b) - lacks(a));
-  }, [all, tile]);
+  const touched = run ? undefined : tile.touched;
+  const worst = touched?.[0].from ?? tile;
+  const OriginIcon = wrongIcon(worst);
+  const where = [
+    touched && worst.gap && holes(worst.gap),
+    touched?.[0].tell && [...(touched[0].in ?? [])].join(', '),
+  ]
+    .filter(Boolean)
+    .join(' in ');
   const past = useMemo(() => pastOf(all, runs, tile.key), [all, runs, tile]);
   const tallest = Math.max(0.001, ...tile.runs.map((r) => r.size));
   const visited = runs.some((r) => r.visits.has(tile.key));
@@ -250,7 +253,7 @@ export function TableCard(props: TableProps) {
           </Hint>
         )}
         {!run && tile.warnings && <Warned warnings={tile.warnings} onRun={onRun} />}
-        {(came || late || problem || plan || thin.length > 0 || own.length > 0 || props.onShowRun) && (
+        {(came || late || problem || plan || touched || own.length > 0 || props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (
               <button onClick={props.onShowRun}>
@@ -297,31 +300,32 @@ export function TableCard(props: TableProps) {
                 </button>
               </Hint>
             )}
-            {!run && thin.length > 0 && (
+            {touched && (
               <Hint
                 side="top"
                 tip={
                   <>
-                    <b>Built from tables that look wrong</b>
-                    {thin.slice(0, 4).map((t) => (
-                      <span key={t.key}>
-                        {t.name}, {looks(t)}
+                    <b>Built on {touched.length > 1 ? 'tables that look' : 'a table that looks'} wrong</b>
+                    {touched.slice(0, 4).map(({ from }) => (
+                      <span key={from.key}>
+                        {from.name}, {looks(from)}
                       </span>
                     ))}
-                    {thin.length > 4 && <span>and {thin.length - 4} more</span>}
-                    <small>Press to go to {thin[0].name}</small>
+                    {touched.length > 4 && <span>and {touched.length - 4} more</span>}
+                    <small>Press to go to {worst.name}</small>
                   </>
                 }
               >
-                <button onClick={() => onStep(thin[0].key)}>
-                  <TriangleAlert size={16} />
+                <button onClick={() => onStep(worst.key)}>
+                  <OriginIcon size={16} />
                   <span>
-                    <Name>{thin[0].name}</Name>
-                    {thin.length > 1 && ` +${thin.length - 1}`}
+                    <Name>{worst.name}</Name>
+                    {touched.length > 1 && ` +${touched.length - 1}`}
                   </span>
                 </button>
               </Hint>
             )}
+            {where && <p className="via">{where}</p>}
             {came && (
               <Hint
                 side="top"
