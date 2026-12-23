@@ -176,20 +176,6 @@ def _without_literals(sql: str, dialect: str) -> str:
     return " ".join(COMMENTS.sub(" ", out + sql[end:]).split())
 
 
-def given(graph: Graph) -> list[dict[str, Any]]:
-    """Every report and file that can show personal data, and who gets it after that."""
-    personal, parents = personal_columns(graph), graph.parents()
-    onward: dict[str, list[str]] = {}
-    for source, target in graph.edges:
-        onward.setdefault(source, []).append(target)
-    out = []
-    for at, node in graph.nodes.items():
-        shows = sorted((p, c["name"]) for p in parents[at] for c in graph.nodes[p]["columns"])
-        if node["stage"] == "output" and (found := [list(place) for place in shows if place in personal]):
-            out.append({"node": at, "personal": found, "to": sorted(onward.get(at, []))})
-    return out
-
-
 def _told(who: str, at: str, read: Read, personal: set[tuple[str, str]]) -> dict[str, Any]:
     more = {
         "personal": sorted(c for c in read.columns if (at, c) in personal), "through": sorted(read.through),

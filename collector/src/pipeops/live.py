@@ -227,7 +227,7 @@ class Live:
         found["airflow"] = self.records + [s.path for s in self.airflow if s.path.exists()]
         found["actions"] += [s.path for s in self.github if s.path.exists()]
         listings = [deliveries.path_of(f) for f in self.args.files]
-        single = self.args.config, self.args.github, self.args.versions
+        single = self.args.config, self.args.github, self.args.versions, self.args.grants
         found["config"] = [p for p in (*single, *self.args.queries, *listings) if p]
         found["powerbi"] = [p for f in self.args.powerbi for p in f.rglob("*") if p.is_file()]
         return found

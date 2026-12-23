@@ -62,43 +62,56 @@ def _postgres(url: str, seconds: int) -> Iterator[Ask]:
 
 @contextmanager
 def _bigquery(url: str, seconds: int) -> Iterator[Ask]:
-    """Signs in as `gcloud auth application-default login` did, or to the emulator in BIGQUERY_EMULATOR_HOST.
+    """One connection may bill 1 GiB, or `?gib=` something else.
 
-    One connection may bill 1 GiB, or `?gib=` something else. BigQuery itself refuses the query that would go
-    over it, and does not bill that one.
+    BigQuery itself refuses the query that would go over it, and does not bill that one.
     """
     try:
-        from google.api_core.exceptions import GoogleAPIError
-        from google.auth.credentials import AnonymousCredentials
-        from google.auth.exceptions import GoogleAuthError
-        from google.cloud import bigquery
-        from requests import RequestException
-    except ImportError as error:
-        raise NeverAnswers("this needs BigQuery's client: uv sync --extra bigquery") from error
-    failures = (GoogleAPIError, GoogleAuthError, RequestException, TimeoutError)
-    parts = urlsplit(url)
-    try:
-        left = int(float(parse_qs(parts.query).get("gib", ["1"])[0]) * GIB)
+        left = int(float(parse_qs(urlsplit(url).query).get("gib", ["1"])[0]) * GIB)
     except ValueError as error:
         raise NeverAnswers("give the limit as a number: bigquery://project?gib=5") from error
-    emulated = AnonymousCredentials() if os.environ.get("BIGQUERY_EMULATOR_HOST") else None
-    try:
-        client = bigquery.Client(project=parts.netloc, credentials=emulated)
-    except failures as error:
-        raise CannotAsk(str(error)) from error
-    retry = bigquery.DEFAULT_RETRY.with_timeout(seconds)
+    with bigquery_client(url) as client:
+        from google.cloud import bigquery
 
-    def ask(sql: str) -> list[tuple[Any, ...]]:
-        nonlocal left
-        config = bigquery.QueryJobConfig(maximum_bytes_billed=max(left, 1), job_timeout_ms=seconds * 1000)
-        try:
-            job = client.query(OURS + sql, job_config=config, retry=retry, job_retry=None, timeout=seconds)
-            rows = [row.values() for row in job.result(retry=retry, job_retry=None, timeout=seconds)]
-        except failures as error:
-            kind = TooDear if "limit for bytes billed" in str(error) else CannotAsk
-            raise kind(str(error)) from error
-        left -= job.total_bytes_billed or 0
-        return rows
+        retry = bigquery.DEFAULT_RETRY.with_timeout(seconds)
 
-    with closing(client):
+        def ask(sql: str) -> list[tuple[Any, ...]]:
+            nonlocal left
+            limits = {"maximum_bytes_billed": max(left, 1), "job_timeout_ms": seconds * 1000}
+            config = bigquery.QueryJobConfig(**limits)
+            with refusals():
+                job = client.query(
+                    OURS + sql, job_config=config, retry=retry, job_retry=None, timeout=seconds
+                )
+                rows = [row.values() for row in job.result(retry=retry, job_retry=None, timeout=seconds)]
+            left -= job.total_bytes_billed or 0
+            return rows
+
         yield ask
+
+
+@contextmanager
+def bigquery_client(url: str) -> Iterator[Any]:
+    """As `gcloud auth application-default login` signed in, or at the emulator in BIGQUERY_EMULATOR_HOST."""
+    try:
+        from google.auth.credentials import AnonymousCredentials
+        from google.cloud import bigquery
+    except ImportError as error:
+        raise NeverAnswers("this needs BigQuery's client: uv sync --extra bigquery") from error
+    emulated = AnonymousCredentials() if os.environ.get("BIGQUERY_EMULATOR_HOST") else None
+    with refusals():
+        client = bigquery.Client(project=urlsplit(url).netloc, credentials=emulated)
+        with closing(client):
+            yield client
+
+
+@contextmanager
+def refusals() -> Iterator[None]:
+    from google.api_core.exceptions import GoogleAPIError
+    from google.auth.exceptions import GoogleAuthError
+    from requests import RequestException
+
+    try:
+        yield
+    except (GoogleAPIError, GoogleAuthError, RequestException, TimeoutError) as error:
+        raise (TooDear if "limit for bytes billed" in str(error) else CannotAsk)(str(error)) from error
