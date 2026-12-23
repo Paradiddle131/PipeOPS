@@ -2,7 +2,7 @@ import { STAGES, type Link, type Stage, type Tile, type View } from '../graph/ty
 import { briefOf } from '../graph/names.ts';
 import { ranks } from '../graph/views.ts';
 import { marked } from '../trace/carried.ts';
-import { pages, whole, type Pages, type Way } from './phone.ts';
+import { pages, sheet, whole, type Pages, type Way } from './phone.ts';
 
 /**
  * Where everything sits. Pure functions: a view and a screen in, a picture out. A table is a plate with its name on
@@ -16,7 +16,7 @@ export interface Box {
   height: number;
 }
 /** A ribbon's own place on the edge of the plates it joins. */
-interface Port {
+export interface Port {
   width: number;
   from: number;
   to: number;
@@ -577,13 +577,18 @@ function columns(view: View, screen: Screen): Picture {
 export function renew(before: Picture, was: View, view: View): Picture | null {
   const same = was.kind === view.kind && was.tiles.length === view.tiles.length;
   if (!same || view.tiles.some((t, i) => t.cell !== was.tiles[i].cell)) return null;
-  return { ...before, ports: ports(view.links, before.boxes, before.vertical) };
+  const { boxes, vertical, pages } = before;
+  const sheets = pages?.sheets.map((old) => sheet(view, boxes, old));
+  return sheets?.length
+    ? { ...before, pages: { ...pages!, sheets } }
+    : { ...before, ports: ports(view.links, boxes, vertical) };
 }
 
 /** Ribbons share a plate's edge side by side, so none hides another. */
 export function ports(links: Link[], boxes: Box[], vertical: boolean): Port[] {
-  const result = links.map((l): Port => ({ width: l.width, from: 0, to: 0 }));
-  const squeeze = links.map(() => 1);
+  const result: Port[] = [];
+  const squeeze: number[] = [];
+  for (const l of links) [result[l.index], squeeze[l.index]] = [{ width: l.width, from: 0, to: 0 }, 1];
   const across = (i: number) => (vertical ? boxes[i].x : boxes[i].y);
   const room = (i: number) => (vertical ? boxes[i].width * 0.5 : boxes[i].height - 10);
   for (const [near, far] of [

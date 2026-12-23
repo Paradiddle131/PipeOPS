@@ -236,6 +236,7 @@ export class Painter {
 
   /** On a tall screen a layer is as wide as the map, so there it is the domain in the middle that stays. */
   private aside({ picture: { lanes }, camera, width }: Scene, next: Picture): number {
+    if (!lanes.length) return 0;
     const off = ({ at }: Picture['lanes'][number]) => Math.abs(at * camera.zoom + camera.x - width / 2);
     const middle = lanes.reduce((a, b) => (off(b) < off(a) ? b : a));
     const now = next.lanes.find((lane) => lane.domain === middle.domain);
@@ -592,10 +593,12 @@ export class Painter {
     let best: number | null = null;
     // along time the rows are close together, and the name of a task is right above its first bar
     let nearest = (this.scene.view.kind === 'time' ? 2 : 8) / camera.zoom;
-    boxes.forEach((b, i) => {
+    const near = (b: Box, i: number) => {
       const outside = Math.max(Math.abs(x - b.x) - b.width / 2, Math.abs(y - b.y) - b.height / 2);
       if (outside < nearest) [best, nearest] = [i, outside];
-    });
+    };
+    boxes.forEach(near);
+    this.guests?.forEach(near);
     return best;
   }
 
@@ -653,8 +656,13 @@ export class Painter {
     return index === undefined ? null : this.placeOf(boxes![index]);
   }
 
+  /** Tables of other pages that are shown on this one. */
+  private get guests() {
+    return this.scene!.picture.pages?.sheets[this.page]?.guests;
+  }
+
   boxOf(index: number): Box {
-    return this.scene!.boxes[index];
+    return this.guests?.get(index) ?? this.scene!.boxes[index];
   }
 
   /** Where something on the map is in the window right now. */

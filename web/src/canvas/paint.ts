@@ -16,6 +16,7 @@ import { marked } from '../trace/carried.ts';
 import { hour } from '../trace/words.ts';
 import { FULL, NAME, SLIM, THIN, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
+import { withGuests, type Sheet } from './phone.ts';
 
 interface Camera {
   x: number;
@@ -126,27 +127,69 @@ export function paint(pen: Pen, scene: Scene): void {
   );
   if (scene.view.kind === 'time') return paintTime(pen, scene);
   const marks = scene.run && scene.view.tiles.map((t) => markOf(scene.run!, t));
-  ribbons(pen, scene, scene.view.links, marks);
-  bands(pen, scene);
-  if (!scene.lit && !scene.run) held(pen, scene);
+  const parts = inSight(scene);
   const { hovered } = scene;
+  each(pen, parts, (part, links) => ribbons(pen, part, links, marks));
+  bands(pen, scene);
+  if (!scene.lit && !scene.run) each(pen, parts, (part, links) => held(pen, part, links));
   if (hovered !== null)
-    ribbons(
-      pen,
-      scene,
-      scene.view.links.filter((l) => l.from === hovered || l.to === hovered),
-      marks,
-    );
+    each(pen, parts, (part, links) => {
+      const near = links.filter((l) => l.from === hovered || l.to === hovered);
+      ribbons(pen, part, near, marks);
+    });
   const size = NAME * camera.zoom;
   const whole = asBlocks(scene);
-  if (whole < 1) loose(pen, scene, 1 - whole);
-  if (whole < 1)
-    for (const t of scene.view.tiles)
-      if (onScreen(scene, scene.boxes[t.index]))
-        plate(pen, scene, t, 1 - whole, share(size, 10.7, SMALLEST), marks?.[t.index]);
+  if (whole < 1) {
+    const [strength, named] = [1 - whole, share(size, 10.7, SMALLEST)];
+    for (const { scene, tiles } of parts) loose(pen, scene, tiles, strength);
+    for (const { scene, tiles, sheet } of parts) {
+      for (const t of tiles)
+        if (onScreen(scene, scene.boxes[t.index])) plate(pen, scene, t, strength, named, marks?.[t.index]);
+      for (const [i, { label }] of sheet?.guests ?? []) {
+        const guest = { ...scene.view.tiles[i], label, guest: true, why: undefined };
+        plate(pen, scene, guest, strength * scene.arrival, named, marks?.[i]);
+      }
+    }
+  }
   if (whole) for (const b of scene.picture.blocks) block(pen, scene, b, whole);
   breaks(pen, scene, marks);
   pen.globalAlpha = 1;
+}
+
+/** A page of the map with its own guests in place, or all of it. */
+interface Part {
+  scene: Scene;
+  tiles: Tile[];
+  links: Link[];
+  sheet?: Sheet;
+  /** From its left to its right side. */
+  ends?: [number, number];
+}
+function inSight(scene: Scene): Part[] {
+  const { view, picture, camera, width } = scene;
+  if (!picture.pages?.sheets.length) return [{ scene, tiles: view.tiles, links: view.links }];
+  const { stops, sheets } = picture.pages;
+  return sheets.flatMap((sheet, i) => {
+    const ends: [number, number] = [stops[i] - stops[0], stops[i] + stops[0]];
+    if (ends[0] * camera.zoom + camera.x > width || ends[1] * camera.zoom + camera.x < 0) return [];
+    const boxes = withGuests(scene.boxes, sheet.guests);
+    const own = { ...scene, boxes, picture: { ...picture, ports: sheet.ports } };
+    return { scene: own, tiles: sheet.tiles.map((t) => view.tiles[t]), links: sheet.links, sheet, ends };
+  });
+}
+
+/** Lines of one page end where it ends, because the next one shows the same tables somewhere else. */
+function each(pen: Pen, parts: Part[], draw: (scene: Scene, links: Link[]) => void) {
+  for (const { scene, links, ends } of parts) {
+    pen.save();
+    if (ends) {
+      pen.beginPath();
+      pen.rect(ends[0], -1e6, ends[1] - ends[0], 2e6);
+      pen.clip();
+    }
+    draw(scene, links);
+    pen.restore();
+  }
 }
 
 const share = (n: number, from: number, to: number) => Math.max(0, Math.min(1, (n - from) / (to - from)));
@@ -161,12 +204,12 @@ export function asBlocks({ camera, picture }: Scene): number {
 }
 
 /** One line through all that waits for the same thing. */
-function held(pen: Pen, scene: Scene) {
-  const { view, boxes, picture, camera } = scene;
+function held(pen: Pen, scene: Scene, links: Link[]) {
+  const { boxes, picture, camera } = scene;
   pen.strokeStyle = look.INK;
   pen.lineWidth = Math.max(3, 1.4 / camera.zoom);
   pen.globalAlpha = 0.8;
-  for (const l of view.links) {
+  for (const l of links) {
     if (l.held && isLive(scene, l.from) && isLive(scene, l.to))
       pen.stroke(lineOf(curveOf(l, boxes, picture)));
   }
@@ -205,11 +248,15 @@ function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
   const lit = scene.lit ?? view.kind === 'path';
   const rich = view.links.length <= RICH;
   const near = (l: Link) => l.from === hovered || l.to === hovered;
+  const { pages } = picture;
   for (const l of links) {
     const [a, b] = [boxes[l.from], boxes[l.to]];
     const [from, to] = [view.tiles[l.from], view.tiles[l.to]];
     const live = near(l) || (isLive(scene, l.from) && isLive(scene, l.to));
-    const side = view.kind === 'lanes' && from.domain !== to.domain;
+    // on a page only what leaves it is out of the way
+    const side = pages
+      ? Math.abs(a.x - b.x) > 2 * pages.stops[0]
+      : view.kind === 'lanes' && from.domain !== to.domain;
     const [before, after] = [marks?.[l.from], marks?.[l.to]];
     // with a run on the map, a ribbon fills once the table before it is done, and the slow way through stands out
     const outside = !!before && !!after && (after.absent || (before.absent && from.stage !== 'source'));
@@ -259,13 +306,13 @@ function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
 }
 
 /** A dashed end where something fills or reads a table and nobody told what, a closed one where nobody does. */
-function loose(pen: Pen, scene: Scene, strength: number) {
-  const { view, boxes, camera } = scene;
+function loose(pen: Pen, scene: Scene, tiles: Tile[], strength: number) {
+  const { boxes, camera } = scene;
   const { vertical } = scene.picture;
   const long = 30;
   pen.strokeStyle = look.DRY_INK;
   pen.lineWidth = Math.max(2.5, 1.2 / camera.zoom);
-  for (const t of view.tiles) {
+  for (const t of tiles) {
     if (!t.node || t.more || t.part) continue;
     const box = boxes[t.index];
     const half = (vertical ? box.height : box.width) / 2;
@@ -319,14 +366,16 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const dry = !t.more && (status === 'blocked' || status === 'unknown' || !done || steers);
   const hue = failed ? look.FAILED : look.HUE[t.stage];
   const body = shape(look.plate(t.stage, Math.round(width), Math.round(height)));
-  const alpha = strength * (!live ? 0.13 : mark?.absent ? 0.35 : t.guest && !lit ? 0.5 : 1);
+  /** It belongs somewhere else, so it is darker, with a name as clear as the others. */
+  const aside = t.guest && !lit;
+  const alpha = strength * (!live ? 0.13 : mark?.absent ? 0.35 : aside ? 0.75 : 1);
   pen.globalAlpha = alpha;
   pen.save();
   pen.translate(x, y);
 
   const filled = !dry && !t.more;
   if (mark?.origin) ring(pen, body);
-  pen.fillStyle = filled && done === 1 ? hue : look.mix(look.GROUND, hue, filled ? 0.35 : 0.1);
+  pen.fillStyle = filled && done === 1 && !aside ? hue : look.mix(look.GROUND, hue, filled ? 0.35 : 0.1);
   pen.fill(body);
   if (filled && mark?.visit) {
     pen.save();
@@ -362,7 +411,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.stroke(body);
     pen.globalAlpha = alpha;
   }
-  const ink = filled && live ? look.GROUND : look.INK;
+  const ink = filled && live && !aside ? look.GROUND : look.INK;
   // a table that is out of the way keeps a name that can be read
   const words = live ? alpha : strength * ASIDE;
   const full = height > SLIM + 10;
