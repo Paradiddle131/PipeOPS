@@ -7,6 +7,7 @@ import { Bar } from './changes/Bar.tsx';
 import { Before } from './changes/Before.tsx';
 import { Waiting } from './changes/Waiting.tsx';
 import { useChanges, withChanges } from './changes/useChanges.ts';
+import { settle } from './changes/words.ts';
 import { Again } from './again/Again.tsx';
 import { findPlan, planFor, planId, planView } from './again/plans.ts';
 import type { Plan } from './again/types.ts';
@@ -142,12 +143,6 @@ export function App() {
   const [sources, setSources] = useState<Source[]>([]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const asks = written.only.join('\n');
-  const rules = useMemo(() => written.only.flatMap((r) => fromText(r) ?? []), [asks]);
-  const asking = new Set(rules.filter((r) => isState(r)).map((r) => r.value));
-  /** Keeps the rules of the other kind: a state dims the rest of the map, all others take it away. */
-  const setFilter = (states: Set<Status>) =>
-    go({ only: [...rules.filter((r) => !isState(r)).map(asText), ...[...states].map((s) => `status:${s}`)] });
   const [finding, setFinding] = useState(false);
   /** The table, and maybe the column, in which a number is looked for. */
   const [within, setWithin] = useState<Within | null>(null);
@@ -253,16 +248,29 @@ export function App() {
   const [planHigh, setPlanHigh] = useState(0);
   const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
   const [along, both] = [as !== 'map', as === 'both'];
-  // what is followed, and a run along time, are asked for by name and stay whole
-  const hiding = useMemo(
-    () => (follow || column || along || plan ? NO_RULES : rules.filter((r) => !isState(r))),
-    [rules, follow || !!column || along || !!plan],
-  );
   /** Changes that touch or reach something on the map. */
   const shown = useMemo(() => {
     const on = new Set(all?.tiles.flatMap((t) => t.changes?.map((c) => c.change.id) ?? []));
     return changes.filter((c) => on.has(c.id));
   }, [all, changes]);
+  const asks = written.only.join('\n');
+  const { rules, gone } = useMemo(
+    () =>
+      settle(
+        written.only.flatMap((r) => fromText(r) ?? []),
+        shown,
+      ),
+    [asks, shown],
+  );
+  const asking = new Set(rules.filter((r) => isState(r)).map((r) => r.value));
+  /** Keeps the rules of the other kind: a state dims the rest of the map, all others take it away. */
+  const setFilter = (states: Set<Status>) =>
+    go({ only: [...rules.filter((r) => !isState(r)).map(asText), ...[...states].map((s) => `status:${s}`)] });
+  // what is followed, and a run along time, are asked for by name and stay whole
+  const hiding = useMemo(
+    () => (follow || column || along || plan ? NO_RULES : rules.filter((r) => !isState(r))),
+    [rules, follow || !!column || along || !!plan],
+  );
   const about = hiding.find((r) => r.field === 'change' && !r.not)?.value;
   /** The change that is on show. */
   const change = shown.find((c) => c.id === about) ?? null;
@@ -284,7 +292,7 @@ export function App() {
     });
     return withAdded(
       { ...left, tiles: turned },
-      changes.find((c) => c.id === about)!,
+      shown.find((c) => c.id === about)!,
     );
   }, [all, hiding, about, plan]);
   const by = isGroup(place.by) ? place.by : 'domain';
@@ -765,12 +773,17 @@ export function App() {
           onRun={(id) => go({ runs: false, run: id, as: 'time' }, true)}
         />
       )}
-      {all && (isLost(place, all) || (place.again && !findPlan(plans, place.again))) && (
+      {all && (gone || isLost(place, all) || (place.again && !findPlan(plans, place.again))) && (
         <p className="lost" role="status">
           This link points at something that is not on this map
           <button
             aria-label="Close this message"
-            onClick={() => go({ table: null, follow: null, column: null, value: null, again: null })}
+            onClick={() =>
+              go({
+                ...{ table: null, follow: null, column: null, value: null, again: null },
+                only: rules.map(asText),
+              })
+            }
           >
             <X size={18} />
           </button>

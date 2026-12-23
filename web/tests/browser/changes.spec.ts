@@ -85,3 +85,15 @@ test('the new tables of a pull request are on the map, count as nothing else and
   await page.mouse.click(x, y);
   await expect(page.locator('.card')).toHaveCount(0);
 });
+
+test('a link to a pull request that was merged since opens it, and one to an unknown one says so', async ({
+  page,
+}) => {
+  await page.goto('/#graph=pplk8s&only=change:pull-264');
+  await expect(page.getByRole('region', { name: 'Open change' })).toContainText('#264');
+  await page.goto('/#graph=pplk8s&only=change:pull-99999');
+  await expect(page.locator('.lost')).toBeVisible();
+  await page.getByRole('button', { name: 'Close this message' }).click();
+  await expect(page.locator('.lost')).toHaveCount(0);
+  await expect(page).not.toHaveURL(/change/);
+});
