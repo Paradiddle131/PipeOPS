@@ -754,7 +754,11 @@ export function App() {
   const asideWide = Math.max(cardWide, asideLeast);
   const covered = aside && !wide ? cardHigh + 16 : 0;
   const [deep, setDeep] = useState(false);
-  const pull = usePull(deep, setDeep, () => (card ? pick(null) : show(rules.filter((r) => r !== guarding))));
+  /** On a low screen the card of what is followed folds to its name, so that the way to and from it can be seen. */
+  const hangs = flat && !along && !!card && card.key === centre;
+  const pull = usePull(deep, setDeep, hangs, () =>
+    card ? pick(null) : show(rules.filter((r) => r !== guarding)),
+  );
   /** On a small screen a card takes the place of what lies over the lower edge. */
   const roomForBars = !aside || (wide && !flat);
   const beside = (aside && wide ? asideWide + 30 : 24) + safeRight;
@@ -788,9 +792,10 @@ export function App() {
         bottom: covered || (above ? 92 + above : bottom),
         left: 6,
       };
+    const folded = hangs && !deep;
     return {
-      top: (follow ? 76 : lanes && tall ? 136 : top) + row,
-      right: beside,
+      top: folded ? cardHigh + 76 : (follow ? 76 : lanes && tall ? 136 : top) + row,
+      right: folded ? 24 + safeRight : beside,
       bottom,
       // beside a card the names of domains lie over the map
       left: (!lanes || tall || aside ? 24 : 134) + safeLeft,
@@ -812,6 +817,7 @@ export function App() {
     flat,
     safeLeft,
     aside,
+    hangs && !deep && cardHigh,
   ]);
   const insetBelow = useMemo(
     () => ({
@@ -1158,9 +1164,9 @@ export function App() {
                 } as React.CSSProperties)
               : undefined
           }
-          {...(!wide && pull)}
+          {...((!wide || hangs) && pull)}
         >
-          {!wide && <Pull open={deep} onOpen={setDeep} />}
+          {(!wide || hangs) && <Pull open={deep} hangs={hangs} onOpen={setDeep} />}
           {card.part ? (
             <PartCard
               tile={card}
@@ -1246,7 +1252,7 @@ export function App() {
           }
           {...(!wide && pull)}
         >
-          {!wide && <Pull open={deep} onOpen={setDeep} />}
+          {!wide && <Pull open={deep} hangs={false} onOpen={setDeep} />}
           <Crowd
             access={access!}
             {...{ room: (wide ? asideWide : Math.min(size.width - 16, 600)) - 32 }}
@@ -1258,7 +1264,7 @@ export function App() {
           />
         </aside>
       )}
-      {aside && all && wide && (
+      {aside && all && wide && !hangs && (
         <Grip
           name="Width of the card"
           tip={card ? 'Drag wider to see what is before and after it' : 'Drag wider for more people'}
