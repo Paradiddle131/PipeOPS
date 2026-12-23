@@ -23,7 +23,7 @@ systems:
   - {id: calls, name: Call recordings, kind: bucket, stand_in: "No calls were made. The extraction service generates the transcripts.", feeds: [ds:ds_source.synthetic_call_transcripts]}
   - {id: landing, name: Partner returns drop, kind: bucket, address: "gs://landing", stand_in: "The bucket is an emulator and run.sh writes the files. No partner sends them.", feeds: [ds:ds_source.partner_returns]}
   - {id: open_meteo, name: Open-Meteo, kind: api, owner: Open-Meteo, url: "https://open-meteo.com", description: "Public weather archive. pplk8s loads it by hand.", feeds: [ds:ds_source.open_meteo_hourly_weather]}
-  - {id: tlc, name: NYC taxi trip files, kind: files, owner: NYC Taxi and Limousine Commission, url: "https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page", description: "Public trip records, one file a month.", feeds: [ds:ds_source.tlc_yellow, ds:ds_source.tlc_green, ds:ops.file_versions]}
+  - {id: tlc, name: NYC taxi trip files, kind: files, owner: NYC Taxi and Limousine Commission, address: "https://d37ci6vzurychx.cloudfront.net/trip-data", url: "https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page", description: "Public trip records, one file a month.", feeds: [ds:ds_source.tlc_yellow, ds:ds_source.tlc_green, ds:ops.file_versions]}
 
 consumers:
   - id: metrics_agent

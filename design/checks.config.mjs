@@ -113,7 +113,7 @@ export default {
     waiting: { path: '#graph=made-up-700', act: (page) => page.locator('.health .blocked').click() },
     'late-card': { low: true, path: '#graph=made-up-130&table=supply.output.suppliers' },
     'days-missing': { low: true, path: '#graph=pplk8s&table=warehouse.ds_source.partner_returns' },
-    'rows-unusual': { low: true, path: '#graph=made-up-130', act: async (page) => { await page.getByRole('button', { name: 'to look at' }).click(); await page.waitForTimeout(300) } },
+    'rows-unusual': { low: true, path: '#graph=made-up-130', act: async (page) => { await page.getByRole('button', { name: 'to look at' }).click(); await page.getByRole('button', { name: 'Next table to look at' }).click(); await page.waitForTimeout(300) } },
     'tests-warn': { low: true, path: '#graph=pplk8s&table=warehouse.silver.bookings' },
     'built-on-missing-days': { low: true, path: '#graph=pplk8s&table=exposure.pplk8s.finance_dashboard' },
     'chart-that-waits': { path: '#graph=made-up-130&table=sales.output.refunds' },

@@ -21,7 +21,7 @@ from .graph import ConfigError, Graph
 from .origins import CannotFollow
 from .output import LISTED, write_value
 from .values import Trail
-from .warehouse import CannotAsk
+from .warehouse import CannotAsk, TooDear
 
 TO_FIND = 10  # Seconds for one table.
 REMEMBERED = 1000
@@ -57,9 +57,9 @@ class Asking:
             return self._follow(hit, reader) if hit else self._find((typed or "")[:LONGEST], within, column)
         except (CannotAsk, CannotFollow, ConfigError) as error:
             print(f"pipeops: {error}", file=sys.stderr)
-            raise Refused(
-                "The warehouse gave no answer" if isinstance(error, CannotAsk) else "That row is gone"
-            ) from None
+            told = "The warehouse gave no answer" if isinstance(error, CannotAsk) else "That row is gone"
+            dear = "This would cost more than one question may"
+            raise Refused(dear if isinstance(error, TooDear) else told) from None
         finally:
             self.one.release()
 

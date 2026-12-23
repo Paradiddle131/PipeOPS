@@ -29,6 +29,12 @@ const spot = (page: Page, key?: string) =>
     const b = boxes[t.index];
     return { key: t.key, x: b.x * camera.zoom + camera.x, y: b.y * camera.zoom + camera.y };
   }, key);
+/** Presses the arrow beside what to look at until this table is open. */
+async function goTo(page: Page, name: string) {
+  const next = page.getByRole('button', { name: 'Next table to look at' });
+  for (let i = 0; i < 20 && (await look(page)).name !== name; i++) await next.click();
+  await expect(page.getByRole('complementary')).toContainText(name);
+}
 async function settle(page: Page) {
   let before = '';
   await expect
@@ -430,7 +436,7 @@ test('failures with one cause are one problem, which says since when and leads t
   await page.locator('.health .blocked').click();
   const problems = page.getByRole('region', { name: 'What holds them up' });
   await expect(problems).toContainText(/8 tablessince 22 Dec$/);
-  const problem = problems.getByRole('button', { name: /cloudfront\.net did not answer$/ });
+  const problem = problems.getByRole('button', { name: /NYC taxi trip files did not answer$/ });
   await problem.hover();
   await expect(page.locator('.tip')).toContainText(/Since 22 Dec \d\d:\d\d, in 6 runs/);
   await problem.click();
@@ -486,8 +492,16 @@ test('a table with an unusual number of rows says so on the map, and leads to th
   await pill.hover();
   await expect(page.locator('.tip')).toContainText('no rows, usually');
   const card = page.getByRole('complementary');
-  while (!(await pill.getAttribute('aria-label'))!.endsWith('fct_cost_centers')) await pill.click();
+  // what needs nobody is not counted beside what does, unless someone comes for it
+  await expect(page.getByRole('button', { name: 'Healthy' })).toHaveCount(0);
+  await page.evaluate(() => (location.hash = '#graph=made-up-130&only=status:ok'));
+  await page.getByRole('button', { name: '95 Healthy' }).click();
+  await expect(page.getByRole('button', { name: 'Healthy' })).toHaveCount(0);
+  // a press picks them out like any other count, and the arrow goes through them
   await pill.click();
+  await expect(pill).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => window.lineage!.scene.hits!.size)).toBeGreaterThan(1);
+  await goTo(page, 'fct_cost_centers');
   await expect(card.locator('.head')).toContainText('Empty');
   await card.getByRole('button', { name: 'No rows, usually' }).click();
   await expect(page.getByRole('region', { name: 'Open run' })).toBeVisible();
@@ -529,9 +543,8 @@ test('a table that lacks days says so on the map, and leads to where its runs st
   await page.goto('/#graph=pplk8s');
   await page.waitForFunction(() => window.lineage);
   const card = page.getByRole('complementary');
-  const next = page.getByRole('button', { name: 'to look at, go to' });
-  while (!(await next.getAttribute('aria-label'))!.endsWith('partner_returns')) await next.click();
-  await next.click();
+  await page.getByRole('button', { name: 'to look at' }).click();
+  await goTo(page, 'partner_returns');
   await expect(card).toContainText('partner_returns');
   await expect(card.getByRole('img', { name: '8 of 32 days missing: 21–24, 26–29 Nov' })).toBeVisible();
   // what is built from it says so too, and leads back

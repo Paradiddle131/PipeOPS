@@ -28,22 +28,22 @@ typography:
 
 ## Overview
 Only "Holds for any look" stays.
-`npm run tokens` in `design/` writes the CSS. Outlines: `web/src/design/shapes.ts`.
+`npm run tokens` in `design/` writes the CSS.
 
 ## Holds for any look
 - The graph fills the screen, a phone too: no header, list or text panel before a tap.
 - Nothing glows. Motion only answers a tap, hover or zoom.
-- Hovering says more, a tap on phones.
+- Hover says more, a tap on phones.
 - Show state with shape, fill or width, never colour alone.
-- Every table carries its name, at least 11px high, cut in the middle, full on hover.
-- Write only what picture and hover don't say.
-- A panel never covers chosen tables or their path. It scrolls inside, folds and resizes.
+- Every table carries its name, 11px or higher, cut in the middle, full on hover.
+- Write only what picture and hover lack.
+- Panels never cover chosen tables or their path. They scroll inside, fold and resize.
 - What dims the map is a pressed control. Dimmed names stay readable.
 - Escape only closes. What you press stays put.
-- Too far to read, a group is one block with its count.
+- Too far to read, a group is one counted block.
 - Wide screens flow right, tall ones down. Long groups end in "+12".
 - Say failed, waiting, late. Not known never looks healthy.
-- A new fact goes on an existing mark first. An icon has one meaning.
+- A new fact goes on an existing mark first. An icon has one meaning, and what looks alike works alike.
 
 ## Colors
 - Stage: source blue, raw slate, bronze, silver, gold, delivered green. New ones get an icon or place.

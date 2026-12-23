@@ -1,49 +1,59 @@
 import { ChevronRight, TriangleAlert } from 'lucide-react';
 import { Fragment, useMemo } from 'react';
 import type { Problem } from '../trace/types.ts';
-import { STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
-import { watch } from '../trace/words.ts';
+import { STATUS_LABEL, type Tile } from '../graph/types.ts';
+import { isIn, PICKS, watch, type Picked } from '../trace/words.ts';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
 
 interface Props {
   tiles: Tile[];
-  chosen: ReadonlySet<Status>;
+  chosen: ReadonlySet<Picked>;
   /** Whether it went wrong since the last visit. */
   isNew: (problem?: Problem) => boolean;
-  onChange: (chosen: Set<Status>) => void;
-  /** The selected table, and a way to the next one in a state. */
+  onChange: (chosen: Set<Picked>) => void;
+  /** The selected table, and a way to the next one of those that were picked. */
   at: string | null;
   onGo: (key: string) => void;
 }
 
-const MEANS: Record<Status, string> = {
+const MEANS: Record<Picked, string> = {
   failed: 'The last run or one of its tests failed.',
   blocked: 'Something before them failed, so they did not run.',
   stale: 'No new data in the time agreed.',
   ok: 'The last run and its tests passed.',
   unknown: 'Nothing reports on these.',
+  look: 'They ran well, but something is not as it should be.',
 };
+const ICON = { ...STATUS_ICON, look: TriangleAlert };
+const LABEL = { ...STATUS_LABEL, look: 'To look at' };
+/** Beside the number, where there is room. */
+const WORD: Record<Picked, string> = {
+  failed: 'failed',
+  blocked: 'waiting',
+  stale: 'late',
+  ok: 'healthy',
+  unknown: 'not known',
+  look: 'to look at',
+};
+const CALM = new Set<Picked>(['ok', 'unknown']);
 const NAMED = 4;
 
 /**
- * How many tables are in each state. A press brings those to the front and dims everything else. Beside them how many
- * ran well and still look wrong, one after the other with every press.
+ * How many tables need someone. A press brings those to the front and dims everything else. What is healthy or not
+ * known is only counted when that is all there is, or when someone came here for it.
  */
 export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
   const by = useMemo(() => {
-    const lists = new Map<Status, Tile[]>(STATUSES.map((s) => [s, []]));
-    for (const t of tiles) lists.get(t.status)!.push(t);
-    for (const list of lists.values()) list.sort((a, b) => b.feeds - a.feeds);
-    return lists;
+    const most = [...tiles].sort((a, b) => b.feeds - a.feeds);
+    return new Map(PICKS.map((p) => [p, most.filter((t) => isIn(t, new Set([p])))]));
   }, [tiles]);
-  const wrong = useMemo(() => tiles.filter(watch).sort((a, b) => b.feeds - a.feeds), [tiles]);
-  const next = wrong[(wrong.findIndex((t) => t.key === at) + 1) % wrong.length];
+  const calm = !PICKS.some((s) => !CALM.has(s) && by.get(s)!.length);
   return (
     <div className="health" role="group" aria-label="Show only">
-      {STATUSES.filter((s) => by.get(s)!.length).map((s) => {
-        const Icon = STATUS_ICON[s];
+      {PICKS.filter((s) => by.get(s)!.length && (calm || !CALM.has(s) || chosen.has(s))).map((s) => {
+        const Icon = ICON[s];
         const list = by.get(s)!;
         const count = list.length.toLocaleString('en');
         const now = list.findIndex((t) => t.key === at);
@@ -55,7 +65,7 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
               tip={
                 <>
                   <b>
-                    {count} {STATUS_LABEL[s].toLowerCase()}
+                    {count} {LABEL[s].toLowerCase()}
                   </b>
                   <span>{MEANS[s]}</span>
                   {fresh > 0 && <span>{fresh.toLocaleString('en')} since you were last here</span>}
@@ -63,6 +73,7 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
                     <span className="state" key={t.key}>
                       <TileIcon tile={t} size={20} />
                       {t.name}
+                      {s === 'look' && `, ${watch(t)}`}
                     </span>
                   ))}
                   {list.length > NAMED && <span>and {(list.length - NAMED).toLocaleString('en')} more</span>}
@@ -73,7 +84,7 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
               <button
                 className={`pill ${s}${fresh ? ' new' : ''}`}
                 aria-pressed={chosen.has(s)}
-                aria-label={`${count} ${STATUS_LABEL[s]}`}
+                aria-label={`${count} ${LABEL[s]}`}
                 onClick={() => {
                   const next = new Set(chosen);
                   if (!next.delete(s)) next.add(s);
@@ -81,7 +92,7 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
                 }}
               >
                 <Icon size={17} />
-                {count}
+                {count} <span className="word">{WORD[s]}</span>
               </button>
             </Hint>
             {chosen.has(s) && next.key !== at && (
@@ -97,7 +108,7 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
               >
                 <button
                   className="pill square"
-                  aria-label={`Next ${STATUS_LABEL[s].toLowerCase()} table`}
+                  aria-label={`Next ${s === 'look' ? 'table to look at' : `${LABEL[s].toLowerCase()} table`}`}
                   onClick={() => onGo(next.key)}
                 >
                   <ChevronRight size={18} />
@@ -107,33 +118,6 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
           </Fragment>
         );
       })}
-      {next && (
-        <Hint
-          tip={
-            <>
-              <b>{wrong.length.toLocaleString('en')} to look at</b>
-              <span>They ran well, but something is not as it should be.</span>
-              {wrong.slice(0, NAMED).map((t) => (
-                <span className="state" key={t.key}>
-                  <TileIcon tile={t} size={20} />
-                  {t.name}, {watch(t)}
-                </span>
-              ))}
-              {wrong.length > NAMED && <span>and {(wrong.length - NAMED).toLocaleString('en')} more</span>}
-              <small>Press to go to {next.name}</small>
-            </>
-          }
-        >
-          <button
-            className="pill look"
-            aria-label={`${wrong.length} to look at, go to ${next.name}`}
-            onClick={() => onGo(next.key)}
-          >
-            <TriangleAlert size={17} />
-            {wrong.length.toLocaleString('en')}
-          </button>
-        </Hint>
-      )}
     </div>
   );
 }

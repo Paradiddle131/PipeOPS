@@ -115,6 +115,8 @@ export function Work({
   // a failure further on can have begun here
   const began = broken ? undefined : trace.causes.find((c) => c.node === node && !c.trace);
   const reason = broken ? reasonOf(trace, broken) : began && SURE[began.sure] + began.text;
+  let elsewhere = began && trace.byId.get(began.span);
+  while (elsewhere?.parent && /^(query|operation)$/.test(elsewhere.kind)) elsewhere = elsewhere.parent;
   if (main.start === undefined) return null;
   const tries = main.children.filter((s) => s.kind === 'attempt');
   const parts = [...(tries.length ? tries : [main]), ...tests].filter((s) => s.start !== undefined);
@@ -168,6 +170,7 @@ export function Work({
       <Reason
         key={main.id}
         text={reason}
+        broke={elsewhere === main ? undefined : elsewhere?.name}
         log={logOf(broken ?? trace.byId.get(began?.span ?? '') ?? main)}
         open={why}
       />
@@ -176,7 +179,18 @@ export function Work({
 }
 
 /** Why it failed. A press shows what the log says about it, or all of a long message. */
-function Reason({ text, log, open }: { text?: string; log: Log | null; open: boolean }) {
+function Reason({
+  text,
+  broke,
+  log,
+  open,
+}: {
+  text?: string;
+  /** The step that says so, when that is another one. */
+  broke?: string;
+  log: Log | null;
+  open: boolean;
+}) {
   const [whole, setWhole] = useState(open);
   const link = log?.url && (
     <Hint side="top" tip={`Opens the log of ${log.step}`}>
@@ -189,17 +203,24 @@ function Reason({ text, log, open }: { text?: string; log: Log | null; open: boo
   if (!text) return link && <p className="log">{link}</p>;
   const lines = log?.lines ?? [];
   const short = gist(text);
+  const where = broke && `Broke ${broke}: `;
   if (short === text && !lines.length)
     return (
       <>
-        <p className="reason">{text}</p>
+        <p className="reason">
+          {where}
+          {text}
+        </p>
         {link && <p className="log">{link}</p>}
       </>
     );
   return (
     <>
       <button className="reason" aria-expanded={whole} onClick={() => setWhole(!whole)}>
-        {whole && !lines.length ? text : short}
+        <span>
+          {where}
+          {whole && !lines.length ? text : short}
+        </span>
         <ChevronDown size={16} />
       </button>
       {whole && (
