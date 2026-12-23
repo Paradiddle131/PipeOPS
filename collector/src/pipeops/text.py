@@ -1,4 +1,4 @@
-"""Keep data and hidden names out of text, such as an error that quotes the row it stopped on."""
+"""Keep data, passwords and hidden names out of text, such as an error that quotes the row it stopped on."""
 
 import re
 from pathlib import PurePath
@@ -19,18 +19,40 @@ VALUES = [  # What to keep, then what goes. A message may be cut off anywhere, s
         r"(\bCOPY \S+, line \d+, column \S+: ?).*",
         r"(\bout of range: ?).*",
         r"(\bBad \w+ value: ?).*",  # BigQuery
-        rf"(\bInvalid (?:\w+ )?(?:value|date|timestamp|datetime|time)(?: string)?:? ?){QUOTED}",
+        rf"(\bInvalid (?:\w+ )?(?:value|date|timestamp|datetime|time|isoformat)(?: string)?:? ?){QUOTED}",
         rf"(\b(?:could not|cannot|failed to) (?:parse|cast|convert)(?: \w+)? ){QUOTED}",
+        r"(\binput_value=).*?(?=, input_type=|$)",  # Pydantic
+        r"(\bvalues ?\()[^?%:].*",  # SQL
         r"((?:could not convert string to \w+|invalid literal for [^:\n]*): ?).*",  # Python
     )
 ]
+KEYS = [  # Ways into other systems, by the name in front of them or by their own shape.
+    re.compile(way, re.IGNORECASE)
+    for way in (
+        r"(://[^\s:/@]*:)[^\s/@]+(?=@)",
+        r"((?: -u|--user)[ =]?[\"']?[^\s:]+:)[^\s\"']+",
+        r"(\b(?:Bearer|Basic) )[\w.~+/=-]{8,}",
+        r"((?:password|passwd|pwd|secret|token|credentials?|signature|api[_-]?key|access[_-]?key|\bsig)"
+        r"[\"']?=[\"']?)[^\s\"'&,;)]+",
+        r"((?:password|passwd|secret|_token|api[_-]?key|access[_-]?key)[\"']?: ?[\"']?)[^\s\"',;)}]+",
+        r"()\b(?:AKIA[0-9A-Z]{16}|gh[a-z]_\w{20,}|github_pat_\w+|xox[a-z]-[\w-]+|sk-[\w-]{10,}|AIza[\w-]{30,})",
+        r"()\beyJ[\w-]+\.[\w-]+(?:\.[\w-]+)?",
+    )
+]
+ROW = re.compile(r"\{'(?![^{}]*\b(?:error|message|reason|detail)')[^{}]*\}?")  # As Python prints one.
+SQL = re.compile(r"^\s*LINE \d+: .*")
+PHONE = re.compile(r"\+\d[\d ().-]{7,}\d")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b", re.IGNORECASE)
 
 
 def without_values(text: str) -> str:
-    for pattern in VALUES:
+    for pattern in (*KEYS, *VALUES):
         text = pattern.sub(rf"\1{GONE}", text)
-    return EMAIL.sub(GONE, text)
+    if SQL.match(text):
+        text = re.sub(r"'[^']*'?", f"'{GONE}'", text)
+    for pattern in (ROW, PHONE, EMAIL):
+        text = pattern.sub(GONE, text)
+    return text
 
 
 class Names:

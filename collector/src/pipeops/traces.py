@@ -103,7 +103,7 @@ def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
         "writes": sorted(job.outputs),
         "rows": job.rows,
         "pod": instance.get("pod"),
-        "log": {k: instance[f"log_{k}"] for k in ("url", "tail") if instance.get(f"log_{k}")},
+        "log": {k: instance[f"log_{k}"] for k in ("url", "tail", "of") if instance.get(f"log_{k}")},
         "attributes": {"airflow.pool": instance["pool"]} if instance.get("pool") else None,
         "seen_by": [job.source],
     }

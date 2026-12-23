@@ -130,7 +130,7 @@ export interface SpanFile {
   checks?: string[];
   rows?: number;
   after?: LinkFile[];
-  log?: { url?: string; tail?: string[] };
+  log?: { url?: string; tail?: string[]; of?: number };
 }
 /** Why a run failed, or what a run that is going waits for: the span that did, and the table where it began, often further upstream. */
 export interface Cause {

@@ -194,7 +194,7 @@ def _visible_spans(spans: list[dict[str, Any]], above: set[str], secret: set[str
             if span["kind"] in ("test", "query"):  # Named after the column it checks, or after its SQL.
                 span |= {"name": span["kind"], "step": f"{span['step'].rsplit('/', 1)[0]}/{span['kind']}"}
         if "tail" in span.get("log", {}):  # A log can hold any value the step came across.
-            span = span | {"log": {k: v for k, v in span["log"].items() if k != "tail"}}
+            span = span | {"log": {k: v for k, v in span["log"].items() if k == "url"}}
         out.append(dict(span))
     return out
 
