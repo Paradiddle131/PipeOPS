@@ -42,6 +42,7 @@ class Hit:
     column: str
     key: str  # The row's fingerprint. It could confirm a guess at a personal value, so it stays here.
     row: tuple[tuple[str, str | None], ...]
+    value: str | None = None  # As JSON, where rows that share a fingerprint are told apart by it.
 
 
 @dataclass

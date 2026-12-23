@@ -61,6 +61,7 @@
               "to": { "type": "string", "description": "The new name" },
               "readers": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What read it before the change" },
               "unsure": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What reads the table while nobody knows which columns" },
+              "metrics": { "type": "array", "items": { "type": "string" }, "description": "The metrics it is part of" },
               "grows": { "enum": ["fails", "missing", "stays"], "description": "A run adds to this table and does not build it anew. Without a full refresh the run fails, the new column stays out, or the old one stays" },
               "not_yet": { "const": true, "description": "A run used the change, and the table in the warehouse still is as before" }
             },
@@ -102,8 +103,8 @@
       "properties": {
         "node": { "$ref": "#/$defs/node" },
         "how": {
-          "enum": ["query", "macro", "setting", "seed", "load", "project", "config", "new", "removed"],
-          "description": "macro and setting: a shared piece of code that its query uses. seed: the rows in the repository. load: what brings it in. project: it is made from the project's own descriptions. config: only how or when it is built"
+          "enum": ["query", "macro", "setting", "seed", "load", "project", "config", "new", "removed", "metric"],
+          "description": "macro and setting: a shared piece of code that its query uses. seed: the rows in the repository. load: what brings it in. project: it is made from the project's own descriptions. config: only how or when it is built. metric: the node asks for metrics, and `columns` names those that now count in another way"
         },
         "sure": { "enum": ["known", "likely", "guess"], "description": "known: the compiled queries were compared. likely: the text differs, so the data may still be the same" },
         "via": { "type": "string", "description": "The macro or setting that changed" },

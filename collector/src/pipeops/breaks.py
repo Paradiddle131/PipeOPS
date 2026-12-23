@@ -93,6 +93,9 @@ def say(change: dict[str, Any], graph: Graph) -> str | None:
         says[0] += f" {name[at]}."
         if read:
             says.append(f"Still read by {_few(name[at] for at in read)}.")
+        if counted := c.get("metrics"):
+            kind = "metric" if len(counted) == 1 else "metrics"
+            says.append(f"Part of the {kind} {_few(f'**{plain(m)}**' for m in counted)}.")
         if unsure:
             says.append(f"Perhaps read by {_few(name[at] for at in unsure)}, whose columns are not known.")
         lines.append(" ".join(says))

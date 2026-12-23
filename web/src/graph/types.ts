@@ -116,6 +116,8 @@ export interface Promised {
   /** The table that has every value too. */
   to?: string;
   columns?: string[];
+  /** Its name in dbt, when it did not hold and the rows it refuses can be asked for. */
+  test?: string;
 }
 
 export const STAGES = NAMED_STAGES.map(([stage]) => stage);

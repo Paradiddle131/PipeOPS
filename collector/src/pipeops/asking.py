@@ -118,7 +118,7 @@ class Asking:
         hit, through = place = self.hits[token]
 
         def walk(new: Callable[[], Trail]) -> list[dict[str, Any]]:
-            found = new().follow_row(hit.table, hit.column, hit.key, through)
+            found = new().follow_row(hit.table, hit.column, hit.key, through, hit.value)
             return [found | {"id": self.ids.setdefault(place, found["id"])}]  # Links to it stay good.
 
         return self._walked(walk, reader)

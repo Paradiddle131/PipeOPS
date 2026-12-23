@@ -20,6 +20,7 @@ import { LineageCanvas, mapRoom, TWICE } from './canvas/LineageCanvas.tsx';
 import { PartCard } from './columns/Panels.tsx';
 import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
 import { useColumns } from './columns/useColumns.ts';
+import type { Asked } from './columns/types.ts';
 import type { Within } from './columns/useNumbers.ts';
 import { Way } from './columns/Way.tsx';
 import { isIn, PICKS, type Picked } from './trace/words.ts';
@@ -272,7 +273,9 @@ export function App() {
   const roomy = size.width >= BROAD && high >= TALL;
   const nameOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.name ?? node, [all]);
   const [planHigh, setPlanHigh] = useState(0);
-  const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
+  // a run that only tests has no tables of its own to put on a map
+  const halved = place.as === 'both' && !run?.visits.size ? (table ? 'map' : 'time') : place.as;
+  const as = !trace || !all ? 'map' : halved === 'both' && !roomy ? 'time' : halved;
   const [along, both] = [as !== 'map', as === 'both'];
   /** Changes that touch or reach something on the map. */
   const shown = useMemo(() => {
@@ -572,6 +575,10 @@ export function App() {
   const showGap = ({ pipeline, due }: Gap) => {
     left.set(wanted!, { open: new Map([[pipeline, due.length]]), scroll: 0, at: pipeline });
     go({ runs: true, table: null }, true);
+  };
+  const showAsked = (asked: Asked) => {
+    add(asked);
+    go({ value: asked.id, column: null, table: null }, true);
   };
   const showPlan = (plan: Plan) => {
     const rest = { run: null, follow: null, column: null, value: null, table: null };
@@ -1052,6 +1059,8 @@ export function App() {
               }
               onNumber={(id) => go({ value: id, column: null, table: null }, true)}
               onAsk={ask && (() => setWithin({ table: card.key }))}
+              ask={ask}
+              onAsked={showAsked}
               onReader={(who) => show([{ field: 'reader', value: who }])}
               onHold={showHold}
               onGap={showGap}
@@ -1263,8 +1272,7 @@ export function App() {
           onNumber={(asked) => {
             setFinding(false);
             setWithin(null);
-            add(asked);
-            go({ value: asked.id, column: null, table: null }, true);
+            showAsked(asked);
           }}
           onRules={show}
           onFind={find}
