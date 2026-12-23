@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
 import { plural } from '../panels/Tips.tsx';
 import type { Asked, Parting, ValueFile } from './types.ts';
-import { dayOf, daysBetween, doubt, neat, nothingLost, partings, rowOf } from './words.ts';
+import { dayOf, daysBetween, doubt, neat, nothingLost, partings, rowOf, whichOf } from './words.ts';
 
 interface Props {
   /** Follows how high it is, because the map makes room for it. */
@@ -63,11 +63,12 @@ export function Way(props: Props) {
   const wrong = number && doubt(number, nameOf);
   const at = others.findIndex((o) => o.id === number?.id);
   const [before, after] = [others[at - 1], others[at + 1]];
-  const comparing = number && (number.against || (onCompare && dayOf(number.asked.row)));
+  const comparing =
+    number && (number.against || (onCompare && !number.asked.over && dayOf(number.asked.row)));
   const step = (to: Asked | undefined, name: string, Icon: typeof ChevronLeft) => (
     <Hint
       side="top"
-      tip={to ? `${rowOf(to.row)}: ${neat(to.value)}` : 'No other number of this column was followed'}
+      tip={to ? `${whichOf(to)}: ${neat(to.value)}` : 'No other number of this column was followed'}
     >
       <button className="step" aria-label={name} aria-disabled={!to} onClick={() => to && onNumber(to.id)}>
         <Icon size={20} />
@@ -82,7 +83,7 @@ export function Way(props: Props) {
       </b>
       <span>
         {number
-          ? `${value === undefined ? '' : `${column}, `}${rowOf(number.asked.row)}`
+          ? `${value === undefined ? '' : `${column}, `}${whichOf(number.asked)}`
           : `${table}, ${about}`}
       </span>
     </>

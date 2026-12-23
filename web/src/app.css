@@ -1498,7 +1498,7 @@ select.pill {
   overflow: auto;
   padding: 6px;
 }
-.finder li button {
+.found button {
   display: flex;
   align-items: center;
   gap: 12px;

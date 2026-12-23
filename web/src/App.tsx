@@ -24,7 +24,7 @@ import type { Asked } from './columns/types.ts';
 import type { Within } from './columns/useNumbers.ts';
 import { Way } from './columns/Way.tsx';
 import { isIn, PICKS, type Picked } from './trace/words.ts';
-import { doubt, reachOf, rowOf } from './columns/words.ts';
+import { doubt, reachOf, whichOf } from './columns/words.ts';
 import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
 import { OPEN, PERSONAL, asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
@@ -1184,7 +1184,7 @@ export function App() {
           {...{ number, nameOf }}
           others={asked
             .filter((a) => keyOf(a.table, a.column) === column)
-            .sort((a, b) => rowOf(a.row).localeCompare(rowOf(b.row), 'en', { numeric: true }))}
+            .sort((a, b) => whichOf(a).localeCompare(whichOf(b), 'en', { numeric: true }))}
           onColumn={() => go({ value: null, column, table: null }, true)}
           onNumber={(id) => go({ value: id, column: null, table: null }, !number)}
           onAsk={ask && (() => setWithin({ table: partOf(column)[0], column: partOf(column)[1] }))}
