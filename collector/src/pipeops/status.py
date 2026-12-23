@@ -1,7 +1,7 @@
 """Decide what state everything is in, following the direction the data flows."""
 
 import re
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from croniter import croniter
@@ -52,7 +52,7 @@ def apply(
     for at in flow_order(graph):
         node = graph.nodes[at]
         above = [graph.nodes[p] for p in parents[at]]
-        writers = list(wrote.get(at, {}).values())
+        writers = sorted(wrote.get(at, {}).values(), key=_began)
         # What still runs or will be tried again says nothing yet, and the table is as it was.
         settled = [w for w in writers if w.state not in (None, "QUEUED") and _task(w) not in going]
         last = settled[-1] if settled else writers[-1] if writers else None
@@ -73,6 +73,11 @@ def _states(above: list[dict[str, Any]]) -> set[str | None]:
     """How everything it reads is doing. Nobody checks most sources, so those say nothing beside a table."""
     told = [p.get("status") for p in above if p["stage"] != "source" or p.get("status") != "unknown"]
     return set(told or ["unknown"] * bool(above))
+
+
+def _began(job: Job) -> datetime:
+    at = job.start or job.end
+    return parse_time(at) if at else datetime.max.replace(tzinfo=UTC)
 
 
 def _task(job: Job) -> str:

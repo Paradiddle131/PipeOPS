@@ -21,6 +21,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from . import airflow, dbt, deliveries
+from . import files as saved
 from .graph import parse_time
 from .output import replace
 from .past import Past
@@ -126,6 +127,7 @@ class Live:
             return
         began, now = time.monotonic(), datetime.now(UTC)
         inputs = {k: files[k] for k in (*self.given, "airflow")}
+        saved.read_since(now - timedelta(days=self.args.days + 1))
         traces = self.collect(Namespace(**{**vars(self.args), **inputs, "now": now}), self.past, silent)
         self.read, self.collected, self.took = news, time.monotonic(), time.monotonic() - began
         self.quiet = quiet(traces, now)
