@@ -2,10 +2,13 @@ import { Dialog } from '@base-ui/react/dialog';
 import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { domainIcon } from '../canvas/look.ts';
+import type { Asked } from '../columns/types.ts';
+import { useNumbers, type Ask, type Hit, type Within } from '../columns/useNumbers.ts';
+import { rowOf } from '../columns/words.ts';
 import type { Rule } from '../graph/filter.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Tile, type View } from '../graph/types.ts';
 import { Facets } from './Facets.tsx';
-import { Name } from './Tips.tsx';
+import { Name, plural } from './Tips.tsx';
 import { TileIcon } from './TileIcon.tsx';
 
 const SHOWN = 30;
@@ -22,16 +25,32 @@ interface Props {
   onFind: (key: string) => void;
   /** Null when nobody knows what the columns are made of. */
   onColumn: ((table: string, column: string) => void) | null;
+  /** Null when nothing here can look into the warehouse. */
+  ask: Ask | null;
+  /** Finds only numbers, and only here. */
+  within: Within | null;
+  onNumber: (asked: Asked) => void;
 }
-/** A column that is on its own in what was found, or a table. */
+/** A column or a number that is on its own in what was found, or a table. */
 interface Found {
   tile: Tile;
   column?: string;
+  hit?: Hit;
 }
 
-/** Finds tables by name, domain, layer or state, failures first, and then columns by name. */
-export function Finder({ open, from, onOpenChange, all, rules, onRules, onFind, onColumn }: Props) {
-  const what = onColumn ? 'Find a table or a column' : 'Find a table';
+/** Finds numbers by what they are, tables by name, domain, layer or state, failures first, and columns by name. */
+export function Finder(props: Props) {
+  const { open, from, onOpenChange, all, rules, onRules, onFind, onColumn, ask, within, onNumber } = props;
+  const place = within && all.tiles[all.byKey.get(within.table)!].name;
+  const what = within
+    ? within.column
+      ? `Row of ${within.column}`
+      : `A number in ${place}`
+    : ask
+      ? 'Find a table, a column or a number'
+      : onColumn
+        ? 'Find a table or a column'
+        : 'Find a table';
   const [words, setWords] = useState('');
   const [at, setAt] = useState(0);
   const [shown, setShown] = useState(SHOWN);
@@ -40,9 +59,15 @@ export function Finder({ open, from, onOpenChange, all, rules, onRules, onFind, 
     chosen.current = false;
     setAt(0);
     setShown(SHOWN);
+    setRefused(null);
+    if (within) setWords('');
   }, [open]);
-  const found = useMemo((): Found[] => {
-    if (!open) return [];
+  const numbers = useNumbers(open ? ask : null, words, within);
+  /** The number whose rows are being fetched, and why that did not work. */
+  const [busy, setBusy] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const named = useMemo((): Found[] => {
+    if (!open || within) return [];
     const parts = words.toLowerCase().split(/\s+/).filter(Boolean);
     /** Words in the name count for more than the name of the domain. */
     const named = (t: Tile) => Number(parts.every((p) => t.name.toLowerCase().includes(p)));
@@ -67,9 +92,29 @@ export function Finder({ open, from, onOpenChange, all, rules, onRules, onFind, 
           }),
     );
     return [...tables, ...columns];
-  }, [open, words, all, !onColumn]);
+  }, [open, words, all, !onColumn, within]);
+  const found = useMemo((): Found[] => {
+    const hits = (numbers.found?.hits ?? []).filter((h) => all.byKey.has(h.table));
+    return [...hits.map((hit) => ({ tile: all.tiles[all.byKey.get(hit.table)!], hit })), ...named];
+  }, [numbers.found, named, all]);
   const chosen = useRef(false);
-  const choose = ({ tile, column }: Found) => {
+  const choose = ({ tile, column, hit }: Found) => {
+    if (busy) return;
+    if (hit) {
+      setBusy(hit.hit);
+      setRefused(null);
+      ask!
+        .follow(hit.hit)
+        .then(
+          (asked) => {
+            chosen.current = true;
+            onNumber(asked);
+          },
+          (e: Error) => setRefused(e.message),
+        )
+        .finally(() => setBusy(null));
+      return;
+    }
     chosen.current = true;
     if (column) onColumn!(tile.key, column);
     else onFind(tile.key);
@@ -80,13 +125,25 @@ export function Finder({ open, from, onOpenChange, all, rules, onRules, onFind, 
     if (step) {
       e.preventDefault();
       setAt((i) => Math.max(0, Math.min(Math.min(shown, found.length) - 1, i + step)));
-    } else if (e.key === 'Enter' && found[at]) choose(found[at]);
+    } else if (e.key === 'Enter') {
+      if (numbers.looking) hasty.current = true;
+      else if (found[at]) choose(found[at]);
+    }
   }
+  /** Enter was pressed before the answer came. */
+  const hasty = useRef(false);
+  useEffect(() => {
+    if (hasty.current && found[at]) choose(found[at]);
+    hasty.current = false;
+  }, [numbers.found]);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="veil" />
-        <Dialog.Popup className="finder" finalFocus={() => (chosen.current ? false : from.current)}>
+        <Dialog.Popup
+          className="finder"
+          finalFocus={() => (chosen.current ? false : within ? true : from.current)}
+        >
           <Dialog.Title className="unseen">{what}</Dialog.Title>
           <div className="query">
             <Search size={19} />
@@ -94,7 +151,7 @@ export function Finder({ open, from, onOpenChange, all, rules, onRules, onFind, 
               autoFocus
               autoComplete="off"
               aria-label={what}
-              placeholder={what}
+              placeholder={!within ? what : within.column ? 'A day, a name or a number' : 'Such as 10,599.03'}
               value={words}
               // the last words are still there, and typing replaces them
               onFocus={(e) => e.target.select()}
@@ -103,13 +160,15 @@ export function Finder({ open, from, onOpenChange, all, rules, onRules, onFind, 
                 setWords(e.target.value);
                 setAt(0);
                 setShown(SHOWN);
+                setRefused(null);
+                hasty.current = false;
               }}
             />
             <Dialog.Close className="close" aria-label="Close">
               <X size={20} />
             </Dialog.Close>
           </div>
-          {open && (
+          {open && !within && (
             <Facets
               {...{ all, rules }}
               words={words.trim()}
@@ -120,18 +179,29 @@ export function Finder({ open, from, onOpenChange, all, rules, onRules, onFind, 
             />
           )}
           <ul>
-            {found.slice(0, shown).map(({ tile, column }, i) => (
-              <li key={`${tile.key}|${column}`}>
-                <button aria-current={i === at} onClick={() => choose({ tile, column })}>
+            {found.slice(0, shown).map(({ tile, column, hit }, i) => (
+              <li key={hit?.hit ?? `${tile.key}|${column}`}>
+                <button
+                  aria-current={i === at}
+                  aria-busy={!!hit && busy === hit.hit}
+                  onClick={() => choose({ tile, column, hit })}
+                >
                   <TileIcon tile={tile} size={32} />
                   <span>
-                    <Name>{column ?? tile.name}</Name>
+                    <Name>{hit ? rowOf(hit.row) || 'One row' : (column ?? tile.name)}</Name>
+                    {hit && (
+                      <small>{busy === hit.hit ? 'Going to its source' : whereOf(hit, tile, within)}</small>
+                    )}
                     {column && <small>{tile.name}</small>}
                   </span>
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d={domainIcon(tile.domain)} />
-                  </svg>
-                  <span className="unseen">{tile.domain}</span>
+                  {!hit && (
+                    <>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d={domainIcon(tile.domain)} />
+                      </svg>
+                      <span className="unseen">{tile.domain}</span>
+                    </>
+                  )}
                 </button>
               </li>
             ))}
@@ -142,10 +212,34 @@ export function Finder({ open, from, onOpenChange, all, rules, onRules, onFind, 
                 </button>
               </li>
             )}
-            {!found.length && <li className="none">No table or column is called that.</li>}
+            {(refused || !found.length || numbers.found?.more) && (
+              <li className="none">
+                <span role="status">{refused ?? lastLine(numbers, found.length, place)}</span>
+              </li>
+            )}
           </ul>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+const whereOf = ({ column }: Hit, tile: Tile, within: Within | null) =>
+  [!within?.column && (column === '*' ? 'the row itself' : column), within?.table !== tile.key && tile.name]
+    .filter(Boolean)
+    .join(' in ');
+
+/** What the list can't say: that there is nothing, or more. */
+function lastLine(
+  { wanted, looking, found }: ReturnType<typeof useNumbers>,
+  some: number,
+  place: string | null,
+) {
+  if (found?.error) return `${found.error}.`;
+  if (some) return 'There are more. Type to find them.';
+  if (looking) return 'Looking';
+  const silent = found?.silent ? ` ${plural(found.silent, 'table')} gave no answer.` : '';
+  if (place) return wanted ? `Not in ${place}.${silent}` : `Type a number you see in ${place}.`;
+  if (wanted) return `Not in a table that people get to see. To look in another one, open it.${silent}`;
+  return 'No table or column is called that.';
 }

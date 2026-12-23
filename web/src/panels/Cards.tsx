@@ -70,6 +70,8 @@ interface TableProps {
   /** Null when nobody knows what its columns are made of. */
   onColumn: ((column: string) => void) | null;
   onNumber: (id: string) => void;
+  /** Looks for another number in it. Null when nothing here can look into the warehouse. */
+  onAsk: (() => void) | null;
   /** Shows everything that someone read. */
   onReader: (who: string) => void;
   /** Shows the runs that led to what is in the table. */
@@ -355,7 +357,11 @@ export function TableCard(props: TableProps) {
         {!run && tile.access && <Readers reads={tile.access.reads} onReader={props.onReader} />}
         {!run && tile.access && <Queries key={tile.key} queries={tile.access.queries} />}
         {!run && (
-          <Columns {...{ tile, asked: props.asked, onColumn: props.onColumn, onNumber: props.onNumber }} />
+          <Columns
+            {...{ tile, asked: props.asked, onColumn: props.onColumn }}
+            onNumber={props.onNumber}
+            onAsk={props.onAsk}
+          />
         )}
       </div>
       {!following && (

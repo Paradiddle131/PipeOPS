@@ -22,6 +22,8 @@ interface Where {
 /** A number someone asked about. */
 export interface Asked {
   id: string;
+  /** When it was followed last. */
+  at: string;
   table: string;
   column: string;
   row: Row;
@@ -57,7 +59,7 @@ export interface Step {
 }
 export interface ValueFile {
   id: string;
-  asked: Omit<Asked, 'id'>;
+  asked: Omit<Asked, 'id' | 'at'>;
   steps: Step[];
 }
 

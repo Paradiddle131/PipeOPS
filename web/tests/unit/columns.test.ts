@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { columnPath, keyOf, valuePath } from '../../src/columns/path.ts';
 import type { Cell, ColumnsFile, ValueFile } from '../../src/columns/types.ts';
+import { isNumber } from '../../src/columns/useNumbers.ts';
 import { doubt, neat } from '../../src/columns/words.ts';
 import type { View } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
@@ -132,4 +133,11 @@ test('numbers get groups of three, and other values stay as they are', () => {
     'NL',
     'empty',
   ]);
+});
+
+test('what looks like a number that somebody saw is looked for, and part of a name is not', () => {
+  for (const text of ['10,599.03', '10.599,03', '€ 10.6k', '12.5%', '(1,200)', '1042'])
+    expect(isNumber(text), text).toBe(true);
+  for (const text of ['', '7', '42', 'orders 2026', '20 Dec', '2026-12-20'])
+    expect(isNumber(text), text).toBe(false);
 });

@@ -16,6 +16,7 @@ import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
 import { PartCard } from './columns/Panels.tsx';
 import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
 import { useColumns } from './columns/useColumns.ts';
+import type { Within } from './columns/useNumbers.ts';
 import { Way } from './columns/Way.tsx';
 import { doubt, reachOf, rowOf } from './columns/words.ts';
 import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
@@ -82,6 +83,7 @@ interface Source {
   live?: true;
   columns?: true;
   values?: true;
+  ask?: true;
   access?: true;
   changes?: true;
 }
@@ -147,6 +149,8 @@ export function App() {
   const setFilter = (states: Set<Status>) =>
     go({ only: [...rules.filter((r) => !isState(r)).map(asText), ...[...states].map((s) => `status:${s}`)] });
   const [finding, setFinding] = useState(false);
+  /** The table, and maybe the column, in which a number is looked for. */
+  const [within, setWithin] = useState<Within | null>(null);
   const finder = useRef<HTMLButtonElement>(null);
   const [opened, setOpened] = useState({ scope: '', cells: NONE, turned: null as string | null });
   const [fitted, setFitted] = useState(0);
@@ -224,7 +228,7 @@ export function App() {
   }, [veiled]);
   const { domain, table, before, after } = place;
   const wantedRun = place.column || place.value ? null : place.run;
-  const { asked, columns, number } = useColumns(source, place.column, place.value, live);
+  const { asked, columns, number, ask, add } = useColumns(source, place.column, place.value, live);
   const followed = number ? keyOf(number.asked.table, number.asked.column) : columns && place.column;
   /** The column on show, once what it is made of is known. */
   const column = followed && all?.byKey.has(partOf(followed)[0]) ? followed : null;
@@ -556,7 +560,7 @@ export function App() {
   useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       const at = e.target as HTMLElement;
-      if (!view || finding || at.closest('input, select')) return;
+      if (!view || finding || within || at.closest('input, select')) return;
       const onMap = at === document.body || !!at.closest('.stage');
       if (e.key === '/') {
         e.preventDefault();
@@ -897,6 +901,7 @@ export function App() {
                   : null
               }
               onNumber={(id) => go({ value: id, column: null, table: null }, true)}
+              onAsk={ask && (() => setWithin({ table: card.key }))}
               onReader={(who) => show([{ field: 'reader', value: who }])}
               onHold={showHold}
               onGap={showGap}
@@ -953,6 +958,7 @@ export function App() {
             .sort((a, b) => rowOf(a.row).localeCompare(rowOf(b.row), 'en', { numeric: true }))}
           onColumn={() => go({ value: null, column, table: null }, true)}
           onNumber={(id) => go({ value: id, column: null, table: null }, !number)}
+          onAsk={ask && (() => setWithin({ table: partOf(column)[0], column: partOf(column)[1] }))}
           onDoubt={(t, c) => pick(keyOf(t, c))}
           onClose={() => go({ column: null, value: null, table: null }, true)}
         />
@@ -1055,10 +1061,19 @@ export function App() {
       )}
       {all && (
         <Finder
-          open={finding}
+          open={finding || !!within}
           from={finder}
-          onOpenChange={setFinding}
-          {...{ all, rules }}
+          onOpenChange={() => {
+            setFinding(false);
+            setWithin(null);
+          }}
+          {...{ all, rules, ask, within }}
+          onNumber={(asked) => {
+            setFinding(false);
+            setWithin(null);
+            add(asked);
+            go({ value: asked.id, column: null, table: null }, true);
+          }}
           onRules={show}
           onFind={find}
           onColumn={

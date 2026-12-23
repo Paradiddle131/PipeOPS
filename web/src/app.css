@@ -896,6 +896,9 @@ select.pill {
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
 }
+.facets:not(:has(button)) {
+  display: none;
+}
 .facets > div {
   display: flex;
   flex-wrap: wrap;
@@ -1371,6 +1374,12 @@ button.redo:hover {
 }
 .way .which {
   padding-left: 8px;
+}
+.way button.which:hover b {
+  text-decoration: underline;
+}
+.which svg {
+  color: var(--ink-2);
 }
 /* the numbers of a change */
 .change .which {
