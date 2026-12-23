@@ -121,6 +121,7 @@ def _read(at: str, project: Project) -> Read:
             return read
     query = Query(sql, project, at)
     links = {(*o, at, ROWS, how) for o, how in query.rows().items()}
+    links |= {(table, ROWS, at, ROWS, "identity") for table in query.made_of() - {at}}
     for i, name in enumerate(query.names):
         if not name.startswith("_"):  # What a loader adds.
             links |= {(*o, at, name, how) for o, how in query.value(i).items()}
@@ -211,6 +212,7 @@ class Query:
             raise ValueError("it selects *, and only catalog.json says what that is (`dbt docs generate`)")
         self.known: dict[tuple[int, int], Uses] = {}
         self.decided: dict[int, Uses] = {}
+        self.asked: set[int] = set()
 
     def value(self, index: int, scope: Scope | None = None) -> Uses:
         """What one output column is made of, and what steers it."""
@@ -251,6 +253,41 @@ class Query:
                     found.append(self.rows(source))
         self.decided[id(scope)] = _merge(found)
         return self.decided[id(scope)]
+
+    def made_of(self, scope: Scope | None = None, grouped: bool = False) -> set[str]:
+        """The tables without whose rows it would have fewer rows, or more. A table that is only looked up,
+        with a left join, takes none away, and nor does one of several that name the same groups.
+        """
+        scope = scope or self.scope
+        if id(scope) in self.asked:  # A recursive CTE.
+            return set()
+        self.asked.add(id(scope))
+        args = scope.expression.args
+        grouped = grouped or bool(args.get("group") or args.get("distinct"))
+        if scope.set_operation_scopes:
+            parts = [self.made_of(s, grouped) for s in scope.set_operation_scopes]
+            found = set.intersection(*parts) if grouped else set.union(*parts)
+        else:
+            found, joins = set(), args.get("joins") or []
+            sides = [j.side for j in joins]
+            first = (args.get("from_") or args.get("from")) if not {"RIGHT", "FULL"} & {*sides} else None
+            names = [first.this.alias_or_name] if first else []
+            for i, join in enumerate(joins):
+                if join.side in ("", "RIGHT") and not {"RIGHT", "FULL"} & {*sides[i + 1 :]}:
+                    names.append(join.alias_or_name)
+            asked = [args[part] for part in ("where", "having", "qualify") if args.get(part)]
+            inner = {id(s.expression): s for s in scope.subquery_scopes}
+            queries = [q for part in asked for q in find_all_in_scope(part, *exp.UNWRAPPED_QUERIES)]
+            sources = [scope.sources.get(n) for n in names] + [inner.get(id(q)) for q in queries]
+            for source in filter(None, sources):
+                if isinstance(source, exp.Table):
+                    found |= {table_of(source)} if source.name else set()
+                elif ephemeral := self.ephemeral_model(source):
+                    found.add(ephemeral)
+                elif not isinstance(source.expression, exp.UDTF):
+                    found |= self.made_of(source, grouped)
+        self.asked.remove(id(scope))
+        return found
 
     def formula(self, index: int) -> str | None:
         """How a column is calculated, where that happens. None for a copy."""

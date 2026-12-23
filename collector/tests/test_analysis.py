@@ -453,3 +453,14 @@ def test_a_test_that_only_warns_says_what_it_let_through_and_since_when():
     assert found["since"][:10] == "2026-12-03"
     assert [r["rows"] for r in found["runs"]] == [2, 0, 5, 13]
     assert answers(*runs, warned(4, 0))[1]["warnings"] == []
+
+
+def test_what_was_built_on_rows_a_test_warns_of_holds_them_too():
+    after = [night(2, [span(2, "sales", 0, 5, writes=["mart.sales"])], 5, name="extra")]
+    on = {"from": "silver.orders"}
+    found = answers(good(0), warned(1, 5))[1]["carried"]
+    assert found == [{"node": "board", **on}, {"node": "mart.sales", **on}]
+    late = warned(1, 5)
+    late["spans"] = late["spans"][:5]  # The mart was not built that night, so it has none of them.
+    assert answers(good(0), late)[1]["carried"] == []
+    assert answers(good(0), late, *after)[1]["carried"] == found

@@ -8,7 +8,9 @@ import json
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field
+from heapq import heapify, heappop, heappush
 from pathlib import Path
 from typing import Any
 
@@ -295,21 +297,47 @@ def reach(graph: Graph, start: dict[str, list[str]]) -> list[str]:
     return list(dict.fromkeys(at for at, _ in cells(graph, start)))
 
 
-def cells(graph: Graph, start: dict[str, list[str]]) -> dict[tuple[str, str], int]:
-    """The columns that depend on these, or on the rows (`*`), and how many tables away each is."""
-    after: dict[str, list[str]] = defaultdict(list)
-    for source, target in graph.edges:
-        after[source].append(target)
-    uses: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
+def cells(
+    graph: Graph, start: dict[str, list[str]], more: bool = False, without: Collection[str] = ()
+) -> dict[tuple[str, str], int]:
+    """The columns that depend on these, or on the rows (`*`), and how many tables away each is. Where the
+    rows depend on them so does every column, and none is named. `more` is for rows too many, which a join
+    repeats. It does not go through the tables in `without`.
+    """
+    # Tables that are joined whole each bring the key, so it is there without one of them.
+    keys = {(table, column, to) for table, column, to, name, how in graph.column_edges if how == "join"}
+    made_of: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
     for table, column, to, name, _ in graph.column_edges:
+        made_of[to, name].add((table, column))
+    shared = {
+        (to, name) for (to, name), origins in made_of.items()
+        if len({table for table, _ in origins}) > 1 and all((*o, to) in keys for o in origins)
+    }  # fmt: skip
+    uses: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
+    unread: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    for table, column, to, name, how in graph.column_edges:
         uses[table, column].add((to, name))
-    known = {to for _, _, to, *_ in graph.column_edges}
-    queue = [(at, column) for at, columns in start.items() for column in columns]
-    seen = dict.fromkeys(queue, 0)
-    for at, column in queue:
-        found = {(child, ROWS) for child in after[at] if column == ROWS or child not in known}
-        for cell in sorted(found | (uses[at, column] if column != ROWS else set())):
-            if cell not in seen:
-                seen[cell] = seen[at, column] + 1
-                queue.append(cell)
+        if (name != ROWS or how == "filter" or more) and (
+            to,
+            name,
+        ) not in shared:  # Without a match a row stays, but may not pass.
+            uses[table, ROWS].add((to, name))
+    read, linked = {e[2] for e in graph.column_edges}, {(e[0], e[2]) for e in graph.column_edges}
+    for (source, target), edge in graph.edges.items():
+        # A tool may name the columns of some of the tables that a dashboard shows.
+        whole = graph.nodes[target].get("stage") == "output" and (source, target) not in linked
+        if whole or target not in read:
+            unread[source].add((target, ROWS))
+        elif edge.get("restricted") or graph.nodes[source].get("restricted"):
+            uses[source, ROWS] |= {gap for gap in graph.column_gaps if gap[0] == target}
+    queue = [(column != ROWS, 0, at, column) for at, columns in start.items() for column in columns]
+    heapify(queue)
+    seen: dict[tuple[str, str], int] = {}
+    while queue:  # Rows first, as they say more than columns.
+        _, far, at, column = heappop(queue)
+        if (at, column) in seen or (at, ROWS) in seen or at in without:
+            continue
+        seen[at, column] = far
+        for to, name in uses[at, column] | unread[at]:
+            heappush(queue, (name != ROWS, far + 1, to, name))
     return seen
