@@ -19,21 +19,13 @@ import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
 import { useColumns } from './columns/useColumns.ts';
 import type { Within } from './columns/useNumbers.ts';
 import { Way } from './columns/Way.tsx';
+import { isIn, PICKS, type Picked } from './trace/words.ts';
 import { doubt, reachOf, rowOf } from './columns/words.ts';
 import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
 import { asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
 import { builtTogether } from './graph/spent.ts';
-import {
-  STAGE_LABEL,
-  STAGES,
-  STATUS_LABEL,
-  STATUSES,
-  type GraphFile,
-  type Status,
-  type Tile,
-  type View,
-} from './graph/types.ts';
+import { STAGE_LABEL, STAGES, STATUS_LABEL, type GraphFile, type Tile, type View } from './graph/types.ts';
 import {
   followView,
   pathOf,
@@ -94,8 +86,9 @@ interface Chosen {
   centre: string | null;
   /** A page or chart of it, whose tables alone are lit. */
   page: string | null;
-  filter: ReadonlySet<Status>;
-  onMap: OnMap | null;
+  filter: ReadonlySet<Picked>;
+  /** The tables that are counted, as they are now or were in the run on show. */
+  counted: Tile[];
 }
 interface Loaded {
   id: string;
@@ -264,7 +257,7 @@ export function App() {
   );
   const asking = new Set(rules.filter((r) => isState(r)).map((r) => r.value));
   /** Keeps the rules of the other kind: a state dims the rest of the map, all others take it away. */
-  const setFilter = (states: Set<Status>) =>
+  const setFilter = (states: Set<Picked>) =>
     go({ only: [...rules.filter((r) => !isState(r)).map(asText), ...[...states].map((s) => `status:${s}`)] });
   // what is followed, and a run along time, are asked for by name and stay whole
   const hiding = useMemo(
@@ -348,9 +341,9 @@ export function App() {
     return ran.filter((t) => !t.absent);
   }, [own, onMap]);
   // a state only dims the rest while its button is there to press again
-  const pressed = (!follow || along) && !column ? STATUSES.filter((s) => asking.has(s)) : [];
-  const states = pressed.filter((s) => counted.some((t) => t.status === s)).join();
-  const filter = useMemo(() => new Set(states ? (states.split(',') as Status[]) : []), [states]);
+  const pressed = (!follow || along) && !column ? PICKS.filter((s) => asking.has(s)) : [];
+  const states = pressed.filter((s) => counted.some((t) => isIn(t, new Set([s])))).join();
+  const filter = useMemo(() => new Set(states ? (states.split(',') as Picked[]) : []), [states]);
 
   /** The last runs of pipelines where those failed. */
   const red = useMemo(() => {
@@ -444,7 +437,7 @@ export function App() {
   /** With the tables that the change on show would add, so that the path of a table goes on into them. */
   const whole = useMemo(() => (all && change ? withAdded(all, change) : all), [all, change]);
   const its = page?.of === table ? page!.name : null;
-  const chosen = { all: whole, table, centre, page: its, filter, onMap };
+  const chosen = { all: whole, table, centre, page: its, filter, counted };
   const main = useChosen(view, chosen);
   const below = useChosen(both ? timed!.view : null, chosen);
   const picked = main.picked ?? below.picked;
@@ -619,7 +612,7 @@ export function App() {
   const holds = useMemo(
     () =>
       holdsOf(
-        counted.filter((t) => filter.has(t.status)),
+        counted.filter((t) => isIn(t, filter)),
         counted,
       ),
     [counted, filter],
@@ -1129,7 +1122,7 @@ function useHigh(): [number, (el: HTMLElement) => () => void] {
 /** What someone chose, as it looks in one picture. */
 function useChosen(
   view: View | null | undefined,
-  { all, table, centre, page, filter, onMap }: Chosen,
+  { all, table, centre, page, filter, counted }: Chosen,
 ): { picked: Tile | null; card: Tile | null; lit: Set<number> | null; hits: Set<number> | null } {
   const index = table ? view?.byKey.get(table) : undefined;
   const picked = index === undefined ? null : view!.tiles[index];
@@ -1147,13 +1140,16 @@ function useChosen(
   const hits = useMemo(() => {
     // the path of a selected table comes before a state
     if (!view || !filter.size || lit) return null;
-    const passes = view.tiles.filter((t) => {
-      const mark = onMap && !time ? markOf(onMap, t) : null;
-      if (mark) return !mark.absent && filter.has(mark.status);
-      return t.more ? [...filter].some((s) => t.more!.statuses.has(s)) : filter.has(t.status);
-    });
+    const found = new Set(counted.filter((t) => isIn(t, filter)).map((t) => t.key));
+    // along time there are also steps that write no table
+    const passes = view.tiles.filter(({ key, status, more }) =>
+      more
+        ? more.keys.some((k) => found.has(k)) ||
+          (time && [...more.statuses.keys()].some((s) => filter.has(s)))
+        : found.has(key) || (time && filter.has(status)),
+    );
     return new Set(passes.map((t) => t.index));
-  }, [view, filter, onMap, lit]);
+  }, [view, filter, counted, lit]);
   return { picked, card, lit, hits };
 }
 

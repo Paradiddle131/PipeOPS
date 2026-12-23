@@ -1,5 +1,6 @@
 import type { Order } from './arrange.ts';
 import { connect } from './load.ts';
+import { isIn, type Picked } from '../trace/words.ts';
 import { STAGES, type Link, type Status, type Tile, type View } from './types.ts';
 
 /** Up to this many tables, domains get no lanes of their own. */
@@ -14,7 +15,7 @@ export interface Room {
   /** How often someone asked for more, per cell. */
   opened: ReadonlyMap<string, number>;
   /** These states come first, because someone filters on them. */
-  first?: ReadonlySet<Status>;
+  first?: ReadonlySet<Picked>;
   /** What comes first instead of trouble. */
   order?: Order;
   /** The order of an earlier picture of the same tables. They stay in it, so that nobody loses their place. */
@@ -147,7 +148,7 @@ export function fold(
     cells.get(cell)!.list.push(all.tiles[i]);
   }
   const urgency = (t: Tile) => {
-    if (first?.has(t.status)) return -2;
+    if (first && isIn(t, first)) return -2;
     if (ahead?.has(t.key)) return -1;
     if (order) return 0;
     const at = URGENT.indexOf(t.status);

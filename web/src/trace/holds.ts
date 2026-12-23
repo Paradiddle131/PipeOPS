@@ -38,5 +38,8 @@ export function reasons(all: Tile[]): Map<Tile, NonNullable<Tile['why']>> {
 function brief(text: string, name: string): string {
   const code = /^The code of (\S+) changed/.exec(text)?.[1];
   if (code) return `${code === name ? 'its code' : code} changed`;
+  // the end of a long line is what gets cut
+  const silent = /^(\S+\.\S+) did not answer$/.exec(text)?.[1];
+  if (silent) return `No answer from ${silent}`;
   return text.startsWith(name) ? text.slice(name.length).split(': ').at(-1)!.trim() : text;
 }

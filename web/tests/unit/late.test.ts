@@ -112,7 +112,7 @@ test('the first table of a problem says why in a few words, and how many wait fo
   // nothing on the map failed, so the first one that waits says it
   expect(said('shop.example did not answer', [], ['c', 'b'])[0]).toEqual([
     undefined,
-    ['shop.example did not answer', 1],
+    ['No answer from shop.example', 1],
     undefined,
   ]);
 });
