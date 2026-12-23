@@ -656,7 +656,7 @@ test.describe('on a phone, folding a layer', () => {
   ] as const)
     test(`${stage} keeps the first layer and the domain in the middle in sight`, async ({ page }) => {
       await open(page, '#graph=pplk8s');
-      const domain = page.locator('.pages button', { hasText: 'Tlc' });
+      const domain = page.locator('.pages button', { hasText: 'TLC' });
       await page.getByRole('button', { name: new RegExp(`^${stage}`) }).tap();
       const before = (await domain.boundingBox())!.x;
       await page.getByRole('button', { name: `Fold ${stage} away` }).tap();

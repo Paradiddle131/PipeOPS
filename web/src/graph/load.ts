@@ -14,8 +14,18 @@ const RUN_STATE: Record<string, Run['state']> = {
 };
 const GUARDED = new Set(['confidential', 'secret']);
 
-export const tidy = (domain: string) => {
-  const words = domain.replace(/[_-]+/g, ' ');
+/** What names and descriptions write in capitals, such as CRM. Nothing else says that "crm" is an abbreviation. */
+function abbreviated(nodes: GraphNode[]) {
+  // code between backticks is in small letters whatever it means
+  const prose = nodes.map((n) => n.description?.replace(/`[^`]*`/g, '') ?? '').join('\n');
+  const small = new Set(prose.match(/\b[a-z]{2,5}\b/g));
+  const large = [prose, ...nodes.map((n) => n.name)].join('\n').match(/\b[A-Z]{2,5}\b/g) ?? [];
+  return new Set(large.filter((w) => !small.has(w.toLowerCase())));
+}
+
+export const tidy = (domain: string, abbreviations = new Set<string>()) => {
+  const upper = (w: string) => (abbreviations.has(w.toUpperCase()) ? w.toUpperCase() : w);
+  const words = domain.split(/[_-]+/).map(upper).join(' ');
   return words[0].toUpperCase() + words.slice(1);
 };
 
@@ -32,7 +42,7 @@ function statusOf({ id, status }: GraphNode, late?: LateFile, problem?: Problem)
 function toTile(
   n: GraphNode,
   index: number,
-  labelled: boolean,
+  { labelled, abbreviations }: { labelled: boolean; abbreviations: Set<string> },
   {
     label,
     shared,
@@ -52,7 +62,7 @@ function toTile(
     shared,
     kind: n.kind,
     stage: n.stage,
-    domain: n.domain ? tidy(n.domain) : 'Other',
+    domain: n.domain ? tidy(n.domain, abbreviations) : 'Other',
     status: statusOf(n, late, problem),
     guarded:
       !!n.restricted ||
@@ -135,6 +145,7 @@ export function readGraph(
   const [history, wrong] = [historyOf(runs), problemsOf(problems?.values() ?? [])];
   // where nobody labelled anything, a lock on every table would say nothing
   const labelled = file.nodes.some((n) => n.sensitivity !== 'unclassified');
+  const all = { labelled, abbreviations: abbreviated(file.nodes) };
   const short = shortNames(file.nodes);
   const tiles = file.nodes.map((n, i) => {
     const about = {
@@ -144,7 +155,7 @@ export function readGraph(
       odd: odd?.get(n.id),
     };
     const of = { ...about, warnings: warnings?.get(n.id), problem: wrong.get(n.id) };
-    return toTile(n, i, labelled, { ...of, runs: history.get(n.id) });
+    return toTile(n, i, all, { ...of, runs: history.get(n.id) });
   });
   const at = new Map(tiles.map((t) => [t.key, t.index]));
   const links: Link[] = [];

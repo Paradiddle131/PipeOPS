@@ -136,6 +136,8 @@ export interface Tile {
   kind: string;
   stage: Stage;
   domain: string;
+  /** Its domain, where its lane stands for something else. */
+  home?: string;
   status: Status;
   /** Confidential or secret by its label, or without one, by what it is built from. */
   guarded: boolean;

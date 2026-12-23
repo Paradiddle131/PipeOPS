@@ -21,10 +21,15 @@ export function withAdded(view: View, change: Change): View {
   const adds = change.adds.filter((a) => !at.has(NEW + a.name));
   for (const { name, stage, domain, reads, after = [] } of adds) {
     const near = reads.flatMap((key) => (at.has(key) ? tiles[at.get(key)!].domain : []));
+    const known = tiles.find((t) => t.node?.domain === domain);
     at.set(NEW + name, tiles.length);
     tiles.push({
       ...{ index: tiles.length, key: NEW + name, name, label: name, kind: 'model', stage },
-      ...{ domain: domain ? tidy(domain) : (most(near) ?? 'Other'), status: 'unknown', guarded: false },
+      ...{
+        domain: domain ? (known?.domain ?? tidy(domain)) : (most(near) ?? 'Other'),
+        status: 'unknown',
+        guarded: false,
+      },
       ...{ tests: 0, failedTests: 0, runs: [], seen: false, guest: false },
       ...{ fed: reads.length + after.length, feeds: adds.filter((a) => a.after?.includes(name)).length },
       ...{ cell: '', column: 0, in: [], out: [], changes: [], turned: { change, added: true } },

@@ -15,7 +15,6 @@ import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../
 import { amount, day, fewOf, holes, lacking, lasting, lateness, SHORT, SURE } from '../trace/words.ts';
 import { lacks } from '../trace/carried.ts';
 import { capital, closedLine, labelOf } from '../graph/filter.ts';
-import { tidy } from '../graph/load.ts';
 import { givenOf } from '../graph/names.ts';
 import { cost } from '../graph/spent.ts';
 import { ago } from './ago.ts';
@@ -224,9 +223,7 @@ export function Beside({ at, children }: { at: Box; children: React.ReactNode })
 
 /** What a hover or a long press on a table shows. */
 export function TileTip({ tile, at }: { tile: Tile; at: Box }) {
-  const { more, name, stage, node } = tile;
-  // its lane can stand for something else than its domain
-  const domain = node?.domain ? tidy(node.domain) : tile.domain;
+  const { more, name, stage, home: domain = tile.domain } = tile;
   return (
     <Beside at={at}>
       <b>{name}</b>

@@ -23,6 +23,14 @@ test('a table without a domain goes under Other', () => {
   expect(shop().tiles[0].domain).toBe('Other');
 });
 
+test('a domain is in capitals where the descriptions always write it so', () => {
+  const description = 'UK POST orders from the CRM (`extract crm`), a post at a time';
+  const nodes = ['uk_crm', 'post'].map(
+    (domain) => ({ id: domain, stage: 'raw', domain, description }) as const,
+  );
+  expect(graph(nodes, []).tiles.map((t) => t.domain)).toEqual(['UK CRM', 'Post']);
+});
+
 test('links to tables the file does not contain are left out', () => {
   expect(shop().links).toHaveLength(5);
 });
