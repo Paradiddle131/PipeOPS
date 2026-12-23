@@ -102,3 +102,36 @@ test('on a medium phone no name of a run starts off the screen', async ({ page }
   // the camera may still be on its way
   await expect.poll(left).toBeGreaterThanOrEqual(0);
 });
+
+for (const [graph, width, height] of [
+  ['pplk8s', 393, 659],
+  ['made-up-700', 393, 659],
+  ['pplk8s', 820, 1106],
+  ['made-up-700', 393, 852],
+] as const)
+  test(`a smaller size shows more of ${graph} at ${width} x ${height}, with names that can be read`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/#graph=${graph}`);
+    const shown = () =>
+      page.evaluate(() => {
+        const [[stage, { view, boxes, camera, picture, width }]] = [...window.lineage!.panes];
+        const { stops, sheets } = picture.pages!;
+        const far = (stop: number) => Math.abs(stop * camera.zoom + camera.x - width / 2);
+        const on = sheets[stops.reduce((best, stop, i) => (far(stop) < far(stops[best]) ? i : best), 0)];
+        const low = Math.max(...boxes.map((b) => (b.y + b.height / 2) * camera.zoom + camera.y));
+        return {
+          tables: on.tiles.filter((i) => !view.tiles[i].more).length,
+          name: (25 * camera.zoom * stage.getBoundingClientRect().width) / width,
+          clear: low <= document.querySelector<HTMLElement>('.dock')!.offsetTop + 4,
+        };
+      });
+    await page.waitForFunction(() => window.lineage);
+    const { tables } = await shown();
+    await choose(page, 'Small');
+    await expect.poll(async () => (await shown()).tables).toBeGreaterThan(tables * 1.15);
+    const small = await shown();
+    expect(small.name).toBeGreaterThan(8);
+    expect(small.clear).toBe(true);
+  });
