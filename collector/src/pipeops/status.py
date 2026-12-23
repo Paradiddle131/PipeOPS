@@ -1,6 +1,7 @@
 """Decide what state everything is in, following the direction the data flows."""
 
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -18,6 +19,7 @@ from .traces import airflow_key
 GOING = ("up_for_retry", "running", "queued", "scheduled", "restarting", "deferred", "up_for_reschedule")
 UNHEARD = timedelta(minutes=10)  # A tool that is asked now and then is silent only after this long.
 WORST = ("failed", "blocked", "stale")
+END = datetime.max.replace(tzinfo=UTC)
 
 
 def flow_order(graph: Graph) -> list[str]:
@@ -52,10 +54,13 @@ def apply(
             for at in job.outputs:
                 same = wrote.setdefault(at, {})
                 key = airflow_key(job) or job.run_id  # Airflow and OpenLineage may both report one task.
+                if same.get(key) and same[key].by_hand:
+                    continue
                 if job.end or key not in same:
                     same[key] = job
     going = _going(jobs)
     parents, timetable = graph.parents(), timetable or {}
+    unsure: dict[str, Unsure] = {}
     began: dict[str, datetime] = {}  # The last run of each pipeline that Airflow starts by the clock.
     for job in jobs:
         if job.name in timetable and job.start:
@@ -78,6 +83,8 @@ def apply(
             node["status"], node["status_reason"] = "stale", plan.why(silent or now)
         if silent and node["status"] == "ok" and _missed(node, config, now, plan, since):
             node["status"], node["status_reason"] = "unknown", f"due again since {tool} was last heard"
+        if found := _unsure(node, settled, [unsure[p] for p in parents[at] if p in unsure]):
+            unsure[at] = found
         node["history"] = node.get("history") or [_run(job) for job in _whole(writers)] or None
         named = (graph.edges[p, at].get("job") for p in parents[at])
         node["job"] = next(filter(None, named), writers[-1].root if writers else None)
@@ -88,6 +95,28 @@ def apply(
         _set_sensitivity(node, above, config)
 
 
+@dataclass
+class Unsure:
+    """Someone marked what fills a table as success. What reads it since then may lack the same."""
+
+    since: datetime
+    until: datetime  # It was filled again.
+
+
+def _unsure(node: dict[str, Any], settled: list[Job], above: list[Unsure]) -> Unsure | None:
+    marked = next((n for n in range(len(settled) - 1, -1, -1) if settled[n].by_hand), None)
+    # What dbt says it built is there, whatever its task did after that.
+    if marked is not None and (node["status"] == "unknown" or not node.get("run")):
+        good = (parse_time(w.end) for w in settled[marked + 1 :] if w.state == "COMPLETE" and w.end)
+        return Unsure(_began(settled[marked]), next(good, END))
+    built = _good_at(node)
+    if node["status"] != "ok" or not built or not any(u.since <= built < u.until for u in above):
+        return None
+    node["status"] = "unknown"
+    node["status_reason"] = "built on something that was marked as success by hand"
+    return Unsure(built, END)
+
+
 def _states(above: list[dict[str, Any]]) -> set[str | None]:
     """How everything it reads is doing. Nobody checks most sources, so those say nothing beside a table."""
     told = [p.get("status") for p in above if p["stage"] != "source" or p.get("status") != "unknown"]
@@ -96,7 +125,7 @@ def _states(above: list[dict[str, Any]]) -> set[str | None]:
 
 def _began(job: Job) -> datetime:
     at = job.start or job.end
-    return parse_time(at) if at else datetime.max.replace(tzinfo=UTC)
+    return parse_time(at) if at else END
 
 
 def _whole(writers: list[Job]) -> list[Job]:
@@ -147,6 +176,8 @@ def _set_status(
         status, reason = "failed", _short(run.get("message"))
     elif node.get("tests_failed"):
         status, reason = "failed", tests_failed(node)
+    elif unreported and job.by_hand:
+        reason = _short(job.error)
     elif unreported and job.state == "FAIL":
         status, reason = "failed", _short(job.error) or f"{job.name} failed"
     elif run.get("state") == "skipped" or (unreported and job.state == "BLOCKED"):

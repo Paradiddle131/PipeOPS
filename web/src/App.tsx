@@ -1,5 +1,7 @@
 import { ArrowLeft, ChartGantt, ChevronsUpDown, Maximize, Search, X } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Crowd, widthFor } from './access/Crowd.tsx';
+import { crowdOf } from './access/crowd.ts';
 import { useAccess, withAccess } from './access/useAccess.ts';
 import { usePlace, type As } from './address.ts';
 import { isAdded, withAdded } from './changes/added.ts';
@@ -22,9 +24,9 @@ import type { Asked } from './columns/types.ts';
 import type { Within } from './columns/useNumbers.ts';
 import { Way } from './columns/Way.tsx';
 import { isIn, PICKS, type Picked } from './trace/words.ts';
-import { doubt, reachOf, rowOf } from './columns/words.ts';
+import { doubt, reachOf, whichOf } from './columns/words.ts';
 import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
-import { asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
+import { OPEN, PERSONAL, asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
 import { builtTogether } from './graph/spent.ts';
 import {
@@ -37,6 +39,7 @@ import {
   type View,
 } from './graph/types.ts';
 import {
+  between,
   followView,
   pathOf,
   pathThrough,
@@ -44,6 +47,7 @@ import {
   platformView,
   reach,
   runView,
+  stepByStep,
   tilesOf,
   type Room,
 } from './graph/views.ts';
@@ -58,6 +62,7 @@ import { Pull, usePull } from './panels/Pull.tsx';
 import { Rules } from './panels/Rules.tsx';
 import { Settings, useSize } from './panels/Settings.tsx';
 import { Steps } from './panels/Steps.tsx';
+import { Between } from './panels/Between.tsx';
 import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, shareIn, Tie } from './trace/Both.tsx';
 import { markOf, type OnMap } from './trace/paint.ts';
@@ -256,6 +261,11 @@ export function App() {
   /** The table that is followed. Another one can be selected meanwhile. */
   const centre = !column && place.follow && all?.byKey.has(place.follow) ? place.follow : null;
   const follow = !!centre;
+  const other = centre && place.to && all?.byKey.has(place.to) ? place.to : null;
+  /** What lies between the two, both included. */
+  const passage = useMemo(() => (other ? between(all!, centre!, other) : null), [all, centre, other]);
+  /** A link shows the way between two that are not connected, or not any more. */
+  const unlinked = !!other && !passage;
   /** What to run again. An open run lies over it. */
   const plan = (!column && !follow && !wantedRun && findPlan(plans, place.again)) || null;
   // the open run can also stand for all runs that led to what is in one table
@@ -344,7 +354,8 @@ export function App() {
   const way = column && `${column} ${number?.id ?? ''}`;
   const scope = [
     wanted,
-    way ?? (follow ? `${centre} ${before} ${after}` : plan ? planId(plan) : ''),
+    way ??
+      (follow ? (passage ? `${centre} ${other}` : `${centre} ${before} ${after}`) : plan ? planId(plan) : ''),
     wide,
     ...hiding.map(asText),
     by,
@@ -452,11 +463,12 @@ export function App() {
     return (pinned: string[]) => {
       const room: Room = { slots, opened: cells, first: filter, before: kept, pinned };
       if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
+      if (passage) return stepByStep(all, passage, [centre!, other!], room);
       if (follow) return followView(all, centre!, before, after, room);
       const arranged = { ...room, double: !wide, order: sort ? ORDERS[sort] : undefined, shut };
       return platformView(lanes!, arranged, by !== 'domain');
     };
-  }, [all, lanes, sort, scope, cells, filter, slots, wide, columns, number, shut]);
+  }, [all, lanes, sort, scope, cells, filter, slots, wide, columns, number, shut, passage]);
   const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
@@ -511,6 +523,12 @@ export function App() {
   const below = useChosen(both ? timed!.view : null, chosen);
   const picked = main.picked ?? below.picked;
   const card = main.card ?? below.card;
+  /** Tables between the followed one and the one whose card is open. */
+  const apart = useMemo(
+    () =>
+      centre && card && card.key !== other && !timed ? (between(all!, centre, card.key)?.size ?? 0) - 2 : 0,
+    [all, centre, other, card?.key, timed],
+  );
   const steps = useMemo(() => {
     const sizes = (way: 'in' | 'out') => {
       const found: number[] = [];
@@ -613,8 +631,11 @@ export function App() {
     else if (timed || column) pick(t.key);
     else if (t.key !== centre) go({ table: t.key, follow: t.key, before: 2, after: 2 }, true);
   };
+  /** Only what lies between the table that is followed and another one. */
+  const showWay = (to: string) => go({ to, table: null, as: 'map' }, true);
   const find = (key: string) => {
     setFinding(false);
+    if (centre && between(all!, centre, key)) return showWay(key);
     go({ table: key, follow: follow ? key : null, column: null, value: null, ...allow(key) }, true);
   };
   const show = (next: Rule[], deeper = false) => {
@@ -662,6 +683,7 @@ export function App() {
         // one thing less each time, and never back into something that was closed
         if (place.runs) go({ runs: false });
         else if (picked) pick(null);
+        else if (other && !timed) go({ to: null });
         else if (follow && !timed) go({ follow: null });
         else if (run) go({ run: null, as: 'map' });
         else if (column) go({ column: null, value: null });
@@ -696,10 +718,18 @@ export function App() {
     [cardSized],
   );
   const [holdsHigh, holdsSized] = useHigh();
-  const covered = card && !wide ? cardHigh + 16 : 0;
+  /** Asked who gets to personal data, or past a label, and nothing else lies over the map. */
+  const guarding = hiding.find((r) => r.field === 'known' && !r.not && [PERSONAL, OPEN].includes(r.value));
+  const loose = guarding?.value === OPEN;
+  const crowded = !!guarding && !!access && !card && !run && !barred && !place.runs;
+  const crowd = useMemo(() => (crowded ? crowdOf(own, loose) : null), [crowded, own, loose]);
+  const aside = !!card || !!crowd;
+  const asideLeast = crowd ? Math.min(widest, widthFor(crowd.people.length)) : 0;
+  const asideWide = Math.max(cardWide, asideLeast);
+  const covered = aside && !wide ? cardHigh + 16 : 0;
   const [deep, setDeep] = useState(false);
-  const pull = usePull(deep, setDeep, () => pick(null));
-  const beside = card && wide ? cardWide + 30 : 24;
+  const pull = usePull(deep, setDeep, () => (card ? pick(null) : show(rules.filter((r) => r !== guarding))));
+  const beside = aside && wide ? asideWide + 30 : 24;
   const holds = useMemo(
     () =>
       holdsOf(
@@ -708,7 +738,7 @@ export function App() {
       ),
     [counted, filter],
   );
-  const held = !run && !column && !barred && !plan && !card && !place.runs && holds.length > 0;
+  const held = !run && !column && !barred && !plan && !aside && !place.runs && holds.length > 0;
   const above = held ? holdsHigh : 0;
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
@@ -734,9 +764,24 @@ export function App() {
       right: beside,
       bottom,
       // beside a card the names of domains lie over the map
-      left: !lanes || tall || card ? 24 : 134,
+      left: !lanes || tall || aside ? 24 : 134,
     };
-  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under, barred, !!plan, above]);
+  }, [
+    wide,
+    tall,
+    follow,
+    beside,
+    covered,
+    view?.kind,
+    !!run,
+    both,
+    low,
+    under,
+    barred,
+    !!plan,
+    above,
+    aside,
+  ]);
   const insetBelow = useMemo(
     () => ({
       top: TOP.below,
@@ -887,14 +932,16 @@ export function App() {
           onRun={(id) => go({ runs: false, run: id, as: 'both' }, true)}
         />
       )}
-      {all && (gone || isLost(place, all) || (place.again && !findPlan(plans, place.again))) && (
+      {all && (gone || unlinked || isLost(place, all) || (place.again && !findPlan(plans, place.again))) && (
         <p className="lost" role="status">
-          This link points at something that is not on this map
+          {unlinked
+            ? 'Nothing leads from one of these two tables to the other'
+            : 'This link points at something that is not on this map'}
           <button
             aria-label="Close this message"
             onClick={() =>
               go({
-                ...{ table: null, follow: null, column: null, value: null, again: null },
+                ...{ table: null, follow: unlinked ? centre : null, column: null, value: null, again: null },
                 only: rules.map(asText),
               })
             }
@@ -912,7 +959,15 @@ export function App() {
             </button>
           </Hint>
         )}
-        {steps && !timed && (
+        {passage && !timed && (
+          <Between
+            {...{ all: all!, passage }}
+            ends={[centre!, other!]}
+            onEnd={() => setFinding(true)}
+            onClose={() => go({ to: null }, true)}
+          />
+        )}
+        {steps && !passage && !timed && (
           <>
             <Steps label="before" value={before} sizes={steps.before} onChange={(n) => go({ before: n })} />
             <Steps label="after" value={after} sizes={steps.after} onChange={(n) => go({ after: n })} />
@@ -954,7 +1009,13 @@ export function App() {
         )}
         {wide && views}
         {wide && fit}
-        <Hint tip="Find a table by name, domain, layer or state (/)">
+        <Hint
+          tip={
+            centre
+              ? `Find a table, and see what is between it and ${nameOf(centre)} (/)`
+              : 'Find a table by name, domain, layer or state (/)'
+          }
+        >
           <button
             className="pill square"
             aria-label="Find a table"
@@ -1019,6 +1080,7 @@ export function App() {
               nameOf={nameOf}
               all={all}
               following={card.key === centre}
+              between={apart > 0 && { count: apart, name: nameOf(centre!), onWay: () => showWay(card.key) }}
               onFollow={() => {
                 // on a phone what is followed would lie behind a card that is pulled up
                 setDeep(false);
@@ -1050,16 +1112,37 @@ export function App() {
           )}
         </aside>
       )}
-      {card && all && wide && (
+      {crowd && (
+        <aside
+          className={deep ? 'card deep' : 'card'}
+          aria-label="Who reads it"
+          key={guarding!.value}
+          ref={cardOpens}
+          style={wide ? { width: asideWide } : undefined}
+          {...(!wide && pull)}
+        >
+          {!wide && <Pull open={deep} onOpen={setDeep} />}
+          <Crowd
+            access={access!}
+            {...{ room: (wide ? asideWide : Math.min(size.width - 16, 600)) - 32 }}
+            crowd={crowd}
+            loose={loose}
+            onTable={(key) => go({ table: key })}
+            onReader={(who) => show([{ field: 'reader', value: who }], true)}
+            onClose={() => show(rules.filter((r) => r !== guarding))}
+          />
+        </aside>
+      )}
+      {aside && all && wide && (
         <Grip
           name="Width of the card"
-          tip="Drag wider to see what is before and after it"
+          tip={card ? 'Drag wider to see what is before and after it' : 'Drag wider for more people'}
           axis="x"
           className="edge"
-          at={cardWide}
-          range={[CARD.least, widest]}
+          at={asideWide}
+          range={[crowd ? asideLeast : CARD.least, widest]}
           scale={() => -1}
-          style={{ right: cardWide, height: cardHigh }}
+          style={{ right: asideWide, height: cardHigh }}
           onTo={setCardWide}
           onReset={() => setCardWide(CARD.usual)}
         />
@@ -1090,7 +1173,7 @@ export function App() {
           {...{ number, nameOf }}
           others={asked
             .filter((a) => keyOf(a.table, a.column) === column)
-            .sort((a, b) => rowOf(a.row).localeCompare(rowOf(b.row), 'en', { numeric: true }))}
+            .sort((a, b) => whichOf(a).localeCompare(whichOf(b), 'en', { numeric: true }))}
           onColumn={() => go({ value: null, column, table: null }, true)}
           onNumber={(id) => go({ value: id, column: null, table: null }, !number)}
           onAsk={ask && (() => setWithin({ table: partOf(column)[0], column: partOf(column)[1] }))}
@@ -1145,7 +1228,7 @@ export function App() {
           onHold={showHold}
         />
       )}
-      {!run && !column && !barred && !plan && !place.runs && (wide || !card) && (
+      {!run && !column && !barred && !plan && !place.runs && (wide || !aside) && (
         <div className="dock">
           {sources.length > 1 && (
             <Hint
@@ -1221,7 +1304,7 @@ export function App() {
             setFinding(false);
             setWithin(null);
           }}
-          {...{ all, rules, ask, within }}
+          {...{ all, rules, ask, within, centre }}
           cut={loaded!.file.audience !== 'secret'}
           onNumber={(asked) => {
             setFinding(false);

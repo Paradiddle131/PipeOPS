@@ -172,6 +172,8 @@ def _keep_values(
         shown = {(s["table"], s["column"]) for s in doc["steps"] if not s.get("personal")}
         shown |= {(s["table"], s["column"]) for s in beside["steps"] if "totals" in s}
         shown |= {(s["table"], name) for s in doc["steps"] for cell in s["cells"] for name in cell["row"]}
+        over = doc["asked"].get("over", {})
+        shown |= {(doc["asked"]["table"], n) for n in (*doc["asked"]["row"], over.get("column"))}
         for item in beside["parted"]:
             names = {name for cell in item.get("cells", []) for name in cell["row"]}
             shown |= {(item[at], name) for at in ("table", "from") if at in item for name in names}
