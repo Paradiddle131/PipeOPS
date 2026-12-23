@@ -443,6 +443,21 @@ test.describe('on a phone', () => {
     expect(tile.y).toBeLessThan(card!.y);
   });
 
+  test('opens where most went wrong when that is past the edge', async ({ page }) => {
+    await open(page, '#graph=made-up-700');
+    const seen = await page.evaluate(() => {
+      const { view, boxes, camera, width } = window.lineage!.scene;
+      const across = view.tiles
+        .filter((t) => t.why)
+        .map((t) =>
+          [-0.5, 0.5].map((side) => (boxes[t.index].x + side * boxes[t.index].width) * camera.zoom),
+        );
+      return across.map(([from, to]) => from + camera.x >= 0 && to + camera.x <= width);
+    });
+    expect(seen.filter(Boolean).length).toBeGreaterThanOrEqual(2);
+    expect((await look(page)).zoom * 25).toBeGreaterThanOrEqual(11);
+  });
+
   test('pinch zooms and a drag pans', async ({ page }) => {
     await open(page);
     const before = await look(page);

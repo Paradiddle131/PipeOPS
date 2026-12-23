@@ -152,7 +152,10 @@ export function LineageCanvas(props: Props) {
       returnTo.current = null;
       const before = cameras.current.get(now);
       if (before) painter.fly(before, 0);
-      else painter.fit(inset, true, view.centre);
+      else {
+        const began = view.tiles.filter((t) => t.why || t.status === 'failed').map((t) => t.index);
+        painter.fit(inset, true, view.centre === undefined ? began : [view.centre]);
+      }
     } else if (!fresh) {
       const cell = view.tiles.filter((t) => t.cell === turned).map((t) => t.index);
       if (cell.length) painter.frame(cell, inset);

@@ -1,8 +1,17 @@
 import { paintPart } from '../columns/paint.ts';
 import type { Link, Stage, Tile, View } from '../graph/types.ts';
-import { markOf, notch, paintTime, ring, unfinished, type Mark, type OnMap } from '../trace/paint.ts';
+import {
+  markOf,
+  notch,
+  ranInto,
+  paintTime,
+  ring,
+  unfinished,
+  type Mark,
+  type OnMap,
+} from '../trace/paint.ts';
 import { hour } from '../trace/words.ts';
-import { NAME, SLIM, type Block, type Box, type Picture } from './layout.ts';
+import { FULL, NAME, SLIM, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
 
 export interface Camera {
@@ -62,6 +71,7 @@ const MORE = 'M12 20V4 M5 11l7-7 7 7';
 const NONE = 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M4 20L20 4';
 const WARNS = 'M12 4L2.500 20.500h19z M12 10v5 M12 17.900v.1';
 const CLOCK = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3.500 2.500';
+const HOURGLASS = 'M6 3h12 M6 21h12 M7 3v4l5 5-5 5v4 M17 3v4l-5 5 5 5v4';
 const LOCK = 'M5 11h14v9.500H5z M8 11V8a4 4 0 0 1 8 0v3';
 const OPEN = 'M5 11h14v9.500H5z M8 11V7a4 4 0 0 1 7.500-1.900';
 const PENCIL = 'M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.5.5a2.100 2.100 0 0 1 0 3L8.500 19z';
@@ -89,6 +99,13 @@ function curveOf(l: Link, boxes: Box[], { ports, vertical }: Picture): Curve {
     : [ax, ay, ax + bend, ay, bx - bend, by, bx, by];
 }
 
+function lineOf([x, y, ...rest]: Curve): Path2D {
+  const line = new Path2D();
+  line.moveTo(x, y);
+  line.bezierCurveTo(...rest);
+  return line;
+}
+
 /** Ground, ribbons, tiles and names. Painted again only when something changes, so nothing moves on its own. */
 export function paint(pen: Pen, scene: Scene): void {
   const { camera, density, width, height } = scene;
@@ -109,6 +126,7 @@ export function paint(pen: Pen, scene: Scene): void {
   const marks = scene.run && scene.view.tiles.map((t) => markOf(scene.run!, t));
   ribbons(pen, scene, scene.view.links, marks);
   bands(pen, scene);
+  if (!scene.lit && !scene.run) held(pen, scene);
   const { hovered } = scene;
   if (hovered !== null)
     ribbons(
@@ -137,6 +155,19 @@ const share = (n: number, from: number, to: number) => Math.max(0, Math.min(1, (
  */
 export function asBlocks({ camera, picture }: Scene): number {
   return picture.blocks.length ? 1 - share(NAME * camera.zoom, 9.8, 10.9) : 0;
+}
+
+/** One line through all that waits for the same thing. */
+function held(pen: Pen, scene: Scene) {
+  const { view, boxes, picture, camera } = scene;
+  pen.strokeStyle = look.INK;
+  pen.lineWidth = Math.max(3, 1.4 / camera.zoom);
+  pen.globalAlpha = 0.8;
+  for (const l of view.links) {
+    if (l.held && isLive(scene, l.from) && isLive(scene, l.to))
+      pen.stroke(lineOf(curveOf(l, boxes, picture)));
+  }
+  pen.globalAlpha = 1;
 }
 
 /** One tinted band per stage. Between lanes it also quiets the ribbons that pass behind tables of others. */
@@ -193,9 +224,7 @@ function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
       1.1 / camera.zoom,
     );
     const curve = curveOf(l, boxes, picture);
-    const line = new Path2D();
-    line.moveTo(curve[0], curve[1]);
-    line.bezierCurveTo(curve[2], curve[3], curve[4], curve[5], curve[6], curve[7]);
+    const line = lineOf(curve);
     // dashed past something hidden, dotted past tables that a filter leaves out
     pen.setLineDash(l.restricted ? [width * 1.5 + 4, width + 4] : l.through ? [width, width * 2 + 3] : []);
     // a dry bed under the part that no longer carries fresh data
@@ -334,8 +363,10 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   // a table that is out of the way keeps a name that can be read
   const words = live ? alpha : strength * ASIDE;
   const full = height > SLIM + 10;
+  /** A run that failed for something else says so in its own way. */
+  const why = full && !t.part && (!mark || (failed && ranInto(t, scene.run!))) ? t.why : undefined;
   const path = scene.view.kind === 'path';
-  const facts = full && !path && !t.more && t.runs.length + t.tests > 0;
+  const facts = full && !path && !why && !t.more && t.runs.length + t.tests > 0;
   const inset = t.stage === 'source' || t.stage === 'output' ? 18 : 12;
   let from = inset - width / 2;
   let to = width / 2 - (busy ? BUSY * 0.7 : inset);
@@ -359,8 +390,14 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     free > 160 && !t.more ? (t.say ?? (!mark && t.late?.expected ? hour(t.late.expected) : '')) : '';
   const wide = due ? Math.max(48, pen.measureText(due).width) + 6 : 0;
   const room = free - wide;
-  const lines = full && !t.part ? wrap(pen, text, room) : [cut(pen, text, room)];
-  const top = facts || (full && t.part) ? 20 - height / 2 : ((lines.length - 1) * -LINE) / 2;
+  // the lower edge says when it ran, so in a run the reason has one line for itself
+  const waits = why?.waits && !mark ? pen.measureText(String(why.waits)).width + 33 : 0;
+  const lines =
+    full && !t.part && !(why && height < FULL) ? wrap(pen, text, room, room - waits) : [cut(pen, text, room)];
+  const top =
+    facts || why || (full && t.part)
+      ? (height < FULL ? 17 : 20) - height / 2
+      : ((lines.length - 1) * -LINE) / 2;
   pen.globalAlpha = words;
   if (!t.more) {
     if (t.nth) from += turn(pen, t.nth, from, top, ink, filled ? hue : look.GROUND);
@@ -400,6 +437,21 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   pen.globalAlpha = alpha;
   if (named && full && t.part)
     paintPart(pen, t, scene.nameOf(t.part.table), { width, height, inset, ink, pixel });
+  if (named && why) {
+    // beside the second line of the name, or else beside the last line of the reason
+    const low = lines.length > 1 ? top + LINE : height / 2 - 15;
+    if (waits) {
+      line(pen, { path: HOURGLASS }, width / 2 - inset - waits + 8, low - 10.5, 21 / 24, ink, 2.5);
+      pen.textAlign = 'right';
+      pen.fillText(String(why.waits), width / 2 - inset, low + 1.5);
+    }
+    pen.textAlign = 'left';
+    pen.font = `500 ${NAME}px ${look.FONT}`;
+    const wide = width - 2 * inset;
+    const single = lines.length > 1 || !!mark;
+    const said = single ? [cut(pen, why.text, wide)] : wrap(pen, why.text, wide, wide - waits);
+    said.forEach((line, i) => pen.fillText(line, inset - width / 2, top + 1.5 + (lines.length + i) * LINE));
+  }
   if (facts) runsAndTests(pen, t, width / 2 - inset, height / 2 - 9, ink, failed);
   pen.restore();
 }
@@ -479,12 +531,12 @@ const LINE = 25;
 /** How strong the name is on a table that is not lit. */
 export const ASIDE = 0.45;
 /** Two lines at most, broken between words. */
-function wrap(pen: Pen, text: string, room: number): string[] {
+function wrap(pen: Pen, text: string, room: number, last = room): string[] {
   if (pen.measureText(text).width <= room) return [text];
   const words = text.match(/[^_\s-]+[_\s-]*|[_\s-]+/g)!;
   let first = '';
   while (words.length > 1 && pen.measureText(first + words[0]).width <= room) first += words.shift();
-  return first ? [first, cut(pen, words.join(''), room)] : [cut(pen, text, room)];
+  return first ? [first, cut(pen, words.join(''), last)] : [cut(pen, text, room)];
 }
 
 /** All tables of one domain in one stage, once their names are too small to read. */
