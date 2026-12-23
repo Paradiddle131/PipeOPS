@@ -10,7 +10,7 @@ import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Tile, type View } from '../gr
 import { reach } from '../graph/views.ts';
 import { fewOf } from '../trace/words.ts';
 import { sideOf } from './Between.tsx';
-import { Facets } from './Facets.tsx';
+import { Fits } from './Facets.tsx';
 import { Name, plural, TableName } from './Tips.tsx';
 import { TileIcon } from './TileIcon.tsx';
 
@@ -239,7 +239,7 @@ export function Finder(props: Props) {
             </Dialog.Close>
           </div>
           {open && !within && (
-            <Facets
+            <Fits
               {...{ all, rules }}
               words={words.trim()}
               onRules={(next) => {

@@ -896,7 +896,8 @@ export function App() {
     >
       {arranged && (
         <Arrange
-          {...{ by, sort, groups: groupsFor(all!, by), sorts: sortsFor(all!, sort) }}
+          {...{ all: all!, rules, by, sort, groups: groupsFor(all!, by), sorts: sortsFor(all!, sort) }}
+          onRules={(next) => show(next)}
           onBy={(next) => go({ by: next === 'domain' ? null : next, table: null })}
           onSort={(next) => go({ sort: next })}
         />

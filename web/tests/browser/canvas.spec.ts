@@ -962,9 +962,12 @@ const text = (page: Page) => page.evaluate(() => window.lineage!.scene.view.tile
 
 test('what tables share takes the rest off the map, and the address carries it', async ({ page }) => {
   await open(page);
-  await page.keyboard.press('/');
+  await page.getByRole('button', { name: 'This view' }).click();
   await page.getByRole('button', { name: 'Owner' }).click();
-  await page.getByRole('button', { name: /^Only Sales team/ }).click();
+  const choice = page.getByRole('group', { name: 'Show only tables with' });
+  await choice.getByRole('button', { name: /^Only Sales team/ }).click();
+  await expect(page.getByRole('button', { name: /^Show/ })).toContainText('Sales team');
+  await page.keyboard.press('Escape');
   const rule = page.getByRole('group', { name: /^Shows \d+ of 129 tables/ });
   await expect(rule).toBeVisible();
   const owners = await page.evaluate(() => [
@@ -1022,7 +1025,9 @@ test('a filter that nothing passes says so and can be taken away', async ({ page
 test('lanes by owner and the slowest first, kept in the address', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'This view' }).click();
-  await page.getByRole('button', { name: 'Owner' }).click();
+  await page.getByRole('button', { name: /^Group by/ }).click();
+  await page.getByRole('group', { name: 'Group by' }).getByRole('button', { name: 'Owner' }).click();
+  await page.getByRole('button', { name: /^First/ }).click();
   await page.getByRole('button', { name: 'Build time' }).click();
   await page.keyboard.press('Escape');
   await expect(page.locator('.arrange')).toBeHidden();
