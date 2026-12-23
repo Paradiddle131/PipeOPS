@@ -5,6 +5,9 @@ Secret: the table and its name go. Paths through it stay as links marked `restri
 how many steps they hide.
 """
 
+import re
+from collections import defaultdict
+from collections.abc import Iterable
 from typing import Any
 
 from .graph import SENSITIVITY, Graph
@@ -19,6 +22,8 @@ CONFIDENTIAL_SPAN_FIELDS = (
     "id", "parent", "name", "step", "kind", "tool", "worker", "status", "queued_at", "start", "end", "reads",
     "writes", "checks", "after", "seen_by",
 )  # fmt: skip
+SPAN_WORDS = ("id", "parent", "kind", "tool", "status", "why", "seen_by")  # Our own words, and ids.
+TRY = re.compile(r"/try \d+$")
 SIDES = ("reads", "writes", "checks")
 IDS = (*SIDES, "tables")  # Those of hidden tables are taken out before the text is cut.
 
@@ -132,6 +137,7 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
         return traces
     kept = [(t, _visible_spans(t["spans"], above, secret)) for t in traces]
     shown = {(t["summary"]["id"], s["id"]) for t, spans in kept for s in spans}
+    steps = _tell_apart((s["step"] for _, spans in kept for s in spans), names) if names else {}
     out = []
     for trace, spans in kept:
         about = {k: v for k, v in trace["summary"].items() if k in ("id", "data_from", "data_to", "trigger")}
@@ -144,7 +150,7 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
         touched = {at for s in trace["spans"] for side in SIDES for at in s.get(side, [])}
         if not spans or (touched and touched <= secret):
             continue
-        cut = summarise(about, _scrub(spans, names))
+        cut = summarise(about, [_scrub_span(s, names, steps) for s in spans] if names else spans)
         if len(spans) < len(trace["spans"]):
             cut["summary"]["restricted"] = True
         out.append(cut)
@@ -179,6 +185,28 @@ def changes_for_audience(
         change = {k: v for k, v in _scrub(change, names, own=ids).items() if v not in ([], None)}
         if any(k in change for k in ("touches", "runs", "adds")):
             out.append(change)
+    return out
+
+
+def _tell_apart(steps: Iterable[str], names: Names) -> dict[str, str]:
+    """Steps are followed by name. Two that are cut to the same one would answer for each other."""
+    out, taken = {}, defaultdict(int)
+    for step in dict.fromkeys(TRY.sub("", s) for s in steps):
+        cut = names.cut(step)
+        if cut != step:
+            taken[cut] += 1
+            cut += f" {taken[cut]}" if taken[cut] > 1 else ""
+        out[step] = cut
+    return out
+
+
+def _scrub_span(span: dict[str, Any], names: Names, steps: dict[str, str]) -> dict[str, Any]:
+    step = TRY.sub("", span["step"])
+    out = _scrub(span, names, own=SPAN_WORDS) | {"step": steps[step] + span["step"][len(step) :]}
+    if span["kind"] == "attempt":
+        out["name"] = span["name"]
+    elif not span.get("parent"):  # Pipelines are followed by name as well.
+        out["name"] = out["step"]
     return out
 
 

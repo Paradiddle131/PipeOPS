@@ -90,6 +90,11 @@ def _spelled(names: set[str]) -> str:
 
 def _called(node: dict[str, Any]) -> set[str]:
     """Every name a tool or a person may use for a table."""
+    # A dashboard's id can end in "1". Cut everywhere, that takes "try 1" apart and gives nothing away.
     whole = [str(node[k]) for k in ("id", "dbt_id") if node.get(k)]
     parts = [re.split(r"[.:/]", w.rstrip("/"))[-1] for w in whole if "://" not in w]
-    return {n for n in (*whole, *parts, node.get("name"), PurePath(node.get("file") or "").stem) if n}
+    return {
+        n
+        for n in (*whole, *parts, node.get("name"), PurePath(node.get("file") or "").stem)
+        if n and not n.isdigit()
+    }

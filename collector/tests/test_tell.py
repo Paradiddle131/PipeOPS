@@ -201,7 +201,9 @@ def test_a_run_that_never_came_is_one_message_until_its_tables_are_built(start, 
     def late(due, **more):
         run = {"pipeline": "nightly", "due": due.isoformat(), "since": "2026-12-20T00:00:00+00:00"}
         text = f"nightly was due at {due:%d}"
-        return missed([{"node": at, "text": text, "missing": run, **more} for at in ("a", "board")], graph)
+        return missed(
+            [{"node": at, "text": text, "missing": run, **more} for at in ("a", "board")], graph, {"a": NOW}
+        )
 
     look(teller, NOW, *late(NOW, ahead=True))
     look(teller, NOW + LATER, *late(NOW, ahead=True))
@@ -212,6 +214,6 @@ def test_a_run_that_never_came_is_one_message_until_its_tables_are_built(start, 
     assert [m["text"] for m in receiver.got] == ["Shop: nightly was due at 23\nHolds up board, a"]
     look(teller, NOW + timedelta(days=3))  # It runs, and has built nothing yet.
     assert len(receiver.got) == 1
-    teller.built = {"a": NOW + timedelta(days=3), "board": NOW + timedelta(days=3)}
+    teller.built = {"a": NOW + timedelta(days=3)}  # Nothing says when a dashboard was filled.
     look(teller, NOW + timedelta(days=3, minutes=1))
     assert receiver.got[1]["text"] == "Shop: over after 3 days: nightly was due at 25"
