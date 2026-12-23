@@ -33,6 +33,12 @@ const FEW = 3;
 const LIST = new Intl.ListFormat('en');
 const LANE = { x: 8, width: 116, line: 16, slim: 24, grid: 98 };
 
+/** A word that is too long for its room gets smaller letters, because it can't be broken. */
+const wordSize = (name: string, size: number, letters: number) => {
+  const long = Math.max(...name.split(/\s/).map((word) => word.length));
+  return long > letters ? Math.max(11, (size * letters) / long) : undefined;
+};
+
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
 export function Labels({
   all,
@@ -166,8 +172,11 @@ export function Labels({
               </>
             }
           >
-            <button onClick={() => (grid ? painter.onWhole!(domain) : onDomain(domain))}>
-              {by === 'domain' && (
+            <button
+              style={{ fontSize: wordSize(domain, grid ? 13 : 15, grid ? 15 : 12) }}
+              onClick={() => (grid ? painter.onWhole!(domain) : onDomain(domain))}
+            >
+              {by === 'domain' && !grid && (
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={domainIcon(domain)} />
                 </svg>

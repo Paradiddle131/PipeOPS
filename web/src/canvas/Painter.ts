@@ -224,9 +224,8 @@ export class Painter {
     if (time) this.hold(camera, stretch);
     else if (picture.pages && !other) {
       const middle =
-        old?.picture.pages && old.picture.lanes[this.pageAt({ ...old, camera: this.bound })]?.domain;
-      const page = picture.lanes.findIndex((lane) => lane.domain === middle);
-      this.turnTo(Math.max(0, page), inset, undefined, 0);
+        old?.picture.pages && this.domainsOn(this.pageAt({ ...old, camera: this.bound }), old)[0];
+      this.turnTo(this.pageWith(middle), inset, undefined, 0);
     } else if (steady || other || moved) {
       this.fly(camera, 0);
       // a picture that changes on the way must not leave the camera halfway
@@ -333,11 +332,16 @@ export class Painter {
     this.fly({ x: to.x, y: to.y, zoom }, ms);
   }
 
-  /** The page of a tile. */
+  /** The page of a domain, or the first one. */
+  pageWith(domain?: string) {
+    const { lanes, pages } = this.scene!.picture;
+    return pages!.of[lanes.findIndex((lane) => lane.domain === domain)] ?? 0;
+  }
+  private domainsOn(page: number, { picture }: Scene) {
+    return picture.lanes.filter((_, i) => picture.pages!.of[i] === page).map((lane) => lane.domain);
+  }
   private pageOf(tile: number) {
-    const { picture, view } = this.scene!;
-    const at = picture.lanes.findIndex((lane) => lane.domain === view.tiles[tile].domain);
-    return Math.max(0, at);
+    return this.pageWith(this.scene!.view.tiles[tile].domain);
   }
 
   /** Two fingers went so far that someone wants the whole platform, or one domain of it. */
@@ -472,7 +476,7 @@ export class Painter {
       // where nothing is wrong, the domain with the most tables says more than an empty one
       const tables = view.tiles.flatMap((t) => Array<number>(t.more?.keys.length ?? 1).fill(t.index));
       const on = (wanted.length ? wanted : tables).map((i) => this.pageOf(i));
-      const count = picture.lanes.map(() => 0);
+      const count = picture.pages.stops.map(() => 0);
       for (const page of on) count[page]++;
       const page = on.reduce((best, p) => (count[p] > count[best] ? p : best), on[0] ?? 0);
       return this.turnTo(page, inset, wanted[on.indexOf(page)], this.morph ? TURN : 0);
@@ -549,8 +553,8 @@ export class Painter {
     const { view, picture, height, camera } = this.scene!;
     if (picture.pages) {
       const { stage } = view.tiles[folded];
-      const { domain } = picture.lanes[this.page];
-      const own = view.tiles.find((t) => t.stage === stage && t.domain === domain);
+      const here = this.domainsOn(this.page, this.scene!);
+      const own = view.tiles.find((t) => t.stage === stage && here.includes(t.domain));
       return this.turnTo(this.page, inset, own?.index);
     }
     const y = inset.top - spread(picture, this.scene!).all.y * camera.zoom;

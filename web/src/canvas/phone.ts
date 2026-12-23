@@ -19,6 +19,8 @@ export interface Pages {
   zoom: number;
   /** Where the middle of each page is. None: it is one page, and longer than the screen at most. */
   stops: number[];
+  /** The page of each domain. Small ones share one. */
+  of: number[];
 }
 
 /** A plate and the gap below it. */
@@ -55,6 +57,17 @@ export const pageSlots = ({ width, height }: Screen) =>
   across(width) *
   Math.max(3, Math.min(6, Math.floor(((height * NAME) / READABLE / STAGES.length - 72) / ROW)));
 
+/** Domains next to each other share a page, with a column for each, as long as `fit` says so many of them can. */
+function seats(domains: string[], fit: (together: string[]) => boolean) {
+  const pages: string[][] = [];
+  for (const domain of domains) {
+    const last = pages[pages.length - 1];
+    if (last && fit([...last, domain])) last.push(domain);
+    else pages.push([domain]);
+  }
+  return pages.flatMap((on, page) => on.map((_, seat) => ({ page, seat, mates: on.length })));
+}
+
 /** One domain fills the screen, with every layer in it, and the next one is a swipe away. */
 export function pages(view: View, screen: Screen): Picture {
   const { cells, order, stages } = inOrder(view);
@@ -64,12 +77,24 @@ export function pages(view: View, screen: Screen): Picture {
   const at = (zoom: number) => {
     const page = screen.width / zoom;
     const beside = (n: number) => (page - 24 / zoom - (n - 1) * BESIDE) / n;
-    const packs = cells.map((group) => {
-      const widest = Math.max(...group.map((t) => fitting(t)));
-      const rows = sum(group.map(rowsOf));
+    const sizes = cells.map((group) => ({
+      domain: group[0].domain,
+      widest: Math.max(...group.map((t) => fitting(t))),
+      rows: sum(group.map(rowsOf)),
+    }));
+    const places = seats(
+      order,
+      (on) =>
+        on.length <= most &&
+        sizes.every((s) => !on.includes(s.domain) || (s.rows <= 3 && s.widest <= beside(on.length))),
+    );
+    const packs = cells.map((group, c) => {
+      const { widest, rows, domain } = sizes[c];
+      const { mates } = places[order.indexOf(domain)];
       // one below the other, when that makes room for a long name
-      const columns = rows <= 3 && widest > beside(most) ? 1 : Math.min(most, group.length);
-      const width = Math.max(beside(most), Math.min(widest, beside(columns)));
+      const single = mates > 1 || (rows <= 3 && widest > beside(most));
+      const columns = single ? 1 : Math.min(most, group.length);
+      const width = mates > 1 ? beside(mates) : Math.max(beside(most), Math.min(widest, beside(columns)));
       for (let high = Math.ceil(rows / columns); ; high++) {
         let [column, next] = [0, 0];
         const spots = group.map((t) => {
@@ -81,12 +106,15 @@ export function pages(view: View, screen: Screen): Picture {
       }
     });
     const high = stages.map((s) => Math.max(...packs.map((p) => (p.group[0].stage === s ? p.high : 1))));
-    return { zoom, page, packs, high, tall: sum(high) * ROW + least * stages.length };
+    const middles = places.map(
+      ({ page: at, seat, mates }) => (at + 0.5) * page + (seat - (mates - 1) / 2) * (beside(mates) + BESIDE),
+    );
+    return { zoom, page, places, middles, packs, high, tall: sum(high) * ROW + least * stages.length };
   };
   let fit = at(0.62);
   while (fit.zoom > READABLE / NAME && fit.tall * fit.zoom > screen.height)
     fit = at(Math.max(READABLE / NAME, fit.zoom - 0.02));
-  const { zoom, page, packs, high } = fit;
+  const { zoom, page, places, middles, packs, high } = fit;
   const gap = Math.max(least, Math.min(120, (screen.height / zoom - sum(high) * ROW) / stages.length));
   const starts = high.map((_, i) => sum(high.slice(0, i)) * ROW + i * gap);
   const boxes: Box[] = [];
@@ -96,14 +124,15 @@ export function pages(view: View, screen: Screen): Picture {
     group.forEach((t, i) => {
       const height = rowsOf(t) * ROW - GAP;
       boxes[t.index] = {
-        x: (d + 0.5) * page + (spots[i].column - (columns - 1) / 2) * (width + BESIDE),
+        x: middles[d] + (spots[i].column - (columns - 1) / 2) * (width + BESIDE),
         y: top + spots[i].row * ROW + height / 2,
         width,
         height,
       };
     });
   }
-  const stops = order.map((_, i) => (i + 0.5) * page);
+  const last = places[places.length - 1].page;
+  const stops = Array.from({ length: last + 1 }, (_, i) => (i + 0.5) * page);
   return {
     vertical: true,
     boxes,
@@ -116,11 +145,11 @@ export function pages(view: View, screen: Screen): Picture {
       stage,
       x: 0,
       y: starts[i] - 10,
-      width: page * order.length,
+      width: page * stops.length,
       height: high[i] * ROW + 16,
     })),
-    lanes: order.map((domain, i) => ({ domain, at: stops[i], size: page })),
-    pages: { zoom, stops },
+    lanes: order.map((domain, i) => ({ domain, at: middles[i], size: page / places[i].mates })),
+    pages: { zoom, stops, of: places.map((p) => p.page) },
   };
 }
 
@@ -128,7 +157,7 @@ export function pages(view: View, screen: Screen): Picture {
 export function whole(view: View, screen: Screen): Picture {
   const { cells, order, stages } = inOrder(view);
   const zoom = READABLE / NAME;
-  const [least, most, between] = [44 / zoom, 76 / zoom, 8 / zoom];
+  const [least, most, between] = [34 / zoom, 76 / zoom, 8 / zoom];
   const wide = (screen.width / zoom - between * (stages.length - 1)) / stages.length;
   const high = Math.max(least, Math.min(most, screen.height / zoom / order.length)) - between;
   const middle = (i: number) => (i + 0.5) * (high + between);
@@ -157,6 +186,6 @@ export function whole(view: View, screen: Screen): Picture {
       height: order.length * (high + between),
     })),
     lanes: order.map((domain, i) => ({ domain, at: middle(i), size: high + between })),
-    pages: { zoom, stops: [] },
+    pages: { zoom, stops: [], of: [] },
   };
 }

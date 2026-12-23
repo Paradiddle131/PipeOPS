@@ -78,6 +78,38 @@ describe('page by page on a phone', () => {
         expect(Math.abs(picture.boxes[t.index].y - box.y)).toBeLessThan(box.height / 2);
   });
 
+  const seventeen = Array.from({ length: 17 }, (_, i) => ({
+    id: `t${i}`,
+    stage: 'raw' as const,
+    domain: `d${i}`,
+  }));
+
+  test('small domains share a page side by side, and a large one has its own', () => {
+    const large = Array.from({ length: 5 }, (_, i) => ({ id: `l${i}`, stage: 'raw' as const, domain: 'd4' }));
+    const view = platformView(graph([...seventeen, ...large], []), room(6), true);
+    const { boxes, lanes, pages } = layout(view, SCREENS.phone, {}, 'pages');
+    const { of, stops } = pages!;
+    const own =
+      of[lanes.findIndex((lane) => lane.domain === view.tiles.find((t) => t.name === 'l0')!.domain)];
+    expect(of.filter((page) => page === own)).toHaveLength(1);
+    expect(stops.length).toBeLessThan(12);
+    expect(Math.max(...stops.map((_, page) => of.filter((p) => p === page).length))).toBe(2);
+    expect(closest({ boxes } as Picture)).toBeGreaterThan(0);
+    for (const t of view.tiles) {
+      const page = of[lanes.findIndex((lane) => lane.domain === t.domain)];
+      const { x, width } = boxes[t.index];
+      expect(Math.abs(x - stops[page]) + width / 2).toBeLessThan(stops[0]);
+    }
+  });
+
+  test('seventeen domains are on one screen as numbers', () => {
+    const view = platformView(graph(seventeen, []), room(6), true);
+    const { lanes, pages } = layout(view, SCREENS.phone, {}, 'whole');
+    expect(lanes.reduce((sum, lane) => sum + lane.size, 0) * pages!.zoom).toBeLessThanOrEqual(
+      SCREENS.phone.height + 1,
+    );
+  });
+
   test('a long name gets a row of its own when there is room below', () => {
     const name = 'a_table_with_quite_a_long_name';
     const many = Array.from({ length: 14 }, (_, i) => ({

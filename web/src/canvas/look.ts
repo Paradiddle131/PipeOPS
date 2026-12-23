@@ -189,4 +189,6 @@ const DOMAINS: [RegExp, string][] = [
   [/engage|event|product use/i, 'M2.5 12h4l3 7.5 5-15 3 7.500h4'],
   [/feedback|review/i, 'M4 5h16v11H11l-4.5 4v-4H4z'],
 ];
-export const domainIcon = (domain: string) => DOMAINS.find(([word]) => word.test(domain))?.[1] ?? DRAWN.boxes;
+/** The icon of a domain that has one. */
+export const ownIcon = (domain: string) => DOMAINS.find(([word]) => word.test(domain))?.[1];
+export const domainIcon = (domain: string) => ownIcon(domain) ?? DRAWN.boxes;

@@ -191,6 +191,26 @@ test('a table that never started stands below the bars, and what failed leads to
   expect(view.tiles[orders].out).toEqual([sales]);
 });
 
+test('a run of a single step that took no time still has a bar for each of its tables', () => {
+  const now = { start: at(0), end: at(0), status: 'ok' as const };
+  const writes = ['a', 'b'];
+  const run = readTrace({
+    generated_at: at(60),
+    summary: {
+      id: 'run',
+      name: 'fetch',
+      ...now,
+      spans: 1,
+      failed: 0,
+      tables: writes.map((node) => ({ node, span: 'fetch', ...now })),
+    },
+    spans: [{ id: 'fetch', name: 'fetch', kind: 'command', ...now, writes }],
+  });
+  const { view, picture } = timeline(run, tables('a', 'b'), SCREENS.phone, NONE);
+  expect(view.tiles.map((t) => t.name)).toEqual(['a', 'b']);
+  expect(picture.boxes.every((b) => b.width > 0 && Number.isFinite(b.x))).toBe(true);
+});
+
 test('what still runs ends when the file was made', () => {
   const run = trace(['orders 5'], { orders: { status: 'running' } });
   expect(run.byId.get('orders')!.end).toBe(Date.parse(at(60)));

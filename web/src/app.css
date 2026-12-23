@@ -2109,6 +2109,7 @@ button.reason[aria-expanded='true'] svg {
   display: flex;
   gap: 6px;
   align-items: center;
+  justify-content: center;
   height: 36px;
   padding: 0 11px;
   color: var(--ink-2);

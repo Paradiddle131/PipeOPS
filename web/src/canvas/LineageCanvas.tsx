@@ -185,9 +185,8 @@ export function LineageCanvas(props: Props) {
           .map((t) => t.index);
         painter.fit(inset, true, view.centre === undefined ? began : [view.centre]);
       }
-      const page = picture.lanes.findIndex((lane) => lane.domain === goal.current);
+      if (goal.current && picture.pages?.stops.length) painter.turnTo(painter.pageWith(goal.current), inset);
       goal.current = null;
-      if (page >= 0 && picture.pages?.stops.length) painter.turnTo(page, inset);
     } else if (!fresh) {
       const cell = view.tiles.filter((t) => t.cell === turned).map((t) => t.index);
       if (cell.length) painter.frame(cell, inset);

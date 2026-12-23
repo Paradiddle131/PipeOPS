@@ -205,9 +205,11 @@ export function timeline(
     return tables.length > 1 ? tables : undefined;
   };
 
+  // a run can be a single step
+  const tops = trace.root.children.length ? trace.root.children : [trace.root];
   const blocks: Block[] = [];
   const barOf = new Map<Span, number | string>();
-  for (const top of [...trace.root.children].sort((a, b) => (a.start ?? turn(a)) - (b.start ?? turn(b)))) {
+  for (const top of [...tops].sort((a, b) => (a.start ?? turn(a)) - (b.start ?? turn(b)))) {
     const spans = bars(top);
     if (!spans.length) continue;
     const tests = testsIn(top);
@@ -276,7 +278,7 @@ export function timeline(
     };
   }
 
-  const started = trace.root.children.filter((s) => !waits(s) && s.start !== undefined);
+  const started = tops.filter((s) => !waits(s) && s.start !== undefined);
   const worked = started.flatMap((s) => (triesOf(s).length ? triesOf(s) : [s]));
   const line = fold(
     { start: run.start, end: until },
