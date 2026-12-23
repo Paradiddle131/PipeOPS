@@ -26,6 +26,7 @@ import {
 import {
   domainView,
   followView,
+  pathOf,
   pathThrough,
   plain as isPlain,
   platformView,
@@ -76,6 +77,8 @@ interface Chosen {
   all: View | undefined;
   table: string | null;
   centre: string | null;
+  /** A page or chart of it, whose tables alone are lit. */
+  page: string | null;
   filter: ReadonlySet<Status>;
   onMap: OnMap | null;
 }
@@ -200,6 +203,7 @@ export function App() {
   );
   const run = past?.run ?? single.run;
   const trace = past ?? single.trace;
+  const [page, setPage] = useState<{ of: string; name: string } | null>(null);
   const [moment, setMoment] = useState<{ run: string; at: number | null }>({ run: '', at: null });
   const head = moment.run === run?.id ? moment.at : null;
   const roomy = wide && high >= TALL;
@@ -341,7 +345,7 @@ export function App() {
   const view = part ?? timed?.view ?? map;
   const stageOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.stage, [all]);
 
-  const chosen = { all, table, centre, filter, onMap };
+  const chosen = { all, table, centre, page: page?.of === table ? page!.name : null, filter, onMap };
   const main = useChosen(view, chosen);
   const below = useChosen(both ? timed!.view : null, chosen);
   const picked = main.picked ?? below.picked;
@@ -746,6 +750,9 @@ export function App() {
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
               onPast={() => go({ run: pastId(card.key), as: roomy ? 'both' : 'time', table: null }, true)}
               tile={all.tiles[all.byKey.get(card.key)!]}
+              part={page?.of === card.key ? page.name : null}
+              onPart={(name) => setPage(name ? { of: card.key, name } : null)}
+              nameOf={nameOf}
               all={all}
               following={card.key === centre}
               onFollow={() =>
@@ -896,7 +903,7 @@ export function App() {
 /** What someone chose, as it looks in one picture. */
 function useChosen(
   view: View | null | undefined,
-  { all, table, centre, filter, onMap }: Chosen,
+  { all, table, centre, page, filter, onMap }: Chosen,
 ): { picked: Tile | null; card: Tile | null; lit: Set<number> | null; hits: Set<number> | null } {
   const index = table ? view?.byKey.get(table) : undefined;
   const picked = index === undefined ? null : view!.tiles[index];
@@ -904,11 +911,13 @@ function useChosen(
   const time = view?.kind === 'time';
   const alone = time || view?.kind === 'path';
   const lit = useMemo(() => {
+    const tables = card?.node?.parts?.find((p) => p.name === page)?.tables;
+    if (tables && !alone) return tilesOf(view!, pathOf(all!, card!.key, tables));
     // everything here is about the one that is followed
     if (!card || (view!.kind === 'follow' && card.key === centre)) return null;
     if (!alone) return tilesOf(view!, pathThrough(all!, card.key));
     return new Set([...reach(view!, card.index, 'in').keys(), ...reach(view!, card.index, 'out').keys()]);
-  }, [view, card?.key, centre]);
+  }, [view, card?.key, centre, page]);
   const hits = useMemo(() => {
     // the path of a selected table comes before a state
     if (!view || !filter.size || lit) return null;

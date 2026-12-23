@@ -10,12 +10,13 @@ With [uv](https://docs.astral.sh/uv/), graph a made-up shop:
 cd collector
 uv run pipeops collect --dbt ../examples/corner_shop/dbt \
   --events ../examples/corner_shop/openlineage.ndjson.gz \
+  --powerbi ../examples/corner_shop/powerbi \
   --config ../examples/corner_shop/pipeops.yml --out ../graph.json
 ```
 
 `collector/src/pipeops/*.schema.json` describe the files.
 
-For your project, point `--dbt` at its `target` folder. `manifest.json` is enough.
+For your project, point `--dbt` at its `target` folder. `manifest.json` suffices.
 
 ## Keep it live
 
@@ -31,7 +32,7 @@ pipeops live --dbt target --airflow http://airflow:8080 --serve 4300
 pipeops value ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
 ```
 
-With `collect`'s options, this finds its source rows, loads and, with `--repo`, commits.
+This finds its source rows, loads and, with `--repo`, commits.
 Only this command reads data, never writing personal values.
 
 ## What it reads

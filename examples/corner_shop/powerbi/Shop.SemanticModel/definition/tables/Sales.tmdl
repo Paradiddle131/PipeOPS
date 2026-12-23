@@ -1,0 +1,25 @@
+table Sales
+	column Day
+		dataType: dateTime
+		sourceColumn: sale_date
+
+	column web
+		dataType: decimal
+		sourceColumn: web
+
+	column till
+		dataType: decimal
+		sourceColumn: till
+
+	measure Turnover = SUM(Sales[web]) + SUM(Sales[till])
+
+	measure 'Share online' = DIVIDE(SUM(Sales[web]), [Turnover])
+
+	partition Sales = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("warehouse", "platform_small"),
+				    Sales = Source{[Schema="marts",Item="daily_sales"]}[Data]
+				in
+				    Sales

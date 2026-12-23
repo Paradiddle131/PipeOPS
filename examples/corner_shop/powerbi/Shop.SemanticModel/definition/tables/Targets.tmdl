@@ -1,0 +1,12 @@
+table Targets
+	column Week
+		dataType: int64
+		sourceColumn: Week
+
+	column Target
+		dataType: decimal
+		sourceColumn: Target
+
+	partition Targets = m
+		mode: import
+		source = Excel.Workbook(File.Contents("C:\Shop\Targets.xlsx")){[Item="Targets",Kind="Sheet"]}[Data]
