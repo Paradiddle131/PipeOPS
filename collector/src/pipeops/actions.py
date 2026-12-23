@@ -83,7 +83,7 @@ def _jobs(run: Record, results: list[Record], about: Record) -> Iterator[Job]:
     began = [j["started_at"] for j in records if _began(j)]
     over = run["status"] == "completed"
     ends = [j["completed_at"] for j in records if _began(j) and j.get("completed_at")]
-    state = STATES.get(run["conclusion"], "FAIL") if over else None if began else "QUEUED"
+    state = STATES.get(run["conclusion"], "UNKNOWN") if over else None if began else "QUEUED"
     yield Job(
         run_id=key, name=name, root=name, integration="GITHUB", source="github", state=state,
         start=min(began, default=""), end=max(ends, default=run["updated_at"]) if over else None,
@@ -130,7 +130,11 @@ def _task(run: Record, job: Record, lost: set[str]) -> Job:
     ran = _began(job)
     above = sorted({_without_copy(j["key"]) for j in run["jobs"] if j["job"] in job["needs"]})
     state = (
-        STATES.get(job["conclusion"], "FAIL") if job["status"] == "completed" else None if ran else "QUEUED"
+        STATES.get(job["conclusion"], "UNKNOWN")
+        if job["status"] == "completed"
+        else None
+        if ran
+        else "QUEUED"
     )
     if state in ("SKIPPED", "ABORT") and not ran:
         state = "BLOCKED" if job["job"] in lost else "SKIPPED"
@@ -169,7 +173,7 @@ def _steps(run: Record, job: Record, results: list[Record]) -> Iterator[Job]:
     calls = [parse_time(d["metadata"]["invocation_started_at"]) for d in results if d["results"]]
     for at, step in enumerate(job["steps"]):
         start, end = step.get("started_at"), step.get("completed_at")
-        state = STATES.get(step.get("conclusion"), "FAIL") if end else None
+        state = STATES.get(step.get("conclusion"), "UNKNOWN") if end else None
         quick = end and state == "COMPLETE" and end <= start
         if not start or OWN_STEPS.match(step["name"]) or quick or state == "SKIPPED":
             continue

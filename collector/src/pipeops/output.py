@@ -15,7 +15,7 @@ from .graph import SENSITIVITY, Graph
 from .values import personal_columns
 
 SCHEMA_VERSION = "1"
-INTERNAL_FIELDS = ("run", "last_success", "address", "source_name", "listed_at")
+INTERNAL_FIELDS = ("run", "last_success", "kept_at", "address", "source_name", "listed_at")
 LISTED = threading.RLock()  # Held while values.json is read and written again.
 
 

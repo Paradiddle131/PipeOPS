@@ -21,6 +21,9 @@ HOW = {
     "table", "view", "incremental", "ephemeral", "snapshot", "seed", "full_refresh",
     "hourly", "daily", "nightly", "weekly", "monthly", "dq", "data_quality", "tests",
 }  # fmt: skip
+# What dbt says about a table or a test. `reused` is still good, so dbt left it as it was.
+WORDS = {w: w for w in ("success", "error", "fail", "pass", "warn", "skipped", "no-op", "reused")}
+WORDS |= {"partial success": "error", "runtime error": "error", None: None}  # None while it runs.
 MOST_VALUES = 20  # Of a list that a column takes its values from.
 PREFIXES = {"stg": "staging", "int": "intermediate", "fct": "marts", "dim": "marts"}
 
@@ -53,7 +56,7 @@ def in_order(run_files: list[Path | dict[str, Any]]) -> list[dict[str, Any]]:
     Another reader may have found results elsewhere, and gives them as they are.
     """
     found: dict[str, dict[str, Any]] = {}
-    for doc in (doc for file in run_files for doc in ([file] if isinstance(file, dict) else documents(file))):
+    for doc in (d for f in run_files for d in ([_plain(f)] if isinstance(f, dict) else documents(f))):
         known = found.setdefault(doc["metadata"]["invocation_id"], doc)
         best = doc if "running" in known else known
         found[doc["metadata"]["invocation_id"]] = {**best, "pod": known["pod"] or doc["pod"]}
@@ -83,7 +86,24 @@ def documents(file: Path) -> list[dict[str, Any]]:
     first = json.JSONDecoder().raw_decode(text)[0] if text.startswith("{") else {}
     found = [first] if "results" in first else _from_log(file, file.stat().st_mtime_ns)
     pod = re.sub(r"\.?(run_results\.json|dbt\.log|log)$", "", file.name)
-    return [{**doc, "pod": pod} for doc in found]
+    return [_plain({**doc, "pod": pod}) for doc in found]
+
+
+def _plain(doc: dict[str, Any]) -> dict[str, Any]:
+    """In the words that PipeOPS knows, whichever version of dbt wrote it."""
+    out = []
+    for result in doc["results"]:
+        said = result.get("status")
+        result = {**result, "status": WORDS.get(said, "unknown")}
+        result |= {"timing": result.get("timing") or [], "execution_time": result.get("execution_time") or 0}
+        if result["status"] == "unknown" and said != "unknown":
+            result["message"] = f"dbt says “{said}”, which PipeOPS does not know"
+        out.append(result)
+    if not doc.get("error") and not any(r["status"] in ("error", "fail") for r in out):
+        for result in out:
+            if result["status"] == "skipped":  # Behind no failure: dbt 2 had nothing to do for it.
+                result["status"] = "no-op"
+    return {**doc, "results": out}
 
 
 @lru_cache
@@ -105,10 +125,12 @@ def did_build(document: dict[str, Any]) -> bool:
 
 
 def _told(document: dict[str, Any]) -> list[dict[str, Any]]:
-    """What a run said about its nodes. A skipped test asked nothing, so what it found before still holds."""
-    said = [r for r in document["results"] if r["status"]]
+    """What a run said about its nodes. A test that did not run found nothing new, so the last holds."""
+    said = [r for r in document["results"] if r["status"] not in (None, "no-op")]
     return [
-        r for r in said if r["status"] != "skipped" or not r["unique_id"].startswith(("test.", "unit_test."))
+        r
+        for r in said
+        if r["status"] not in ("skipped", "reused") or not r["unique_id"].startswith(("test.", "unit_test."))
     ]
 
 
@@ -118,6 +140,7 @@ class Runs:
     def __init__(self, files: list[Path]):
         self.last: dict[str, dict] = {}
         self.last_success: dict[str, dict] = {}
+        self.kept: dict[str, str] = {}  # When dbt last found a table still good and left it.
         self.history: dict[str, list[dict]] = defaultdict(list)
         self.cost: dict[str, Counter[str]] = defaultdict(Counter)
         for doc in filter(did_build, in_order(files)):
@@ -125,6 +148,12 @@ class Runs:
                 self._add(result, doc["metadata"]["generated_at"])
 
     def _add(self, result: dict[str, Any], generated_at: str) -> None:
+        node = result["unique_id"]
+        if result["status"] == "reused":
+            self.kept[node] = generated_at
+            if self.last.pop(node, None) and node in self.last_success:
+                self.last[node] = self.last_success[node]
+            return
         finished = (t["completed_at"] for t in reversed(result["timing"]) if t.get("completed_at"))
         run = {
             "state": result["status"],
@@ -133,9 +162,8 @@ class Runs:
             "rows": rows_written(result),
             "message": result.get("message"),
         }
-        node = result["unique_id"]
         self.last[node] = run
-        if run["state"] == "success":
+        if run["state"] in ("success", "warn"):
             self.last_success[node] = run
         billed = (result.get("adapter_response") or {}).get("bytes_billed") or 0  # BigQuery
         self.cost[node].update(runs=1, seconds=result["execution_time"], bytes=billed)
@@ -161,7 +189,8 @@ class Latest:
             written = file.stat().st_mtime_ns
             if file not in self.known or self.known[file][0] != written:
                 docs = documents(file)
-                nodes = {r["unique_id"] for d in docs if did_build(d) for r in _told(d)}
+                told = (r for d in docs if did_build(d) for r in _told(d))
+                nodes = {r["unique_id"] for r in told if r["status"] != "reused"}
                 at = max((d["metadata"]["generated_at"] for d in docs), default="")
                 self.known[file] = written, at, nodes
         last = {}
@@ -206,7 +235,8 @@ def _promise(item: dict[str, Any], items: dict[str, Any], state: str | None) -> 
     told, name = about.get("kwargs") or {}, about.get("name") or item["name"]
     others = [address(items[n]) for n in item["depends_on"]["nodes"] if n in items and n != tested(item)]
     # `asks` is only for the access levels, which take it out.
-    said: dict[str, Any] = {"is": name, "state": "fail" if state == "error" else state, "asks": others}
+    state = {"error": "fail", "unknown": None}.get(state, state)
+    said: dict[str, Any] = {"is": name, "state": state, "asks": others}
     if name == "accepted_values":
         said["values"] = [str(v) for v in told.get("values") or []][:MOST_VALUES]
     elif name == "relationships":
@@ -320,11 +350,12 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
             **_table(key, item, config, groups, subjects),
             "columns": _columns(item, described.get(key, {})),
         }
-        checked = [runs.last[t] for t in tests[key] if t in runs.last]
+        checked = [r for t in tests[key] if (r := runs.last.get(t)) and r["state"] != "unknown"]
         promises = [(manifest["nodes"][t], runs.last.get(t, {}).get("state")) for t in tests[key]]
         _add_tests(node, [(t.get("column_name"), _promise(t, items, state)) for t, state in promises])
         node |= {
-            "run": runs.last.get(key),
+            "run": runs.last.get(key) if node.get("materialized") != "ephemeral" else None,  # Never a table.
+            "kept_at": runs.kept.get(key),
             "last_success": runs.last_success.get(key),
             "history": runs.history.get(key),
             "built": runs.spent(key, tests[key]),
