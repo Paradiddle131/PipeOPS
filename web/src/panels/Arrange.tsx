@@ -1,7 +1,5 @@
-import { Popover } from '@base-ui/react/popover';
 import {
   Archive,
-  ArrowDownWideNarrow,
   CodeXml,
   Coins,
   Database,
@@ -46,7 +44,6 @@ const SORT: Record<Sort | 'trouble', Choice> = {
 
 /** What lanes stand for, and what comes first in them. */
 export function Arrange({ by, sort, sorts, onBy, onSort }: Props) {
-  const changed = !!sort || by !== 'domain';
   const chip = ([Icon, word, tip]: Choice, on: boolean, press: () => void) => (
     <Hint key={word} tip={tip}>
       <button className="chip" aria-pressed={on} onClick={press}>
@@ -56,32 +53,16 @@ export function Arrange({ by, sort, sorts, onBy, onSort }: Props) {
     </Hint>
   );
   return (
-    <Popover.Root>
-      <Hint tip="Group and sort the tables">
-        <Popover.Trigger className="pill square" aria-label="Group and sort" aria-pressed={changed}>
-          <ArrowDownWideNarrow size={19} />
-        </Popover.Trigger>
-      </Hint>
-      <Popover.Portal>
-        <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={8} className="over">
-          <Popover.Popup className="arrange">
-            <Popover.Title className="unseen">Group and sort</Popover.Title>
-            {by && (
-              <>
-                <small>Group by</small>
-                <div role="group" aria-label="Group by">
-                  {GROUPS.map((g) => chip(BY[g], g === by, () => onBy(g)))}
-                </div>
-              </>
-            )}
-            <small>First in each group</small>
-            <div role="group" aria-label="First in each group">
-              {chip(SORT.trouble, !sort, () => onSort(null))}
-              {sorts.map((s) => chip(SORT[s], s === sort, () => onSort(s)))}
-            </div>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+    <>
+      <small>Group by</small>
+      <div role="group" aria-label="Group by">
+        {GROUPS.map((g) => chip(BY[g], g === by, () => onBy(g)))}
+      </div>
+      <small>First in each group</small>
+      <div role="group" aria-label="First in each group">
+        {chip(SORT.trouble, !sort, () => onSort(null))}
+        {sorts.map((s) => chip(SORT[s], s === sort, () => onSort(s)))}
+      </div>
+    </>
   );
 }

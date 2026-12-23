@@ -35,7 +35,7 @@ const reload = async (page: Page, hash: string) => {
   await page.goto(`/${hash}`);
   await page.waitForFunction(() => window.lineage);
 };
-const button = { name: 'Keep or share this view' };
+const button = { name: 'This view' };
 
 test('a view of a secret table is kept, and its name is in no link and on no map that was cut', async ({
   page,
@@ -96,7 +96,7 @@ test('a card says who read a table, and a press shows everything they read', asy
     window.lineage!.scene.view.tiles.every((t) => t.more || t.access!.reads.length > 0),
   );
   expect(read).toBe(true);
-  await page.getByRole('button', { name: 'Keep or share this view' }).click();
+  await page.getByRole('button', { name: 'This view' }).click();
   await expect(page.locator('.views')).toContainText('which not everyone may know');
 });
 

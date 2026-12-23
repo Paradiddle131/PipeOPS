@@ -42,7 +42,8 @@ const NAMED = 4;
 
 /**
  * How many tables need someone. A press brings those to the front and dims everything else. What is healthy or not
- * known is only counted when that is all there is, or when someone came here for it.
+ * known is only counted when that is all there is, or when someone came here for it. What waits
+ * for a failure is counted with that failure.
  */
 export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
   const by = useMemo(() => {
@@ -50,9 +51,15 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
     return new Map(PICKS.map((p) => [p, most.filter((t) => isIn(t, new Set([p])))]));
   }, [tiles]);
   const calm = !PICKS.some((s) => !CALM.has(s) && by.get(s)!.length);
+  const waiting = by.get('blocked')!.length;
+  const counts = (s: Picked) => {
+    if (!by.get(s)!.length) return false;
+    if (chosen.has(s)) return true;
+    return s === 'blocked' ? !by.get('failed')!.length : calm || !CALM.has(s);
+  };
   return (
     <div className="health" role="group" aria-label="Show only">
-      {PICKS.filter((s) => by.get(s)!.length && (calm || !CALM.has(s) || chosen.has(s))).map((s) => {
+      {PICKS.filter(counts).map((s) => {
         const Icon = ICON[s];
         const list = by.get(s)!;
         const count = list.length.toLocaleString('en');
@@ -68,6 +75,9 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
                     {count} {LABEL[s].toLowerCase()}
                   </b>
                   <span>{MEANS[s]}</span>
+                  {s === 'failed' && waiting > 0 && (
+                    <span>{waiting.toLocaleString('en')} more did not run because of it</span>
+                  )}
                   {fresh > 0 && <span>{fresh.toLocaleString('en')} since you were last here</span>}
                   {list.slice(0, NAMED).map((t) => (
                     <span className="state" key={t.key}>

@@ -915,7 +915,7 @@ test('a filter that nothing passes says so and can be taken away', async ({ page
 
 test('lanes by owner and the slowest first, kept in the address', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Group and sort' }).click();
+  await page.getByRole('button', { name: 'This view' }).click();
   await page.getByRole('button', { name: 'Owner' }).click();
   await page.getByRole('button', { name: 'Build time' }).click();
   await page.keyboard.press('Escape');
