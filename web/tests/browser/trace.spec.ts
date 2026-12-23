@@ -418,23 +418,24 @@ test('map and time together open with every table of the run in sight beside a c
   await page.getByRole('button', { name: /Failed$/ }).click();
   await page.getByText('ran out of memory').first().click();
   await expect(page.locator('.card')).toBeVisible();
-  await settle(page);
-  const card = (await page.locator('.card').boundingBox())!;
-  const { top, right } = await page.evaluate(() => {
-    const [map, time] = [...window.lineage!.panes.values()].sort((a) => (a.view.kind === 'time' ? 1 : -1));
-    const { y, zoom } = map.camera;
-    return {
-      top: Math.min(...map.boxes.map((b) => (b.y - b.height / 2) * zoom + y)),
-      right: [map, time].map(({ boxes, camera }) =>
-        Math.max(...boxes.map((b) => (b.x + b.width / 2) * camera.zoom + camera.x)),
-      ),
-    };
-  });
-  const names = await page
-    .locator('.stages > *')
-    .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
-  expect(top).toBeGreaterThan(Math.max(...names));
-  expect(Math.max(...right)).toBeLessThan(card.x);
+  await expect(async () => {
+    const card = (await page.locator('.card').boundingBox())!;
+    const { top, right } = await page.evaluate(() => {
+      const [map, time] = [...window.lineage!.panes.values()].sort((a) => (a.view.kind === 'time' ? 1 : -1));
+      const { y, zoom } = map.camera;
+      return {
+        top: Math.min(...map.boxes.map((b) => (b.y - b.height / 2) * zoom + y)),
+        right: [map, time].map(({ boxes, camera }) =>
+          Math.max(...boxes.map((b) => (b.x + b.width / 2) * camera.zoom + camera.x)),
+        ),
+      };
+    });
+    const names = await page
+      .locator('.stages > *')
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
+    expect(top).toBeGreaterThan(Math.max(...names));
+    expect(Math.max(...right)).toBeLessThan(card.x);
+  }).toPass();
 });
 
 test('a second stays as wide as it was when a card takes its room from a closer look', async ({ page }) => {
@@ -733,6 +734,20 @@ test('a table that lacks days says so on the map, and leads to where its runs st
   await expect(page.locator('.tip')).toContainText('returns_file_arrival did not run');
   await page.goBack();
   await expect(card).toContainText('partner_returns');
+});
+
+test('a link from Airflow opens its run, or says that it is not here', async ({ page }) => {
+  const path = '/graphs/pplk8s/traces.json';
+  const list = await (await page.request.get(path)).json();
+  const wanted = list.traces[3];
+  await page.route(`**${path}*`, (r) => r.fulfill({ json: list }));
+  const link = `/?graph=pplk8s&dag=${wanted.name}&dag_run=a%2Bb`;
+  await page.goto(link);
+  await expect(page.getByRole('status').filter({ hasText: 'not on this map' })).toBeVisible();
+  wanted.run_id = 'a+b';
+  await page.goto(link);
+  await expect(page).toHaveURL(new RegExp(`#graph=pplk8s&run=${wanted.id}&both=1$`));
+  await expect(page.getByText('not on this map')).toHaveCount(0);
 });
 
 test('a run that only tests opens along time, as there is no table to put on a map', async ({ page }) => {

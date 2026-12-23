@@ -104,7 +104,9 @@ def _state(record: dict[str, Any]) -> str | None:
 def _dag_job(run: dict[str, Any], tasks: list[dict[str, Any]]) -> Job:
     """Someone can mark a whole run as success. Whether its failed tasks change too depends on the version."""
     state, error, marked = _state(run), None, None
-    if run.get("state") == "success":
+    if run.get("deleted"):
+        state, error, marked = "UNKNOWN", DELETED, "deleted"
+    elif run.get("state") == "success":
         if run.get("marked") and any(t.get("state") in ("failed", "upstream_failed") for t in tasks):
             state, error = "FAIL", MARKED["failed"]
         elif found := {t["marked"] for t in tasks if t.get("marked")}:
@@ -125,7 +127,9 @@ def _task_job(record: dict[str, Any], needs: dict[tuple[str, str], list[str]], r
     number = record.get("try_number") or 0
     begun = record if record.get("state") not in NOT_BEGUN else {}
     error, marked = record.get("error"), record.get("marked")
-    if marked:
+    if run.get("deleted") and record.get("state") not in ("success", "skipped"):
+        error, marked = DELETED, "deleted"
+    elif marked:
         error = f"{MARKED[marked]}: {error}" if error else MARKED[marked]
     return Job(
         run_id=f"airflow:{dag}/{record['dag_run_id']}/{task}/{record['map_index']}#{number}",
@@ -151,6 +155,7 @@ def _task_job(record: dict[str, Any], needs: dict[tuple[str, str], list[str]], r
     )  # fmt: skip
 
 
+DELETED = "deleted in Airflow after it failed"
 MARKED = {
     "failed": "marked as success by hand after it failed",
     "never ran": "marked as success by hand, but it never ran",
@@ -159,6 +164,7 @@ MARKED = {
 RUN_FIELDS = (
     "dag_id", "dag_run_id", "run_type", "state", "logical_date", "queued_at", "run_after", "start_date",
     "end_date", "data_interval_start", "data_interval_end", "asset_events", "airflow", "marked",
+    "deleted",
 )  # fmt: skip
 TASK_FIELDS = (
     "dag_id", "dag_run_id", "task_id", "map_index", "rendered_map_index", "try_number", "state",
@@ -329,7 +335,9 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     new_runs = list(api.every("dags/~/dagRuns", "dag_runs", **changed))
     new_tasks = list(api.every("dags/~/dagRuns/~/taskInstances", "task_instances", **changed))
     notes = Notes(api.notes(after=before or since))
-    _forget_deleted(api, runs, {(r["dag_id"], r["dag_run_id"]) for r in new_runs})
+    changes = {(r["dag_id"], r["dag_run_id"]) for r in new_runs}
+    _forget_deleted(api, runs, changes)
+    _mark_deleted(api, runs, changes, notes)
     dags = list(api.every("dags", "dags", exclude_stale="false", order_by="dag_id"))
     if "asked_at" not in known:
         older = _last_runs(api, dags, new_runs)
@@ -381,6 +389,7 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
 # What it says of itself about a try, and what someone did to a task or a run while it ran.
 NOTED = (
     *FAILED, "patch_task_instance", "patch_dag_run",
+    "delete_dag_run", "bulk_dag_runs", "api.delete_dag_run",
     "api.patch_task_instance", "api.update_dag_run_state",  # Airflow 2.
 )  # fmt: skip
 
@@ -392,11 +401,15 @@ class Notes:
 
     def __init__(self, events: list[dict[str, Any]]):
         self.at: dict[tuple, list[datetime]] = defaultdict(list)
+        self.deleting = ""  # What people asked to delete.
         self.add(events)
 
     def add(self, events: list[dict[str, Any]]) -> None:
         for e in events:
             about = e.get("dag_id"), e.get("run_id"), e.get("task_id")
+            if e["event"] in ("delete_dag_run", "bulk_dag_runs", "api.delete_dag_run"):
+                self.deleting += f"{e.get('run_id')} {e.get('extra')}\n"
+                continue
             if e["event"] in FAILED:
                 about = (*about, e.get("map_index"), e.get("try_number"))
             elif 'state": "success"' not in (extra := e.get("extra") or ""):  # Such as a note.
@@ -437,12 +450,34 @@ class Notes:
 def _forget_deleted(api: Api, runs: dict[tuple[str, str], dict[str, Any]], changed: Set) -> None:
     """A run that someone deletes while it runs would run forever: Airflow does not say that it is gone."""
     for at in [at for at, run in runs.items() if not run.get("end_date") and at not in changed]:
-        try:
-            api.get(_place(runs[at]))
-        except urllib.error.HTTPError as error:
-            if error.code != 404:
-                raise
+        if _is_gone(api, runs[at]):
             del runs[at]
+
+
+def _is_gone(api: Api, run: dict[str, Any]) -> bool:
+    try:
+        api.get(_place(run))
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        return True
+    return False
+
+
+def _mark_deleted(api: Api, runs: dict[tuple[str, str], dict[str, Any]], changed: Set, notes: Notes) -> None:
+    """The last run of a pipeline that someone deletes after it failed: later ones would have settled it.
+
+    Airflow's own clean-up always leaves the last run of a pipeline, but for those started by hand.
+    """
+    last = {}
+    for at, run in sorted(runs.items(), key=lambda r: r[1].get("start_date") or ""):
+        if run.get("end_date") and not run.get("deleted"):
+            last[at[0]] = at
+    for at in last.values():
+        run = runs[at]
+        if run.get("state") == "failed" and at not in changed and _is_gone(api, run):
+            if run.get("run_type") != "manual" or at[1] in notes.deleting:
+                runs[at] = {**run, "deleted": True}
 
 
 def _assets(api: Api) -> Iterator[dict[str, Any]]:

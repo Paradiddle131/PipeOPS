@@ -1069,12 +1069,12 @@ select.pill {
 .columns button:hover {
   border-color: var(--ink-2);
 }
-/* what a table is, and the table drawn */
-.sheet {
+/* what a table is, the table drawn, and what it joins */
+:is(.sheet, .joins) {
   display: grid;
   gap: 6px;
 }
-.about {
+.opens {
   display: flex;
   align-items: flex-start;
   gap: 4px;
@@ -1086,44 +1086,44 @@ select.pill {
   font-size: 15px;
   text-align: start;
 }
-.about:hover {
+.opens:hover {
   background: var(--line);
 }
-.about small {
+.opens small {
   display: flex;
   gap: 4px;
   color: inherit;
   font-size: inherit;
 }
-.about > span {
+.opens > span {
   flex: 1;
   overflow-wrap: anywhere;
 }
-.about em,
+.opens em,
 .tip em {
   color: var(--ink);
 }
-.about[aria-expanded='false'] > span {
+.opens[aria-expanded='false'] > span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.about svg {
+.opens svg {
   flex: none;
   margin-top: 3px;
 }
-.about[aria-expanded='true'] svg {
+.opens[aria-expanded='true'] > svg {
   rotate: 180deg;
 }
-.sheet ul {
+.entries {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
 }
-.sheet li + li {
+.entries li + li {
   border-top: 1px solid var(--line);
 }
-.sheet li button {
+.entries li button {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1134,13 +1134,16 @@ select.pill {
   font-weight: 500;
   text-align: start;
 }
-.sheet li button:not(:has(i)) {
+.entries li button:not(:has(i)) {
   padding-left: 9px;
 }
-.sheet li button:hover {
+.joins li button {
+  padding-block: 5px;
+}
+.entries li button:hover {
   background: var(--line);
 }
-.sheet li i {
+.entries li i {
   display: grid;
   flex: none;
   place-items: center;
@@ -1150,22 +1153,27 @@ select.pill {
   color: var(--ink-2);
   font: 600 12px/1 inherit;
 }
-.sheet li span {
+.entries li span {
   flex: 1;
   overflow-wrap: anywhere;
 }
-.sheet li svg {
+.entries li small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.entries li svg {
   flex: none;
   color: var(--ink-2);
 }
 .warned .red,
-.sheet li .red {
+.entries li .red {
   color: var(--failed-text);
 }
-.sheet .rest {
+.entries .rest {
   justify-content: center;
 }
-.sheet :is(.rest, .whole button) {
+.entries :is(.rest, .whole button) {
   color: var(--ink-2);
 }
 .parts .unsure {

@@ -26,6 +26,9 @@ STAYS = {
     "sensitivity", "kind", "stage", "domain", "owner", "tags", "status", "timing",
 }  # fmt: skip
 ORDERS = "select 1 as order_id"
+JOINING = """select o.order_date as margin_date, sum(o.amount - p.cost) as zz_margin
+from platform_small.intermediate.int_paid_orders o
+join platform_small.intermediate.int_paid_orders p on o.order_id = p.customer_id group by 1"""
 QUOTES = 'column "zz_bonus" does not exist'
 
 
@@ -85,6 +88,10 @@ def _write(folder: Path, loud: bool) -> None:
         for item in [*items, *doc.get("results", [])]:
             if loud and isinstance(item, dict) and about_closed(item.get("unique_id", "")):
                 item |= louder(item)
+        if loud:  # An open table that only a closed one joins with itself.
+            for item in [*items, *doc.get("results", [])]:
+                if isinstance(item, dict) and item.get("unique_id") == "model.corner_shop.daily_margin":
+                    item["compiled_code"] = JOINING
         if name == "manifest":
             more = _more_tests(doc["nodes"], loud)
             _metrics(doc, loud)
@@ -218,7 +225,13 @@ def _metrics(manifest: dict[str, Any], loud: bool) -> None:
     for table in ("stg_orders", SECRET[0], CONFIDENTIAL[1]):
         on = {"depends_on": {"nodes": [f"model.corner_shop.{table}"]}}
         sums = [{"name": "sum", "agg": "sum", "expr": said}]
-        about = {"name": table, "dimensions": [{"name": said}], "measures": sums, **on}
+        entity = {
+            "name": "order",
+            "type": "foreign" if table == "stg_orders" else "primary",
+            "expr": "order_id",
+        }
+        entity |= {"expr": said} if table != "stg_orders" else {}
+        about = {"name": table, "entities": [entity], "dimensions": [{"name": said}], "measures": sums, **on}
         models[f"semantic_model.corner_shop.{table}"] = about
     names = {"orders": ["stg_orders"], said: [SECRET[0]], f"{said}_value": [CONFIDENTIAL[1]]}
     names |= {f"{said}_share": ["stg_orders", SECRET[0]]} if loud else {}
@@ -320,6 +333,21 @@ def test_marks_reach_those_who_may_see_the_table(collect):
 
     assert {"order_id", "zz_margin", "zz_nick", "zz_tagged"} <= marked("secret")
     assert "order_id" in marked("internal")
+
+
+def test_joins_reach_those_who_may_see_both_tables_and_who_joins_them(collect):
+    def joined(audience: str) -> set[tuple[str, str]]:
+        nodes = json.loads(collect(True, audience)["shop.json"])["nodes"]
+        name = {n["id"]: n["name"] for n in nodes}
+        return {(n["name"], name[j["to"]]) for n in nodes for j in n.get("joins", [])}
+
+    closed = {
+        *[("stg_orders", other) for other in (*SECRET[:1], *CONFIDENTIAL[1:])],
+        ("int_paid_orders",) * 2,
+    }
+    assert closed <= joined("secret")
+    assert not closed & joined("internal")
+    assert ("stg_products", "stg_order_lines") in joined("internal")
 
 
 def test_an_open_metric_stays(collect):
