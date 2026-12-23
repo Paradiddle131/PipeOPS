@@ -12,7 +12,7 @@ export interface SummaryFile {
   trigger?: { kind: string; trace?: string };
   /** Start of the period whose data it handled. */
   data_from?: string;
-  cause?: Pick<Cause, 'text' | 'sure'>;
+  cause?: Pick<Cause, 'text' | 'sure' | 'problem'>;
   spans: number;
   failed: number;
   steps?: { name: string; kind: string; status: State; start?: string; end?: string }[];
@@ -21,6 +21,7 @@ export interface SummaryFile {
 export interface ListFile {
   generated_at: string;
   traces: SummaryFile[];
+  problems?: Problem[];
   late?: LateFile[];
   gaps?: GapFile[];
 }
@@ -42,6 +43,22 @@ export interface Gap {
 export interface Gaps {
   pipelines: Map<string, Gap>;
   tables: Map<string, Gap>;
+}
+/** What failed for one reason, over all runs. All but `times` is about the last time it happened. */
+export interface Problem {
+  /** Stays the same, also when it comes back. */
+  id: string;
+  sure: Cause['sure'];
+  text: string;
+  /** The last run it happened in, and the span whose message explains it. */
+  trace: string;
+  span: string;
+  /** Tables where it began, often further upstream than what failed. */
+  began: string[];
+  failed: string[];
+  held_up: string[];
+  /** The latest is in front. `over` is missing while it still goes on. */
+  times: { since: string; last: string; over?: string; runs: string[] }[];
 }
 /** Something that will probably not be there at its usual time. */
 export interface LateFile {
@@ -88,6 +105,8 @@ export interface Cause {
   sure: 'known' | 'likely' | 'guess';
   text: string;
   quote?: string;
+  /** The id of the problem it is part of. */
+  problem?: string;
 }
 /** Something that was not as usual. Seconds, a count for `rows` and `retry`, a factor for `everything`. */
 export interface Change {

@@ -4,16 +4,17 @@ import type { As } from '../address.ts';
 import type { Stage } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
-import type { Cause, Run, Spent } from './types.ts';
+import type { Cause, Problem, Run, Spent } from './types.ts';
 import { SpentBar } from './Spent.tsx';
 import { lineOf } from './timeline.ts';
 import { Wall } from './Wall.tsx';
-import { about, clock, day, missing, origin, SURE, took, when } from './words.ts';
+import { about, clock, day, lasting, missing, origin, SURE, took, when } from './words.ts';
 
 interface Props {
   run: Run;
   /** Why it failed or cannot go on, how long it usually takes and what its time went to. These arrive with its steps. */
   causes: Cause[];
+  problems: ReadonlyMap<string, Problem>;
   /** The selected table, whose own failure is named first. */
   table: string | null;
   usual?: number;
@@ -49,6 +50,7 @@ export function Strip(props: Props) {
   const {
     run,
     causes,
+    problems,
     table,
     usual,
     spent,
@@ -96,7 +98,9 @@ export function Strip(props: Props) {
           </Hint>
         </div>
       )}
-      {run.cause && <Why key={run.id} first={run.cause} start={own} {...{ causes, failed, onCause }} />}
+      {run.cause && (
+        <Why key={run.id} first={run.cause} start={own} {...{ causes, problems, failed, onCause }} />
+      )}
       <Hint side="top" tip={older ? `The ${one} before: ${about(older)}` : `No earlier ${one} is known`}>
         <button
           className="step"
@@ -180,6 +184,7 @@ function Why({
   first,
   start,
   causes,
+  problems,
   failed,
   onCause,
 }: {
@@ -187,6 +192,7 @@ function Why({
   /** The one of the selected table, or -1. */
   start: number;
   causes: Cause[];
+  problems: ReadonlyMap<string, Problem>;
   /** Otherwise it is what a run that is still going waits for. */
   failed: boolean;
   onCause: (cause: Cause) => void;
@@ -196,6 +202,7 @@ function Why({
   const cause = causes[at];
   const Waiting = STATUS_ICON.blocked;
   const { text, sure } = cause ?? first;
+  const problem = problems.get(cause?.problem ?? '');
   const show = (next: number) => {
     setAt({ at: next, from: start });
     onCause(causes[next]);
@@ -207,6 +214,7 @@ function Why({
         tip={
           <>
             <b>{cause?.quote ?? text}</b>
+            {problem && <span>{lasting(problem)}</span>}
             <small>Press to go to where it began</small>
           </>
         }

@@ -69,7 +69,7 @@ export function makeTraces(graph) {
           random,
           usual: randomFrom(name),
           odd: randomFrom(`odd ${name} ${back}`),
-          newest: !back,
+          back,
           ...(!back && name === going && { now }),
         }),
       };
@@ -86,10 +86,46 @@ export function makeTraces(graph) {
     else Object.assign(analysis, { usual_s: seconds[seconds.length >> 1], past_runs: seconds.length });
   }
   const list = traces.map((t) => t.summary).sort((a, b) => b.start.localeCompare(a.start));
-  return { list: { ...head, traces: list, late }, traces };
+  return { list: { ...head, traces: list, problems: problemsOf(traces, graph), late }, traces };
 }
 
-function simulate({ name, nodes, graph, start, random, usual, odd, newest, now: cut }) {
+/** Failures with one cause, over all runs. A table that a later run wrote well is over it. */
+function problemsOf(traces, graph) {
+  const alike = new Map();
+  for (const trace of [...traces].sort((a, b) => a.summary.start.localeCompare(b.summary.start)))
+    for (const cause of trace.analysis.causes ?? []) {
+      const [failed] = trace.spans.find((s) => s.id === cause.span).writes;
+      alike.set(cause.problem, [...(alike.get(cause.problem) ?? []), { trace, cause, failed }]);
+    }
+  const found = [...alike.values()].map((failures) => {
+    const times = [];
+    for (const { trace, cause, failed } of failures) {
+      const since = trace.spans.find((s) => s.id === cause.span).start;
+      const good = traces
+        .flatMap((t) => t.summary.tables)
+        .filter((t) => t.node === failed && t.status === 'ok' && t.start > since)
+        .map((t) => t.end)
+        .sort();
+      const [time] = times;
+      if (time && !(time.over < since)) {
+        Object.assign(time, { last: since, over: good[0] });
+        time.runs.unshift(trace.summary.id);
+      } else times.unshift({ since, last: since, over: good[0], runs: [trace.summary.id] });
+    }
+    const { trace, cause, failed } = failures.at(-1);
+    const { problem: id, kind, sure, text, span, node } = cause;
+    const held = new Set([failed]);
+    for (const at of held) for (const e of graph.edges) if (e.from === at) held.add(e.to);
+    return {
+      ...{ id, kind, sure, text, trace: trace.summary.id, span },
+      ...{ began: [node], failed: [failed], held_up: [...held].slice(1), times },
+    };
+  });
+  const over = (p) => (p.times[0].over ? Date.parse(p.times[0].over) : Number.MAX_SAFE_INTEGER);
+  return found.sort((a, b) => over(b) - over(a) || b.times[0].last.localeCompare(a.times[0].last));
+}
+
+function simulate({ name, nodes, graph, start, random, usual, odd, back, now: cut }) {
   const spans = [];
   const [causes, changes] = [[], []];
   const because = new Map(); // what each span had to wait for the longest
@@ -163,9 +199,12 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest, now: 
       const slower = odd() < 3 / nodes.length ? 2.5 + odd() * 2 : 1;
       const normal = (node.history?.at(-1)?.duration_s ?? 8) * heavy * (0.85 + random() * 0.3) * SECOND;
       const took = normal * slower;
-      const fails = newest ? node.status === 'failed' : random() < 0.0015;
+      // what fails now may have failed for the same reason the nights before
+      const fate = randomFrom(node.id);
+      const lasts = node.status === 'failed' && back <= Math.floor(fate() * 4);
+      const fails = lasts || (back > 0 && random() < 0.0015);
       const again = fails || random() < 0.02;
-      const reason = again && REASONS[Math.floor(random() * REASONS.length)];
+      const reason = again && REASONS[Math.floor((lasts ? fate() : random()) * REASONS.length)];
       const span = add(top, node.name, kind, {
         ...facts,
         worker: `Thread-${slot + 1}`,
@@ -203,7 +242,15 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest, now: 
         const { quote, kind, sure, text } = reason;
         const from = kind === 'data' ? before[0] : undefined;
         const began = from?.writes[0] ?? node.id;
-        causes.push({ span: span.id, node: began, kind, sure, text: text(node.name, from?.name), quote });
+        causes.push({
+          span: span.id,
+          node: began,
+          kind,
+          sure,
+          text: text(node.name, from?.name),
+          quote,
+          problem: hex(randomFrom(`${kind} ${began}`), 12),
+        });
       } else if (node.rows) span.rows = node.rows;
       by.set(node.id, span);
       at = span.end;
@@ -260,7 +307,10 @@ function simulate({ name, nodes, graph, start, random, usual, odd, newest, now: 
   summary.steps = spans
     .filter((s) => s.parent === root.id)
     .map(({ name, kind, status, start, end }) => ({ name, kind, status, start, end }));
-  if (causes.length) summary.cause = { text: causes[0].text, sure: causes[0].sure };
+  if (causes.length) {
+    const [{ text, sure, problem }] = causes;
+    summary.cause = { text, sure, problem };
+  }
   const held = new Set(causes.map((c) => spans.find((s) => s.id === c.span).writes[0]));
   for (const id of held) for (const e of graph.edges) if (e.from === id) held.add(e.to);
   const analysis = {

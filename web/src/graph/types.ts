@@ -1,6 +1,6 @@
 import type { Access } from '../access/types.ts';
 import type { Part } from '../columns/types.ts';
-import type { Gap, LateFile } from '../trace/types.ts';
+import type { Gap, LateFile, Problem } from '../trace/types.ts';
 import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
 
 export type { Stage, Status };
@@ -110,6 +110,8 @@ export interface Tile {
   busy?: boolean;
   /** It will probably come later than usual. */
   late?: LateFile;
+  /** Why it failed or keeps old data. */
+  problem?: Problem;
   /** Days or other periods that nothing was written to it for. */
   gap?: Gap;
   more?: More;

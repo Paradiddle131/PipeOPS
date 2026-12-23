@@ -5,9 +5,9 @@ import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import { plural } from '../panels/Tips.tsx';
 import { lineOf, stack } from './timeline.ts';
-import type { Gap, Run } from './types.ts';
+import type { Gap, Problem, Run } from './types.ts';
 import { Days } from './Days.tsx';
-import { about, holes, lacking, RAN, stretches, SURE, took, unlike, whenShort } from './words.ts';
+import { about, holes, lacking, lasting, RAN, stretches, SURE, took, unlike, whenShort } from './words.ts';
 import { Wall } from './Wall.tsx';
 
 /** What was open and how far down it was. */
@@ -19,6 +19,7 @@ export interface Left {
 }
 interface Props {
   runs: Run[];
+  problems: ReadonlyMap<string, Problem>;
   /** What pipelines left out. */
   gaps: ReadonlyMap<string, Gap>;
   /** Written here, so that the way back leads to the same place. */
@@ -28,6 +29,15 @@ interface Props {
   slots: number;
   onRun: (id: string) => void;
 }
+
+/** Why a run failed, and how long that goes on. */
+export const Reason = ({ cause, problem }: { cause: Run['cause']; problem?: Problem }) =>
+  cause && (
+    <>
+      <span>{SURE[cause.sure] + cause.text}</span>
+      {problem && <span>{lasting(problem)}</span>}
+    </>
+  );
 
 /** How many runs an open row starts with, and how many more each press shows. */
 const OPEN = 12;
@@ -43,7 +53,7 @@ function inOrder(runs: Run[], gap: Gap | undefined): Item[] {
 }
 
 /** Every pipeline with its last runs, newest first. Each run is a picture of itself, on one scale per pipeline. */
-export function Runs({ runs, gaps, kept, stageOf, slots, onRun }: Props) {
+export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Props) {
   const pipelines = useMemo(() => {
     const by = new Map<string, Run[]>();
     for (const r of runs) by.set(r.name, [...(by.get(r.name) ?? []), r]);
@@ -170,7 +180,7 @@ export function Runs({ runs, gaps, kept, stageOf, slots, onRun }: Props) {
                       <>
                         <b>{r.name}</b>
                         <span>{about(r)}</span>
-                        {r.cause && <span>{SURE[r.cause.sure] + r.cause.text}</span>}
+                        <Reason cause={r.cause} problem={problems.get(r.cause?.problem ?? '')} />
                         <span>
                           {plural(r.visits.size, 'table')}, {plural(r.spans, 'step')}
                         </span>

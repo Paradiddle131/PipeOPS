@@ -1,5 +1,5 @@
 import { ArrowLeft, ChartGantt, ChevronsUpDown, Maximize, Search, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAccess, withAccess } from './access/useAccess.ts';
 import { usePlace, type As } from './address.ts';
 import type { Painter } from './canvas/Painter.ts';
@@ -48,9 +48,11 @@ import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, shareIn, Tie } from './trace/Both.tsx';
 import { markOf, type OnMap } from './trace/paint.ts';
 import { isPast, pastId, readPast, versions } from './trace/past.ts';
-import type { Cause, Gap, LateFile } from './trace/types.ts';
-import { Holds, holdsOf } from './trace/Holds.tsx';
-import { Runs, type Left } from './trace/Runs.tsx';
+import type { Cause, Gap, LateFile, Problem } from './trace/types.ts';
+import { holdsOf } from './trace/holds.ts';
+import { Holds } from './trace/Holds.tsx';
+import { useLastVisit } from './trace/lastVisit.ts';
+import { Reason, Runs, type Left } from './trace/Runs.tsx';
 import { isLost, tells, veil } from './views/veil.ts';
 import { nameFor } from './views/name.ts';
 import { Views } from './panels/Views.tsx';
@@ -88,6 +90,8 @@ const SLOTS = { wide: 10, phone: 6 };
 const NONE: ReadonlyMap<string, number> = new Map();
 const NOTHING: ReadonlySet<string> = new Set();
 const NONE_BEHIND: ReadonlyMap<string, string> = new Map();
+/** Names in a hover before the rest is a number. */
+const NAMED = 3;
 const NO_RULES: Rule[] = [];
 const isState = (r: Rule) => r.field === 'status' && !r.not;
 const windowSize = () => ({ width: innerWidth, height: innerHeight });
@@ -166,14 +170,18 @@ export function App() {
 
   const opens = written.column || written.value ? null : written.run;
   const single = useRuns(known && source?.runs ? wanted : undefined, opens, live);
-  const { runs, late, gaps, ready } = single;
+  const { made, runs, problems, late, gaps, ready } = single;
+  const seen = useLastVisit(wanted, made);
+  /** Whether it went wrong since the last visit. */
+  const isNew = (problem?: Problem) =>
+    !!seen && !!problem && !problem.times[0].over && Date.parse(problem.times[0].since) > seen;
   const { access, ready: checked } = useAccess(known && source?.access ? wanted : undefined, live);
   // the runs know what will come late, and a map that opens before them would change under someone's eyes
   const all = useMemo(() => {
     if (!loaded || loaded.id !== wanted || !known || !ready || !checked) return undefined;
-    const graph = readGraph(loaded.file, late, runs, gaps.tables);
+    const graph = readGraph(loaded.file, late, runs, gaps.tables, problems);
     return access ? withAccess(graph, access) : graph;
-  }, [loaded, wanted, known, ready, late, runs, gaps, access, checked]);
+  }, [loaded, wanted, known, ready, late, runs, gaps, problems, access, checked]);
   const veiled = useMemo(() => all && veil(all), [all]);
   /** Where someone is, with codes turned back into the tables they stand for. */
   const place = useMemo(() => veiled?.find(written) ?? written, [veiled, written]);
@@ -267,10 +275,10 @@ export function App() {
   const states = pressed.filter((s) => counted.some((t) => t.status === s)).join();
   const filter = useMemo(() => new Set(states ? (states.split(',') as Status[]) : []), [states]);
 
-  /** Pipelines whose last run failed. */
+  /** The last runs of pipelines where those failed. */
   const red = useMemo(() => {
     const last = new Map([...runs].reverse().map((r) => [r.name, r]));
-    return [...last.values()].filter((r) => r.status === 'failed').map((r) => r.name);
+    return [...last.values()].filter((r) => r.status === 'failed');
   }, [runs]);
   const largest = useMemo(() => {
     const sizes = new Map<string, Map<string, number>>();
@@ -392,16 +400,18 @@ export function App() {
     if (step) go({ table: `step#${step.id}`, as: as === 'both' ? as : 'time' }, true);
   };
   // what holds something up is found once its run is there
-  const [sought, setSought] = useState<LateFile | null>(null);
+  const [sought, setSought] = useState<Problem | LateFile | null>(null);
   /** The days of a pipeline among all others. */
   const showGap = ({ pipeline, due }: Gap) => {
     left.set(wanted!, { open: new Map([[pipeline, due.length]]), scroll: 0, at: pipeline });
     go({ runs: true, table: null }, true);
   };
-  const showHold = (late: LateFile) => {
-    if (!runs.some((r) => r.id === late.trace)) return;
-    setSought(late);
-    go({ run: late.trace!, as: roomy ? 'both' : 'time', table: null, follow: null, only: [] }, true);
+  const showHold = (hold: Problem | LateFile) => {
+    if (!runs.some((r) => r.id === hold.trace)) return;
+    const table = 'began' in hold ? (hold.began.find((node) => all!.byKey.has(node)) ?? null) : null;
+    if (!table) setSought(hold);
+    const as = roomy ? 'both' : table ? 'map' : 'time';
+    go({ run: hold.trace!, as, table, follow: null, only: [] }, true);
   };
   useEffect(() => {
     if (!sought || !timed || trace?.run.id !== sought.trace) return;
@@ -440,7 +450,8 @@ export function App() {
     });
   };
 
-  useEffect(() => {
+  // before the picture is on screen, or the first key after it gets lost
+  useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       const at = e.target as HTMLElement;
       if (!view || finding || at.closest('input, select')) return;
@@ -484,7 +495,14 @@ export function App() {
   const [deep, setDeep] = useState(false);
   const pull = usePull(deep, setDeep, () => pick(null));
   const beside = card ? cardWide + 30 : 24;
-  const holds = useMemo(() => holdsOf(counted.filter((t) => filter.has(t.status))), [counted, filter]);
+  const holds = useMemo(
+    () =>
+      holdsOf(
+        counted.filter((t) => filter.has(t.status)),
+        counted,
+      ),
+    [counted, filter],
+  );
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
     const bottom = run || column ? low : 76;
@@ -625,7 +643,7 @@ export function App() {
       </p>
       {place.runs && runs.length > 0 && (
         <Runs
-          {...{ runs, stageOf }}
+          {...{ runs, problems, stageOf }}
           gaps={gaps.pipelines}
           key={loaded!.id}
           kept={left.get(wanted!) ?? left.set(wanted!, { scroll: 0 }).get(wanted!)!}
@@ -667,6 +685,7 @@ export function App() {
           <Health
             tiles={counted}
             chosen={filter}
+            isNew={isNew}
             onChange={setFilter}
             at={table}
             onGo={(key) => go(select(key))}
@@ -786,7 +805,7 @@ export function App() {
       )}
       {run && (wide || !card) && (
         <Strip
-          {...{ run, as, tall: roomy, head, stageOf }}
+          {...{ run, problems, as, tall: roomy, head, stageOf }}
           causes={trace?.causes ?? []}
           table={card?.key ?? null}
           usual={trace?.usual}
@@ -816,7 +835,7 @@ export function App() {
         />
       )}
       {!run && !column && !card && !place.runs && holds.length > 0 && (
-        <Holds holds={holds} most={wide ? 3 : 2} onHold={showHold} />
+        <Holds {...{ holds }} most={wide ? 3 : 2} isNew={isNew} onHold={showHold} />
       )}
       {!run && !column && !place.runs && (wide || !card) && (
         <div className="dock">
@@ -850,7 +869,16 @@ export function App() {
               tip={
                 <>
                   <b>{plural(runs.length, 'run')}</b>
-                  {red.length > 0 && <span>The last run of {red.join(', ')} failed</span>}
+                  {red.slice(0, NAMED).map(({ id, name, cause }) => (
+                    <Fragment key={id}>
+                      <span className="state failed">
+                        <Failed size={14} />
+                        {name}
+                      </span>
+                      <Reason cause={cause} problem={problems.get(cause?.problem ?? '')} />
+                    </Fragment>
+                  ))}
+                  {red.length > NAMED && <span>and {red.length - NAMED} more pipelines failed</span>}
                 </>
               }
               side="top"
@@ -859,7 +887,11 @@ export function App() {
                 <ChartGantt size={18} />
                 Runs
                 {red.length > 0 && (
-                  <span className="red">
+                  <span
+                    className={
+                      red.some((r) => isNew(problems.get(r.cause?.problem ?? ''))) ? 'red new' : 'red'
+                    }
+                  >
                     <Failed size={16} />
                     {red.length}
                   </span>

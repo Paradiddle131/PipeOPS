@@ -8,8 +8,21 @@ import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } 
 import { reach } from '../graph/views.ts';
 import { Days } from '../trace/Days.tsx';
 import { pastOf } from '../trace/past.ts';
-import type { Gap, LateFile, Run, Trace } from '../trace/types.ts';
-import { day, due, holes, hour, lacking, lateness, missing, origin, SURE, took } from '../trace/words.ts';
+import type { Gap, LateFile, Problem, Run, Trace } from '../trace/types.ts';
+import {
+  day,
+  due,
+  holes,
+  hour,
+  lacking,
+  lasting,
+  lateness,
+  missing,
+  origin,
+  sinceShort,
+  SURE,
+  took,
+} from '../trace/words.ts';
 import { Visits, Work } from '../trace/Work.tsx';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
@@ -45,8 +58,8 @@ interface TableProps {
   onReader: (who: string) => void;
   /** Shows the runs that led to what is in the table. */
   onPast: () => void;
-  /** Shows what keeps it from coming in time. */
-  onHold: (late: LateFile) => void;
+  /** Shows what went wrong, or what keeps it from coming in time. */
+  onHold: (hold: Problem | LateFile) => void;
   /** Shows the days its pipeline left out. */
   onGap: (gap: Gap) => void;
   /** Back to the open run, which this card hides on a phone. */
@@ -62,6 +75,7 @@ export function TableCard(props: TableProps) {
   const visit = run?.visits.get(tile.key);
   const status = visit && visit.status in STATUS_LABEL ? (visit.status as Status) : tile.status;
   const Icon = STATUS_ICON[status];
+  const Failed = STATUS_ICON.failed;
   const node = tile.node!;
   const { before, after, delivered } = useMemo(() => {
     const down = [...reach(all, tile.index, 'out').keys()].slice(1);
@@ -82,7 +96,8 @@ export function TableCard(props: TableProps) {
   const failedRuns = tile.runs.filter((r) => r.state === 'failed').length;
   const worked = trace?.byId.get(visit?.span ?? '');
   const came = run?.past?.node === tile.key ? null : past;
-  const late = !run && tile.late;
+  const problem = !run && tile.problem;
+  const late = !run && !problem && tile.late;
   return (
     <>
       <div className="head">
@@ -176,13 +191,31 @@ export function TableCard(props: TableProps) {
             </button>
           </Hint>
         )}
-        {(came || late || thin.length > 0 || props.onShowRun) && (
+        {(came || late || problem || thin.length > 0 || props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (
               <button onClick={props.onShowRun}>
                 <ChartGantt size={16} />
                 {run!.name}
               </button>
+            )}
+            {problem && (
+              <Hint
+                side="top"
+                tip={
+                  <>
+                    <b>{SURE[problem.sure] + problem.text}</b>
+                    <span>{lasting(problem)}</span>
+                    <small>Press to go to where it went wrong</small>
+                  </>
+                }
+              >
+                <button className="due" onClick={() => onHold(problem)}>
+                  <span className="unseen">{problem.text}, </span>
+                  <Failed size={16} />
+                  since {sinceShort(problem)}
+                </button>
+              </Hint>
             )}
             {late && (
               <Hint

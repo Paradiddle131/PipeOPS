@@ -13,7 +13,7 @@ from typing import Any
 from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root, tables, tries
 from .graph import Graph, iso
 from .late import Late, find_late
-from .problems import Failure, Problem, Spell, find_problems
+from .problems import Failure, Problem, Spell, about, find_problems
 from .replay import NEVER, Part, Step
 from .suspects import Suspects
 
@@ -62,7 +62,7 @@ def add_answers(
         if answers := _answers(analysis, run, failures):
             trace["analysis"] = answers
             if causes := answers.get("causes"):
-                trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure")}
+                trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure", "problem")}
     return {
         "problems": [_problem(analysis, p) for p in find_problems(analysis, failures)],
         "late": [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())],
@@ -112,6 +112,7 @@ def _cause(analysis: Analysis, run: Step, cause: Cause) -> dict[str, Any]:
         **where,
         "kind": cause.kind,
         **_why(analysis.graph, cause),
+        "problem": about(cause).id,
         **_suspects(cause),
     }
 
@@ -149,19 +150,19 @@ def sentence(graph: Graph, cause: Cause) -> str:
 
 
 def _problem(analysis: Analysis, problem: Problem) -> dict[str, Any]:
-    latest = problem.spells[0]
+    what, latest = problem.about, problem.spells[0]
     last = latest.failures[-1]
     said = last.cause.said or last.cause.step
     text = sentence(analysis.graph, replace(last.cause, by_hand=False))
-    if len({f.cause.step.name for f in latest.failures}) > 1 and problem.who:
-        who = re.sub(r"\.[\w-]+\.svc\b.*", "", problem.who)  # Kubernetes adds where in the cluster it is.
-        text = f"{who} {'did not answer' if problem.kind == 'unreachable' else 'was refused access'}"
+    if len({f.cause.step.name for f in latest.failures}) > 1 and what.who:
+        who = re.sub(r"\.[\w-]+\.svc\b.*", "", what.who)  # Kubernetes adds where in the cluster it is.
+        text = f"{who} {'did not answer' if what.kind == 'unreachable' else 'was refused access'}"
     failed = dict.fromkeys(at for f in latest.failures for at in tables(f.cause.step))
     # Of a step that failed night after night, the last one says what is still held up.
     lasting = {f.cause.step.name: f.cause for f in latest.failures if f.run.span["status"] != "ok"}
     held = dict.fromkeys(at for c in lasting.values() for at in analysis.held_up(c) if at not in failed)
     return {
-        "id": problem.id, "kind": problem.kind, "sure": last.cause.sure, "text": text,
+        "id": what.id, "kind": what.kind, "sure": last.cause.sure, "text": text,
         "trace": said.trace, "span": said.span["id"],
         "began": list(dict.fromkeys(f.cause.node for f in latest.failures if f.cause.node)),
         "failed": list(failed), "held_up": list(held), **_suspects(latest.failures[0].cause),
