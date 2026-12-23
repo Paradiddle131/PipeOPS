@@ -381,7 +381,7 @@ export function TableCard(props: TableProps) {
         {!run && tile.access && <Queries key={tile.key} queries={tile.access.queries} />}
         {!run && (
           <Columns
-            {...{ tile, asked: props.asked, onColumn: props.onColumn }}
+            {...{ tile, all, asked: props.asked, onColumn: props.onColumn, onChange: props.onChange }}
             onNumber={props.onNumber}
             onAsk={props.onAsk}
           />

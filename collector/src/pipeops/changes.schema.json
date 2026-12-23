@@ -50,6 +50,25 @@
           },
           "description": "New tables that are not on the map"
         },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "node": { "$ref": "#/$defs/node" },
+              "column": { "type": "string" },
+              "is": { "enum": ["gone", "new", "renamed"], "description": "renamed: made as before, under another name" },
+              "to": { "type": "string", "description": "The new name" },
+              "readers": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What read it before the change" },
+              "unsure": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What reads the table while nobody knows which columns" },
+              "grows": { "enum": ["fails", "missing", "stays"], "description": "A run adds to this table and does not build it anew. Without a full refresh the run fails, the new column stays out, or the old one stays" },
+              "not_yet": { "const": true, "description": "A run used the change, and the table in the warehouse still is as before" }
+            },
+            "required": ["node", "column", "is"],
+            "additionalProperties": false
+          },
+          "description": "Columns that come, go or get another name. Missing when nobody compared the queries"
+        },
         "breaks": {
           "type": "array",
           "items": {

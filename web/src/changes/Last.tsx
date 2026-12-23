@@ -31,7 +31,7 @@ export function Last({ own, onChange }: { own: Changed[]; onChange: (id: string)
                 <b>{titleOf(change)}</b>
                 <span>{stateOf(change)}</span>
                 {breaks && <span>Still reads {breaks}, which it takes away</span>}
-                {touch && doing(touch).map((line) => <span key={line}>{line}</span>)}
+                {touch && doing(touch, change).map((line) => <span key={line}>{line}</span>)}
                 {red && <span>Its checks failed</span>}
                 {change.not_yet && <span>No run has used it yet</span>}
                 <small>Press to see all it touches</small>

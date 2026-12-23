@@ -97,3 +97,15 @@ test('a link to a pull request that was merged since opens it, and one to an unk
   await expect(page.locator('.lost')).toHaveCount(0);
   await expect(page).not.toHaveURL(/change/);
 });
+
+test('a table says which column a change takes away and who reads it', async ({ page }) => {
+  await page.goto('/#graph=pplk8s&table=warehouse.gold.customer_lifetime');
+  const goes = page.locator('.columns .goes');
+  await goes.hover();
+  await expect(page.locator('.tip')).toContainText('No known reader');
+  await goes.click();
+  const bar = page.getByRole('region', { name: 'Open change' });
+  await expect(bar).toContainText('#470');
+  await bar.getByLabel(/^Columns/).hover();
+  await expect(page.locator('.tip')).toContainText('name goes away in gld_customer_lifetime');
+});

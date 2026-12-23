@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './test.ts';
 import type {} from '../../src/canvas/Painter.ts';
+import type { Problem } from '../../src/trace/types.ts';
 
 const look = (page: Page) =>
   page.evaluate(() => {
@@ -407,23 +408,27 @@ test('failures with one cause are one problem, which says since when and leads t
 });
 
 test('what went wrong since the last visit stands out', async ({ page }) => {
-  const last = (made: string) =>
-    page.evaluate((at) => {
-      localStorage.setItem('visit of made-up-130', JSON.stringify({ at: 1, made: Date.parse(at) }));
+  /** So many minutes after the newest problem began. */
+  const last = (minutes: number) =>
+    page.evaluate(async (minutes) => {
+      const { problems } = await (await fetch('./graphs/made-up-130/traces.json')).json();
+      const began = problems.flatMap((p: Problem) => (p.times[0].over ? [] : Date.parse(p.times[0].since)));
+      const made = Math.max(...began) + minutes * 60_000;
+      localStorage.setItem('visit of made-up-130', JSON.stringify({ at: 1, made }));
       location.reload();
-    }, made);
+    }, minutes);
   await page.goto('/#graph=made-up-130');
   const failed = page.locator('.health .failed');
   await expect(failed).toBeVisible();
   await expect(failed).not.toHaveClass(/new/);
   // one of the two went wrong the night before
-  await last('2026-12-22T12:00:00Z');
+  await last(-1);
   await expect(failed).toHaveClass(/new/);
   await failed.hover();
   await expect(page.locator('.tip')).toContainText('1 since you were last here');
   await failed.click();
-  await expect(page.locator('.holds .why')).toHaveText([/since 21 Dec$/, /new$/]);
-  await last('2026-12-23T00:00:00Z');
+  await expect(page.locator('.holds .why')).toHaveText([/since \d+ \w+$/, /new$/]);
+  await last(1);
   await expect(failed).toBeVisible();
   await expect(failed).not.toHaveClass(/new/);
 });

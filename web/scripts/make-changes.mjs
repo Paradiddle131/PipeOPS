@@ -95,6 +95,14 @@ export function makeChanges(graph, { traces, list: { problems } }, random) {
     .filter((e) => e.from === from.node)
     .slice(0, 2)
     .map((e) => ({ node: e.to, from: from.node, column: 'currency' }));
+  const readers = dropped.breaks.map((b) => b.node);
+  dropped.columns = [{ node: from.node, column: 'currency', is: 'gone', readers }];
+  const [first, second = first] = open[3].touches;
+  open[3].columns = [
+    { node: first.node, column: 'name', is: 'renamed', to: 'full_name', readers: [] },
+    { node: first.node, column: 'first_name', is: 'new' },
+    { node: second.node, column: 'last_name', is: 'new', grows: 'fails' },
+  ];
   const changes = [...landed, ...open].sort((a, b) => b.at.localeCompare(a.at));
   return { schema_version: '1', platform: graph.platform, generated_at, audience: 'secret', changes };
 }

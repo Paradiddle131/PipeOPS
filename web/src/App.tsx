@@ -7,7 +7,7 @@ import { Bar } from './changes/Bar.tsx';
 import { Before } from './changes/Before.tsx';
 import { Waiting } from './changes/Waiting.tsx';
 import { useChanges, withChanges } from './changes/useChanges.ts';
-import { settle } from './changes/words.ts';
+import { harms, settle } from './changes/words.ts';
 import { Again } from './again/Again.tsx';
 import { findPlan, planFor, planId, planView } from './again/plans.ts';
 import type { Plan } from './again/types.ts';
@@ -276,7 +276,10 @@ export function App() {
   const change = shown.find((c) => c.id === about) ?? null;
   // a line more says why the open run failed, or what is missing
   const more =
-    run?.cause || run?.past?.behind || (column && number && doubt(number, nameOf)) || change?.breaks;
+    run?.cause ||
+    run?.past?.behind ||
+    (column && number && doubt(number, nameOf)) ||
+    (change && harms(change, nameOf).length > 0);
   const [wayHigh, waySized] = useHigh();
   const low = plan
     ? planHigh + 26

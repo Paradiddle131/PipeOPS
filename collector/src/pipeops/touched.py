@@ -163,6 +163,12 @@ class Compiled:
             for n in {**manifest["sources"], **items}.values() if n.get("columns")
         }  # fmt: skip
         self.dialect, self.unique = dialect, unique
+        # Tables that a run adds to instead of building them anew, and what dbt then does about their columns.
+        self.grows = {
+            n["name"]: n["config"].get("on_schema_change") or "ignore"
+            for n in items.values()
+            if n["config"].get("materialized") == "incremental" and not n["config"].get("full_refresh")
+        } | {n["name"]: "append_new_columns" for n in items.values() if n["resource_type"] == "snapshot"}
 
     def meaning(self, name: str) -> Meaning | None:
         """None when its SQL can't be read. What it reads is read first, to know what `select *` gives."""
@@ -188,6 +194,12 @@ class Compiled:
             if names.get(table) in touched and names[table] in self.meanings
             and self.meanings[names[table]] and column not in self.meanings[names[table]].names
         )  # fmt: skip
+
+    def readers(self, column: str, table: str) -> tuple[set[str], set[str]]:
+        """The models that read a column, and those whose SQL can't be read."""
+        self.meaning("")
+        read = {n for n, m in self.meanings.items() if m and (self.at[table], column) in m.reads}
+        return read, {n for n in self.code if not self.meanings.get(n)}
 
     def _read(self, name: str) -> Meaning | None:
         at, sql = self.at[name], self.code[name]
@@ -220,6 +232,47 @@ def from_queries(found: dict[str, Touch], old: Compiled, new: Compiled) -> dict[
         if touch.how == "config":
             out[name] = touch
     return out
+
+
+@dataclass
+class Shape:
+    """How the columns of one table change. A renamed column is made as before, under another name."""
+
+    gone: list[str]
+    new: list[str]
+    renamed: dict[str, str]
+
+
+def shapes(old: Compiled, new: Compiled) -> dict[str, Shape]:
+    """By model. One that selects `*` also changes when only what it reads was changed."""
+    found: dict[str, Shape] = {}
+    other: dict[str, str] = {}  # What a query that only hands on a renamed column reads now.
+    for name in (n for n in new.after if n in old.at):
+        was, now = old.meaning(name), new.meaning(name)
+        if not was or not now or set(was.names) == set(now.names):
+            continue
+        gone = [n for n in was.names if n not in now.names]
+        more = [n for n in now.names if n not in was.names]
+        before = {n: other.get(made, made) for n, made in was.columns.items()}
+        made = [*before.values()], [*now.columns.values()]
+        renamed = {
+            g: n for g in gone for n in more
+            if before[g] == now.columns[n] and all(m.count(before[g]) == 1 for m in made)
+        }  # fmt: skip
+        other |= {f"{old.at[name]}.{g}": f"{new.at[name]}.{n}" for g, n in renamed.items()}
+        found[name] = Shape(
+            [n for n in gone if n not in renamed], [n for n in more if n not in renamed.values()], renamed
+        )
+    return found
+
+
+# What a run does to a table that it adds to. Tried with dbt 1.12: when a column goes and when one comes.
+GROWS = {
+    "ignore": ("fails", "missing"),
+    "fail": ("fails", "fails"),
+    "append_new_columns": ("stays", None),
+    "sync_all_columns": (None, None),
+}
 
 
 def same_python(old: str, new: str) -> bool:
