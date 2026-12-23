@@ -736,6 +736,20 @@ test('a table that lacks days says so on the map, and leads to where its runs st
   await expect(card).toContainText('partner_returns');
 });
 
+test('a link from Airflow opens its run, or says that it is not here', async ({ page }) => {
+  const path = '/graphs/pplk8s/traces.json';
+  const list = await (await page.request.get(path)).json();
+  const wanted = list.traces[3];
+  await page.route(`**${path}*`, (r) => r.fulfill({ json: list }));
+  const link = `/?graph=pplk8s&dag=${wanted.name}&dag_run=a%2Bb`;
+  await page.goto(link);
+  await expect(page.getByRole('status').filter({ hasText: 'not on this map' })).toBeVisible();
+  wanted.run_id = 'a+b';
+  await page.goto(link);
+  await expect(page).toHaveURL(new RegExp(`#graph=pplk8s&run=${wanted.id}&both=1$`));
+  await expect(page.getByText('not on this map')).toHaveCount(0);
+});
+
 test('a run that only tests opens along time, as there is no table to put on a map', async ({ page }) => {
   const { traces } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
   const { id } = traces.find((t: { status: string }) => t.status === 'failed');

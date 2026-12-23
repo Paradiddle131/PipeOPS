@@ -76,6 +76,7 @@ import { timeline, walkAlong } from './trace/timeline.ts';
 import { StepCard } from './trace/Work.tsx';
 import { Following } from './live/Following.tsx';
 import { load, said, useLive } from './live/useLive.ts';
+import { runOf } from './trace/load.ts';
 import { useRuns } from './trace/useRuns.ts';
 import { windowSize } from './size.ts';
 
@@ -232,6 +233,10 @@ export function App() {
     // an address that still has the name of a secret table loses it
     go({});
   }, [veiled]);
+  useEffect(() => {
+    const run = all && written.dag && runOf(runs, written.dag, written.dagRun);
+    if (run) go({ run: run.id, as: 'both' });
+  }, [all, runs, written.dag, written.dagRun]);
   const { table, before, after } = place;
   const wantedRun = place.column || place.value ? null : place.run;
   const {
@@ -942,24 +947,35 @@ export function App() {
           onRun={(id) => go({ runs: false, run: id, as: 'both' }, true)}
         />
       )}
-      {all && (gone || unlinked || isLost(place, all) || (place.again && !findPlan(plans, place.again))) && (
-        <p className="lost" role="status">
-          {unlinked
-            ? 'Nothing leads from one of these two tables to the other'
-            : 'This link points at something that is not on this map'}
-          <button
-            aria-label="Close this message"
-            onClick={() =>
-              go({
-                ...{ table: null, follow: unlinked ? centre : null, column: null, value: null, again: null },
-                only: rules.map(asText),
-              })
-            }
-          >
-            <X size={18} />
-          </button>
-        </p>
-      )}
+      {all &&
+        (gone ||
+          unlinked ||
+          isLost(place, all) ||
+          (written.dag && !runOf(runs, written.dag, written.dagRun)) ||
+          (place.again && !findPlan(plans, place.again))) && (
+          <p className="lost" role="status">
+            {unlinked
+              ? 'Nothing leads from one of these two tables to the other'
+              : 'This link points at something that is not on this map'}
+            <button
+              aria-label="Close this message"
+              onClick={() =>
+                go({
+                  ...{
+                    table: null,
+                    follow: unlinked ? centre : null,
+                    column: null,
+                    value: null,
+                    again: null,
+                  },
+                  only: rules.map(asText),
+                })
+              }
+            >
+              <X size={18} />
+            </button>
+          </p>
+        )}
       <div className={under ? 'top two' : 'top'}>
         {(follow || place.runs || column || plan) && (
           <Hint tip="Back to where you came from (Esc)">

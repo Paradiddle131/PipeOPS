@@ -8,6 +8,7 @@ import { Last, ownOf } from '../changes/Last.tsx';
 import { capital } from '../graph/filter.ts';
 import { firstWith } from '../changes/words.ts';
 import { Columns } from '../columns/Panels.tsx';
+import { Joins } from '../columns/Joins.tsx';
 import { Sheet } from '../columns/Sheet.tsx';
 import type { Asked } from '../columns/types.ts';
 import type { Ask } from '../columns/useNumbers.ts';
@@ -225,6 +226,7 @@ export function TableCard(props: TableProps) {
       </div>
       <div className="body">
         {!run && <Sheet key={tile.key} {...{ tile, nameOf: props.nameOf, onColumn: props.onColumn }} />}
+        {!run && <Joins key={`joins ${tile.key}`} {...{ tile, all, onStep }} />}
         {visited > 1 ? (
           <Visits
             node={tile.key}

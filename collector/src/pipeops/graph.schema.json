@@ -318,6 +318,27 @@
             }
           },
           "tests": { "$ref": "#/$defs/tests" },
+          "joins": {
+            "type": "array",
+            "description": "The tables it joins, the most used first. Only where dbt or the SQL of a table says so clearly",
+            "items": {
+              "type": "object",
+              "properties": {
+                "to": { "type": "string", "description": "The other table, or itself" },
+                "on": {
+                  "type": "array",
+                  "description": "Its column and the one of the other table, that are the same",
+                  "minItems": 1,
+                  "items": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 }
+                },
+                "declared": { "const": true, "description": "In dbt, by a test, a foreign key or the semantic layer" },
+                "used": { "type": "integer", "minimum": 1, "description": "How many tables join them so in their SQL" },
+                "more": { "const": true, "description": "Wherever it is used, the condition says more than that" }
+              },
+              "required": ["to", "on"],
+              "additionalProperties": false
+            }
+          },
           "carries": {
             "type": "array",
             "description": "Its columns that show values of a table with a stricter label, the strictest first. Only for readers who may open that table",
