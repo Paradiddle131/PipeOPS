@@ -93,6 +93,7 @@ TASK_FIELDS = (
     "operator_name", "scheduled_when", "queued_when", "start_date", "end_date", "pool", "log_url",
     "log_tail", "error", "pod", "delivered",
 )  # fmt: skip
+PLAN_FIELDS = ("dag_id", "is_paused", "is_stale", "has_import_errors", "next_dagrun_run_after")
 EVENT_FIELDS = ("source_dag_id", "source_run_id", "source_task_id", "source_map_index", "timestamp")
 
 
@@ -221,6 +222,10 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
         "dag_runs": sorted(runs.values(), key=lambda r: r.get("start_date") or "~"),
         "task_instances": [r for copies in records.values() for tries in copies.values() for r in tries],
         "tasks": tasks,
+        "pipelines": [
+            _only(PLAN_FIELDS, dag)
+            for dag in api.every("dags", "dags", exclude_stale="false", order_by="dag_id")
+        ],
     }
 
 

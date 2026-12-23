@@ -124,8 +124,9 @@ export const warn = ({ tests, warnedTests: warned }: Tile) =>
 
 /** What looks wrong with a table that ran well, if anything does. */
 export const looks = (tile: Tile) => {
-  const { gap, odd, warnings, warnedTests } = tile;
+  const { gap, odd, late, warnings, warnedTests } = tile;
   return [
+    late?.ahead && late.text,
     gap && lacking(gap),
     odd && (odd.usual === undefined ? 'empty' : amount(odd, SHORT)),
     warnedTests && (warnings?.[0].text ?? warn(tile)),

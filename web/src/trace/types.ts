@@ -96,6 +96,8 @@ export interface LateFile {
   expected?: string;
   earliest?: string;
   latest?: string;
+  /** Not due yet, so the table is still as new as it should be. */
+  ahead?: true;
   /** The run and the step that hold it up, if that run started. */
   trace?: string;
   span?: string;

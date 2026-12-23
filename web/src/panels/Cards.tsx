@@ -117,7 +117,7 @@ export function TableCard(props: TableProps) {
   const thin = useMemo(() => {
     const up = [...reach(all, tile.index, 'in').keys()].slice(1).map((i) => all.tiles[i]);
     const lacks = (t: Tile) => t.gap?.lacks.size ?? 0;
-    return up.filter(looks).sort((a, b) => lacks(b) - lacks(a));
+    return up.filter((t) => looks({ ...t, late: undefined })).sort((a, b) => lacks(b) - lacks(a));
   }, [all, tile]);
   const past = useMemo(() => pastOf(all, runs, tile.key), [all, runs, tile]);
   const tallest = Math.max(0.001, ...tile.runs.map((r) => r.size));

@@ -30,7 +30,7 @@
         "late": {
           "type": "array",
           "items": { "$ref": "#/$defs/late" },
-          "description": "What will probably not be there at its usual time, the first one due in front. Only pipelines with three good runs at regular times are watched: a table that is not listed may still be late"
+          "description": "What will probably not be there at its usual time, the first one due in front. Watched are pipelines whose next run Airflow's records tell, and others with three good runs at regular times: a table that is not listed may still be late"
         },
         "counts": {
           "type": "array",
@@ -245,6 +245,14 @@
         "expected": { "$ref": "#/$defs/time", "description": "Missing when it will not come until someone does something" },
         "earliest": { "$ref": "#/$defs/time" },
         "latest": { "$ref": "#/$defs/time" },
+        "missing": {
+          "type": "object",
+          "properties": { "pipeline": { "type": "string" }, "due": { "$ref": "#/$defs/time" } },
+          "required": ["pipeline", "due"],
+          "additionalProperties": false,
+          "description": "The run it needs that is not there: the first one that did not start"
+        },
+        "ahead": { "const": true, "description": "It is not due yet, but something keeps its next run from coming. The table is still as new as it should be" },
         "trace": { "$ref": "#/$defs/trace_id", "description": "The run that holds it up, if it started" },
         "span": { "$ref": "#/$defs/span_id", "description": "The step that holds it up" },
         "sure": { "enum": ["known", "likely", "guess"], "description": "known: it is late already, or what it needs failed" },

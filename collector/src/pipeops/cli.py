@@ -29,6 +29,7 @@ from . import (
     reads,
     record,
     status,
+    timetable,
     traces,
     undeclared,
     values,
@@ -98,7 +99,7 @@ def build(
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
     readers.add(graph, graph.access, config)
     deliveries.add(graph, listings)
-    status.apply(graph, ran, config, now, heard)
+    status.apply(graph, ran, config, now, heard, timetable.plans(records)[0])
     labels.check(graph)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
     return graph, traces.collect(ran, target, runs, set(graph.nodes), reported, started)
@@ -285,6 +286,9 @@ def _write(
 ) -> list[dict[str, Any]]:
     """Every file for the canvas. The runs come back with nothing cut, so not to be shown."""
     now = args.now or datetime.now(UTC)
+    planned, asked = timetable.plans(args.airflow)
+    if not past and asked and asked < now:  # What happened after that is not in the file.
+        heard = asked
     full, runs_seen, project = _build(args, now, heard)
     hidden = above_clearance(full, args.audience)
     runs, stay = past.join(runs_seen, hidden, args.audience) if past else (runs_seen, set())
@@ -298,7 +302,7 @@ def _write(
     write_columns(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     runs_shown = traces_for_audience(runs, full, args.audience)
     suspects = Suspects(changed or [], codes, graph)
-    found = add_answers(runs_shown, graph, heard or now, suspects)
+    found = add_answers(runs_shown, graph, heard or now, suspects, planned)
     write_traces(args.out.with_suffix(""), runs_shown, found, args.platform, now, args.audience, stay)
     if asking := getattr(args, "asking", None):  # Before old answers are looked through, so none slips by.
         asking.learn(full, project, runs_shown, stay)

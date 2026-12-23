@@ -113,7 +113,7 @@ def test_a_silent_airflow_makes_what_is_due_again_unknown_and_nothing_late():
     graph, config = make_graph({"daily": built}, []), Config(late_after_hours=26)
     status.apply(graph, [], config, NOW, heard=NOW - timedelta(hours=20))
     daily = graph.nodes["daily"]
-    assert (daily["status"], daily["status_reason"]) == ("unknown", "due again since Airflow went silent")
+    assert (daily["status"], daily["status_reason"]) == ("unknown", "due again since Airflow was last heard")
     status.apply(graph, [], config, NOW, heard=NOW - timedelta(hours=1))
     assert daily["status"] == "stale"  # It was late before Airflow went silent.
 

@@ -379,7 +379,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   /** It shows more than its label says. */
   const loose = !!t.node?.carries;
   const marks =
-    Number(failed || status === 'stale' || broken || late) +
+    Number(failed || status === 'stale' || broken || late || (!mark && t.late?.ahead)) +
     Number(!!t.gap && !mark) +
     Number(!!odd) +
     Number(!!t.warnedTests && !mark) +
@@ -425,7 +425,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   }
   if (t.turned) sign(t.turned.added ? PLUS : t.turned.breaks ? UNLINKED : PENCIL, ink);
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
-  else if (status === 'stale' || late) sign(CLOCK, ink);
+  else if (status === 'stale' || late || (!mark && t.late?.ahead)) sign(CLOCK, ink);
   if (t.gap && !mark) sign(LEFT_OUT, ink);
   if (t.warnedTests && !mark) sign(WARNS, ink);
   if (odd) sign(!odd.rows ? NONE : odd.rows < odd.usual! ? FEWER : MORE, ink);

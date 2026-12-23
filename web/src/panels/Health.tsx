@@ -112,7 +112,7 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
           tip={
             <>
               <b>{wrong.length.toLocaleString('en')} to look at</b>
-              <span>They ran, but what is in them looks wrong.</span>
+              <span>They ran well, but something is not as it should be.</span>
               {wrong.slice(0, NAMED).map((t) => (
                 <span className="state" key={t.key}>
                   <TileIcon tile={t} size={20} />
