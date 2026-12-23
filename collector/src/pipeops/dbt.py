@@ -1,10 +1,13 @@
 """Read a dbt target folder: manifest.json, and catalog.json, sources.json and run results when present."""
 
 import json
+import re
 from collections import Counter, defaultdict
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from . import dbtlog
 from .config import Config
 from .graph import Graph, parse_time, table_address, uri_address
 
@@ -22,10 +25,34 @@ def _meta(item: dict[str, Any]) -> dict[str, Any]:
     return {**(item.get("meta") or {}), **((item.get("config") or {}).get("meta") or {})}
 
 
+def usual_runs(target: Path) -> list[Path]:
+    """Where dbt leaves its last results and, unless told otherwise, its log."""
+    return [target / "run_results.json", target.parent / "logs" / "dbt.log"]
+
+
 def in_order(run_files: list[Path]) -> list[dict[str, Any]]:
-    """Run results, the oldest first."""
-    documents = [json.loads(f.read_text()) for f in run_files]
-    return sorted(documents, key=lambda d: parse_time(d["metadata"]["generated_at"]))
+    """Results, the oldest first. What dbt saved at the end of a run counts more than its log."""
+    found: dict[str, dict[str, Any]] = {}
+    for doc in (doc for file in run_files for doc in documents(file)):
+        known = found.setdefault(doc["metadata"]["invocation_id"], doc)
+        best = doc if "running" in known else known
+        found[doc["metadata"]["invocation_id"]] = {**best, "pod": known["pod"] or doc["pod"]}
+    return sorted(found.values(), key=lambda d: parse_time(d["metadata"]["generated_at"]))
+
+
+def documents(file: Path) -> list[dict[str, Any]]:
+    """The results in a file that dbt saved, or in its log, with the pod that the file is named after."""
+    text = file.read_text()
+    first = json.JSONDecoder().raw_decode(text)[0] if text.startswith("{") else {}
+    found = [first] if "results" in first else _from_log(file, file.stat().st_mtime_ns)
+    pod = re.sub(r"\.?(run_results\.json|dbt\.log|log)$", "", file.name)
+    return [{**doc, "pod": pod} for doc in found]
+
+
+@lru_cache
+def _from_log(file: Path, written: int) -> list[dict[str, Any]]:
+    with file.open() as lines:
+        return dbtlog.documents(lines)
 
 
 def did_build(document: dict[str, Any]) -> bool:
@@ -41,7 +68,7 @@ class Runs:
         self.history: dict[str, list[dict]] = defaultdict(list)
         self.cost: dict[str, Counter[str]] = defaultdict(Counter)
         for doc in filter(did_build, in_order(files)):
-            for result in doc["results"]:
+            for result in (r for r in doc["results"] if r["status"]):
                 self._add(result, doc["metadata"]["generated_at"])
 
     def _add(self, result: dict[str, Any], generated_at: str) -> None:
@@ -80,9 +107,10 @@ class Latest:
         for file in files:
             written = file.stat().st_mtime_ns
             if file not in self.known or self.known[file][0] != written:
-                doc = json.loads(file.read_text())
-                nodes = {r["unique_id"] for r in doc["results"] if did_build(doc)}
-                self.known[file] = written, doc["metadata"]["generated_at"], nodes
+                docs = documents(file)
+                nodes = {r["unique_id"] for d in docs if did_build(d) for r in d["results"] if r["status"]}
+                at = max((d["metadata"]["generated_at"] for d in docs), default="")
+                self.known[file] = written, at, nodes
         last = {}
         for file in sorted(files, key=lambda f: self.known[f][1]):
             last |= dict.fromkeys(self.known[file][2], file)

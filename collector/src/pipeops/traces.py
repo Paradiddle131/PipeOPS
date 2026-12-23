@@ -222,10 +222,7 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
         for key, i in items.items()
     }
     spans: Spans = {}
-    for file in run_files:
-        doc = json.loads(file.read_text())
-        if not dbt.did_build(doc):
-            continue
+    for doc in filter(dbt.did_build, dbt.in_order(run_files)):
         about = doc["metadata"]
         command = keys.dbt(about["invocation_id"])
         ran = {r["unique_id"] for r in doc["results"]}
@@ -242,6 +239,8 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
         inside = [s for s in spans.values() if s["parent"] == command]
         start = about.get("invocation_started_at")
         first = min((s["start"] for s in inside if s["start"]), default=None)
+        failed = any(s["status"] == "failed" for s in inside)
+        going, error = doc.get("running"), doc.get("error")
         spans[command] = {
             "key": command,
             "id": _short_id(command),
@@ -250,11 +249,13 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
             "name": f"dbt {(doc.get('args') or {}).get('which', 'run')}",
             "kind": "command",
             "tool": "dbt",
-            "status": "failed" if any(s["status"] == "failed" for s in inside) else "ok",
+            "status": "running" if going else "failed" if failed or error else "ok",
+            "status_reason": error,
             "start": start or first,
-            "end": about["generated_at"],
+            "end": None if going else about["generated_at"],
             "seen_by": ["dbt"],
-            "pod": file.name.removesuffix("run_results.json").rstrip("."),
+            "pod": doc["pod"],
+            "called": (doc.get("args") or {}).get("invocation_command"),
         }
         if start and first:  # Reading the project can take longer than building the tables.
             key = keys.dbt_start(about["invocation_id"])
@@ -388,28 +389,49 @@ def explain_deliveries(graph: Graph, spans: Spans) -> None:
 def _adopt(spans: Spans) -> None:
     """Put a dbt command nobody claims under the task that started its pod, else under the one that fits.
 
-    A task fits when it ran at that time and fills the same tables.
+    A task fits when it ran at that time and fills the same tables. Before dbt has filled any, it fits when it
+    gave the same command in another run.
     """
     built = defaultdict(set)
     for span in spans.values():
         if span["tool"] == "dbt" and span.get("parent"):
             built[span["parent"]].update(span.get("writes", []))
-    tasks = [s for s in spans.values() if s["tool"] == "airflow" and s.get("writes") and s.get("start")]
+    airflow = {k: s for k, s in spans.items() if s["tool"] == "airflow" and s.get("start")}
     pods = {s["pod"]: s["key"] for s in spans.values() if s["tool"] == "airflow" and s.get("pod")}
+    gave, left = defaultdict(set), []
     for key, command in spans.items():
-        if command["tool"] != "dbt" or command["kind"] != "command" or command.get("parent") in spans:
+        if command["tool"] != "dbt" or command["kind"] != "command":
             continue
-        if command.get("pod") in pods:
-            command["parent"] = pods[command["pod"]]
-            continue
-        tables = built[key]
-        start, end = _seconds(command["start"]), _seconds(command["end"])
-        around = [
-            t for t in tasks
-            if tables & set(t["writes"]) and _seconds(t["start"]) <= start and end <= _seconds(t.get("end"))
-        ]  # fmt: skip
-        if len(around) == 1:  # With two runs of a pipeline at once, a guess could be wrong.
-            command |= {"parent": around[0]["key"], "derived": True}
+        if command.get("parent") not in spans:
+            if command.get("pod") in pods:
+                command["parent"] = pods[command["pod"]]
+            elif built[key]:
+                _claim(command, [t for t in airflow.values() if built[key] & set(t.get("writes") or [])])
+            else:
+                left.append(command)
+        if command.get("parent") in airflow:
+            gave[_command(command)].add(_task(command["parent"]))
+    for command in left:
+        same = [t for k, t in airflow.items() if _command(command) and _task(k) in gave[_command(command)]]
+        tried = {t.get("parent") for t in same if t["kind"] == "attempt"}
+        _claim(command, [t for t in same if t["key"] not in tried])
+
+
+def _claim(command: Span, tasks: list[Span]) -> None:
+    start, end = _seconds(command["start"]), _seconds(command["end"])
+    around = [t for t in tasks if _seconds(t["start"]) <= start and end <= _seconds(t.get("end"))]
+    if len(around) == 1:  # With two runs of a pipeline at once, a guess could be wrong.
+        command |= {"parent": around[0]["key"], "derived": True}
+
+
+def _task(key: str) -> tuple[str, str]:
+    dag, _, task = key.partition(keys.ATTEMPT)[0].split("/", 2) if key.count("/") > 1 else (key, "", "")
+    return dag, task
+
+
+def _command(span: Span) -> str:
+    """How dbt was called, without what differs from run to run: dates and folders."""
+    return " ".join(word for word in (span.get("called") or "").split() if not re.search(r"[\d/]", word))
 
 
 def _trees(spans: Spans) -> list[tuple[Span, list[Span]]]:
@@ -433,8 +455,8 @@ def _trees(spans: Spans) -> list[tuple[Span, list[Span]]]:
                 span["start"] = min((s["start"] for s in below if s.get("start")), default=None)
             if span["status"] in ("blocked", "skipped"):
                 span["start"] = span["end"] = None  # dbt-ol gives a skipped test the time of its report.
-            if root.get("end") and span["status"] == "running":
-                span["status"] = "unknown"
+            if span["status"] == "running" and (root.get("end") or spans.get(span["parent"], {}).get("end")):
+                span["status"] = "unknown"  # Whatever ran it was stopped.
         began = [s for s in members[1:] if s["parent"] == root["key"] and s.get("start")]
         if first := min(began, key=lambda s: _seconds(s["start"]), default=None):
             if _seconds(first["start"]) < _seconds(root.get("start")):  # The run was cleared and ran again.

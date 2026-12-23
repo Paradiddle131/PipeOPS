@@ -66,6 +66,8 @@ def find_problems(analysis: Analysis, failures: list[Failure]) -> list[Problem]:
 def about(cause: Cause) -> About:
     named = WHO[cause.kind].search(cause.quote) if cause.kind in WHO else None
     who = named and next(filter(None, named.groups()))
+    if cause.kind == "permission" and not cause.node:
+        who = who or cause.quote  # A refused login, for everything that signs in the same way.
     return About(cause.kind, who, who or cause.node or cause.step.name)
 
 
