@@ -14,6 +14,7 @@ from .graph import ConfigError, Graph, parse_time, table_address, uri_address
 TABLES = ("model", "seed", "snapshot")
 STAGE_NAMES = ("raw", "staging", "intermediate", "mart")
 NOT_BUILT = ("compile", "generate", "show")  # They save results as well, though no table was built or tested.
+MOST_VALUES = 20  # Of a list that a column takes its values from.
 PREFIXES = {"stg": "staging", "int": "intermediate", "fct": "marts", "dim": "marts"}
 
 
@@ -166,6 +167,31 @@ def whole(columns: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return {name: c for name, c in found.items() if name.partition(".")[0] not in found.keys() - {name}}
 
 
+def _promise(item: dict[str, Any], items: dict[str, Any], state: str | None) -> dict[str, Any]:
+    """What a test says is always so, in the few words that someone who looks the table up needs."""
+    about = item.get("test_metadata") or {}
+    told, name = about.get("kwargs") or {}, about.get("name") or item["name"]
+    said: dict[str, Any] = {"is": name, "state": "fail" if state == "error" else state}
+    if name == "accepted_values":
+        said["values"] = [str(v) for v in told.get("values") or []][:MOST_VALUES]
+    elif name == "relationships":
+        others = [n for n in item["depends_on"]["nodes"] if n in items and n != tested(item)]
+        said["to"] = address(items[others[0]]) if others else None
+    elif together := told.get("combination_of_columns") or told.get("columns"):
+        said["columns"] = [str(c).lower() for c in together] if isinstance(together, list) else None
+    return {k: v for k, v in said.items() if v}
+
+
+def _add_tests(node: dict[str, Any], promises: list[tuple[str | None, dict[str, Any]]]) -> None:
+    """To the column that each is about, else to the table."""
+    columns = {c["name"]: c for c in node["columns"]}
+    for name, promise in promises:
+        name = (name or "").strip('"`').lower()
+        if name and name not in columns:
+            promise["columns"] = [name]
+        columns.get(name, node).setdefault("tests", []).append(promise)
+
+
 def address(item: dict[str, Any]) -> str:
     """Where a table lives, or where an exposure is delivered."""
     if "schema" not in item or item["resource_type"] == "exposure":
@@ -239,7 +265,8 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
 
     graph, places, groups = Graph(), {}, len(manifest.get("groups") or {})
     tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in TABLES}
-    for key, item in {**tables, **manifest["sources"]}.items():
+    items = {**tables, **manifest["sources"]}
+    for key, item in items.items():
         source = item["resource_type"] == "source"
         at = places[key] = address(item)
         if at in graph.nodes:  # A model read back as a source is one table, and the model knows more.
@@ -250,6 +277,8 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
             "columns": _columns(item, described.get(key, {})),
         }
         checked = [runs.last[t] for t in tests[key] if t in runs.last]
+        promises = [(manifest["nodes"][t], runs.last.get(t, {}).get("state")) for t in tests[key]]
+        _add_tests(node, [(t.get("column_name"), _promise(t, items, state)) for t, state in promises])
         node |= {
             "run": runs.last.get(key),
             "last_success": runs.last_success.get(key),

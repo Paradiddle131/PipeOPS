@@ -2,7 +2,7 @@ import { Radio, Unplug } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { ago } from '../panels/ago.ts';
 import { Hint } from '../panels/Hint.tsx';
-import type { Live, LiveFile } from './useLive.ts';
+import { reading, said, type Live, type LiveFile } from './useLive.ts';
 
 const since = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -21,8 +21,8 @@ const clock = (at: string) => {
 /** Says that the map follows the platform, and what went silent. */
 export function Following({ live, last }: { live: Live; last: RefObject<LiveFile | null> }) {
   const [worst] = live.silent;
-  const Icon = worst ? Unplug : Radio;
-  const words = worst && `${worst.name} silent${worst.heard ? ` since ${clock(worst.heard)}` : ''}`;
+  const Icon = worst && !reading(worst) ? Unplug : Radio;
+  const words = worst && said(worst) + (worst.heard ? ` since ${clock(worst.heard)}` : '');
   return (
     <Hint tells tip={<Sources {...{ live, last }} />}>
       <button className={worst ? 'pill silent' : 'pill square'} aria-label={words ?? 'Follows the platform'}>
@@ -48,6 +48,7 @@ function Sources({ live, last }: { live: Live; last: RefObject<LiveFile | null> 
         <span className="heard" key={s.name}>
           {s.name}
           {s.heard && <small>{since(Date.now() - Date.parse(s.heard))}</small>}
+          {reading(s) && <small>being read for the first time</small>}
           {s.problem && <em>{s.problem}</em>}
         </span>
       ))}

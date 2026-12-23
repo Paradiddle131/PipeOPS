@@ -45,6 +45,15 @@ def test_confidential_keeps_its_state_and_loses_its_contents():
     assert "rows" not in pay
 
 
+def test_a_test_against_a_secret_table_is_left_out():
+    tests = [{"is": "relationships", "to": "salaries"}, {"is": "not_null"}, {"is": "hop_salaries_to_end"}]
+    end = {**OPEN, "columns": [{"name": "id", "tests": tests}], "tests": tests[:1]}
+    seen = view({"salaries": SECRET, "end": end}, [("salaries", "end")]).nodes["end"]
+    assert "salaries" not in json.dumps(seen)
+    assert [t["is"] for t in seen["columns"][0]["tests"]][0] == "not_null"
+    assert "tests" not in seen
+
+
 def test_unlabelled_tables_behind_a_secret_one_are_cut_too():
     assert set(view({"salaries": SECRET, "copy": {}}, [("salaries", "copy")]).nodes) == set()
 

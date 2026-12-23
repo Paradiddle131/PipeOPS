@@ -120,7 +120,7 @@ class History:
         """The latest earlier runs of the same step, newest first."""
         found = []
         for other in reversed(self.steps[step.name]):
-            if other.trace != step.trace and other.start < _began(step):
+            if other.trace != step.trace and other.start < began_at(step):
                 if status is None or other.span["status"] == status:
                     found.append(other)
                     if len(found) == PAST_RUNS:
@@ -128,7 +128,7 @@ class History:
         return found
 
 
-def _began(step: Step) -> float:
+def began_at(step: Step) -> float:
     """When it started, or when it should have."""
     for time in (step.start, step.queued, root(step).start, root(step).queued):
         if time is not None:
@@ -158,7 +158,7 @@ def around(step: Step) -> list[Step]:
 
 
 def tries(task: Step) -> list[Step]:
-    return sorted((c for c in task.children if c.span["kind"] == "attempt"), key=_began)
+    return sorted((c for c in task.children if c.span["kind"] == "attempt"), key=began_at)
 
 
 def tried_again(step: Step) -> bool:
@@ -170,7 +170,11 @@ def _piece(step: Step) -> Step:
     """The model, test, load or task a span is part of."""
     outer = around(step)
     known = [s for s in outer if s.span.get("writes") or s.span.get("checks") or s.waits]
-    return next(iter(known + [s for s in outer if s.span["kind"] == "task"]), step)
+    known += [s for s in outer if s.span["kind"] == "task"]
+    found = next(iter(known), step)
+    if found.span["kind"] == "wait":  # Airflow lets a task wait elsewhere, and that is a part of the task.
+        found = next((s for s in reversed(around(found)) if s.span["kind"] in ("task", "wait")), found)
+    return found
 
 
 def tables(step: Step) -> list[str]:
@@ -228,7 +232,7 @@ class Analysis:
         failed = [s for s in inside(run) if s.span["status"] == "failed" and (early or not tried_again(s))]
         outer = {a for s in failed for a in around(s)[1:]}
         pieces: dict[Step, list[Step]] = defaultdict(list)
-        for step in sorted((s for s in failed if s not in outer), key=_began):
+        for step in sorted((s for s in failed if s not in outer), key=began_at):
             piece = _piece(step)
             got_over_it = piece.span["status"] == "ok" and not (early and piece is run.parent)
             if not got_over_it:
@@ -468,12 +472,12 @@ class Analysis:
 
     def _retries(self, steps: list[Step], path: list[Part]) -> list[Change]:
         """Tasks that ran again. What failed answers for the time, not what only ran again with it."""
-        again = {t: _began(tries(t)[-1]) for t in steps if len(tries(t)) > 1}
+        again = {t: began_at(tries(t)[-1]) for t in steps if len(tries(t)) > 1}
         why = {t: next((c for one in tries(t)[:-1] for c in self.causes(one)), None) for t in again}
         lost = [p for p in path if any(t in again and p.start < again[t] for t in around(p.step))]
         out = []
         for task in sorted(again, key=lambda t: why[t] is None):
-            mine = [p for p in lost if _began(task) - NEARBY <= p.start < again[task]]
+            mine = [p for p in lost if began_at(task) - NEARBY <= p.start < again[task]]
             lost = [p for p in lost if p not in mine]
             if mine or why[task]:
                 added = sum(p.end - p.start for p in mine)
@@ -500,7 +504,7 @@ class Analysis:
     def held_up(self, cause: Cause) -> list[str]:
         """What stayed old because of this until the pipeline ran again, nearest first."""
         failed, run = cause.step, root(cause.step)
-        began = _began(run)
+        began = began_at(run)
         again = [s.start for s in self.history.steps[run.name] if s.start > began]
         until = min(again, default=float("inf"))
         failing = tables(failed) or ([cause.node] if cause.node else [])
