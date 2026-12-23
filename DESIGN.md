@@ -53,7 +53,7 @@ Only "Holds for any look" stays.
 ## Shapes
 - Round ends are a source, pointed ends a delivery.
 - Streams are wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
-- A cross is failed, a clock late, a calendar lacks days, a lock restricted, open mislabelled, a flask a stand-in, a pencil changed, a plus new, a broken link lost a column.
+- Marks: cross failed, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, lock restricted, open mislabelled, flask stand-in, pencil changed, plus new, broken link lost a column.
 
 ## Components
 - A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.

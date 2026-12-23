@@ -67,6 +67,9 @@ export const readProblems = (file: ListFile) => new Map((file.problems ?? []).ma
 export const readLate = (file: ListFile) =>
   new Map((file.late ?? []).map((l): [string, LateFile] => [l.node, l]));
 
+/** The tables whose rows look wrong by their id, the furthest off in front. */
+export const readOdd = (file: ListFile) => new Map((file.counts ?? []).map((c) => [c.node, c]));
+
 /** What pipelines left out and tables lack, among all the periods they should have. */
 export function readGaps(file: ListFile): Gaps {
   const gaps: Gaps = { pipelines: new Map(), tables: new Map() };

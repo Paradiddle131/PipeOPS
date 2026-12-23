@@ -1,8 +1,8 @@
-import { CalendarX2, ChevronRight } from 'lucide-react';
+import { ChevronRight, TriangleAlert } from 'lucide-react';
 import { Fragment, useMemo } from 'react';
 import type { Problem } from '../trace/types.ts';
 import { STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
-import { lacking } from '../trace/words.ts';
+import { looks } from '../trace/words.ts';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
@@ -27,7 +27,10 @@ const MEANS: Record<Status, string> = {
 };
 const NAMED = 4;
 
-/** How many tables are in each state. A press brings those to the front and dims everything else. */
+/**
+ * How many tables are in each state. A press brings those to the front and dims everything else. Beside them how many
+ * ran well and still look wrong, one after the other with every press.
+ */
 export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
   const by = useMemo(() => {
     const lists = new Map<Status, Tile[]>(STATUSES.map((s) => [s, []]));
@@ -35,8 +38,8 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
     for (const list of lists.values()) list.sort((a, b) => b.feeds - a.feeds);
     return lists;
   }, [tiles]);
-  const holes = useMemo(() => tiles.filter((t) => t.gap).sort((a, b) => b.feeds - a.feeds), [tiles]);
-  const hole = holes[(holes.findIndex((t) => t.key === at) + 1) % holes.length];
+  const wrong = useMemo(() => tiles.filter(looks).sort((a, b) => b.feeds - a.feeds), [tiles]);
+  const next = wrong[(wrong.findIndex((t) => t.key === at) + 1) % wrong.length];
   return (
     <div className="health" role="group" aria-label="Show only">
       {STATUSES.filter((s) => by.get(s)!.length).map((s) => {
@@ -104,29 +107,30 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
           </Fragment>
         );
       })}
-      {hole && (
+      {next && (
         <Hint
           tip={
             <>
-              <b>{holes.length.toLocaleString('en')} with something missing in between</b>
-              {holes.slice(0, NAMED).map((t) => (
+              <b>{wrong.length.toLocaleString('en')} to look at</b>
+              <span>They ran, but what is in them looks wrong.</span>
+              {wrong.slice(0, NAMED).map((t) => (
                 <span className="state" key={t.key}>
                   <TileIcon tile={t} size={20} />
-                  {t.name}, {lacking(t.gap!)}
+                  {t.name}, {looks(t)}
                 </span>
               ))}
-              {holes.length > NAMED && <span>and {(holes.length - NAMED).toLocaleString('en')} more</span>}
-              <small>Press to go to {hole.name}</small>
+              {wrong.length > NAMED && <span>and {(wrong.length - NAMED).toLocaleString('en')} more</span>}
+              <small>Press to go to {next.name}</small>
             </>
           }
         >
           <button
-            className="pill"
-            aria-label={`${holes.length} with missing days or hours, go to ${hole.name}`}
-            onClick={() => onGo(hole.key)}
+            className="pill look"
+            aria-label={`${wrong.length} to look at, go to ${next.name}`}
+            onClick={() => onGo(next.key)}
           >
-            <CalendarX2 size={17} />
-            {holes.length.toLocaleString('en')}
+            <TriangleAlert size={17} />
+            {wrong.length.toLocaleString('en')}
           </button>
         </Hint>
       )}

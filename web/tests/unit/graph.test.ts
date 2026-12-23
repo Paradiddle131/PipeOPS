@@ -37,6 +37,19 @@ test('links after a failure carry nothing, and the one into it still flows', () 
   expect(shop().links.map((l) => l.share)).toEqual([1, 1, 0, 0, 0]);
 });
 
+test('after a table with too few rows less flows, in a stream as wide as usual', () => {
+  const odd = { node: 'raw', trace: '1', since: '' };
+  const [a, b] = [{ id: 'raw', stage: 'raw' } as const, { id: 'stg', stage: 'staging' } as const];
+  const flow = (rows: number, usual?: number) => {
+    const said = { odd: new Map([['raw', { ...odd, rows, usual }]]) };
+    const [{ width, share }] = graph([{ ...a, rows }, b], ['raw>stg'], said).links;
+    return { width, share };
+  };
+  expect(flow(100, 100_000)).toEqual({ width: 5, share: 0.001 });
+  expect(flow(100_000, 100)).toEqual({ width: 5, share: 1 });
+  expect(flow(0)).toEqual({ width: 2, share: 0 });
+});
+
 test('an unchecked source counts as seen once something loaded from it', () => {
   expect(shop().tiles[0].seen).toBe(true);
   expect(graph([{ id: 'a', stage: 'source', status: 'unknown' }], []).tiles[0].seen).toBe(false);

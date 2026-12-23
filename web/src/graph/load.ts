@@ -1,6 +1,6 @@
 import { ribbonWidth } from '../design/shapes';
 import { reasons } from '../trace/holds.ts';
-import type { Gap, LateFile, Problem, Run as Traced } from '../trace/types.ts';
+import type { Gap, LateFile, OddRows, Problem, Run as Traced } from '../trace/types.ts';
 import type { GraphFile, GraphNode, Link, Run, Status, Tile, View } from './types.ts';
 
 const RUN_STATE: Record<string, Run['state']> = {
@@ -31,7 +31,7 @@ function toTile(
   n: GraphNode,
   index: number,
   labelled: boolean,
-  { late, runs, gap, problem }: { late?: LateFile; runs?: Run[]; gap?: Gap; problem?: Problem },
+  { late, runs, gap, odd, problem }: Pick<Tile, 'late' | 'gap' | 'odd' | 'problem'> & { runs?: Run[] },
 ): Tile {
   return {
     index,
@@ -63,6 +63,7 @@ function toTile(
     late,
     problem,
     gap,
+    odd,
   };
 }
 
@@ -77,6 +78,9 @@ export function connect(kind: View['kind'], tiles: Tile[], links: Link[]): View 
 
 export const stopsFlow = (t: Tile) => t.status === 'failed' || t.status === 'blocked';
 
+/** How much of what usually flows on is there. */
+const filled = (odd?: OddRows) => (odd ? Math.min(1, odd.rows / (odd.usual ?? 1)) : 1);
+
 /** What the known runs did to each table, oldest first. */
 function historyOf(runs: Traced[]) {
   const history = new Map<string, Run[]>();
@@ -89,7 +93,6 @@ function historyOf(runs: Traced[]) {
   return history;
 }
 
-/** graph.json to one tile per table. What will probably come late counts as late already. */
 /** What keeps a table from being as it should. Where it failed itself comes before what it waits for. */
 function problemsOf(problems: Iterable<Problem>) {
   const open = [...problems].filter((p) => !p.times[0].over);
@@ -99,19 +102,23 @@ function problemsOf(problems: Iterable<Problem>) {
   return by;
 }
 
-export function readGraph(
-  file: GraphFile,
-  late = new Map<string, LateFile>(),
-  runs: Traced[] = [],
-  gaps = new Map<string, Gap>(),
-  problems = new Map<string, Problem>(),
-): View {
-  const [history, wrong] = [historyOf(runs), problemsOf(problems.values())];
+/** What the runs say, by table. The problems are by their own ids. */
+export interface Said {
+  runs?: Traced[];
+  late?: Map<string, LateFile>;
+  gaps?: Map<string, Gap>;
+  odd?: Map<string, OddRows>;
+  problems?: Map<string, Problem>;
+}
+
+/** graph.json to one tile per table. What will probably come late counts as late already. */
+export function readGraph(file: GraphFile, { runs = [], late, gaps, odd, problems }: Said = {}): View {
+  const [history, wrong] = [historyOf(runs), problemsOf(problems?.values() ?? [])];
   // where nobody labelled anything, a lock on every table would say nothing
   const labelled = file.nodes.some((n) => n.sensitivity !== 'unclassified');
   const tiles = file.nodes.map((n, i) => {
-    const of = { late: late.get(n.id), runs: history.get(n.id), gap: gaps.get(n.id) };
-    return toTile(n, i, labelled, { ...of, problem: wrong.get(n.id) });
+    const of = { late: late?.get(n.id), gap: gaps?.get(n.id), odd: odd?.get(n.id) };
+    return toTile(n, i, labelled, { ...of, runs: history.get(n.id), problem: wrong.get(n.id) });
   });
   const at = new Map(tiles.map((t) => [t.key, t.index]));
   const links: Link[] = [];
@@ -123,9 +130,9 @@ export function readGraph(
       index: links.length,
       from,
       to,
-      width: ribbonWidth(tiles[from].node!.rows),
+      width: ribbonWidth(Math.max(tiles[from].node!.rows ?? 0, tiles[from].odd?.usual ?? 0)),
       count: 1,
-      share: stopsFlow(tiles[from]) ? 0 : 1,
+      share: stopsFlow(tiles[from]) ? 0 : filled(tiles[from].odd),
       restricted: !!e.restricted,
     });
   }

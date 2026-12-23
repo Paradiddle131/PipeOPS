@@ -33,13 +33,10 @@ const read = (nodes: GraphNode[], list: LateFile[], problems: Problem[] = [], li
     nodes,
     edges: links.map((l) => ({ from: l[0], to: l[1] })),
   };
-  return readGraph(
-    file,
-    new Map(list.map((l) => [l.node, l])),
-    [],
-    undefined,
-    new Map(problems.map((p) => [p.id, p])),
-  );
+  return readGraph(file, {
+    late: new Map(list.map((l) => [l.node, l])),
+    problems: new Map(problems.map((p) => [p.id, p])),
+  });
 };
 const problem = (id: string, failed: string[], held_up: string[], over?: string): Problem => ({
   ...{ id, failed, held_up, sure: 'known', text: id, trace: 'night', span: 'load', began: failed },

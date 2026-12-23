@@ -1,4 +1,4 @@
-import type { Cause, Change, Gap, LateFile, Past, Problem, Run, Spent, State } from './types.ts';
+import type { Cause, Change, Gap, LateFile, OddRows, Past, Problem, Run, Spent, State } from './types.ts';
 
 /** 0.4 s, 48 s, 12 min 5 s, 3 h 20 min. */
 export function took(ms: number): string {
@@ -105,6 +105,24 @@ export function lasting({ times }: Problem): string {
   return `${to ? `From ${from} to ${to}` : `Since ${from}`}${often}${again}`;
 }
 
+const EXACT = new Intl.NumberFormat('en-GB');
+const SHORT = new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 });
+/** 100 rows, usually 1,000. */
+export function amount({ rows, usual }: Pick<OddRows, 'rows' | 'usual'>, as = EXACT): string {
+  const now = rows ? `${as.format(rows)} ${rows === 1 ? 'row' : 'rows'}` : 'no rows';
+  return usual === undefined ? now : `${now}, usually ${as.format(usual)}`;
+}
+
+/** The same without the numbers, in place of its state. */
+export const oddly = ({ rows, usual = 0 }: OddRows) =>
+  !rows ? 'Empty' : rows < usual ? 'Fewer rows' : 'More rows';
+
+/** What looks wrong with a table that ran well, if anything does. */
+export const looks = ({ gap, odd }: { gap?: Gap; odd?: OddRows }) =>
+  [gap && lacking(gap), odd && (odd.usual === undefined ? 'empty' : amount(odd, SHORT))]
+    .filter(Boolean)
+    .join(', ');
+
 /** What was not as usual, in a few words. */
 export function unusual({ what, usual, now, text, sure }: Change): string | undefined {
   if (what === 'code') return 'Its code is not the one of the runs before';
@@ -112,7 +130,7 @@ export function unusual({ what, usual, now, text, sure }: Change): string | unde
   if (what === 'slower') return `Usually takes ${took(usual * 1000)}`;
   if (what === 'growing') return `Grew from ${took(usual * 1000)} to ${took(now * 1000)} over the last runs`;
   if (what === 'queue' || what === 'event') return `Usually waits ${took(usual * 1000)}`;
-  if (what === 'rows') return `${now.toLocaleString('en-GB')} rows, usually ${usual.toLocaleString('en-GB')}`;
+  if (what === 'rows') return amount({ rows: now, usual });
   if (what === 'retry')
     return `Took ${now} tries, usually ${usual}${text ? `. ${SURE[sure ?? 'known']}${text}` : ''}`;
   return `Everything took ${now} times as long as usual`;

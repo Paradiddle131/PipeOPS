@@ -1,7 +1,7 @@
 import type { Access } from '../access/types.ts';
 import type { Changed } from '../changes/types.ts';
 import type { Part } from '../columns/types.ts';
-import type { Gap, LateFile, Problem } from '../trace/types.ts';
+import type { Gap, LateFile, OddRows, Problem } from '../trace/types.ts';
 import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
 
 export type { Stage, Status };
@@ -147,6 +147,8 @@ export interface Tile {
   why?: { text: string; waits: number };
   /** Days or other periods that nothing was written to it for. */
   gap?: Gap;
+  /** Its last write left fewer or more rows than usual, or none. */
+  odd?: OddRows;
   /** What changed its code or its data, newest first. */
   changes?: Changed[];
   /** What the change that is on show does to it. */
