@@ -1,79 +1,79 @@
 # PipeOPS
 
 One map of a data platform: source systems, tables, dbt models, dashboards and files.
+It shows what broke, whom that reaches and where a number comes from. It only reads.
 
-## Try it
+## Start
 
-With [uv](https://docs.astral.sh/uv/) and Node 22, see your dbt project at http://localhost:8000:
+You need [uv](https://docs.astral.sh/uv/), Node 22 and a dbt project.
 
-```sh
-(cd web && npm ci && npm run build)
-cd collector
-uv run pipeops live --serve 8000 --dbt ~/your/dbt/project
-```
+1. In your dbt project, run `dbt build`. Without a warehouse, `dbt parse` gives the map without columns and results.
+2. In this folder, build the page once:
 
-`dbt parse` gives a map, `dbt build` adds runs and columns.
-The [canvas](web/README.md) follows; `collect` once.
-[Share it](docs/sharing.md) or get messages.
-Running pplk8s: [one command](examples/pplk8s/README.md).
-Folders (`staging/payments`) name layers and domains.
+   ```sh
+   (cd web && npm ci && npm run build)
+   ```
 
-`../examples/corner_shop` is invented: `dbt`, `--events`, `--powerbi`, `--config`.
+3. Start it, and open http://localhost:8000:
 
-## Follow one number
+   ```sh
+   cd collector
+   uv run pipeops live --serve 8000 --dbt ~/your/dbt/project
+   ```
 
-```sh
-uv run pipeops value --dbt … ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
-```
+The map follows every later dbt run. No project at hand? Use `--dbt ../examples/corner_shop/dbt`, an invented shop.
 
-Finds rows, loads, commits (`--repo`), no personal values.
-`live --warehouse …` asks on the canvas.
-`bigquery://project?gib=1` limits what one question bills.
+For pplk8s there is [one command](examples/pplk8s/README.md).
 
-## What it reads
+## Add more
 
-| Source | What it adds |
-| --- | --- |
-| dbt files | models, tests, columns, results, owners, exposures |
-| dbt's log (`--log-format-file json`) | live results |
-| OpenLineage events | loads, file deliveries |
-| Airflow 2 and 3 (`--airflow`) | tries, waits, schedules: its address |
-| GitHub Actions (`--actions`) | dbt builds: `pipeops actions owner/name` |
-| OpenTelemetry (`--otel`) | requests, queries, dbt's steps |
-| Kubernetes (`--pods`) | why pods wait or die: `kubectl get pods -w -o json`, then `events` |
-| Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog or `pipeops bigquery` |
-| Lists of files (`--files`) | arrived deliveries: JSON from `gcloud`, `aws` or `rclone` |
-| [DataHub](https://docs.datahub.com/integrations) (`--datahub`) | Superset, Tableau, Fivetran: `datahub ingest` with a `file` sink |
-| Power BI (`--powerbi`) | pages and measures: `.pbix`, `.pbit`, `.pbip` folders |
-| Git, GitHub | what changed a table: `--repo`, `--github` |
-| `pipeops.yml` | what no tool reports |
+Put what you have behind the same command:
 
-## [pipeops.yml](examples/pplk8s/pipeops.yml)
+| You have | Add | You see |
+| --- | --- | --- |
+| Airflow 2 or 3 | `--airflow http://localhost:8080` | tasks, retries, waiting, schedules |
+| OpenLineage | `--events events.ndjson` | loads, files sent out |
+| Power BI | `--powerbi reports/` | pages and measures |
+| Git | `--repo ~/your/dbt/project` | which change touched a table |
+| Postgres's query log | `--queries postgres.json` | who reads which columns |
+
+[More sources](docs/sources.md): GitHub Actions, BigQuery, Kubernetes, OpenTelemetry, Superset.
+
+## Say what no tool knows
+
+Write it in a `pipeops.yml` and add `--config pipeops.yml`:
 
 ```yaml
-stages: {incoming: raw, reporting: mart} # folders
-domains: {models/silver/shop: sales}
-unlabelled: confidential                # without a label
-late_after_hours: 26                    # without a schedule
-accounts: [loader]                      # pipelines, not readers
+stages: {incoming: raw, reporting: mart} # which folder is which layer
+domains: {models/silver/shop: sales}     # which folder is about what
+late_after_hours: 26                     # for tables without a schedule
 
-systems:
-  - {id: crm, name: CRM, kind: saas, owner: Sales, address: "postgres://crm:5432"} # joins events
+systems:   # where data comes from
   - {id: till, name: Shop till, feeds: [ds:raw.till_export]}
-consumers:
+consumers: # who gets it
   - {id: agency, name: Mailing agency, reads: [exposure.corner_shop.file_mailing_list]}
 ```
 
-## Confidential and secret tables
+[A complete one](examples/pplk8s/pipeops.yml).
 
-In dbt: `meta: {sensitivity: secret}`, or `public`, `internal` or `confidential`.
-Without one, a table takes the strictest level it is built from.
-`collect` names tables that show more.
+## Follow one number
 
-`--audience internal` writes for people without clearance:
+Add `--warehouse postgresql://…` and type a number from a dashboard into the search.
+PipeOPS shows the rows it was made from, step by step, and hides personal values.
+`uv run pipeops value --help` does it without the map.
 
-- Confidential tables keep name, owner and state, not contents.
-- Secret tables disappear, also from text. Paths through them stay, `restricted`.
+## Hide confidential and secret tables
 
-Without it, files hold everything: don't publish.
-`pipeops log` shows what was made for whom.
+Label them in dbt with `meta: {sensitivity: secret}`, or `confidential`, `internal` or `public`.
+Without a label, a table is as strict as the strictest one it is built from.
+
+Then `--audience internal` leaves out what such a reader may not see:
+
+- A confidential table keeps its name, owner and state, not its contents.
+- A secret table disappears, also from texts.
+
+**Without `--audience`, the files hold everything. Don't publish them.**
+
+To show the map to others, or get a message when something breaks: [share it](docs/sharing.md).
+
+Working on it: [the canvas](web/README.md), [its design](DESIGN.md).
