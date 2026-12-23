@@ -234,6 +234,8 @@ export function LineageCanvas(props: Props) {
     if (!main) return;
     within.current = { run: run.run.id };
     returnTo.current ??= painter!.bound;
+    // a map of this run alone shows all of itself, with what it reads from
+    if (view.kind === 'tables') return painter!.fit(inset, true, [main.index]);
     painter!.frame(
       part.map((t) => t.index),
       inset,

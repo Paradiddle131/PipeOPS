@@ -268,6 +268,25 @@ test.describe('map and time together', () => {
     expect((await at(page, 1, key))[1]).toBeLessThan(card.y);
   });
 
+  test('all tables of a run are in sight on an upright tablet, and what they read from', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1106 });
+    const { traces } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
+    for (const name of ['recruitment_elt', 'customer_actions_elt', 'sales_elt']) {
+      const { id } = traces.find((t: { name: string }) => t.name === name);
+      await page.goto('about:blank');
+      await open(page, `#graph=pplk8s&run=${id}&both=1`);
+      await expect.poll(async () => (await halves(page)).length).toBe(2);
+      await settle(page);
+      const cut = await page.evaluate(() => {
+        const { boxes, camera, width } = [...window.lineage!.panes.values()][0];
+        const end = (b: (typeof boxes)[0], way: number) =>
+          (b.x + (way * b.width) / 2) * camera.zoom + camera.x;
+        return boxes.filter((b) => end(b, -1) < 0 || end(b, 1) > width).length;
+      });
+      expect(cut, name).toBe(0);
+    }
+  });
+
   test('a run opened while the map still moves begins at its first task', async ({ page }) => {
     await page.setViewportSize({ width: 852, height: 393 });
     await open(page, '#graph=pplk8s');
