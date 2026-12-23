@@ -450,7 +450,9 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     : count
       ? `+${count} ${t.more!.word ?? 'more'}`
       : 'Show fewer';
-  const text = t.more ? rest : label;
+  /** Without a second line, the table of a column stands beside it, and for a column nobody knows instead of it. */
+  const table = t.part && !full && !t.more ? scene.nameOf(t.part.table) : '';
+  const text = t.more ? rest : t.part?.unknown && table ? table : label;
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
   // here its name matters, and what it does with the column
   const signs = !t.takes;
@@ -524,6 +526,13 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.textAlign = 'left';
     pen.textBaseline = 'middle';
     lines.forEach((line, i) => pen.fillText(line, from, top + 1.5 + i * LINE));
+    const after = from + pen.measureText(lines[0]).width + 10;
+    pen.font = `500 ${NAME}px ${look.FONT}`;
+    // a few letters of it would say nothing
+    if (table && text !== table && to - after > pen.measureText(table).width * 0.7) {
+      pen.globalAlpha = words * named * 0.7;
+      pen.fillText(cut(pen, table, to - after), after, top + 1.5);
+    }
   }
   pen.globalAlpha = alpha;
   if (named && full && detailed)
