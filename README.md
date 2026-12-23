@@ -73,5 +73,5 @@ Without a label, a table takes the strictest level it is built from.
 - Secret tables disappear, also from text. Paths through them stay, `restricted`.
 
 Without it, files hold everything: never publish those.
-Messages are for `internal` (`--tell-audience`).
+Messages: `internal` (`--tell-audience`).
 `pipeops log` shows what was made for whom.
