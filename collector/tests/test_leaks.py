@@ -51,7 +51,14 @@ def collect(tmp_path, monkeypatch):
         if not given.exists():
             _write(given, loud)
         out = tmp_path / f"{audience}-{loud}" / "shop.json"
-        more = ["--airflow", given / "airflow.json", "--queries", given / "queries.json"]
+        more = [
+            "--actions",
+            given / "actions.json",
+            "--airflow",
+            given / "airflow.json",
+            "--queries",
+            given / "queries.json",
+        ]
         more += ["--repo", given / "repo", "--github", given / "github.json", "--now", NOW.isoformat()]
         more += ["--events", given / "events.ndjson.gz", "--config", given / "pipeops.yml"]
         assert cli.main([str(x) for x in ("collect", "--dbt", given / "dbt", "--audience", audience,
@@ -86,27 +93,31 @@ def _write(folder: Path, loud: bool) -> None:
     with gzip.open(folder / "events.ndjson.gz", "wt") as file:
         file.writelines(json.dumps(e) + "\n" for e in events)
 
-    def task(pipeline: str, name: str, said: str) -> dict[str, Any]:
+    def task(pipeline: str, name: str, said: str, run: str = "one") -> dict[str, Any]:
         time = {k: f"2026-12-22T14:0{i}:00Z" for i, k in enumerate(("queued_when", "start_date", "end_date"))}
-        run = {"dag_id": pipeline, "dag_run_id": "one", "try_number": 1, "map_index": -1, "state": "failed"}
+        run = {"dag_id": pipeline, "dag_run_id": run, "try_number": 1, "map_index": -1, "state": "failed"}
         return {**run, **time, "task_id": name, "operator_name": "@task", "error": said, "log_tail": [said]}
 
     said = QUOTES if loud else "It went wrong"
     tasks = [task("nightly", "load", said), task("nightly", "tidy", said), task("margin_mail", "send", said)]
+    tasks.append(task("margin_mail", "wait", said, run="two"))  # It never came to its table.
     runs = [
-        {"dag_id": name, "dag_run_id": "one", "run_type": "manual", "state": "failed",
+        {"dag_id": name, "dag_run_id": run, "run_type": "manual", "state": "failed",
          "queued_at": "2026-12-22T14:00:00Z", "run_after": "2026-12-22T14:00:00Z",
          "start_date": "2026-12-22T14:00:00Z", "end_date": "2026-12-22T14:03:00Z"}
-        for name in ("nightly", "margin_mail")
+        for name, run in (("nightly", "one"), ("margin_mail", "one"), ("margin_mail", "two"))
     ]  # fmt: skip
     plans = [{"dag_id": "margin_mail", "next_dagrun_run_after": "2026-12-22T15:00:00Z", "is_paused": loud}]
     record = {"dag_runs": runs, "task_instances": tasks, "tasks": {}, "pipelines": plans}
     (folder / "airflow.json").write_text(json.dumps(record | {"asked_at": NOW.isoformat()}))
+    _workflows(folder, loud)
     config = yaml.safe_load((EXAMPLE / "pipeops.yml").read_text())
     config["unlabelled"] = "public"
     config["jobs"] = [
         {"task": "nightly.load", "writes": "ds:raw.customers"},
         {"task": "margin_mail.send", "writes": "ds:marts.daily_margin"},
+        {"task": "ship.load", "writes": "ds:raw.customers"},
+        {"task": "ship_margin.load", "writes": "ds:marts.daily_margin"},
     ]
     config["code"] = [{"file": "mail/margin.py", "runs": "margin_mail"}]
     (folder / "pipeops.yml").write_text(yaml.safe_dump(config))
@@ -120,10 +131,35 @@ def _write(folder: Path, loud: bool) -> None:
     _repository(folder, loud)
 
 
+def _workflows(folder: Path, loud: bool) -> None:
+    """A step without a name is called after its command."""
+    start, end = "2026-12-22T14:10:00Z", "2026-12-22T14:12:00Z"
+    times = {"created_at": start, "started_at": start, "completed_at": end}
+    said = "Run psql -c 'select zz_bonus'" if loud else "Run psql -c 'select 1'"
+    step = {"name": said, "status": "completed", "conclusion": "failure", **times}
+    runs = []
+    for number, name in enumerate(("ship", "ship_margin")):
+        key = f"github:{name}/{number}"
+        jobs = [
+            {"id": 10 * number + at, "name": job, "task": job, "job": job, "copy": None, "needs": [], **times,
+             "run_attempt": 1, "status": "completed", "conclusion": "failure", "steps": [step],
+             "key": f"{key}/{job}#1", "log_url": "https://git.example/log", "log_tail": [said]}
+            for at, job in enumerate(("load", "tidy"))
+        ]  # fmt: skip
+        runs.append(
+            {"id": number, "event": "push", "status": "completed", "conclusion": "failure", "updated_at": end,
+             "created_at": start, "run_attempt": 1, "workflow": name, "file": f"{name}.yml", "key": key,
+             "url": "https://git.example/run", "jobs": jobs}
+        )  # fmt: skip
+    plans = [{"dag_id": run["workflow"], "by_hand": loud, "asked_at": NOW.isoformat()} for run in runs[1:]]
+    about = {"repository": "shop/data", "branch": "main", "asked_at": NOW.isoformat()}
+    (folder / "actions.json").write_text(json.dumps({**about, "pipelines": plans, "runs": runs}))
+
+
 def _repository(folder: Path, loud: bool) -> None:
     repo = folder / "repo"
 
-    def commit(message: str, files: dict[str, str]) -> str:
+    def commit(message: str, files: dict[str, str]) -> None:
         for name, text in files.items():
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_text(text)
@@ -132,9 +168,6 @@ def _repository(folder: Path, loud: bool) -> None:
         env = {"PATH": "/usr/bin:/bin", "HOME": str(folder), **when}
         for command in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", message]):
             subprocess.run(["git", *who, *command], cwd=repo, env=env, check=True, capture_output=True)
-        return subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=repo, env=env, check=True, capture_output=True, text=True
-        ).stdout.strip()
 
     models = {f"dbt/models/{n}.sql": f"select 1 as {n}" for n in ("stg_orders", *SECRET[:1], CONFIDENTIAL[1])}
     repo.mkdir()
@@ -159,7 +192,7 @@ def test_what_is_in_a_closed_table_changes_nothing_for_others(collect, audience)
     assert calm.keys() == loud.keys()
     for name in calm:
         assert "zz_" not in loud[name], name
-        assert not any(closed in loud[name] for closed in (*SECRET, "margin_mail")), name
+        assert not any(closed in loud[name] for closed in (*SECRET, "margin_mail", "ship_margin")), name
         assert calm[name] == loud[name], name
 
 

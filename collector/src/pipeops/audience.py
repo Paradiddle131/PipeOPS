@@ -138,7 +138,7 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
         return traces
     known = _known_runs(traces, secret)[1]
     mixed = {t["summary"]["name"] for t in traces if _touched(t) & above}
-    kept = [(t, _visible_spans(t["spans"], above, secret)) for t in traces]
+    kept = [(t, _visible_spans(t["spans"], above, secret)) for t in traces if t["summary"]["id"] in known]
     for spans in (spans for t, spans in kept if t["summary"]["name"] in mixed):
         _keep_quiet(spans)
     shown = {(t["summary"]["id"], s["id"]) for t, spans in kept for s in spans}
@@ -152,7 +152,7 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
                 links.append({"why": "data", "restricted": True})
             if links:
                 span["after"] = links
-        if not spans or trace["summary"]["id"] not in known:
+        if not spans:
             continue
         cut = summarise(about, [_scrub_span(s, names, steps) for s in spans] if names else spans)
         if len(spans) < len(trace["spans"]):
@@ -215,9 +215,16 @@ def changes_for_audience(
 
 
 def _known_runs(traces: list[dict[str, Any]], secret: set[str]) -> tuple[set[str], set[str]]:
-    """The pipelines, by name, and the runs that are about more than tables this audience may not know of."""
-    known = [t["summary"] for t in traces if not _touched(t) or not _touched(t) <= secret]
-    return {k["name"] for k in known}, {k["id"] for k in known}
+    """The pipelines, by name, and the runs that are about more than tables this audience may not know of.
+
+    A run that stopped before it came to a table is about those of its pipeline's other runs.
+    """
+    about: dict[str, set[str]] = defaultdict(set)
+    for trace in traces:
+        about[trace["summary"]["name"]] |= _touched(trace)
+    names = {name for name, touched in about.items() if not touched or touched - secret}
+    runs = [t for t in traces if not _touched(t) or _touched(t) - secret]
+    return names, {t["summary"]["id"] for t in runs if t["summary"]["name"] in names}
 
 
 def _touched(trace: dict[str, Any]) -> set[str]:
@@ -279,7 +286,8 @@ def _keep_quiet(spans: list[dict[str, Any]]) -> None:
             continue
         if said := span.pop("status_reason", None):
             span |= {"status_reason": left} if (left := only_machines(said)) else {}
-        if span["kind"] == "test":  # Only its trace was seen, which does not say what it checks.
+        # A test of which only the trace was seen, and a step of GitHub that is called after its command.
+        if span["kind"] == "test" or span["name"].startswith("Run "):
             span |= _unnamed(span)
         if "db.query.text" in span.get("attributes", {}):
             span["attributes"] = {k: v for k, v in span["attributes"].items() if k != "db.query.text"}
