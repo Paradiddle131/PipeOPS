@@ -90,16 +90,27 @@ class Trail:
         self.partly: set[tuple[str, str]] = set()  # Not all its rows were followed further.
         self.behind: dict[tuple[str, str], Decimal] = defaultdict(Decimal)  # What the value misses of now.
 
-    def follow(self, reference: str, column: str, where: dict[str, str]) -> dict[str, Any]:
-        at, through = self.table(reference, column)
+    def follow(
+        self, reference: str, column: str, where: dict[str, str | None], through: str | None = None
+    ) -> dict[str, Any]:
+        at, found = self.table(reference, column)
+        if through in self.above:
+            raise ConfigError(f"{through} is above the clearance of those who will read this")
         if unknown := where.keys() - set(self.project.columns[at]):
             raise ConfigError(f"{at} has no column {', '.join(sorted(unknown))}")
-        dialect = self.project.dialect
-        tests = [
-            f"{origins.as_text(f't.{origins.quoted(k, dialect)}', dialect)} = {origins.literal(v, dialect)}"
-            for k, v in where.items()
-        ]
-        return self.walk(at, column, " and ".join(tests) or "true", through)
+        return self.walk(at, column, self.fits(where), through or found)
+
+    def fits(self, where: dict[str, str | None]) -> str:
+        """The row of `t` in which these columns read like this, as somebody writes it or as we show it."""
+        dialect, tests = self.project.dialect, ["true"]
+        for name, text in where.items():
+            there = f"t.{origins.quoted(name, dialect)}"
+            if text is None:
+                tests.append(f"{there} is null")
+                continue
+            ways = {origins.as_text(there, dialect): text, self.json(there): written(text)}
+            tests.append(f"({' or '.join(f'{k} = {origins.literal(v, dialect)}' for k, v in ways.items())})")
+        return " and ".join(tests)
 
     def follow_row(self, at: str, column: str, key: str, through: str | None = None) -> dict[str, Any]:
         """The same for a row whose fingerprint is known."""
@@ -119,7 +130,7 @@ class Trail:
         self.settle(value)
         first = next(iter(self.cells.values()))
         asked = {"table": at, "column": column, "row": first["row"], "value": first.get("value")}
-        self.asked, self.value = at, value
+        self.asked, self.column, self.value = at, column, value
         self.answer = {
             "id": uuid4().hex[:16],  # Not made from the row, which could give a hidden name away.
             "asked": {k: v for k, v in (asked | {"through": through}).items() if v is not None},
@@ -275,8 +286,9 @@ class Trail:
         elif not self.project.versions(at):
             step["ends"] = "no_sql"
         else:
-            for cell in waiting.values():
+            for key, cell in waiting.items():
                 cell["check"] = "gone"
+                self.behind[at, column] -= self.scale[cell["id"]] * _amount(column, values[key])
 
     def for_rows(self, at: str, column: str, query: str, rows: dict[str, dict[str, Any]]) -> str:
         """The rows with these fingerprints, as the SQL makes them now, in the types of the stored table.

@@ -43,6 +43,7 @@ from . import (
 from .answers import add_answers
 from .asking import TO_FIND, Asking
 from .audience import above_clearance, changes_for_audience, closed, for_audience, traces_for_audience
+from .comparing import compare, told
 from .config import Config
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
 from .merge import merge
@@ -188,6 +189,11 @@ def main(argv: list[str] | None = None) -> int:
     value.add_argument("table", help="where the value is: a table, or a dashboard or file made from one")
     value.add_argument("column", nargs="?", default=ROWS, help="(default: follow the row itself)")
     value.add_argument("--row", nargs="+", type=_pair, required=True, help="column=value, enough for one row")
+    value.add_argument(
+        "--against",
+        nargs="?", type=int, const=0, metavar="DAYS",
+        help="say where it parts from the same value so many days earlier (default: the last day before it)",
+    )  # fmt: skip
     value.add_argument("--warehouse", help="like that of live (default: $PIPEOPS_WAREHOUSE)")
     save = commands.add_parser("airflow", help="save Airflow's records of its runs, for collect --airflow")
     save.add_argument("url", help="signs in with AIRFLOW_TOKEN, or AIRFLOW_USERNAME and AIRFLOW_PASSWORD")
@@ -523,12 +529,17 @@ def _value(args: argparse.Namespace) -> int:
     full, runs_seen, project = _build(args, now)
     runs = traces_for_audience(runs_seen, full, audience)
     with warehouse.connect(url) as ask:
-        trail = values.Trail(project, full, ask, audience, runs, args.repo)
+        trail, other = (values.Trail(project, full, ask, audience, runs, args.repo) for _ in "12")
         found = trail.follow(args.table, args.column, dict(args.row))
-    path = write_value(args.out.with_suffix(""), found, platform, now, audience)
-    asked = {k: v for k, v in found["asked"].items() if k in ("table", "column", "through")}
-    record.add(args.log, "value", platform=platform, audience=audience, file=str(path), **asked)
+        if args.against is not None:
+            found["against"] = compare(trail, other, args.against)
+    for one in [other.answer, found] if "against" in found else [found]:
+        path = write_value(args.out.with_suffix(""), one, platform, now, audience)
+        asked = {k: v for k, v in one["asked"].items() if k in ("table", "column", "through")}
+        record.add(args.log, "value", platform=platform, audience=audience, file=str(path), **asked)
     print(f"{path}: {found['asked'].get('value', 'the row')}, followed through {len(found['steps'])} steps")
+    if "against" in found:
+        print("\n".join(told(found["against"])))
     return 0
 
 

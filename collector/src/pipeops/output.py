@@ -132,12 +132,12 @@ def write_value(folder: Path, found: dict[str, Any], platform: str, now: datetim
     replace(path, dump({**head, **found}, "values"))
     listed = {"id": found["id"], "at": head["generated_at"], **found["asked"]}
     with LISTED:
-        others = [v for v in _values(folder) if v["id"] != found["id"]]
+        others = [v for v in listed_values(folder) if v["id"] != found["id"]]
         replace(folder / "values.json", dump({**head, "values": [listed, *others]}, "values"))
     return path
 
 
-def _values(folder: Path) -> list[dict[str, Any]]:
+def listed_values(folder: Path) -> list[dict[str, Any]]:
     path = folder / "values.json"
     return json.loads(path.read_text())["values"] if path.exists() else []
 
@@ -154,12 +154,17 @@ def _keep_values(
     folder: Path, graph: Graph, platform: str, now: datetime, audience: str, always: bool
 ) -> None:
     kept, personal = [], personal_columns(graph)
-    for listed in _values(folder):
+    for listed in listed_values(folder):
         path = folder / "values" / f"{listed['id']}.json"
         doc = json.loads(path.read_text())
-        tables = [graph.nodes.get(step["table"]) for step in doc["steps"]]
+        beside = doc.get("against", {"steps": [], "parted": []})
+        tables = [graph.nodes.get(step["table"]) for step in doc["steps"] + beside["steps"]]
         shown = {(s["table"], s["column"]) for s in doc["steps"] if not s.get("personal")}
+        shown |= {(s["table"], s["column"]) for s in beside["steps"] if "totals" in s}
         shown |= {(s["table"], name) for s in doc["steps"] for cell in s["cells"] for name in cell["row"]}
+        for item in beside["parted"]:
+            names = {name for cell in item.get("cells", []) for name in cell["row"]}
+            shown |= {(item[at], name) for at in ("table", "from") if at in item for name in names}
         same = SENSITIVITY[doc["audience"]] <= SENSITIVITY[audience]
         if same and not shown & personal and all(node and not node.get("restricted") for node in tables):
             kept.append(listed)

@@ -31,25 +31,57 @@ Place = tuple[str, str]
 Terms = dict[str, exp.Expression]  # Over the columns of one table, which is called t.
 
 
-def other_day(trail: Trail, days: int | None) -> dict[str, str]:
-    """Where the same value of so many days earlier is, or without `days` that of the last day before it."""
+class NoOtherDay(ConfigError):
+    """There is nothing to compare with."""
+
+
+def compare(now: Trail, then: Trail, days: int | None) -> dict[str, Any]:
+    """Follow the value `now` followed also for another day, with `then`, and put the two side by side."""
+    asked = now.answer["asked"]
+    other = other_day(now, days)
+    try:
+        then.follow(asked["table"], asked["column"], other, asked.get("through"))
+    except ConfigError as error:
+        raise NoOtherDay(str(error)) from None
+    return Comparison(now, then).answer()
+
+
+HOW = {
+    "came_in": "came in from {table}",
+    "lost": "never reached {table}",
+    "left_out": "left out by {table}",
+    "repeated": "used more than once by {table}",
+    "not_built": "{table} not built again since",
+}
+
+
+def told(against: dict[str, Any]) -> list[str]:
+    """What a terminal shows of it: for each place first this day, then the other."""
+    lines = [f"against {against.get('value', 'the row')} of {', '.join(map(str, against['row'].values()))}"]
+    for item in against["parted"]:
+        rows, adds = item.get("rows"), item.get("adds")
+        parts = ["{} and {} rows ".format(*rows)] if rows else []
+        parts += [HOW[item["how"]].format(**item)]
+        parts += [", adding {} and {}".format(*adds)] if adds else []
+        lines.append("  " + "".join(parts))
+    lines += [f"  not known: rows lost between {n['from']} and {n['table']}" for n in against["not_known"]]
+    return lines
+
+
+def other_day(trail: Trail, days: int | None) -> dict[str, str | None]:
+    """The row of so many days earlier, or without `days` that of the last day before it."""
     at, row = trail.asked, {k: display(v) for k, v in trail.row.items()}
     if not (name := next((k for k, v in row.items() if _day(v)), None)):
-        raise ConfigError(f"no day tells the rows of {at} apart")
+        raise NoOtherDay(f"no day tells the rows of {at} apart")
     if days:
         return row | {name: (_day(row[name]) - timedelta(days)).isoformat() + row[name][10:]}
-    dialect = trail.project.dialect
-    texts = {k: origins.as_text(f"t.{origins.quoted(k, dialect)}", dialect) for k in row}
-    same = [
-        f"{texts[k]} = {origins.literal(v, dialect)}" for k, v in row.items() if k != name and v is not None
-    ]
-    earlier = f"{texts[name]} < {origins.literal(row[name], dialect)}"
-    [[found]] = trail.ask(
-        f"select max({texts[name]}) from {trail.relation(at)} as t where {' and '.join([earlier, *same])}"
-    )
-    if found is None:
-        raise ConfigError(f"{at} has nothing before {row[name]}")
-    return row | {name: found}
+    day = trail.json(f"t.{origins.quoted(name, trail.project.dialect)}")
+    earlier = f"{day} < {origins.literal(written(trail.row[name]), trail.project.dialect)}"
+    same = trail.fits({k: v for k, v in row.items() if k != name})
+    [[found]] = trail.ask(f"select max({day}) from {trail.relation(at)} as t where {earlier} and {same}")
+    if read(found) is None:
+        raise NoOtherDay(f"{at} has nothing before {row[name]}")
+    return row | {name: display(read(found))}
 
 
 def _day(text: str | None) -> date | None:
@@ -78,8 +110,25 @@ class Comparison:
         self.differ = {k for k in now.row if now.row[k] != then.row.get(k)}
         self.queries: dict[str, Scope | None] = {}
         self.terms: dict[str, Terms] = {self.root: {k: _of("t", k) for k in now.row}}
-        self.hops = list(dict.fromkeys(hop for trail in self.both for hop in trail.hops))
-        self.hops.sort(key=lambda hop: -now.order.get(hop[0][0], -1))  # From the value to the sources.
+        found = dict.fromkeys(hop for trail in self.both for hop in trail.hops)
+        self.every = sorted(found, key=lambda hop: -now.order.get(hop[0][0], -1))  # The value itself first.
+        self.hops: list[tuple[Place, Place]] = []
+        for to in dict.fromkeys(to for to, _ in self.every):
+            self.hops += self.counted(to)
+
+    def counted(self, to: Place) -> list[tuple[Place, Place]]:
+        """What a column is made from. A row of a join stands for one row of each table, and those tables that
+        only add something to it, such as the customer of an order, say nothing about how many there are.
+        """
+        if to[0] != self.root and to not in {place for _, place in self.hops}:
+            return []  # Such a table is behind it.
+        hops = [hop for hop in self.every if hop[0] == to]
+        joined = [hop for hop in hops if hop[1][1] == ROWS]
+        if len(joined) < 2:
+            return hops
+
+        most = max(joined, key=lambda hop: sum(len(t.hops[hop].rows) for t in self.both if hop in t.hops))
+        return [hop for hop in hops if hop not in joined or hop == most]
 
     def answer(self) -> dict[str, Any]:
         items: list[dict[str, Any]] = []
@@ -94,23 +143,32 @@ class Comparison:
             for how in found[0] if None not in found else ():
                 pair = [f[how] for f in found]
                 adds = [-self.worth(s, hops, i) for i, s in enumerate(pair)]
-                items.append(self.item(how, to, table, [s.behind for s in pair], adds, pair[0].cells))
-                if self.terms[table].keys() == self.terms[self.root].keys():
+                item = self.item(how, to, table, [s.behind for s in pair], adds, pair[0].cells)
+                if self.is_said(table):
                     there[table] = [s.there for s in pair]
+                elif how == "lost" and any(item.pop("adds", ())):
+                    item["wider"] = True
+                items.append(item)
             items.append(self.item("repeated", to, table, [h.again for h in hops], [h.twice for h in hops]))
         now_built = list(items)
         for table in dict.fromkeys(place[0] for trail in self.both for place in trail.behind):
             late = [-sum(v for p, v in t.behind.items() if p[0] == table) for t in self.both]
             items.append(self.item("not_built", table, None, None, [Decimal(n) for n in late]))
         came = self.came_in(there, now_built)
-        items = [i for i in items if i.get("rows", [0]) != [0, 0]]
+        items = [i for i in items if i.get("rows") != [0, 0]]
         items.sort(key=lambda i: self.both[0].order.get(i["table"], -1))
-        out = {k: v for k, v in self.both[1].answer["asked"].items() if k in ("row", "value")}
-        return out | {"steps": self.steps(), "parted": came + items, "unsure": unsure}
+        then = self.both[1].answer
+        out = {"id": then["id"], **{k: v for k, v in then["asked"].items() if k in ("row", "value")}}
+        return out | {"steps": self.steps(), "parted": came + items, "not_known": unsure}
+
+    def is_said(self, table: str) -> bool:
+        """Can its rows be told to belong to one of the values, and not only to the same day?"""
+        return self.terms.get(table, {}).keys() == self.terms[self.root].keys()
 
     def item(self, how: str, table: str, source: str | None, rows: Any, adds: list, cells: Any = ()) -> dict:
         out = {"how": how, "table": table, "from": source, "rows": rows, "cells": cells}
-        if not any(a.is_nan() for a in adds):
+        hidden = (self.root, self.both[0].column) in self.both[0].personal
+        if not hidden and not any(a.is_nan() for a in adds):
             out["adds"] = [_text(a) for a in adds]
         return {k: v for k, v in out.items() if v}
 
@@ -123,7 +181,7 @@ class Comparison:
                 adds = [a + h.adds for a, h in zip(adds, self.largest(to, table), strict=True)]
             total = [t + a for t, a in zip(total, adds, strict=True)]
             for item in items:  # What was lost on the way did come in.
-                if table in (above := self.sources(item["from"])):
+                if item["rows"] != [0, 0] and table in (above := self.sources(item["from"])):
                     alone = "adds" in item and len(above) == 1
                     lost = map(Decimal, item["adds"]) if alone else (UNKNOWN, UNKNOWN)
                     adds = [a - n for a, n in zip(adds, lost, strict=True)]
@@ -144,7 +202,7 @@ class Comparison:
     def steps(self) -> list[dict[str, Any]]:
         """How many rows of each column are in both values, and what they come to."""
         out = []
-        for place in dict.fromkeys(place for _, place in self.hops):
+        for place in dict.fromkeys(place for _, place in self.every):
             if not all(self.whole(trail, place) for trail in self.both):
                 continue
             rows = [
@@ -198,7 +256,7 @@ class Comparison:
         try:
             if not many and to != self.root:
                 return self.not_there(trail, to, table, value)
-            if self.terms[table].keys() == self.terms[self.root].keys():
+            if self.is_said(table):
                 day = self.of_that_day(trail, table)
                 found = self.not_taken(trail, table, day, used, used, value)
                 return found and {"left_out": found}
@@ -236,7 +294,7 @@ class Comparison:
         )
         [[there, found, known, amount]] = trail.ask(
             f"select count(*), sum(case when {is_taken} then 1 else 0 end), "
-            f"sum(case when {self.among(key, must)} then 1 else 0 end), {left} {source}"
+            f"count(distinct case when {self.among(key, must)} then {key} end), {left} {source}"
         )
         if (known or 0) != len(must):
             return None
@@ -265,7 +323,8 @@ class Comparison:
             f"with typed as (select {made}, {value or '0'} as _v from {trail.relation(table)} as t "
             f"where {self.of_that_day(trail, table)}), "
             f"here as (select {columns}, max(_v) as _v from typed group by {columns}), "
-            f"made as (select {columns}, {self.among(key, used)} as _used from {trail.relation(to)} as m)"
+            f"made as (select distinct {columns}, {self.among(key, used)} as _used "
+            f"from {trail.relation(to)} as m)"
         )
         joined = f"from here as h left join made as m on {same}"
         [[there, behind, found, amount]] = trail.ask(
@@ -291,7 +350,11 @@ class Comparison:
         sql = next(iter(self.project.versions(to)), "")
         query, tables = origins.carry(sql, self.project, ROWS, to, trail.about)
         types = self.project.types.get(self.root, {})
-        if to != self.root or table not in tables:
+        if (
+            to != self.root
+            or table not in tables
+            or not set(tables) <= trail.graph.nodes.keys() - trail.above
+        ):
             return None
         about, tests = trail.about(to), []
         for name in self.differ:
@@ -321,11 +384,13 @@ class Comparison:
         """What the value would have more with the rows that stayed behind, going by those that are in it."""
         if not stayed.behind:
             return Decimal(0)
+        if any(hop.adds.is_nan() for hop in hops):
+            return UNKNOWN
         for hop in (hops[i], hops[1 - i]):
             size, per = Decimal(stayed.behind), Decimal(len(hop.rows))
             if stayed.amount is not None:
                 size, per = stayed.amount, sum(hop.rows.values(), Decimal(0))
-            if per and not per.is_nan() and not hop.adds.is_nan():
+            if per and not per.is_nan():
                 return size * hop.adds / per
         return UNKNOWN
 
