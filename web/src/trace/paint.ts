@@ -115,14 +115,21 @@ export function ring(pen: Pen, body: Path2D) {
   pen.restore();
 }
 
-/** What still runs has no end yet, so its bar runs out instead of stopping. */
+/** How much of a table the open end takes. */
+export const OPEN_END = 34;
+/** What is still being written has no end yet, so it comes apart instead of stopping. */
 export function unfinished(pen: Pen, left: number, right: number, y: number, height: number) {
-  const out = pen.createLinearGradient(left, 0, right, 0);
-  out.addColorStop(0.3, look.fade(look.GROUND, 0));
-  out.addColorStop(1, look.GROUND);
-  pen.fillStyle = out;
-  pen.fillRect(left, y - height / 2, right - left, height);
+  // most of a short one stays
+  const by = Math.min(1, (right - left) / 2 / OPEN_END);
+  pen.fillStyle = look.GROUND;
+  for (const [from, wide] of GAPS) pen.fillRect(right - from * by, y - height / 2, wide * by, height);
 }
+/** How far from the end each gap starts, and how wide it is. */
+const GAPS = [
+  [OPEN_END, 3],
+  [23, 5],
+  [12, 7],
+];
 
 /** A run along time: tasks as frames, tables as bars with their names, and what waited for what. */
 export function paintTime(pen: Pen, scene: Scene) {

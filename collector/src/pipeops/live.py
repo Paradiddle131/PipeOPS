@@ -23,8 +23,13 @@ from datetime import UTC, datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from posixpath import normpath
-from typing import Any
+from typing import IO, Any
 from urllib.parse import quote, unquote, urlsplit
+
+try:
+    import fcntl
+except ImportError:  # Windows.
+    fcntl = None
 
 from . import actions, airflow, dbt, deliveries, record
 from . import files as saved
@@ -37,6 +42,7 @@ from .signin import SignIn, Unknown
 from .tell import Teller
 
 UNREAD = "Could not read what the sources wrote"
+DAMAGED = "Some of what it wrote is damaged"
 UNFETCHED = "The command that fetches files failed"
 RESULTS = "run_results.json"
 AGAIN = 60  # Seconds after which it collects without news, because things become late by themselves.
@@ -74,9 +80,14 @@ def shelves(args: Namespace) -> list[Namespace]:
 class AirflowSource:
     """Airflow's records, kept in a file, so that a restart goes on where it stopped."""
 
-    def __init__(self, url: str, state: Path, days: int):
-        self.url, self.path, self.days = url, state / "airflow.json", days
-        self.known = json.loads(self.path.read_text()) if self.path.exists() else None
+    def __init__(self, url: str, state: Path, days: int, of: int = 1):
+        """`of` is how many Airflows there are. Each keeps its records apart."""
+        host = urlsplit(url).netloc.rpartition("@")[2]
+        self.name = f"Airflow at {host}" if of > 1 else "Airflow"
+        own = re.sub(r"[^\w.-]", "-", f"-{host}{urlsplit(url).path}") if of > 1 else ""
+        self.url, self.path, self.days = url, state / f"airflow{own}.json", days
+        self.known = saved.load(self.path) or None
+        self.shared: str | None = None
         self.api: airflow.Api | None = None
         self.heard = parse_time(self.known["asked_at"]) if self.known else None
         self.answered = time.monotonic()
@@ -95,9 +106,9 @@ class AirflowSource:
                 beat, found, now = self._fetch(since)
         except Exception as error:  # Whatever is wrong with an answer, it is no answer.
             self.api = None  # Sign in again.
-            _complain("Airflow does not answer", error)
+            _complain(f"{self.name} does not answer", error)
             return
-        _complain("Airflow does not answer")
+        _complain(f"{self.name} does not answer")
         self.stopped = bool(beat) and now - parse_time(beat) > timedelta(seconds=SLOW_BEAT)
         self.heard, self.answered = parse_time(beat) if self.stopped else now, time.monotonic()
         self._keep(airflow.recent(found, since))
@@ -114,10 +125,14 @@ class AirflowSource:
         self.known = found
 
     @property
+    def silent(self) -> bool:
+        return self.stopped or time.monotonic() - self.answered > SILENT
+
+    @property
     def problem(self) -> str | None:
         if time.monotonic() - self.answered > SILENT:
             return "Airflow does not answer"
-        return "Airflow's scheduler has stopped" if self.stopped else None
+        return "Airflow's scheduler has stopped" if self.stopped else self.shared
 
 
 class GitHubSource:
@@ -126,7 +141,8 @@ class GitHubSource:
     def __init__(self, repository: str, args: Namespace):
         self.repository, self.args = repository, args
         self.path: Path = args.state / f"actions-{repository.replace('/', '-')}.json"
-        self.known = json.loads(self.path.read_text()) if self.path.exists() else None
+        self.name = "GitHub"
+        self.known = saved.load(self.path) or None
         self.heard = parse_time(self.known["asked_at"]) if self.known else None
         self.problem: str | None = None
 
@@ -149,10 +165,12 @@ class Live:
         self.args, self.collect = args, collect
         self.state: Path = args.state
         self.state.mkdir(parents=True, exist_ok=True)
-        self.given = {k: getattr(args, k) or [] for k in ("runs", "events", "otel", "pods", "datahub")}
+        self.given = {
+            k: getattr(args, k) or [] for k in ("runs", "events", "otel", "pods", "datahub", "marks")
+        }
         self.given["runs"] = self.given["runs"] or dbt.usual_runs(args.dbt)
         asked = [a for a in args.airflow if a.startswith("http")]
-        self.airflow = [AirflowSource(url, args.state, args.days) for url in asked]
+        self.airflow = [AirflowSource(url, args.state, args.days, len(asked)) for url in asked]
         self.records = [Path(a) for a in args.airflow if a not in asked]
         asked = [a for a in args.actions if REPOSITORY.fullmatch(a)]
         self.github = [GitHubSource(name, args) for name in asked]
@@ -166,6 +184,8 @@ class Live:
         self.collected = 0.0
         self.took = 0.0
         self.trouble: str | None = None
+        self.damaged: set[Path] = set()
+        self.halves: set[Path] = set()  # Results of dbt.
         self.unfetched: str | None = None
         self.quiet: dict[str, str] = {}
 
@@ -197,6 +217,7 @@ class Live:
     def _look(self) -> None:
         self.files = files = self._files()
         found = {path: _stamp(path) for paths in files.values() for path in paths}
+        self._share()
         silent = self._silent_since()
         news = (found, silent is None)
         if news == self.read and time.monotonic() - self.collected < AGAIN:
@@ -204,7 +225,9 @@ class Live:
         began, now = time.monotonic(), datetime.now(UTC)
         inputs = {k: files[k] for k in (*self.given, "airflow")}
         saved.read_since(now - timedelta(days=self.args.days + 1))
+        saved.damaged.clear()
         traces = self.collect(Namespace(**{**vars(self.args), **inputs, "now": now}), self.past, silent)
+        self.damaged = saved.damaged.copy()
         self.read, self.collected, self.took = news, time.monotonic(), time.monotonic() - began
         self.quiet = quiet(traces, now)
 
@@ -215,6 +238,9 @@ class Live:
             paths = sorted({p for pattern in patterns for p in _matching(str(pattern))})
             if kind == "runs":
                 paths = self._results(paths, since)
+            elif kind == "marks":
+                if lost := [p for p in patterns if not _matching(str(p))]:  # Without it, too much would show.
+                    raise ConfigError(f"--marks: there is no {lost[0]}")
             elif kind != "datahub":
                 paths = [p for p in paths if p.stat().st_mtime > since]
             found[kind] = paths
@@ -234,7 +260,14 @@ class Live:
                 if path.name != RESULTS or self.kept.get(path) == (stamp := _stamp(path)):
                     continue
                 text = path.read_text()
-                home = self.state / "results" / json.loads(text)["metadata"]["invocation_id"]
+                try:
+                    home = self.state / "results" / json.loads(text)["metadata"]["invocation_id"]
+                except json.JSONDecodeError as error:  # Half written, for now or because dbt was stopped.
+                    self.halves.add(path)
+                    _complain(f"Could not read {path}", error)
+                    continue
+                self.halves.discard(path)
+                _complain(f"Could not read {path}")
                 home.mkdir(parents=True, exist_ok=True)
                 (new := home / "new").write_text(text)
                 os.utime(new, ns=(stamp[0], stamp[0]))
@@ -254,26 +287,40 @@ class Live:
             shutil.rmtree(path.parent)
         return needed
 
+    def _share(self) -> None:
+        """Runs go by the name of their pipeline, so those of two Airflows would become one."""
+        seen: dict[str, str] = {}
+        for source in self.airflow:
+            names = {p["dag_id"] for p in (source.known or {}).get("pipelines", [])}
+            both = sorted(names & seen.keys())
+            source.shared = (
+                f"Has a pipeline {both[0]}, as {seen[both[0]]} does: they are mixed up" if both else None
+            )
+            seen |= dict.fromkeys(names - seen.keys(), source.name)
+
     def _silent_since(self) -> datetime | None:
-        return min((s.heard for s in self.airflow if s.heard and (s.problem or not s.asked)), default=None)
+        silent = (s.heard for s in self.airflow if s.heard and (s.silent or not s.asked))
+        return min(silent, default=None)
 
     def _tell(self) -> None:
         sources = [
             {
-                "name": name,
+                "name": s.name,
                 "heard": s.heard and s.heard.isoformat(),
                 "problem": s.problem,
             }
-            for name, its in (("Airflow", self.airflow), ("GitHub", self.github))
-            for s in its
+            for s in (*self.airflow, *self.github)
         ]
         for kind, name in READERS.items():
             paths = self.files.get("runs" if kind == "dbt" else kind, [])
             if paths:
+                problem = self.quiet.get(SEEN_AS[kind])
+                if kind in ("dbt", "events"):  # Of the others, Airflow knows how each task ended.
+                    known = {*paths, *self.files["dbt"]} if kind == "dbt" else {*paths}
+                    lost = self.damaged & known or (kind == "dbt" and self.halves)
+                    problem = DAMAGED if lost else problem
                 heard = datetime.fromtimestamp(max(_stamp(p)[0] for p in paths) / 1e9, UTC)
-                sources.append(
-                    {"name": name, "heard": heard.isoformat(), "problem": self.quiet.get(SEEN_AS[kind])}
-                )
+                sources.append({"name": name, "heard": heard.isoformat(), "problem": problem})
         teller: Teller | None = self.args.teller
         own = {"name": "PipeOPS", "problem": self.trouble}
         if teller:
@@ -323,6 +370,7 @@ def quiet(traces: list[dict[str, Any]], now: datetime) -> dict[str, str]:
 def follow(args: Namespace, collect: Collect) -> int:
     if args.serve and not (args.page / "index.html").exists():
         raise ConfigError(f"no canvas in {args.page}. Build it in web/: npm ci && npm run build")
+    held = hold(args.out)
     live = Live(args, collect)
     if args.serve:
         host, _, port = args.serve.rpartition(":")
@@ -345,7 +393,26 @@ def follow(args: Namespace, collect: Collect) -> int:
             live.turn()
             time.sleep(live.pause)
     except KeyboardInterrupt:
+        held.close()
         return 0
+
+
+def hold(out: Path) -> IO[str]:
+    """Two that write the same files would show each other's map, also to readers who may see less of it.
+
+    What this returns has to be kept: the file is let go when nobody has it open.
+    """
+    folder = out.with_suffix("")
+    folder.mkdir(parents=True, exist_ok=True)
+    held = (folder / ".held").open("w")
+    if fcntl:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ConfigError(
+                f"another pipeops writes {out}. Give this one its own --out and --state"
+            ) from None
+    return held
 
 
 def _again(ask: Callable[[], None], every: float) -> None:

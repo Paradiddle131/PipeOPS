@@ -29,7 +29,7 @@ def collect(files: list[Path], known: dict[str, Span]) -> dict[str, Span]:
             tasks[_label(dag), _label(run.replace("%2F", "/")), _label(task), copy or "-1", attempt] = key
     pods, events = {}, defaultdict(dict)
     for item in _items(files):
-        if item.get("kind") == "Pod":
+        if item.get("kind") == "Pod" and item.get("status"):
             if not _ended(pods.get(item["metadata"]["name"])) or _ended(item):
                 pods[item["metadata"]["name"]] = item
         elif item.get("kind") == "Event" and item["involvedObject"]["kind"] == "Pod":
@@ -60,7 +60,7 @@ def _label(value: str) -> str:
 
 def _container(pod: dict[str, Any]) -> dict[str, Any]:
     """The one that does the work. Others, such as the one that returns its result, only assist."""
-    found = pod["status"].get("containerStatuses", [])
+    found = pod["status"].get("containerStatuses") or []
     return next((c for c in found if c["name"] == "base"), found[0] if found else {})
 
 

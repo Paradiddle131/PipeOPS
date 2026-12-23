@@ -42,6 +42,14 @@ class Graph:
         edge.update({k: v for k, v in extra.items() if v is not None})
         edge["seen_by"] += [s for s in seen_by if s not in edge["seen_by"]]
 
+    def mark(self, at: str, names: Iterable[str]) -> None:
+        """Say that these columns are personal. One the warehouse does not have, or not yet, counts too."""
+        columns = {c["name"]: c for c in self.nodes[at]["columns"]}
+        for name in names:
+            if name not in columns:
+                self.nodes[at]["columns"].append(columns.setdefault(name, {"name": name}))
+            columns[name]["pii"] = columns[name].get("pii") or True
+
     def parents(self) -> dict[str, list[str]]:
         found: dict[str, list[str]] = {n: [] for n in self.nodes}
         for source, target in self.edges:
@@ -87,7 +95,9 @@ def day_in(name: str) -> str | None:
 
 
 def parse_time(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    """One without a zone is in UTC, as scripts write that ask Python for it."""
+    time = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return time if time.tzinfo else time.replace(tzinfo=UTC)
 
 
 def find(reference: str, known: set[str], wanted_by: str) -> str:
