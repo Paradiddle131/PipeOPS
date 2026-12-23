@@ -40,6 +40,9 @@ test('from a number on a dashboard to the rows that came too late for it, and to
   page,
 }) => {
   await open(page, `&table=${DASHBOARD}`);
+  // it says what it is without a hover
+  const asked = page.locator('.card').getByRole('group', { name: 'net_revenue_eur' });
+  await expect(asked.getByRole('button')).toHaveText(['10,599.0320 Dec']);
   await page.locator('.card').getByRole('button', { name: '10,599.03' }).click();
   await expect.poll(() => tiles(page)).toMatchObject({ kind: 'path' });
   await page.getByRole('button', { name: /5 rows of partner_returns came too late/ }).click();
