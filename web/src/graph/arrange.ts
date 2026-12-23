@@ -1,6 +1,7 @@
 import { ago } from '../panels/ago.ts';
 import { took as lasted } from '../trace/words.ts';
 import { valuesOf, wordFor } from './filter.ts';
+import { amount } from './spent.ts';
 import type { Tile, View } from './types.ts';
 
 /** What lanes stand for. Without one, everything is a single set of tables by layer. */
@@ -12,6 +13,7 @@ const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFraction
 /** How long the last run that went well took, in milliseconds. */
 const took = (t: Tile) =>
   (t.runs.findLast((r) => r.state === 'ok' && r.size > 0)?.size ?? 0) * 1000 || undefined;
+const brief = (ms: number) => lasted(ms).split(' ').slice(0, 2).join(' ');
 const reached = (t: Tile) => (t.node?.last_run_at ? Date.parse(t.node.last_run_at) : undefined);
 
 export interface Order {
@@ -23,7 +25,13 @@ export interface Order {
 /** What comes first in each group. Trouble does, unless someone asks for one of these. */
 export const ORDERS = {
   read: { value: (t) => t.feeds, say: (n) => short.format(n) },
-  slow: { value: took, say: (ms) => lasted(ms).split(' ').slice(0, 2).join(' ') },
+  slow: { value: took, say: brief },
+  build: { value: (t) => t.node?.built?.seconds, say: (s) => brief(s * 1000) },
+  ask: { value: (t) => t.node?.asked?.seconds, say: (s) => brief(s * 1000) },
+  scan: {
+    value: (t) => (t.node?.built?.bytes ?? 0) + (t.node?.asked?.bytes ?? 0) || undefined,
+    say: amount,
+  },
   large: { value: (t) => t.node?.rows, say: (n) => short.format(n) },
   old: {
     value: (t) => reached(t) && -reached(t)!,

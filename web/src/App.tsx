@@ -17,6 +17,7 @@ import { doubt, reachOf, rowOf } from './columns/words.ts';
 import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
 import { asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
+import { builtTogether } from './graph/spent.ts';
 import {
   STAGE_LABEL,
   STAGES,
@@ -749,6 +750,7 @@ export function App() {
             all={all}
             count={base!.tiles.length}
             of={all.tiles.length}
+            took={builtTogether(base!.tiles)}
             onRules={(next) =>
               show([...next, ...(barred ? ofChange(change!.id) : []), ...rules.filter(isState)])
             }

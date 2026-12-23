@@ -97,6 +97,8 @@ export function makePlatform(size) {
             duration_s: Math.round(usual * (0.75 + random() * 0.5) * 10) / 10,
           }));
           node.last_run_at = node.history[6].at;
+          const spent = node.history.reduce((sum, h) => sum + h.duration_s, 0);
+          node.built = { runs: 7, seconds: Math.round(spent * 10) / 10 };
         }
         nodes.push(node);
         return node;

@@ -3,9 +3,10 @@ import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { doing } from '../changes/words.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
-import { holes, lacking, lasting, lateness, SURE } from '../trace/words.ts';
+import { day, holes, lacking, lasting, lateness, SURE } from '../trace/words.ts';
 import { labelOf } from '../graph/filter.ts';
 import { tidy } from '../graph/load.ts';
+import { cost } from '../graph/spent.ts';
 import { ago } from './ago.ts';
 import { STATUS_ICON } from './icons.ts';
 
@@ -52,7 +53,11 @@ function unknownEnds({ node, fed }: Tile): string[] {
   const said = [
     node?.source_unknown &&
       (fed ? 'Also shows something from a source nobody named' : 'Nobody named what fills it'),
-    node?.reads === 0 ? 'Nobody has read it lately' : node?.reader_unknown && 'Nobody named who reads it',
+    node?.unused_since
+      ? `Nobody used it since ${day(Date.parse(node.unused_since))}, nor anything made from it`
+      : node?.reads === 0
+        ? 'Nobody has read it lately'
+        : node?.reader_unknown && 'Nobody named who reads it',
   ];
   return said.filter((s): s is string => !!s);
 }
@@ -64,6 +69,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
     node?.rows !== undefined && `${short.format(node.rows)} rows`,
     node?.files?.last_at &&
       `${plural(node.files.count, 'file')}, the newest ${ago(node.files.last_at, Date.now())}`,
+    node?.built && node.built.runs > 1 && `${plural(node.built.runs, 'run')} took ${cost(node.built)}`,
     tile.busy ? 'being written now' : node?.last_run_at && `ran ${ago(node.last_run_at, Date.now())}`,
   ].filter(Boolean);
   return (

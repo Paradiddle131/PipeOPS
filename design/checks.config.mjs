@@ -68,6 +68,8 @@ export default {
     find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('orders') } },
     'find-by': { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('button', { name: 'Owner' }).click() } },
     arrange: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Group and sort' }).click() },
+    unused: { path: '#graph=made-up-700&only=known:nobody+uses+it' },
+    'most-built': { path: '#graph=pplk8s&sort=build' },
     'by-owner': { path: '#graph=made-up-700&by=owner&sort=slow' },
     'by-layer': { path: '#graph=made-up-700&by=none&sort=large' },
     'keep-view': { path: '#graph=made-up-700&only=owner:Sales+team', act: async (page) => { await page.getByRole('button', { name: 'Keep or share this view' }).click(); await page.getByRole('button', { name: 'Keep', exact: true }).click() } },

@@ -682,7 +682,7 @@ select.pill {
   border-style: dashed;
   border-color: var(--dry-ink);
 }
-.parts [aria-pressed='true'] {
+:is(.parts, .queries) [aria-pressed='true'] {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--ground);
@@ -690,6 +690,14 @@ select.pill {
 .parts :disabled {
   cursor: default;
   color: var(--ink-2);
+}
+.queries small {
+  color: inherit;
+}
+.queries code {
+  width: 100%;
+  max-height: 180px;
+  overflow: auto;
 }
 .columns .number {
   background: var(--line);
