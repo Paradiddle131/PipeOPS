@@ -19,6 +19,10 @@ test('an open pull request shows what it touches, reaches and breaks, and Escape
   );
   expect(new Set(turned)).toEqual(new Set(['broken', 'changed']));
 
+  // What it reaches names the dashboards, apps and files at the end.
+  await bar.getByLabel(/^Reaches/).hover();
+  await expect(page.locator('.tip')).toContainText('Payments app');
+
   const first = await bar.locator('.which').innerText();
   await bar.getByRole('button', { name: 'Newer change' }).click();
   await expect(bar.locator('.which')).not.toHaveText(first);

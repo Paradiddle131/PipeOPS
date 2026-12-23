@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { sayRule } from '../changes/words.ts';
+import { iconOf } from '../changes/Bar.tsx';
+import { changeOf, sayRule } from '../changes/words.ts';
 import { asText, choices, FIELDS, type Choice, type Field, type Rule } from '../graph/filter.ts';
 import type { View } from '../graph/types.ts';
 import { Hint } from './Hint.tsx';
@@ -85,7 +86,8 @@ export function Facets({ all, rules, words, onRules }: Props) {
       {shown.length > 0 && (
         <div role="group" aria-label="Show only tables with">
           {shown.map(({ rule, count }) => {
-            const Icon = FIELD_ICON[rule.field];
+            const change = rule.field === 'change' ? changeOf(all, rule.value) : undefined;
+            const Icon = change ? iconOf(change) : FIELD_ICON[rule.field];
             const word = rule.field === 'text' ? `“${rule.value}” in the name` : sayRule(rule, all);
             return (
               <Hint

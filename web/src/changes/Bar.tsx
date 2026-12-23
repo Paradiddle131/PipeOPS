@@ -16,7 +16,9 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import type { Tile } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
+import { TileIcon } from '../panels/TileIcon.tsx';
 import { plural } from '../panels/Tips.tsx';
 import type { Run } from '../trace/types.ts';
 import { about, day } from '../trace/words.ts';
@@ -42,6 +44,8 @@ interface Props {
   /** Tables on the map that it changes, and those that only get other data. */
   touched: number;
   reached: number;
+  /** Dashboards, files and others at the end that get other data. */
+  ends: Tile[];
   /** The first run with it, when that is known. */
   first?: Run;
   onRun: (id: string) => void;
@@ -57,6 +61,7 @@ export function Bar({
   others,
   touched,
   reached,
+  ends,
   first,
   onRun,
   nameOf,
@@ -153,7 +158,21 @@ export function Bar({
             {touched}
           </span>
         </Hint>
-        <Hint side="top" tip={`${plural(reached, 'more table gets', 'more tables get')} other data`}>
+        <Hint
+          side="top"
+          tip={
+            <>
+              <b>{plural(reached, 'more table gets', 'more tables get')} other data</b>
+              {ends.slice(0, FEW).map((t) => (
+                <span className="state" key={t.key}>
+                  <TileIcon tile={t} size={20} />
+                  {t.name}
+                </span>
+              ))}
+              {ends.length > FEW && <span>and {ends.length - FEW} more that are delivered</span>}
+            </>
+          }
+        >
           <span tabIndex={0} aria-label={`Reaches ${reached}`}>
             <Waypoints size={15} />
             {reached}

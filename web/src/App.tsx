@@ -922,6 +922,9 @@ export function App() {
           others={shown.filter((c) => c.state === change!.state)}
           touched={ofOne.filter((c) => c.touch).length}
           reached={ofOne.filter((c) => !c.touch && !c.read).length}
+          ends={base!.tiles.filter(
+            (t) => t.stage === 'output' && t.changes?.some((c) => c.change === change && !c.read),
+          )}
           onChange={showChange}
           onTable={(key) => go(select(key))}
           onClose={() => showChange(null)}
