@@ -1,6 +1,6 @@
 # PipeOPS
 
-One map of an entire data platform: source systems, tables, dbt models, dashboards and files.
+One map of a data platform: source systems, tables, dbt models, dashboards and files.
 
 ## Try it
 
@@ -14,7 +14,7 @@ uv run pipeops live --serve 8000 --dbt ~/your/dbt/project
 
 `dbt parse` gives a map, `dbt build` adds runs and columns.
 The [canvas](web/README.md) follows; `collect` runs once.
-`--tell <webhook>` sends a message when a problem starts and ends.
+`--tell <webhook>` messages when a problem starts and ends.
 Folders (`staging/payments`) name layers and domains.
 
 `../examples/corner_shop` is an invented shop: `dbt`, `--events`, `--powerbi`, `--config`.
@@ -25,8 +25,9 @@ Folders (`staging/payments`) name layers and domains.
 uv run pipeops value --dbt … ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
 ```
 
-Finds source rows, loads, commits (`--repo`), no personal values.
+Finds rows, loads, commits (`--repo`), no personal values.
 `live --warehouse …` asks on the canvas.
+`bigquery://project?gib=1` bills at most 1 GiB per question.
 
 ## What it reads
 
@@ -64,14 +65,14 @@ consumers:
 ## Confidential and secret tables
 
 Label models in dbt: `meta: {sensitivity: secret}`, or `public`, `internal` or `confidential`.
-Without a label, a table takes the strictest level it is built from.
-`collect` names tables showing more than that.
+Without one, a table takes the strictest level it is built from.
+`collect` names tables that show more.
 
 `--audience internal` writes a graph for people without clearance:
 
-- Confidential tables keep their name, owner and state, not their contents.
+- Confidential tables keep name, owner and state, not contents.
 - Secret tables disappear, also from text. Paths through them stay, `restricted`.
 
-Without it, files hold everything: never publish those.
+Without it, files hold everything: don't publish.
 Messages: `internal` (`--tell-audience`).
 `pipeops log` shows what was made for whom.

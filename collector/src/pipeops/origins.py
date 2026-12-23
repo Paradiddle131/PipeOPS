@@ -12,6 +12,7 @@ A value the query looks at but does not use is left out: the losing side of a CA
 sum, an older version of a row. Only read-only SELECTs come out of here.
 """
 
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -25,11 +26,12 @@ from .graph import ROWS
 PICKS = (exp.Lag, exp.Lead, exp.FirstValue, exp.LastValue, exp.NthValue)
 RANKS = (exp.RowNumber, exp.Rank, exp.DenseRank, exp.PercentRank, exp.CumeDist, exp.Ntile)
 
-# How each warehouse writes a value as JSON, and joins texts over many rows.
+# How each warehouse writes a value as JSON, and joins texts over many rows. By itself, BigQuery's
+# TO_JSON_STRING would make a text of every amount with cents.
 JSON = {
     "postgres": "CAST(TO_JSON({}) AS TEXT)",
     "duckdb": "CAST(TO_JSON({}) AS TEXT)",
-    "bigquery": "TO_JSON_STRING({})",
+    "bigquery": "TO_JSON_STRING(TO_JSON({}, stringify_wide_numbers => TRUE))",
 }
 JSON_LIST = {
     "postgres": "CAST(JSON_BUILD_ARRAY({}) AS TEXT)",
@@ -62,6 +64,23 @@ def fingerprint(alias: str, names: list[str], dialect: str) -> str:
 
 def quoted(name: str, dialect: str) -> str:
     return exp.to_identifier(name, quoted=True).sql(dialect=dialect)
+
+
+def literal(text: str, dialect: str) -> str:
+    return exp.Literal.string(text).sql(dialect=dialect)
+
+
+def as_text(value: str, dialect: str) -> str:
+    return f"cast({value} as {'string' if dialect == 'bigquery' else 'text'})"
+
+
+def as_type(value: str, kind: str, dialect: str) -> str:
+    """As it is stored. BigQuery casts to NUMERIC, but not to NUMERIC(12, 2)."""
+    if dialect != "bigquery":
+        return f"cast({value} as {kind})"
+    cast = f"cast({value} as {re.sub(r'[(][^)]*[)]', '', kind)})"
+    digits = re.fullmatch(r"(?:BIG)?NUMERIC[(]\d+(?:, *(\d+))?[)]", kind, re.IGNORECASE)
+    return f"round({cast}, {digits[1] or 0})" if digits else cast
 
 
 def carry(

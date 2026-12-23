@@ -44,6 +44,7 @@ PERSONAL = re.compile(
 PEOPLE = re.compile(  # A `name` in such a table is a person's.
     r"(^|_)(customer|client|person|people|contact|employee|candidate|applicant|patient|member|user|lead)s?(_|$)"
 )
+FIELD = re.compile(r"[<,]\s*(\w+)\s+[A-Z]", re.IGNORECASE)  # In `STRUCT<email STRING, city STRING>`.
 LOADED = re.compile(r"load|sync|extract|ingest", re.IGNORECASE)
 
 
@@ -79,14 +80,20 @@ class Trail:
         if unknown := where.keys() - set(self.project.columns[at]):
             raise ConfigError(f"{at} has no column {', '.join(sorted(unknown))}")
         dialect = self.project.dialect
-        tests = [f"cast(t.{origins.quoted(k, dialect)} as text) = {literal(v)}" for k, v in where.items()]
+        tests = [
+            f"{origins.as_text(f't.{origins.quoted(k, dialect)}', dialect)} = {origins.literal(v, dialect)}"
+            for k, v in where.items()
+        ]
         return self.walk(at, column, " and ".join(tests) or "true", through)
 
     def follow_row(self, at: str, column: str, key: str, through: str | None = None) -> dict[str, Any]:
         """The same for a row whose fingerprint is known."""
         if {at, through} & self.above:
             raise ConfigError(f"{at} is above the clearance of those who will read this")
-        test = f"{origins.fingerprint('t', self.about(at).identity, self.project.dialect)} = {literal(key)}"
+        dialect = self.project.dialect
+        test = (
+            f"{origins.fingerprint('t', self.about(at).identity, dialect)} = {origins.literal(key, dialect)}"
+        )
         return self.walk(at, column, test, through)
 
     def walk(self, at: str, column: str, test: str, through: str | None) -> dict[str, Any]:
@@ -256,21 +263,22 @@ class Trail:
         typed = []
         for name in dict.fromkeys([*identity, *([] if column == ROWS else [column])]):
             quoted = origins.quoted(name, dialect)
-            typed.append(f"cast({quoted} as {types[name]}) as {quoted}" if name in types else quoted)
+            stored = origins.as_type(quoted, types[name], dialect) if name in types else quoted
+            typed.append(f"{stored} as {quoted}")
         value = "'null'" if column == ROWS else self.json(f"t.{origins.quoted(column, dialect)}")
         key = origins.fingerprint("t", identity, dialect)
         only = [
             f"{self.json(f'made.{origins.quoted(name, dialect)}')} in ({', '.join(sorted(wanted))})"
             for name in self.key(at)
             if all(name in row for row in rows.values())
-            and (wanted := {literal(_written(row[name])) for row in rows.values()})
+            and (wanted := {origins.literal(_written(row[name]), dialect) for row in rows.values()})
         ]
         return f"""
             with made as ({query}),
             typed as (select {", ".join(typed)}, _from from made where {" and ".join(only) or "true"}),
             found as (select {key} as _key, {value} as _value, _from from typed as t)
             select _key, _value, length(_from), case when length(_from) <= {MOST_TEXT} then _from end
-            from found where _key in ({", ".join(map(literal, rows))})"""
+            from found where _key in ({", ".join(origins.literal(key, dialect) for key in rows)})"""
 
     def compare(self, cell: Cell, stored: Any, now: Any, personal: bool) -> None:
         """Does the SQL still give what is stored? If not, its sources or its code changed since."""
@@ -371,7 +379,11 @@ def personal_columns(graph: Graph) -> set[tuple[str, str]]:
         (at, c["name"])
         for at, n in graph.nodes.items()
         for c in n["columns"]
-        if c.get("pii") or PERSONAL.search(c["name"]) or (c["name"] == "name" and PEOPLE.search(n["name"]))
+        if c.get("pii")
+        or any(
+            PERSONAL.search(name) or (name == "name" and PEOPLE.search(n["name"]))
+            for name in [c["name"], *FIELD.findall(c.get("type") or "")]
+        )
     }
     types = {(at, c["name"]): c.get("type", "") for at, n in graph.nodes.items() for c in n["columns"]}
     up, down = defaultdict(set), defaultdict(set)
@@ -423,10 +435,6 @@ def display(value: Any) -> str | None:
     if isinstance(value, Decimal):
         text = f"{value:f}"
     return text if len(text) <= LONGEST_VALUE else text[:LONGEST_VALUE] + "…"
-
-
-def literal(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
 
 
 def _time(value: str) -> datetime | None:
