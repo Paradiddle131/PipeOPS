@@ -161,12 +161,22 @@ def test_the_sql_that_ran_last_counts_and_not_the_one_that_failed(tmp_path):
     assert origins(Project(tmp_path, files), "total", "total") == {"orders.tax": "aggregation"}
 
 
+STAR_IN_UNION = (
+    "with u as (select id, tax from db.raw.orders union all select * from db.raw.new) select tax from u"
+)
 TWO_STARS = "with s as (select * from db.raw.new_a, db.raw.new_b) select tax from s"
 
 
 @pytest.mark.parametrize(
     "sql",
-    [None, "select * from db.raw.unheard_of", "select from where", "select x from (select 1)", TWO_STARS],
+    [
+        None,
+        "select * from db.raw.unheard_of",
+        "select from where",
+        "select x from (select 1)",
+        TWO_STARS,
+        STAR_IN_UNION,
+    ],
 )
 def test_what_cannot_be_followed_is_not_known(tmp_path, sql):
     shop = project(tmp_path, ("odd", sql))

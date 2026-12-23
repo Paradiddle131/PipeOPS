@@ -30,6 +30,15 @@ def _meta(item: dict[str, Any]) -> dict[str, Any]:
     return {**(item.get("meta") or {}), **((item.get("config") or {}).get("meta") or {})}
 
 
+def ran(file: Path) -> bool:
+    """`dbt compile` also reports success, for tables it never built."""
+    return (json.loads(file.read_text()).get("args") or {}).get("which") not in (
+        "compile",
+        "generate",
+        "show",
+    )
+
+
 def in_order(run_files: list[Path]) -> list[dict[str, Any]]:
     """Run results, the oldest first."""
     documents = [json.loads(f.read_text()) for f in run_files]
@@ -123,8 +132,9 @@ def _place(item: dict[str, Any], config: Config) -> tuple[str, str | None]:
         return "snapshots", domain
     if known:
         return known[0], domain
-    flat = "seeds" if item["resource_type"] == "seed" else "models"
-    return PREFIXES.get(item["name"].partition("_")[0]) or (folders[0] if folders else flat), domain
+    if item["resource_type"] == "seed":
+        return "seeds", domain
+    return PREFIXES.get(item["name"].partition("_")[0]) or (folders[0] if folders else "models"), domain
 
 
 def _table(key: str, item: dict[str, Any], config: Config) -> dict[str, Any]:

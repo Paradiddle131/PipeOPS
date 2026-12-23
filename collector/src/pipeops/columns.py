@@ -25,6 +25,7 @@ EPHEMERAL = "__dbt__cte__"  # dbt writes an ephemeral model into the query of wh
 SNAPSHOT = """select q.*, q.{stamp} as dbt_updated_at, q.{stamp} as dbt_valid_from, q.{stamp} as dbt_valid_to
 from ({sql}) as q"""
 LONGEST_FORMULA = 400
+WHOLE = "it selects *, and only catalog.json says what that is (`dbt docs generate`)"
 
 
 class Project:
@@ -189,7 +190,7 @@ class Query:
         self.scope = open_query(sql, project.dialect, project.columns, at)
         self.names = [s.alias_or_name.lower() for s in self.scope.expression.selects]
         if ROWS in self.names:
-            raise ValueError("it selects *, and only catalog.json says what that is (`dbt docs generate`)")
+            raise ValueError(WHOLE)
         self.known: dict[tuple[int, int], Uses] = {}
         self.decided: dict[int, Uses] = {}
 
@@ -199,7 +200,9 @@ class Query:
         key = (id(scope), index)
         if key not in self.known:
             self.known[key] = {}  # Ends a recursive CTE.
-            if scope.set_operation_scopes:
+            if parts := scope.set_operation_scopes:
+                if len({len(p.expression.selects) for p in parts}) > 1:
+                    raise ValueError(WHOLE)  # A part with an unknown `*` has its columns in unknown places.
                 self.known[key] = _merge(self.value(index, s) for s in scope.set_operation_scopes)
             else:
                 self.known[key] = self.uses(scope, scope.expression.selects[index].unalias())
