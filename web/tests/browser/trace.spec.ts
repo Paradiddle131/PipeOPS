@@ -268,6 +268,20 @@ test.describe('map and time together', () => {
     expect((await at(page, 1, key))[1]).toBeLessThan(card.y);
   });
 
+  test('a run opened while the map still moves begins at its first task', async ({ page }) => {
+    await page.setViewportSize({ width: 852, height: 393 });
+    await open(page, '#graph=pplk8s');
+    await page.getByRole('button', { name: /^Runs/ }).click();
+    await page.locator('.pipeline', { hasText: 'sales_elt' }).locator('button.run').first().click();
+    await expect.poll(() => page.evaluate(() => window.lineage!.scene.view.kind)).toBe('time');
+    await settle(page);
+    const [first, top] = await page.evaluate(() => {
+      const { boxes, camera, top } = window.lineage!.scene;
+      return [Math.min(...boxes.map((b) => (b.y - b.height / 2) * camera.zoom + camera.y)), top];
+    });
+    expect(first).toBeGreaterThanOrEqual(top);
+  });
+
   test('the divider gives one half more room, and the map comes back where it was', async ({ page }) => {
     const id = await openRun(page, 'made-up-130');
     await open(page, `#graph=made-up-130&run=${id}`);
