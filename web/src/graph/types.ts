@@ -103,6 +103,8 @@ export interface Column {
   formula?: string;
   /** Its values could stop coming, and a dashboard or file be wrong, without a test that notices. */
   unwatched?: true;
+  /** Marked as personal data, in whatever words its owner uses. */
+  pii?: unknown;
   tests?: Promised[];
 }
 
