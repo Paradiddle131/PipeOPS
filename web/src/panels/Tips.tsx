@@ -190,8 +190,11 @@ export function TableFacts({ tile }: { tile: Tile }) {
 
 /** What the change on show does to it. */
 function Turned({ tile: { turned } }: { tile: Tile }) {
-  const { touch, breaks } = turned!;
-  const lines = [...(breaks ? [`Reads ${breaks}, which is taken away`] : []), ...(touch ? doing(touch) : [])];
+  const { change, touch, breaks } = turned!;
+  const lines = [
+    ...(breaks ? [`Reads ${breaks}, which is taken away`] : []),
+    ...(touch ? doing(touch, change) : []),
+  ];
   return lines.map((text, i) => (
     <span className="state" key={text}>
       {!i && (breaks ? <Unlink size={14} /> : <Pencil size={14} />)}

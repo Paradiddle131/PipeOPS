@@ -1,5 +1,5 @@
 import type { Access } from '../access/types.ts';
-import type { Changed } from '../changes/types.ts';
+import type { Change, Changed, Turn } from '../changes/types.ts';
 import type { Part } from '../columns/types.ts';
 import type { Some, Touch } from '../trace/carried.ts';
 import type { Gap, LateFile, OddRows, Problem, Warning } from '../trace/types.ts';
@@ -168,6 +168,8 @@ export interface Tile {
   spoils?: Tile[];
   /** What changed its code or its data, newest first. */
   changes?: Changed[];
+  /** Its columns that are about to come, go or get another name. */
+  turning?: { change: Change; turn: Turn }[];
   /** What the change that is on show does to it. */
   turned?: Changed;
   more?: More;

@@ -3,7 +3,6 @@ import { expect, test } from './test.ts';
 import type { GraphFile } from '../../src/graph/types.ts';
 import type { Heard } from '../../src/live/useLive.ts';
 
-const ID = 'made-up-700';
 const scene = (page: Page) =>
   page.evaluate(() => {
     const { view, camera, selected, boxes } = window.lineage!.scene;
@@ -20,17 +19,19 @@ const scene = (page: Page) =>
   });
 
 /** A platform that somebody follows, and a way to let something happen there. */
-async function follow(page: Page) {
-  const file: GraphFile = await (await page.request.get(`/graphs/${ID}.json`)).json();
+async function follow(page: Page, id = 'made-up-700', runs = false) {
+  const file: GraphFile = await (await page.request.get(`/graphs/${id}.json`)).json();
   let version = 1;
   let sources: Heard[] = [{ name: 'Airflow', heard: new Date().toISOString() }];
   await page.route('**/graphs/index.json', (r) =>
-    r.fulfill({ json: [{ id: ID, name: 'Shop', live: true }] }),
+    r.fulfill({ json: [{ id, name: 'Shop', live: true, runs }] }),
   );
-  await page.route(`**/graphs/${ID}.json*`, (r) => r.fulfill({ json: file }));
-  await page.route(`**/graphs/${ID}/live.json`, (r) => {
+  await page.route(`**/graphs/${id}.json*`, (r) => r.fulfill({ json: file }));
+  await page.route(`**/graphs/${id}/live.json`, (r) => {
     const at = new Date().toISOString();
-    return r.fulfill({ json: { at, until: at, every: 5, files: { graph: `v${version}` }, sources } });
+    return r.fulfill({
+      json: { at, until: at, every: 5, files: { graph: `v${version}`, traces: `v${version}` }, sources },
+    });
   });
   await page.goto('/');
   await page.waitForFunction(() => window.lineage);
@@ -60,6 +61,22 @@ test('a table that fails turns red and nothing else moves', async ({ page }) => 
   expect(after.failed).toContain(folded.id);
   const moved = Object.keys(before.at).filter((k) => `${after.at[k] ?? before.at[k]}` !== `${before.at[k]}`);
   expect(moved).toEqual([]);
+});
+
+test('a failure that says why folds nothing away while someone looks', async ({ page }) => {
+  const id = 'made-up-130';
+  const traces = await (await page.request.get(`/graphs/${id}/traces.json`)).json();
+  const problems = traces.problems;
+  await page.route(`**/graphs/${id}/traces.json*`, (r) => r.fulfill({ json: traces }));
+  traces.problems = [];
+  const platform = await follow(page, id, true);
+  const before = await scene(page);
+  traces.problems = problems;
+  platform.news();
+  await expect
+    .poll(() => page.evaluate(() => window.lineage!.scene.view.tiles.some((t) => t.why)))
+    .toBe(true);
+  expect((await scene(page)).at).toEqual(before.at);
 });
 
 test('new tables make room for themselves around what someone looks at', async ({ page }) => {

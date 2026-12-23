@@ -7,7 +7,7 @@ import { Bar } from './changes/Bar.tsx';
 import { Before } from './changes/Before.tsx';
 import { Waiting } from './changes/Waiting.tsx';
 import { useChanges, withChanges } from './changes/useChanges.ts';
-import { settle } from './changes/words.ts';
+import { harms, settle } from './changes/words.ts';
 import { Again } from './again/Again.tsx';
 import { findPlan, planFor, planId, planView } from './again/plans.ts';
 import type { Plan } from './again/types.ts';
@@ -271,7 +271,10 @@ export function App() {
   const change = shown.find((c) => c.id === about) ?? null;
   // a line more says why the open run failed, or what is missing
   const more =
-    run?.cause || run?.past?.behind || (column && number && doubt(number, nameOf)) || change?.breaks;
+    run?.cause ||
+    run?.past?.behind ||
+    (column && number && doubt(number, nameOf)) ||
+    (change && harms(change, nameOf).length > 0);
   const [wayHigh, waySized] = useHigh();
   const low = plan
     ? planHigh + 26
@@ -384,15 +387,16 @@ export function App() {
     };
     return [most(() => true), most((group) => group.some((t) => t.why))];
   }, [lanes]);
-  const slots =
+  const fitting =
     follow ||
     column ||
     ((hiding.length || plan || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
       : slotsFor(largest, mapRoom(size), telling);
-  /** What someone looks at keeps its order when there is news, and gets a new one when they look at something else. */
-  const looking = `${scope}|${sort}|${states}`;
-  const drawn = useRef<{ of: string; order: View['order'] }>({ of: '', order: undefined }).current;
+  /** What someone looks at stays as it is when there is news: its order, and how much of it is folded away. */
+  const looking = `${scope}|${sort}|${states}|${size.width}x${size.height}`;
+  const drawn = useRef({ of: '', order: undefined as View['order'], slots: 0 }).current;
+  const slots = live && drawn.of === looking ? drawn.slots : fitting;
   const build = useMemo(() => {
     if (!all) return null;
     const kept = live && drawn.of === looking ? drawn.order : undefined;
@@ -409,7 +413,7 @@ export function App() {
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
   const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
   const map = useMemo(() => (lost ? build!([lost]) : plain), [build, plain, lost]);
-  useEffect(() => void (map && Object.assign(drawn, { of: looking, order: map.order })), [map]);
+  useEffect(() => void (map && Object.assign(drawn, { of: looking, order: map.order, slots })), [map]);
   const [wideCard, setCardWide] = useKept('card', CARD.usual);
   const widest = Math.max(CARD.usual, Math.min(CARD.most, size.width - MAP));
   const cardWide = Math.min(wideCard, widest);
@@ -903,7 +907,7 @@ export function App() {
             />
           ) : (
             <TableCard
-              {...{ runs, run, trace }}
+              {...{ runs, run, trace, problems }}
               why={why === run?.id}
               room={(wide ? cardWide : size.width - 16) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}

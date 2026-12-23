@@ -1,7 +1,8 @@
 import { BellOff, ChartGantt, Clock, Code, Columns3, Hash, Search, Table2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Box } from '../canvas/layout.ts';
-import type { Tile } from '../graph/types.ts';
+import { Turning } from '../changes/Turning.tsx';
+import type { Tile, View } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { TileIcon } from '../panels/TileIcon.tsx';
 import { UNWATCHED, Wrong } from '../panels/Wrong.tsx';
@@ -16,25 +17,32 @@ const LAST = 3;
 /** The columns of a table, and the numbers in it that were followed. A press follows one. */
 export function Columns({
   tile,
+  all: map,
+  onChange,
   asked,
   onColumn,
   onNumber,
   onAsk,
 }: {
   tile: Tile;
+  all: View;
+  onChange: (id: string) => void;
   asked: Asked[];
   onColumn: ((column: string) => void) | null;
   onNumber: (id: string) => void;
   onAsk: (() => void) | null;
 }) {
   const [all, setAll] = useState(false);
-  const columns = (onColumn && tile.node!.columns) || [];
+  const turning = tile.turning ?? [];
+  const old = new Set(turning.flatMap(({ turn }) => (turn.is === 'new' ? [] : turn.column)));
+  const columns = ((onColumn && tile.node!.columns) || []).filter((c) => !old.has(c.name));
+  const turns = all || turning.length <= FEW + 1 ? turning : turning.slice(0, FEW);
   const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
   const numbers = all || asked.length <= LAST + 1 ? asked : asked.slice(0, LAST);
-  const more = columns.length - shown.length + asked.length - numbers.length;
+  const more = columns.length - shown.length + asked.length - numbers.length + turning.length - turns.length;
   /** A table, or what is made from one. A lock leaves nothing to look in. */
   const open = !tile.node!.restricted && (!!tile.node!.columns?.length || tile.stage === 'output');
-  if (!columns.length && !asked.length && !(onAsk && open)) return null;
+  if (!columns.length && !turning.length && !asked.length && !(onAsk && open)) return null;
   return (
     <div className="columns">
       {onAsk && open && (
@@ -51,6 +59,9 @@ export function Columns({
             {a.value === undefined ? a.column : neat(a.value)}
           </button>
         </Hint>
+      ))}
+      {turns.map((t) => (
+        <Turning key={`${t.change.id} ${t.turn.column}`} {...{ tile, all: map, onChange }} {...t} />
       ))}
       {shown.map((c) => (
         <Hint

@@ -139,6 +139,15 @@ test('dragging through a run fills the map as it happened, and nothing plays by 
   await expect.poll(async () => (await look(page)).head).toBeNull();
 });
 
+test('the link in a message says where it began and that it is over', async ({ page }) => {
+  const { problems } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
+  const [{ began, times }] = problems.filter((p: { text: string }) => p.text.includes('customer_id'));
+  await open(page, `#graph=pplk8s&run=${times[0].runs[0]}&table=${began[0]}`);
+  await expect(page.locator('.head .failed')).toHaveText(/^Began here, fixed 22 Dec/);
+  await expect(page.locator('.body .reason')).toHaveText(/synthetic_orders has 1 row without customer_id/);
+  if (page.viewportSize()!.width >= 760) await expect(page.locator('.why .over')).toHaveText(/^Fixed 22 Dec/);
+});
+
 test('a press on the reason goes to the table where it began', async ({ page }) => {
   const { traces } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
   const { id } = traces.find((t: { cause?: { text: string } }) => t.cause?.text.includes('is gone from'));

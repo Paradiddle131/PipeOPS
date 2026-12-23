@@ -14,11 +14,11 @@ from pathlib import Path
 from typing import Any
 
 from .config import Config
-from .graph import ROWS, ConfigError, Graph, find, iso, parse_time
+from .graph import ROWS, ConfigError, Graph, find, iso, parse_time, table_address
 from .jobs import shaped
 from .reach import Uses, tables, uses
 from .repo import Repo
-from .touched import Code, Compiled, Touch, from_queries, from_text, same_python
+from .touched import GROWS, Code, Compiled, Touch, from_queries, from_text, same_python, shapes
 
 NUMBER = re.compile(r"\(#(\d+)\)$|^Merge pull request #(\d+) ")
 MOST = 300
@@ -134,7 +134,7 @@ class Changes:
 
     def _change(self, about: dict[str, Any], old: str, new: str) -> dict[str, Any] | None:
         files = self.repo.changed(old, new)
-        touches, adds, broken = self._models(files, old, new, about)
+        touches, adds, broken, columns = self._models(files, old, new, about)
         runs = set()
         for file in files:
             tables, pipelines = self._outside(file, old, new)
@@ -150,6 +150,7 @@ class Changes:
                 for at, t in sorted(touches.items())
             ],
             "adds": adds,
+            "columns": columns,
             "breaks": broken,
             "runs": sorted(runs),
             "reaches": self._reaches(touches),
@@ -168,11 +169,12 @@ class Changes:
 
     def _models(
         self, files: list[str], old: str, new: str, about: dict[str, Any]
-    ) -> tuple[dict[str, Touch], list[dict[str, Any]], list[dict[str, str]]]:
-        """What the dbt project's part of a change touches, what it adds, and what it would break."""
+    ) -> tuple[dict[str, Touch], list[dict[str, Any]], list[dict[str, str]], list[dict[str, Any]]]:
+        """What the dbt project's part of a change touches, what it adds and would break, and which columns
+        come and go."""
         was, now = (self.repo.project(c, self.project) for c in (old, new))
         if now is None or not any(f.startswith((now, was or now)) for f in files):
-            return {}, [], []
+            return {}, [], [], []
         found = from_text(self._code(old, was), self._code(new, now), self.adapter)
         before = self._compiled(old, was) if was is not None else None
         after = self._compiled(new, now)
@@ -197,12 +199,62 @@ class Changes:
                 "after": sorted(reads.intersection(fresh)),
             })  # fmt: skip
         adds = [{k: v for k, v in a.items() if v or k == "reads"} for a in adds]
+        columns = self._columns(before, after) if before and after else []
+        reshaped = {c["node"] for c in columns}
         broken = [
             {"node": self.places[name], "from": self.places[source], "column": column}
-            for name, source, column in (after.missing(set(found)) if after else [])
+            for name, source, column in (
+                after.missing({*found, *(n for n, at in self.places.items() if at in reshaped)})
+                if after
+                else []
+            )
             if name in self.places and source in self.places
         ]
-        return {self.places[n]: t for n, t in found.items() if n in self.places}, adds, broken
+        broken += [
+            {"node": at, "from": c["node"], "column": c["column"]}
+            for c in columns if c["is"] != "new" and self._still_gone(c, about)
+            for at in c.get("readers", []) if at not in self.places.values()
+        ]  # fmt: skip
+        return {self.places[n]: t for n, t in found.items() if n in self.places}, adds, broken, columns
+
+    def _columns(self, before: Compiled, after: Compiled) -> list[dict[str, Any]]:
+        """Every column that goes, comes or gets another name, and who reads one that goes."""
+        found = []
+        for name, shape in shapes(before, after).items():
+            if not (at := self.places.get(name)):
+                continue
+            going, coming = GROWS.get(after.grows.get(name, ""), (None, None))
+            for column in (*shape.gone, *shape.renamed):
+                to = shape.renamed.get(column)
+                about = {"node": at, "column": column, "is": "renamed" if to else "gone", "to": to}
+                found.append({**about, **self._readers(name, column, before), "grows": going})
+            found += [{"node": at, "column": c, "is": "new", "grows": coming} for c in shape.new]
+        return [{k: v for k, v in c.items() if v} for c in found]
+
+    def _readers(self, table: str, column: str, before: Compiled) -> dict[str, list[str]]:
+        """Of a column: who reads it, and who reads the table while nobody knows which columns."""
+        at, known = self.places[table], self.places.values()
+        read, unread = (
+            {self.places[n] for n in s if n in self.places} for s in before.readers(column, table)
+        )
+        after = {to for source, to in self.graph.edges if source == at}
+        told = {e[2] for e in self.graph.column_edges if e[0] == at}
+        read |= {e[2] for e in self.graph.column_edges if e[:2] == (at, column) and e[2] not in known}
+        asked = {f"account:{r['who'].lower()}": r["columns"] for r in self.graph.access.get("reads", [])
+                 if r["table"] == at}  # fmt: skip
+        read |= {a for a, columns in asked.items() if a in after and column in columns}
+        unsure = {a for a in after if a in unread or a not in {*known, *told, *asked}}
+        return {"readers": sorted(read), "unsure": sorted(unsure - read)}
+
+    def _still_gone(self, column: dict[str, Any], about: dict[str, Any]) -> bool:
+        """A column that went once may be back since."""
+        if about["state"] == "open":
+            return True
+        folder = self.repo.project(self.branch, self.project)
+        now = self._compiled(self.repo.commit(self.branch), folder) if folder is not None else None
+        name = next(n for n, at in self.places.items() if at == column["node"])
+        meaning = now and now.meaning(name)
+        return bool(meaning) and column["column"] not in meaning.names
 
     def _code(self, commit: str, folder: str | None) -> Code:
         version = self.repo.version(commit, folder) if folder is not None else ""
@@ -273,6 +325,36 @@ def first_runs(changes: list[dict[str, Any]], traces: list[dict[str, Any]], code
             change["first_run"] = {"trace": first[1], "at": iso(first[0]), "sure": sure}
         elif waits:
             change["not_yet"] = True
+
+
+def arrived(changes: list[dict[str, Any]], target: Path) -> None:
+    """Say which columns the warehouse still has, or still lacks, after a run used the change."""
+    path = target / "catalog.json"
+    if not path.exists():
+        return
+    catalog = json.loads(path.read_text())
+    seen = parse_time(catalog["metadata"]["generated_at"]).timestamp()
+    has = {
+        table_address(*(t["metadata"][k] for k in ("database", "schema", "name"))): {
+            c.lower() for c in t["columns"]
+        }
+        for t in catalog["nodes"].values()
+    }
+    settled = set()
+    for change in changes:  # The newest first, which has the last word about a column.
+        if not (first := change.get("first_run")):
+            continue
+        change["columns"] = [dict(c) for c in change.get("columns", [])]
+        for c in change["columns"]:
+            names = {c["column"], c.get("to")} - {None}
+            if not {(c["node"], n) for n in names} & settled and c["node"] in has:
+                stays = c["is"] != "new" and c["column"] in has[c["node"]]
+                lacks = c["is"] != "gone" and c.get("to", c["column"]) not in has[c["node"]]
+                if (stays or lacks) and parse_time(first["at"]).timestamp() < seen:
+                    c["not_yet"] = True
+            settled |= {(c["node"], n) for n in names}
+        if not change["columns"]:
+            del change["columns"]
 
 
 def _first_use(

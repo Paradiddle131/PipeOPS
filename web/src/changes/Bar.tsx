@@ -4,6 +4,7 @@ import {
   ChevronRight,
   CircleCheck,
   Clock,
+  Columns3,
   ExternalLink,
   OctagonX,
   Pencil,
@@ -19,8 +20,8 @@ import { TileIcon } from '../panels/TileIcon.tsx';
 import { plural } from '../panels/Tips.tsx';
 import type { Run } from '../trace/types.ts';
 import { about, day } from '../trace/words.ts';
-import type { Change } from './types.ts';
-import { iconOf, short, stateOf, titleOf } from './words.ts';
+import type { Change, Turn } from './types.ts';
+import { harms, iconOf, short, stateOf, titleOf, turned } from './words.ts';
 
 const CHECKS = { ok: 'passed', failed: 'failed', running: 'still running' };
 const FEW = 6;
@@ -59,7 +60,10 @@ export function Bar({
 }: Props) {
   const at = others.findIndex((c) => c.id === change.id);
   const Icon = iconOf(change);
-  const { checks, breaks = [], adds = [] } = change;
+  const { checks, columns = [], adds = [] } = change;
+  const wrong = harms(change, nameOf);
+  const count = (is: Turn['is']) => columns.filter((c) => c.is === is).length;
+  const [goes, comes] = [count('gone') + count('renamed'), count('new') + count('renamed')];
   const step = (to: Change | undefined, name: string, Arrow: typeof ChevronLeft) => (
     <Hint
       side="top"
@@ -81,7 +85,7 @@ export function Bar({
   );
   return (
     <section className="strip change" aria-label="Open change">
-      {breaks.length > 0 && <Broken key={change.id} {...{ breaks, nameOf, onTable }} />}
+      {wrong.length > 0 && <Harms key={change.id} {...{ wrong, onTable }} />}
       {step(others[at + 1], 'Older change', ChevronLeft)}
       <Hint
         side="top"
@@ -166,6 +170,27 @@ export function Bar({
             {reached}
           </span>
         </Hint>
+        {columns.length > 0 && (
+          <Hint
+            side="top"
+            tip={
+              <>
+                {columns.slice(0, FEW).map((c) => (
+                  <span key={`${c.node}|${c.column}`}>
+                    <b>{turned(c)}</b> in {nameOf(c.node)}
+                    {c.is !== 'new' && !c.readers && !c.unsure && ', no known reader'}
+                  </span>
+                ))}
+                {columns.length > FEW && <span>and {columns.length - FEW} more</span>}
+              </>
+            }
+          >
+            <span tabIndex={0} aria-label={`Columns: ${goes} go, ${comes} come`}>
+              <Columns3 size={15} />
+              {[goes && `−${goes}`, comes && `+${comes}`].filter(Boolean).join(' ')}
+            </span>
+          </Hint>
+        )}
         {adds.length > 0 && (
           <Hint
             side="top"
@@ -195,34 +220,24 @@ export function Bar({
   );
 }
 
-function Broken({
-  breaks,
-  nameOf,
-  onTable,
-}: {
-  breaks: NonNullable<Change['breaks']>;
-  nameOf: Props['nameOf'];
-  onTable: Props['onTable'];
-}) {
+function Harms({ wrong, onTable }: { wrong: ReturnType<typeof harms>; onTable: Props['onTable'] }) {
   const [at, setAt] = useState(0);
-  const { node, from, column } = breaks[at];
+  const { text } = wrong[at];
   const go = (next: number) => {
     setAt(next);
-    onTable(breaks[next].node);
+    onTable(wrong[next].node);
   };
   return (
     <div className="why">
       <Hint side="top" tip="Press to go there">
         <button onClick={() => go(at)}>
           <Unlink size={15} />
-          <span>
-            {nameOf(node)} still reads {column}, which it takes out of {nameOf(from)}
-          </span>
+          <span>{text}</span>
         </button>
       </Hint>
-      {breaks.length > 1 && (
-        <button className="rest" onClick={() => go((at + 1) % breaks.length)}>
-          {at + 1} of {breaks.length}
+      {wrong.length > 1 && (
+        <button className="rest" onClick={() => go((at + 1) % wrong.length)}>
+          {at + 1} of {wrong.length}
         </button>
       )}
     </div>

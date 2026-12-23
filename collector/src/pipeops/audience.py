@@ -180,8 +180,17 @@ def changes_for_audience(
             for new in change.get("adds", []) if not new_hidden
         ]  # fmt: skip
         change["breaks"] = [b for b in change.get("breaks", []) if not {b["node"], b["from"]} & above]
+        change["columns"] = [
+            c | {
+                "readers": [at for at in c.get("readers", []) if at not in above],
+                # The line to it is there for all to see, but not which columns it reads.
+                "unsure": sorted({*c.get("unsure", []), *(above & {*c.get("readers", [])})} - secret),
+            }
+            for c in change.get("columns", []) if c["node"] not in above
+        ]  # fmt: skip
+        change["columns"] = [{k: v for k, v in c.items() if v} for c in change["columns"]]
         change["reaches"] = [at for at in change.get("reaches", []) if at not in secret]
-        ids = ("id", "commit", "node", "from", "column", "columns", "reaches")
+        ids = ("id", "commit", "node", "from", "column", "columns", "to", "readers", "unsure", "reaches")
         change = {k: v for k, v in _scrub(change, names, own=ids).items() if v not in ([], None)}
         if any(k in change for k in ("touches", "runs", "adds")):
             out.append(change)

@@ -440,6 +440,7 @@ def _changes(
         history = past.history
     found = [dict(change) for change in history[1]]
     changes.first_runs(found, runs_seen, history[2])
+    changes.arrived(found, args.dbt)
     return found, history[2]
 
 
