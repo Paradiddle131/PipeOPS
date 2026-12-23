@@ -16,7 +16,7 @@ from shlex import quote
 from statistics import mode
 from typing import Any
 
-from .analysis import Analysis, around, root
+from .analysis import STILL, Analysis, Cause, around, root
 from .gaps import Rhythm, adds_up
 from .graph import parse_time
 from .problems import Failure, Problem
@@ -154,11 +154,7 @@ class Pipelines:
         if not run or run.span["status"] == "ok":
             return set()
         for cause in (f.cause for f in self.failures[run]):
-            if (
-                cause.kind in IN_THE_DATA
-                and not cause.changed
-                and (parts := self.loads(run.name, cause.brought or cause.node))
-            ):
+            if parts := self.loads(run.name, _to_load(cause)):
                 return parts
         failed = _failed(run)
         after = {later for part in failed for later in self.after(run.name, [part]) - {part}}
@@ -220,18 +216,31 @@ def _of_problem(pipelines: Pipelines, problem: Problem) -> list[Redo]:
     """The runs that failed, and those of others that brought the data they failed on."""
     found: dict[Step, Redo] = {}
     for run, cause in ((f.run, f.cause) for f in problem.spells[0].failures):
-        if run.span["status"] not in ("failed", "blocked") or pipelines.done_later(run):
+        loaded = _to_load(cause)
+        others = pipelines.writers[loaded] - {run.name} if loaded else set()
+        if others and pipelines.analysis.written(loaded, cause.step.end or began(run), NEVER):
+            others = set()  # That has been done.
+        stopped = run.span["status"] in ("failed", "blocked")
+        # Another try will not do as long as what it reads stays as it is.
+        if pipelines.done_later(run) or not (stopped or (others and run.span["status"] in STILL)):
             continue
         period = pipelines.period[run]
-        found[run] = Redo(run.name, period, run, pipelines.broken(run), {period})
-        loaded = cause.brought or cause.node
-        if cause.kind in IN_THE_DATA and not cause.changed and loaded:
-            for other in pipelines.writers[loaded] - {run.name}:
-                there = pipelines.same(period, run.name, other)
-                brought = pipelines.on(other, there) or pipelines.runs[other][-1]
-                loads = pipelines.loads(other, loaded)
-                found[brought] = Redo(other, pipelines.period[brought], brought, loads, {there})
+        trying = not stopped and root(cause.step) is run
+        parts = {name(part_of(cause.step))} if trying else pipelines.broken(run)
+        found[run] = Redo(run.name, period, run, parts, {period})
+        for other in others:
+            there = pipelines.same(period, run.name, other)
+            brought = pipelines.on(other, there) or pipelines.runs[other][-1]
+            loads = pipelines.loads(other, loaded)
+            found[brought] = Redo(other, pipelines.period[brought], brought, loads, {there})
     return list(found.values())
+
+
+def _to_load(cause: Cause) -> str | None:
+    """The table to begin with. One whose code changed stays as that left it, also when undone."""
+    if cause.changed:
+        return cause.node
+    return cause.brought or cause.node if cause.kind in IN_THE_DATA else None
 
 
 def _failed(run: Step) -> set[str]:

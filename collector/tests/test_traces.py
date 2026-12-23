@@ -404,3 +404,12 @@ def test_what_airflow_recorded_of_a_task_counts_whichever_was_read_first(order):
     ]
     (span,) = traces.from_jobs(told[::order]).values()
     assert span["log"] == {"url": "http://b/1", "tail": ["No disk"]}
+
+
+def test_a_cleared_run_goes_on_after_it_had_ended():
+    """Its OpenTelemetry span ended the first time. Until it ends again, only Airflow knows of the second."""
+    about = {"kind": "pipeline", "tool": "airflow", "queued_at": "2026-12-21T02:00:00Z"}
+    first = about | {"status": "failed", "start": "2026-12-21T02:00:00Z", "end": "2026-12-21T02:10:00Z"}
+    now = about | {"status": "running", "start": "2026-12-21T08:00:00Z", "end": None}
+    merged = traces.merge({"r": first | {"seen_by": ["otel"]}}, {"r": now | {"seen_by": ["airflow"]}})["r"]
+    assert (merged["status"], merged["end"]) == ("running", None)

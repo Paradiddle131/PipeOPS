@@ -142,6 +142,20 @@ def test_a_task_of_cosmos_says_what_its_dbt_did(monkeypatch, tmp_path):
     assert sum(s["name"] == "dbt build" for t in ran for s in t["spans"]) == 1
 
 
+def test_a_copy_of_a_task_has_its_usual_name_while_it_runs(tmp_path):
+    def copies(day, *names):
+        about = TASK | {"task_id": "load", "dag_run_id": f"r{day}", "start_date": f"2026-12-{day}T02:00:00Z"}
+        return [
+            about | {"map_index": n} | ({"rendered_map_index": x} if x else {}) for n, x in enumerate(names)
+        ]
+
+    before = [t for day, other in ((11, "a"), (12, "b"), (13, "c")) for t in copies(day, "orders", other)]
+    saved = {"dag_runs": [], "task_instances": [*before, *copies(14, None, None)], "tasks": {}}
+    (tmp_path / "a.json").write_text(json.dumps(saved))
+    last = [j.label for j in airflow.collect([tmp_path / "a.json"]) if j.start.startswith("2026-12-14")]
+    assert last == ["orders", None]
+
+
 def test_the_tables_that_tasks_declare_are_kept(monkeypatch):
     platform = Airflow(monkeypatch)
     fills = [{"dag_id": "shop", "task_id": "load", "created_at": "2026-12-01T00:00:00Z"}]
