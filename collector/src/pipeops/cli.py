@@ -23,6 +23,7 @@ from . import (
     domains,
     files,
     github,
+    grants,
     history,
     jobs,
     kubernetes,
@@ -93,6 +94,7 @@ def build(
     workflows: list[Path] = (),
     marked: list[Path] = (),
     replied: list[Path] = (),
+    rights: Path | None = None,
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it. `heard` is when Airflow last answered, if it no longer does."""
     on_github, results, elsewhere = actions.collect(workflows, target)
@@ -116,10 +118,7 @@ def build(
     if missing := marks.add(graph, marked):
         _say(f"marked as personal, but not on the map: {_few(missing)}")
     graph.replies = replies.collect(replied, graph)
-    graph.access = {
-        "given": reads.given(graph),
-        **reads.collect(queries, graph, project, config.accounts),
-    }
+    graph.access = reads.collect(queries, graph, project, config.accounts)
     ran = jobs.connect(observed.jobs + recorded, graph, config)
     reported = otel.collect(spans)
     written = list(reads.writes(queries))
@@ -129,6 +128,8 @@ def build(
     deliveries.add(graph, listings)
     status.apply(graph, ran, config, now, heard, timetable.plans([*records, *workflows])[0])
     labels.check(graph)
+    grants.add(graph, rights, config)
+    graph.access["given"] = grants.given(graph, readers.accounts(config))
     unwatched.add(graph, project)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
     found = traces.collect(ran, target, runs, set(graph.nodes), reported, started)
@@ -223,6 +224,12 @@ def main(argv: list[str] | None = None) -> int:
     asked.add_argument("--days", type=int, default=30, help="at most 180 (default: 30)")
     asked.add_argument("--gib", type=float, default=1, help="the most it may bill (default: 1)")
     asked.add_argument("--out", type=Path, default=Path("queries.json"), help="holds what people looked for")
+    may = commands.add_parser("grants", help="save who may read which table, for collect --grants")
+    may.add_argument("warehouse", help="postgresql://user@host/database, or bigquery://project")
+    may.add_argument(
+        "--policy", type=Path, help="rights on a whole project: gcloud projects get-iam-policy --format=json"
+    )
+    may.add_argument("--out", type=Path, default=Path("grants.json"), help="names colleagues")
     _add_log(commands.add_parser("log", help="show what was given to whom, and whether the record is whole"))
     pulls = commands.add_parser("github", help="save pull requests and their checks, for collect --github")
     pulls.add_argument("repository", help="owner/name. Reads GITHUB_TOKEN, needed when it is private")
@@ -277,6 +284,7 @@ def main(argv: list[str] | None = None) -> int:
             "github": _github,
             "actions": _actions,
             "bigquery": _bigquery,
+            "grants": _grants,
             "versions": _versions,
         }
         if "dbt" in args:
@@ -343,6 +351,7 @@ def _add_readers(parser: argparse.ArgumentParser) -> None:
         help="queries people ran: Postgres jsonlog, with log_duration for what they took, "
         "or the file `pipeops bigquery` saved",
     )
+    parser.add_argument("--grants", type=Path, help="who may read what: the file `pipeops grants` saved")
     parser.add_argument(
         "--answers",
         type=Path,
@@ -390,7 +399,7 @@ def _build(
     full, ran = build(
         args.dbt, docs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
         getattr(args, "queries", []), args.powerbi, getattr(args, "files", []), heard, args.actions,
-        args.marks, getattr(args, "answers", []),
+        args.marks, getattr(args, "answers", []), getattr(args, "grants", None),
     )  # fmt: skip
     for path in sorted(files.damaged):
         _say(f"{path} is damaged. What could be read of it counts")
@@ -555,6 +564,16 @@ def _bigquery(args: argparse.Namespace) -> int:
         saved = ask(reads.JOBS.format(project=project, region=region, days=args.days))
     args.out.write_text("".join(f"{line}\n" for (line,) in saved))
     print(f"{args.out}: {len(saved)} queries")
+    return 0
+
+
+def _grants(args: argparse.Namespace) -> int:
+    saved = grants.fetch(args.warehouse, args.policy)
+    replace(args.out, json.dumps(saved))
+    tables = {r["table"] for r in saved["rights"]}
+    print(f"{args.out}: {len(saved['accounts'])} accounts, {len(tables)} tables")
+    if saved.get("lacks"):
+        _say(f"BigQuery does not say here: {', '.join(saved['lacks'])}")
     return 0
 
 

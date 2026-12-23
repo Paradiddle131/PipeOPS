@@ -31,9 +31,48 @@
       "minimum": 0,
       "description": "Queries that could not be read"
     },
+    "personal": {
+      "type": "object",
+      "description": "The personal columns of every table that has some",
+      "additionalProperties": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+    },
+    "rights": {
+      "type": "object",
+      "description": "Who may read what, by the warehouse's own rights. Without it nobody asked",
+      "properties": {
+        "asked_at": {"type": "string", "format": "date-time"},
+        "lacks": {"type": "array", "items": {"type": "string"}, "description": "What could not be asked, so more people may read"},
+        "everything": {"type": "array", "items": {"type": "string"}, "description": "Accounts that may read every table"},
+        "groups": {"type": "array", "items": {"type": "string"}, "description": "Those that are more than one person"},
+        "given": {
+          "type": "array",
+          "description": "The same right on several tables is one entry",
+          "items": {
+            "type": "object",
+            "properties": {
+              "who": {"type": "string"},
+              "tables": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+              "columns": {"type": "array", "items": {"type": "string"}, "description": "Only these"},
+              "unsure": {"type": "array", "items": {"type": "string"}, "description": "Columns with a policy tag, which can be closed to them"},
+              "by": {"type": "array", "items": {"type": "string"}, "description": "The roles that have it, or `everyone`"},
+              "some_rows": {"const": true, "description": "A policy can hide rows from them"}
+            },
+            "required": ["who", "tables"],
+            "additionalProperties": false
+          }
+        },
+        "above": {
+          "type": "array",
+          "description": "[table, who]: its label is stricter than what they are cleared for",
+          "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}
+        }
+      },
+      "required": ["asked_at", "everything", "groups", "given", "above"],
+      "additionalProperties": false
+    },
     "given": {
       "type": "array",
-      "description": "Reports and files that can show personal data",
+      "description": "Reports, files and readers that personal data can get to, or for people did",
       "items": {
         "type": "object",
         "properties": {
@@ -81,6 +120,7 @@
           "table": {
             "type": "string"
           },
+          "node": {"type": "string", "description": "The reader on the map"},
           "columns": {
             "type": "array",
             "items": {
@@ -238,6 +278,7 @@
     "platform",
     "generated_at",
     "audience",
+    "personal",
     "given",
     "reads",
     "unclear",
