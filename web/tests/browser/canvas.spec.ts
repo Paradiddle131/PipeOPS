@@ -513,6 +513,20 @@ test.describe('on a phone', () => {
     expect((await look(page)).zoom * 25).toBeGreaterThanOrEqual(11);
   });
 
+  test('opens on the domain with the most tables where nothing failed', async ({ page }) => {
+    // without its runs nobody knows of a failure
+    const list = [{ id: 'pplk8s-colleague', name: 'pplk8s' }];
+    await page.route('**/graphs/index.json', (route) => route.fulfill({ json: list }));
+    await open(page, '#graph=pplk8s-colleague');
+    const most = await page.evaluate(() => {
+      const { tiles } = window.lineage!.scene.view;
+      const tables = (domain: string) =>
+        tiles.reduce((n, t) => n + (t.domain === domain ? (t.more?.keys.length ?? 1) : 0), 0);
+      return tiles.reduce((a, b) => (tables(b.domain) > tables(a.domain) ? b : a)).domain;
+    });
+    expect(await here(page)).toBe(most);
+  });
+
   test('a swipe goes to the next domain, and nothing slides off the screen', async ({ page }) => {
     await open(page, '#graph=made-up-700');
     const names = await page.locator('.pages button').allInnerTexts();

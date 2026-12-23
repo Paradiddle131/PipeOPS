@@ -353,7 +353,7 @@ export function timeline(
     const next = wanted.reduce((a, n, i) => (n / rows[i] > wanted[a] / rows[a] ? i : a), 0);
     if (rows[next] < wanted[next]) rows[next]++;
     else {
-      spare = Math.floor(left / Math.max(1, blocks.filter((b) => b.held.length).length));
+      spare = Math.min(HELD, Math.floor(left / Math.max(1, blocks.filter((b) => b.held.length).length)));
       break;
     }
   }

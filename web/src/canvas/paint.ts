@@ -607,10 +607,11 @@ function breaks(pen: Pen, scene: Scene, marks: Mark[] | null) {
     if ((!out && !before) || !isLive(scene, t.index)) continue;
     const box = boxes[t.index];
     const arm = Math.max(7, 4.5 / camera.zoom);
-    const half = (picture.vertical ? box.height : box.width) / 2;
-    // tables of one stage can stand close together, so on the way in it lies on the edge
+    // tables of one stage can stand close together, so on the way in it lies on the edge, and never on another name
+    const down = picture.vertical && view.kind === 'follow';
+    const half = (down ? box.height : box.width) / 2;
     const ahead = before ? -half : half + 12 + arm;
-    const [x, y] = picture.vertical ? [box.x, box.y + ahead] : [box.x + ahead, box.y];
+    const [x, y] = down ? [box.x, box.y + ahead] : [box.x + ahead, box.y];
     pen.globalAlpha = 1;
     pen.lineWidth = arm * 0.7;
     pen.beginPath();

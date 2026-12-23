@@ -467,11 +467,14 @@ export class Painter {
    */
   fit(inset: Inset, readable: boolean, wanted: number[] = []) {
     if (this.scene!.view.kind === 'time') return this.fly({ x: inset.left, y: inset.top, zoom: 1 });
-    const { picture, width, height } = this.scene!;
+    const { view, picture, width, height } = this.scene!;
     if (picture.pages) {
-      const on = wanted.map((i) => this.pageOf(i));
-      const most = (page: number) => on.filter((p) => p === page).length;
-      const page = on.reduce((best, p) => (most(p) > most(best) ? p : best), on[0] ?? 0);
+      // where nothing is wrong, the domain with the most tables says more than an empty one
+      const tables = view.tiles.flatMap((t) => Array<number>(t.more?.keys.length ?? 1).fill(t.index));
+      const on = (wanted.length ? wanted : tables).map((i) => this.pageOf(i));
+      const count = picture.lanes.map(() => 0);
+      for (const page of on) count[page]++;
+      const page = on.reduce((best, p) => (count[p] > count[best] ? p : best), on[0] ?? 0);
       return this.turnTo(page, inset, wanted[on.indexOf(page)], this.morph ? TURN : 0);
     }
     const free = { width: width - inset.left - inset.right, height: height - inset.top - inset.bottom };
