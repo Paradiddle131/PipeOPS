@@ -26,6 +26,13 @@ interface Where {
   trace: string;
   span: string;
 }
+/** The rows a total adds up: all, or those of some days. */
+export interface Over {
+  rows?: number;
+  column?: string;
+  from?: string;
+  to?: string;
+}
 /** A number someone asked about. */
 export interface Asked {
   id: string;
@@ -37,6 +44,8 @@ export interface Asked {
   value?: string;
   /** The dashboard or file it was seen in. */
   through?: string;
+  /** It is the sum of all rows like `row`. */
+  over?: Over;
 }
 export interface Cell {
   id: number;
@@ -62,6 +71,8 @@ export interface Step {
   personal?: true;
   restricted?: true;
   ends?: 'source' | 'no_sql' | 'unreadable' | 'failed';
+  /** More rows are in the number than are listed. */
+  partly?: true;
   cells: Cell[];
 }
 export interface ValueFile {

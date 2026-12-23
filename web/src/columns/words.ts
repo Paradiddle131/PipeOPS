@@ -45,12 +45,22 @@ export const rowOf = (row: Asked['row']) =>
     .map((v) => (v && /^\d{4}-\d\d-\d\d$/.test(v) ? DAY.format(new Date(v)) : (v ?? 'empty')))
     .join(', ');
 
+const YEAR = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+/** Which number it is: that of one row, or for a total `NL, 20 Nov to 21 Dec`. */
+export function whichOf({ row, over }: Pick<Asked, 'row' | 'over'>) {
+  if (!over) return rowOf(row);
+  const { from, to } = over;
+  const day = from?.slice(0, 4) === to?.slice(0, 4) ? DAY : YEAR;
+  const days = from && to ? `${day.format(new Date(from))} to ${day.format(new Date(to))}` : 'all rows';
+  return [rowOf(row), days].filter(Boolean).join(', ');
+}
+
 /** Why the number is no longer right, or null when it is. */
 export function doubt({ steps }: ValueFile, nameOf: (table: string) => string) {
-  const [root] = steps[0].cells;
+  const old = steps[0].cells.some((c) => c.check === 'different' || c.check === 'gone');
   const has = (how: Cell['late']) => steps.find((s) => s.cells.some((c) => c.late === how));
   const [sure, maybe] = [has(true), has('maybe')];
-  if (root.check !== 'different' && !sure) return null;
+  if (!old && !sure) return null;
   const step = sure ?? maybe;
   if (!step) return { text: 'Its sources or its SQL changed since', step: steps[0] };
   const rows = plural(step.cells.filter((c) => c.late === (sure ? true : 'maybe')).length, 'row');
@@ -74,12 +84,13 @@ export function amountOf({ step, beside }: Part): { text: string; old: boolean }
   if (!step || step.personal || step.restricted || !step.cells.length) return null;
   const { cells } = step;
   const [first] = cells;
+  // a part of the rows would look like a loss
+  if (step.partly || (beside && !beside.rows && cells.length > 1))
+    return { text: `${plural(cells.length, 'row')} or more`, old: false };
   if (cells.length === 1) return { text: neat(first.value), old: first.check === 'different' };
-  // next to another day a part of the rows would look like a loss
-  if (beside && !beside.rows) return { text: `${cells.length} rows or more`, old: false };
   if (!isAmount(step)) return { text: `${cells.length} rows`, old: false };
   const total = cells.reduce((sum, c) => sum + Number(c.value), 0);
-  return { text: neat(total.toFixed(decimals(first.value!))), old: false };
+  return { text: neat(total.toFixed(Math.max(...cells.map((c) => decimals(c.value!))))), old: false };
 }
 
 /** The day in what names a row, if there is one. */

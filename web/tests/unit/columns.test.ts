@@ -3,7 +3,16 @@ import { expect, test } from 'vitest';
 import { columnPath, keyOf, valuePath } from '../../src/columns/path.ts';
 import type { Against, Cell, ColumnsFile, ValueFile } from '../../src/columns/types.ts';
 import { isNumber } from '../../src/columns/useNumbers.ts';
-import { amountOf, doubt, lengthsOf, neat, nothingLost, partings, takenAs } from '../../src/columns/words.ts';
+import {
+  amountOf,
+  doubt,
+  lengthsOf,
+  neat,
+  nothingLost,
+  partings,
+  takenAs,
+  whichOf,
+} from '../../src/columns/words.ts';
 import type { View } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
 
@@ -232,4 +241,30 @@ test('a column that only the other day came through is on the way too', () => {
   expect(lengthsOf('amount', beside('orders|amount'))!.map((b) => b.text)).toEqual(['30.0', '60.5']);
   // the numbers of customers say nothing when they are added up
   expect(lengthsOf('customer_id', beside('orders|amount'))!.map((b) => b.text)).toEqual(['1 row', '3 rows']);
+});
+
+test('a total says which rows it adds up, and any of them can be the one that is wrong', () => {
+  const row = { country: 'NL' };
+  expect(whichOf({ row })).toBe('NL');
+  expect(whichOf({ row, over: { rows: 2 } })).toBe('NL, all rows');
+  const over = { rows: 2, column: 'day', from: '2026-12-01', to: '2026-12-02' };
+  expect(whichOf({ row: {}, over })).toBe('1 Dec to 2 Dec');
+  expect(whichOf({ row, over: { ...over, to: '2027-01-02' } })).toBe('NL, 1 Dec 2026 to 2 Jan 2027');
+
+  const cells: Cell[] = [
+    { id: 0, row: {}, value: '0', check: 'same', from: [] },
+    { id: 1, row: {}, value: '12.50', check: 'different', now: '14', from: [{ cell: 2, part: '12.50' }] },
+  ];
+  const steps: ValueFile['steps'] = [
+    { table: 'sales', column: 'total', cells },
+    { table: 'orders', column: 'amount', partly: true, cells: [{ id: 2, row: {}, value: '12.50' }] },
+  ];
+  const asked = { table: 'sales', column: 'total', row, value: '12.50', over };
+  const value: ValueFile = { id: 'x', asked, steps };
+  expect(doubt(value, (t) => t)!.text).toBe('Its sources or its SQL changed since');
+  const view = valuePath(shop, value, null, room(10));
+  const amounts = ['sales|total', 'orders|amount'].map(
+    (k) => amountOf(view.tiles[view.byKey.get(k)!].part!)!.text,
+  );
+  expect(amounts).toEqual(['12.50', '1 row or more']);
 });
