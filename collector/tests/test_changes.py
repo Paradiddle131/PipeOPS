@@ -353,3 +353,21 @@ def test_a_change_to_a_withheld_table_loses_its_title():
     )
     assert shown[0]["columns"] == [{"node": "open", "column": "x", "is": "gone"}]
     assert shown[0]["restricted"] and shown[1]["title"] == "Join [withheld] later"
+
+
+def test_who_asked_for_a_column_and_what_a_closed_table_reads_stay_closed():
+    labels = {"sensitivity": "public", "sensitivity_inherited": "public"}
+    nodes = {at: dict(labels) for at in ("open", "account:ann")}
+    nodes |= {"pay": labels | {"sensitivity": "confidential"}}
+    nodes["account:ann"]["kind"] = "account"
+    graph = make_graph(nodes, [("open", "pay"), ("open", "account:ann")])
+
+    def shown(*readers: str) -> list[dict]:
+        column = {"node": "open", "column": "x", "is": "gone", "readers": [*readers]}
+        broken = [{"node": at, "from": "open", "column": "x"} for at in readers]
+        touches = [{"node": "open", "how": "query", "sure": "known"}]
+        change = {"id": "1", "touches": touches, "columns": [column], "breaks": broken}
+        return changes_for_audience([change], [], graph, "internal")
+
+    assert shown("pay", "account:ann") == shown()
+    assert shown()[0]["columns"][0]["unsure"] == ["pay"]

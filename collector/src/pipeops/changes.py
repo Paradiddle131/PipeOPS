@@ -43,7 +43,7 @@ class Changes:
         self.graph, self.pipelines = graph, pipelines
         self.branch = sources.branch or self._main()
         ids = {at: n["dbt_id"].split(".") for at, n in graph.nodes.items() if n.get("dbt_id")}
-        self.places = {name[2]: at for at, name in ids.items() if name[0] != "source"}
+        self.places = {name[2]: at for at, name in ids.items() if name[0] not in ("source", "exposure")}
         self.sources = {".".join(name[2:]): at for at, name in ids.items() if name[0] == "source"}
         self.config = config
         self.rules = [(shaped(rule["file"]), rule) for rule in config.code]
@@ -87,6 +87,13 @@ class Changes:
         head, base = self.repo.commit(pull["head"]), self.repo.commit(pull["base"])
         before = head and self.repo.git("merge-base", base or self.branch, head).strip()
         return (before, head) if before else None
+
+    def between(self, old: str, new: str, before: Path, after: Path) -> dict[str, Any] | None:
+        """What a change that is not merged yet does, given the manifest of both of its ends."""
+        for commit, path in ((old, before), (new, after)):
+            if (folder := self.repo.project(commit, self.project)) is not None:
+                self.compiled[self.repo.version(commit, folder)] = Compiled(path)
+        return self._change({"id": new, "state": "open", "at": ""}, old, new)
 
     def _manifest(self, version: str) -> Path | None:
         path = self.versions / version / "manifest.json" if self.versions else None
