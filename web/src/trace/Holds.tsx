@@ -77,8 +77,7 @@ export function Holds({ holds, sized, isNew, plans, onPlan, onHold, whom, blame 
                   <span className="all">{plural(tiles.length, 'table')}</span>
                   {hit.ends.length > 0 && (
                     <>
-                      <span className="unseen">, reaches </span>
-                      <Hexagon size={15} />
+                      <Hexagon size={15} role="img" aria-label="reaches" />
                       {hit.ends.length}
                     </>
                   )}

@@ -1756,6 +1756,7 @@ button.reason {
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--ground);
+  font: inherit;
   font-size: 13px;
   font-weight: 400;
   line-height: 1.45;
