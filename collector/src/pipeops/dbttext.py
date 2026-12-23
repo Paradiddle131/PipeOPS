@@ -17,7 +17,7 @@ NODE = re.compile(
     r"(\d+) of \d+ (?!START batch|OK batch|ERROR batch)(START|[A-Z][A-Z-]*)\b(.*?)[ .]*\[(.*)\]$"
 )
 OVER = re.compile(r"Done\. PASS=|Finished running |Encountered an error")
-PROBLEM = re.compile(r"(?:[\w ]+ Error|Failure) in \w+ ([\w.-]+) \(")
+PROBLEM = re.compile(r"(?:[\w ]+ Error|Failure|\[ERROR\]:) in \w+ ([\w.-]+) \(")
 TOOK = re.compile(r"(.*?)(?: in ([\d.]+)s)?")
 ROWS = re.compile(r"(?:\(|\b)(\d+)(?:\.0)?(?: rows?\b.*|\)?)$")
 FRESH = "freshness of "

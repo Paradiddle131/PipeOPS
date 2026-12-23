@@ -15,13 +15,15 @@ MOST = 6
 LONG = 360  # A nested error has its reason at the end, so a long line loses its middle.
 COLOURS = re.compile(r"\x1b\[[\d;]*m")
 FROM_POD = re.compile(r"^\[[\w-]+\] ")
-CHATTER = ("py.warnings", "openlineage", "airflow.providers.openlineage", "airflow.dag_processing")
+CHATTER = (
+    "py.warnings", "openlineage", "airflow.providers.openlineage", "airflow.dag_processing",
+    "cosmos.operators", "cosmos.converter", "cosmos.dbt.graph")  # fmt: skip
 OWN = re.compile(  # What Airflow or a shell is about to do, passwords and all.
     r"^(Running command: |Tmp dir root location: |Output:$|\++ |trigger \S+ .*(starting|completed)$)"
 )
 WRAPPER = re.compile(  # Says that something failed, which the red mark on the table says already.
     r"^(Task failed with exception|Command exited with|Container '|Completed with \d+ errors?,"
-    r"|(Airflow\w*Exception: )?(Bash command failed|Pod \S+ returned)"
+    r"|(Airflow\w*Exception: )?((Bash|dbt) command failed|Pod \S+ returned)"
     r"|(\w*Error|\w*Exception): Command .* returned non-zero)"
 )
 CUT_SHORT = re.compile(
@@ -100,7 +102,10 @@ def _said(log: list[dict[str, Any]]) -> Iterator[tuple[str, bool]]:
             if at := _where(problem.get("frames") or []):
                 lines.append((at, False))
             what = problem["exc_value"].split("\nremote_pod:")[0]
-            lines.append((f"{problem['exc_type']}: {what}", True))
+            first, _, rest = f"{problem['exc_type']}: {what}".partition("\n")
+            if rest.count("\n") < MOST:
+                first, rest = f"{first}\n{rest}".strip(), ""
+            lines += [(first, True), (rest, False)]  # The rest is all that a program printed.
     from_pod = any(FROM_POD.match(text) for text, _ in lines)  # The rest is Airflow talking about the pod.
     for text, loud in lines:
         if not from_pod or loud or FROM_POD.match(text):
