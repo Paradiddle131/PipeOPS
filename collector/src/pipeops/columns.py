@@ -107,6 +107,30 @@ def parents_first(items: dict[str, dict[str, Any]]) -> Iterator[dict[str, Any]]:
         yield from visit(key)
 
 
+Read = tuple[list[str], dict[str, str], set[ColumnEdge]]
+_READ: dict[tuple[str, str | None, str], tuple[Any, Read]] = {}
+
+
+def _read(at: str, project: Project) -> Read:
+    """The columns its SQL gives, their formulas and links. Remembered, because parsing is slow for `live`."""
+    sql = next(iter(project.versions(at)), None)
+    key = at, sql, project.dialect
+    if key in _READ:
+        (ephemeral, tables), read = _READ[key]
+        if ephemeral == project.ephemeral and all(project.columns.get(t) == c for t, c in tables.items()):
+            return read
+    query = Query(sql, project, at)
+    links = {(*o, at, ROWS, how) for o, how in query.rows().items()}
+    for i, name in enumerate(query.names):
+        if not name.startswith("_"):  # What a loader adds.
+            links |= {(*o, at, name, how) for o, how in query.value(i).items()}
+    formulas = {name: formula for i, name in enumerate(query.names) if (formula := query.formula(i))}
+    tables = {table_of(t) for t in query.scope.expression.find_all(exp.Table)}
+    read = query.names, formulas, links
+    _READ[key] = (project.ephemeral, {t: project.columns.get(t) for t in tables}), read
+    return read
+
+
 def follow(graph: Graph, project: Project) -> dict[str, str]:
     """Add the column links and formulas of every table dbt builds. Returns why it could not for some."""
     found: dict[str, set[ColumnEdge]] = {}
@@ -116,22 +140,17 @@ def follow(graph: Graph, project: Project) -> dict[str, str]:
         if node is None or item["resource_type"] in ("source", "seed"):
             continue
         try:
-            query = Query(next(iter(project.versions(at)), None), project, at)
-            links = {(*o, at, ROWS, how) for o, how in query.rows().items()}
-            for i, name in enumerate(query.names):
-                if not name.startswith("_"):  # What a loader adds.
-                    links |= {(*o, at, name, how) for o, how in query.value(i).items()}
+            names, formulas, links = _read(at, project)
         except (SqlglotError, KeyError, ValueError, RecursionError) as error:
             node["columns_unknown"] = True
             failed[at] = " ".join(re.sub(r"\x1b\[\d*m", "", str(error)).split())
             continue
         found[at] = links
-        project.built[at] = query.names
-        project.columns.setdefault(at, query.names)  # The catalog may be older than the project.
+        project.built[at] = names
+        project.columns.setdefault(at, names)  # The catalog may be older than the project.
         told = {c["name"]: c for c in node["columns"]}
-        for i, name in enumerate(query.names):
-            if name in told and (formula := query.formula(i)):
-                told[name]["formula"] = formula
+        for name in formulas.keys() & told.keys():
+            told[name]["formula"] = formulas[name]
     seen = {e for e in graph.column_edges if e[2] not in found}
     graph.column_edges = {e for e in seen.union(*found.values()) if e[0] in graph.nodes}
     return failed
