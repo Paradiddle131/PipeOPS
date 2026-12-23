@@ -12,6 +12,7 @@ from .graph import SENSITIVITY, Graph, parse_time
 from .keys import ATTEMPT
 from .openlineage import Job
 from .text import without_values
+from .timetable import Plan
 from .traces import airflow_key
 
 GOING = ("up_for_retry", "running", "queued", "scheduled", "restarting", "deferred", "up_for_reschedule")
@@ -35,7 +36,12 @@ def flow_order(graph: Graph) -> list[str]:
 
 
 def apply(
-    graph: Graph, jobs: list[Job], config: Config, now: datetime, heard: datetime | None = None
+    graph: Graph,
+    jobs: list[Job],
+    config: Config,
+    now: datetime,
+    heard: datetime | None = None,
+    timetable: dict[str, Plan] | None = None,
 ) -> None:
     """`heard` is when the orchestrator was last heard, if it has been silent since."""
     # dbt reports its own results better than its OpenLineage wrapper does, so only other jobs count here.
@@ -48,7 +54,11 @@ def apply(
                 if job.end or key not in same:
                     same[key] = job
     going = _going(jobs)
-    parents = graph.parents()
+    parents, timetable = graph.parents(), timetable or {}
+    began: dict[str, datetime] = {}  # The last run of each pipeline that Airflow starts by the clock.
+    for job in jobs:
+        if job.name in timetable and job.start:
+            began[job.name] = max(parse_time(job.start), began.get(job.name, parse_time(job.start)))
     for at in flow_order(graph):
         node = graph.nodes[at]
         above = [graph.nodes[p] for p in parents[at]]
@@ -56,9 +66,14 @@ def apply(
         # What still runs or will be tried again says nothing yet, and the table is as it was.
         settled = [w for w in writers if w.state not in (None, "QUEUED") and _task(w) not in going]
         last = settled[-1] if settled else writers[-1] if writers else None
-        _set_status(node, last, _states(above), config, heard or now)
-        if heard and node["status"] == "ok" and _missed(node, config, now):
-            node["status"], node["status_reason"] = "unknown", "due again since Airflow went silent"
+        plan = timetable.get(writers[-1].root) if writers else None
+        since = began.get(plan.name) if plan else None
+        _set_status(node, last, _states(above), config, heard or now, since)
+        built = parse_time(node["last_run_at"]) if node["last_run_at"] else None
+        if plan and plan.due(heard or now) and node["status"] == "ok" and built and built < plan.next:
+            node["status"], node["status_reason"] = "stale", plan.why(heard or now)
+        if heard and node["status"] == "ok" and _missed(node, config, now, plan, since):
+            node["status"], node["status_reason"] = "unknown", "due again since Airflow was last heard"
         node["history"] = node.get("history") or [_run(job) for job in writers if job.end] or None
         named = (graph.edges[p, at].get("job") for p in parents[at])
         node["job"] = next(filter(None, named), writers[-1].root if writers else None)
@@ -96,7 +111,12 @@ def _going(jobs: list[Job]) -> set[str]:
 
 
 def _set_status(
-    node: dict[str, Any], job: Job | None, above: set[str | None], config: Config, now: datetime
+    node: dict[str, Any],
+    job: Job | None,
+    above: set[str | None],
+    config: Config,
+    now: datetime,
+    since: datetime | None,
 ) -> None:
     run, freshness = node.get("run") or {}, node.get("freshness") or {}
     success = node.get("last_success")
@@ -119,7 +139,7 @@ def _set_status(
         status, reason = said
     elif freshness.get("state") in ("warn", "error"):
         status, reason = "stale", f"last loaded {freshness.get('loaded_at') or 'never'}"
-    elif success and parse_time(success["at"]) < _due(node, config, now):
+    elif success and parse_time(success["at"]) < _due(node, config, now, since):
         status, reason = "stale", f"last built {success['at']}"
     elif output and above & {"failed", "blocked"}:
         status, reason = "blocked", "reads something that failed"
@@ -144,14 +164,23 @@ def _run(job: Job) -> dict[str, Any]:
     return run
 
 
-def _missed(node: dict[str, Any], config: Config, now: datetime) -> bool:
-    return bool(node["last_run_at"]) and parse_time(node["last_run_at"]) < _due(node, config, now)
+def _missed(
+    node: dict[str, Any], config: Config, now: datetime, plan: Plan | None, since: datetime | None
+) -> bool:
+    if not node["last_run_at"]:
+        return False
+    built = parse_time(node["last_run_at"])
+    return built < _due(node, config, now, since) or bool(plan and plan.due(now) and built < plan.next)
 
 
-def _due(node: dict[str, Any], config: Config, now: datetime) -> datetime:
+def _due(node: dict[str, Any], config: Config, now: datetime, since: datetime | None) -> datetime:
+    """It is late when nothing came after this. `since` is when the last run of its pipeline began: what that
+    one built is as new as it can be, however long ago that was.
+    """
     if node.get("schedule"):
         return croniter(node["schedule"], now).get_prev(datetime)
-    return now - timedelta(hours=config.late_after_hours)
+    late = now - timedelta(hours=config.late_after_hours)
+    return min(late, since) if since else late
 
 
 def _short(message: str | None) -> str | None:

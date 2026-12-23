@@ -1,10 +1,12 @@
 """Two pipelines that run every day, what goes wrong with them, and what has to run again after that."""
 
+import gc
 import re
 from datetime import UTC, datetime, timedelta
 
 from conftest import make_graph
 
+from pipeops.analysis import Analysis
 from pipeops.answers import add_answers
 from pipeops.traces import summarise
 
@@ -165,3 +167,10 @@ def test_a_task_whose_name_is_part_of_an_earlier_one_is_named_in_full():
     assert command.startswith("curl -X POST $AIRFLOW_URL/api/v2/dags/shop/clearTaskInstances")
     assert '"start_date": "2026-12-09T00:00:00+00:00"' in command
     assert '"task_ids": ["load"], "include_downstream": true' in command
+
+
+def test_nothing_of_an_earlier_look_stays_in_memory():
+    """`pipeops live` does this for weeks."""
+    assert advice(*GOOD, shop(8, "test", NULLS), report(8, "wait", "It took too long"))
+    gc.collect()
+    assert not [o for o in gc.get_objects() if isinstance(o, Analysis)]

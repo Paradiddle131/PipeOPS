@@ -32,6 +32,8 @@ class Airflow:
             return {"dag_runs": [] if query["offset"] else self.runs}
         if path.endswith("/tasks"):
             return {"tasks": [{"task_id": "load", "downstream_task_ids": []}]}
+        if path == "dags":
+            return {"dags": [] if query["offset"] else [{"dag_id": "shop", "is_paused": False, "tags": []}]}
         return {"content": []}
 
 
@@ -48,6 +50,7 @@ def test_only_changes_are_asked_for_and_the_rest_stays(monkeypatch):
     second = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14", first)
     assert there.asked[0][1]["updated_at_gte"] == "2026-12-21T02:59:30+00:00"
     assert [r["state"] for r in second["dag_runs"]] == ["success"]
+    assert second["pipelines"] == [{"dag_id": "shop", "is_paused": False}]
     # the one record that stood for all copies of a task is gone once Airflow knows the copies
     assert [(t["task_id"], t["map_index"]) for t in second["task_instances"]] == [
         ("load", 0), ("load", 1), ("plan", -1),

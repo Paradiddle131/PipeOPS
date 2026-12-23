@@ -127,15 +127,16 @@ def _going(run: Step) -> bool:
     return run.end is None or run.span["status"] == "running"
 
 
-def find_late(analysis: Analysis, now: float) -> list[Late]:
-    return Tonight(analysis, now).late()
+def find_late(analysis: Analysis, now: float, planned: dict[str, float]) -> list[Late]:
+    """`planned` is when the next run of a pipeline starts, where that is known. Others go by habit."""
+    return Tonight(analysis, now, planned).late()
 
 
 class Tonight:
     """The runs that are going and those that will be affected, each as a copy of its pattern."""
 
-    def __init__(self, analysis: Analysis, now: float):
-        self.analysis, self.now = analysis, now
+    def __init__(self, analysis: Analysis, now: float, planned: dict[str, float]):
+        self.analysis, self.now, self.planned = analysis, now, planned
         runs = defaultdict(list)
         for run in sorted(analysis.night.roots.values(), key=lambda r: r.start or 0):
             planned = run.span["kind"] == "pipeline" and analysis.night.started_by[run.trace] not in BY_HAND
@@ -167,7 +168,7 @@ class Tonight:
         """Follow what is going, failed or overdue to every pipeline that waits for it."""
         waiting = []
         for name, p in self.known.items():
-            p.begins = p.habit.next(p.last.start)
+            p.begins = self.planned.get(name) or p.habit.next(p.last.start)
             if _going(p.last) or (p.last.span["status"] == "failed" and self.now < p.begins):
                 p.tonight, p.begins = p.last, p.habit.turn(p.last.start)
                 self._add(name, p)
