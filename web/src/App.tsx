@@ -68,7 +68,7 @@ import { useLastVisit } from './trace/lastVisit.ts';
 import { Reason, Runs, type Left } from './trace/Runs.tsx';
 import { isLost, tells, veil } from './views/veil.ts';
 import { nameFor } from './views/name.ts';
-import { Views } from './panels/Views.tsx';
+import { Views, type Reader } from './panels/Views.tsx';
 import { Strip } from './trace/Strip.tsx';
 import { timeline, walkAlong } from './trace/timeline.ts';
 import { StepCard } from './trace/Work.tsx';
@@ -76,7 +76,7 @@ import { Following } from './live/Following.tsx';
 import { load, said, useLive } from './live/useLive.ts';
 import { useRuns } from './trace/useRuns.ts';
 
-interface Source {
+interface Source extends Reader {
   id: string;
   name: string;
   /** These are in a folder next to it. */
@@ -377,7 +377,7 @@ export function App() {
   const failing = all?.tiles.filter((t) => t.status === 'failed').length ?? 0;
   const title = [
     failing ? `${failing} failed` : red.length > 0 && `${plural(red.length, 'run')} failed`,
-    live?.silent[0] && said(live.silent[0]),
+    live?.shut ? 'Signed out' : live?.silent[0] && said(live.silent[0]),
     source?.name,
     'PipeOPS',
   ];
@@ -710,6 +710,7 @@ export function App() {
       tells={tells(place, all!)}
       fits={(kept) => !isLost(veiled.find(kept), all!)}
       onOpen={(kept) => go(kept, true)}
+      reader={source}
     />
   );
   if (problem) return <p className="notice">{problem}</p>;

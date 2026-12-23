@@ -25,6 +25,8 @@ export interface Live {
   until: number;
   /** What says nothing yet, or no longer says anything, the first one to notice in front. */
   silent: Heard[];
+  /** The sign-in is over, or no longer opens this canvas. */
+  shut?: true;
 }
 
 const LOOK = 2000;
@@ -73,10 +75,16 @@ export function useLive(graph: string | undefined) {
     last.current = null;
     async function look() {
       clearTimeout(timer);
+      let shut = false;
       const next: LiveFile | null = await fetch(`./graphs/${encodeURIComponent(graph!)}/live.json`, {
         cache: 'no-cache',
+        // without these, a sign-in service sends its page instead of a no
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       })
-        .then((answer) => (answer.ok ? answer.json() : null))
+        .then((answer) => {
+          shut = answer.status === 401 || answer.status === 403;
+          return answer.ok ? answer.json() : null;
+        })
         .catch(() => null);
       if (stopped) return;
       // one look that fails is a hiccup, also when looks are far apart
@@ -89,13 +97,13 @@ export function useLive(graph: string | undefined) {
         if (same > Math.max(20_000, every * 4000))
           silent.unshift({ name: 'PipeOPS', heard: at, problem: 'Nothing here is kept up to date' });
         const until = Date.parse(last.current.until);
-        const now = JSON.stringify([files, silent.map((s) => [s.name, s.problem])]);
+        const now = JSON.stringify([shut, files, silent.map((s) => [s.name, s.problem])]);
         const changed = now !== said;
         said = now;
         setLive((was) =>
           was && !changed && was.graph === graph && Math.abs(until - was.until) < TICK
             ? was
-            : { graph: graph!, files, silent, until },
+            : { graph: graph!, files, silent, until, ...(shut && { shut }) },
         );
       }
       timer = window.setTimeout(look, document.hidden ? HIDDEN : LOOK);

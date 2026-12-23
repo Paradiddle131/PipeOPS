@@ -57,6 +57,14 @@ def look(teller, at, *found, told=()):
     teller.send(at)
 
 
+def test_a_link_survives_a_sign_in_on_the_way(start, receiver):
+    teller = start()
+    teller.signed = True
+    look(teller, NOW, problem())
+    look(teller, NOW + LATER, problem())
+    assert "https://map.example/?graph=shop&run=r1" in receiver.got[0]["text"]
+
+
 def test_one_message_at_the_start_and_one_at_the_end_also_after_a_restart(start, receiver, tmp_path):
     teller = start()
     look(teller, NOW, problem())
