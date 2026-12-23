@@ -469,7 +469,10 @@ export function quiet({ tiles, links }: View): Set<number> {
   if (tiles.filter((t) => t.more?.keys.length && !t.more.all).length * 2 < cells.size) return new Set();
   const home = (t: Tile, way: 'in' | 'out') => t[way].some((i) => tiles[i].domain === t.domain);
   const goes = ({ from, to, held }: Link) =>
-    !held && tiles[from].domain !== tiles[to].domain && home(tiles[from], 'out') && home(tiles[to], 'in');
+    !(held && has(tiles[from], 'waiting')) &&
+    tiles[from].domain !== tiles[to].domain &&
+    home(tiles[from], 'out') &&
+    home(tiles[to], 'in');
   return new Set(links.filter(goes).map((l) => l.index));
 }
 

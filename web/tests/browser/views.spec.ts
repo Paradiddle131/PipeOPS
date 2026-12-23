@@ -169,7 +169,11 @@ test('the map opens with names and states alone, and remembers what someone swit
 });
 
 test('a press on the failures draws what waits for them', async ({ page }) => {
-  await reload(page, '#graph=made-up-130');
+  await reload(page, '#graph=made-up-700');
+  // a folded group says no more than its tables do
+  expect(
+    await page.evaluate(() => window.lineage!.scene.view.tiles.every((t) => t.details?.size === 0)),
+  ).toBe(true);
   await page.locator('.health .failed').click();
   await expect
     .poll(() => page.evaluate(() => window.lineage!.scene.view.tiles.some((t) => t.details?.has('waiting'))))

@@ -282,6 +282,7 @@ function moreTile(
     column,
     in: [],
     out: [],
+    details: like.details,
     more: { keys: hidden.map((t) => t.key), statuses, all },
   };
 }
