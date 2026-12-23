@@ -120,6 +120,7 @@ def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
             "queued_at": run.get("queued_at") or run.get("run_after"),
             "data_from": run.get("data_interval_start") or day_in(run["run_id"]),
             "data_to": run.get("data_interval_end"),
+            "logical_date": run.get("logical_date") or run.get("execution_date"),
             "trigger": {"kind": started_by},
             "attributes": {"airflow.dag_run.run_id": run["run_id"]},
             "started_by": [
@@ -411,6 +412,11 @@ def _adopt(spans: Spans) -> None:
                 command["parent"] = pods[command["pod"]]
             elif filled:
                 _claim(command, [t for t in airflow.values() if filled & set(t.get("writes") or [])])
+                if command["tool"] is None and command["start"] == command["end"] and command.get("parent"):
+                    task = airflow[
+                        command["parent"]
+                    ]  # It only said when it was done, so the task took the time.
+                    task["writes"], command["writes"] = sorted({*task["writes"], *command["writes"]}), []
             if command["tool"] == "dbt" and not command.get("parent"):
                 left.append(command)
         if command["tool"] == "dbt" and command.get("parent") in airflow:

@@ -87,8 +87,8 @@ def _task_job(record: dict[str, Any], needs: dict[tuple[str, str], list[str]], r
 
 
 RUN_FIELDS = (
-    "dag_id", "dag_run_id", "run_type", "state", "queued_at", "run_after", "start_date", "end_date",
-    "data_interval_start", "data_interval_end", "asset_events",
+    "dag_id", "dag_run_id", "run_type", "state", "logical_date", "queued_at", "run_after", "start_date",
+    "end_date", "data_interval_start", "data_interval_end", "asset_events",
 )  # fmt: skip
 TASK_FIELDS = (
     "dag_id", "dag_run_id", "task_id", "map_index", "rendered_map_index", "try_number", "state",
@@ -288,5 +288,6 @@ def _tries(api: Api, record: dict[str, Any], records: Records) -> Iterator[dict[
             )
         elif attempt is record and "Pod" in (record.get("operator_name") or ""):
             attempt["pod"] = api.pod(f"{here}/taskInstances/{quote(record['task_id'])}", record)
-        attempt["delivered"], attempt["runs_dbt"] = _delivered(attempt), _runs_dbt(attempt)
+        attempt["delivered"] = _delivered(attempt)
+        attempt["runs_dbt"] = _runs_dbt(record)  # Airflow tells the command of the last try only.
         yield _only(TASK_FIELDS, attempt)

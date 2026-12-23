@@ -271,9 +271,12 @@ def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to(tmp_path):
     other.outputs = set()
     assert roots(said, other) == ["dbt", "dbt"]
     script = openlineage.Job(
-        "x1", "load", "load", None, None, None, later.end, "COMPLETE", outputs=later.outputs
+        "x1", "load", "load", None, None, later.end, later.end, "COMPLETE", outputs=later.outputs
     )
     assert roots(around, later, script) == ["dbt", "dbt"]
+    # It only said when it was done, so the time it took to write is the time of its task.
+    (run,) = traces.collect([later, script], EXAMPLE / "dbt", [], later.outputs)
+    assert [s["name"] for s in run["spans"] if s.get("writes")] == ["dbt"]
 
     # Without this, the last try and its own dbt command fail apart, as two problems.
     first, last = (task("around", 20 + n, 40, try_number=n, pod=f"dbt-x{3 - n}") for n in (1, 2))

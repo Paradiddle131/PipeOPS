@@ -62,10 +62,11 @@ def test_a_new_try_joins_the_ones_before(monkeypatch):
     there.runs, there.tasks = [RUN], [TASK | {"task_id": "load", "state": "up_for_retry"}]
     first = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14")
     there.runs, there.earlier = [], [TASK | {"task_id": "load", "state": "failed"}]
-    there.tasks = [TASK | {"task_id": "load", "try_number": 2, "state": "running"}]
+    says = {"rendered_fields": {"bash_command": "dbt build"}}  # Airflow has it for the last try only.
+    there.tasks = [TASK | {"task_id": "load", "try_number": 2, "state": "running"} | says]
     second = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14", first)
-    assert sorted((t["try_number"], t["state"]) for t in second["task_instances"]) == [
-        (1, "failed"), (2, "running"),
+    assert sorted((t["try_number"], t["state"], t["runs_dbt"]) for t in second["task_instances"]) == [
+        (1, "failed", True), (2, "running", True),
     ]  # fmt: skip
 
 
