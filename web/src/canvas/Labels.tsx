@@ -148,7 +148,18 @@ export function Labels({
         el.classList.toggle('stuck', high > above + 14);
         const over = paged ? end : low;
         const free = Math.min(bottom - (far ? 10 : 40), over ? height - over - 26 : height);
-        const seen = high < free && right > 50 && x < width - 20;
+        // held at the top it would lie on a table of the selected path
+        const covers =
+          paged &&
+          high > above &&
+          [...(scene.lit ?? [])].some((i) => {
+            const b = picture.boxes[i];
+            return (
+              view.tiles[i].stage === r.stage &&
+              Math.abs(b.y * zoom + cy - high - 13) < (b.height * zoom) / 2 + 9
+            );
+          });
+        const seen = high < free && right > 50 && x < width - 20 && !covers;
         place(el, Math.max(x, 2), high, seen);
         place(edges.current?.children[i], right - 12, high + 1, seen && right < width);
       });

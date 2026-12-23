@@ -955,6 +955,10 @@ select.pill {
   border-style: dashed;
   border-color: var(--dry-ink);
 }
+.parts .defined {
+  flex: 0 0 100%;
+  margin: 2px 0 6px;
+}
 .parts [aria-pressed='true'] {
   background: var(--ink);
   border-color: var(--ink);
@@ -968,6 +972,23 @@ select.pill {
   background: var(--line);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.columns .number small {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+/* a column, and what was asked of it */
+.asked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  width: 100%;
+}
+.asked > span {
+  width: 100%;
+  color: var(--ink-2);
+  font-size: 13px;
 }
 .columns .goes span {
   text-decoration: line-through;

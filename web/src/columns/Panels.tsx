@@ -1,4 +1,4 @@
-import { BellOff, ChartGantt, Clock, Code, Columns3, Hash, Search, Table2, X } from 'lucide-react';
+import { BellOff, ChartGantt, Clock, Code, Columns3, Search, Table2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Box } from '../canvas/layout.ts';
 import { Turning } from '../changes/Turning.tsx';
@@ -48,13 +48,22 @@ export function Columns({
           </button>
         </Hint>
       )}
-      {numbers.map((a) => (
-        <Hint key={a.id} side="top" tip={`${a.column}, ${whichOf(a)}. Press to see what it is made of`}>
-          <button className="number" onClick={() => onNumber(a.id)}>
-            <Hash size={14} />
-            {a.value === undefined ? a.column : neat(a.value)}
-          </button>
-        </Hint>
+      {[...new Set(numbers.map((a) => a.column))].map((column) => (
+        <div className="asked" key={column} role="group" aria-label={column}>
+          <span>
+            <Name>{column}</Name>
+          </span>
+          {numbers
+            .filter((a) => a.column === column)
+            .map((a) => (
+              <Hint key={a.id} side="top" tip="Press to see what it is made of">
+                <button className="number" onClick={() => onNumber(a.id)}>
+                  {a.value !== undefined && neat(a.value)}
+                  <small>{whichOf(a)}</small>
+                </button>
+              </Hint>
+            ))}
+        </div>
       ))}
       {turns.map((t) => (
         <Turning key={`${t.change.id} ${t.turn.column}`} {...{ tile, all: map, onChange }} {...t} />
