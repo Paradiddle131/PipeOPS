@@ -832,6 +832,24 @@ select.pill {
 .readers button:hover {
   border-color: var(--ink-2);
 }
+/* may read it, and did not */
+.readers .may {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 28px;
+  border-radius: 14px;
+  color: var(--dry-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.readers .may > .lucide-lock-open {
+  position: absolute;
+  right: -1px;
+  bottom: -3px;
+  color: var(--ink);
+}
 /* saw personal values */
 .readers .personal {
   background: var(--line);
@@ -846,6 +864,121 @@ select.pill {
   padding: 1px;
   border-radius: 4px;
   background: var(--panel);
+}
+.saw-list {
+  display: grid;
+  gap: 2px;
+}
+.saw-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  text-align: start;
+}
+.saw-list svg {
+  flex: none;
+}
+.saw-list span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.saw-list small {
+  display: block;
+  color: var(--ink-2);
+}
+/* tables down, people across */
+.crowd {
+  overflow-x: auto;
+}
+.crowd table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.crowd :is(td, thead th) {
+  width: 32px;
+  padding: 0;
+  text-align: center;
+}
+.crowd thead button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: auto;
+  border-radius: 50%;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.crowd thead .saw {
+  background: var(--line);
+  color: var(--ink);
+}
+.crowd :is(tbody th, thead td) {
+  position: sticky;
+  left: 0;
+  width: auto;
+  background: var(--panel);
+  font-weight: 500;
+  text-align: start;
+}
+.crowd tbody button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 110px;
+  min-height: 28px;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.15;
+  text-align: start;
+}
+.crowd tbody button i {
+  flex: none;
+  width: 8px;
+  height: 16px;
+  border-radius: 2px;
+}
+.crowd tbody tr:hover :is(th, td) {
+  background: var(--line);
+}
+.did {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.did:is(.saw, .took) {
+  background: var(--ink);
+  color: var(--panel);
+}
+.did.may {
+  border: 1.5px solid var(--ink-2);
+}
+.did.unsure {
+  border: 1.5px dashed var(--ink-2);
+}
+.did.refused {
+  color: var(--ink-2);
+}
+/* Something to press or hover needs its height. */
+.crowd > .more,
+.head p[tabindex] {
+  min-height: 24px;
+}
+.crowd .key {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.crowd .key i:not(:first-child) {
+  margin-left: 10px;
 }
 .beside {
   display: flex;
@@ -1470,9 +1603,12 @@ select.pill {
     padding: 14px;
   }
   /* folded until someone pulls it up */
-  .card:not(.deep) :is(.beside, .readers, .columns, .work, .cells:not(.refused)),
+  .card:not(.deep) :is(.beside, .readers, .saw-list, .columns, .work, .cells:not(.refused)),
   .card.followed :is(.body, .act) {
     display: none;
+  }
+  .card:not(.deep) > .crowd {
+    max-height: 26vh;
   }
   .runs {
     height: 30px;

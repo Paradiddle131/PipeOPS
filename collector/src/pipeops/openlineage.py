@@ -28,6 +28,7 @@ class Job:
     rows: int | None = None
     facets: dict[str, Any] = field(default_factory=dict)  # of the job and the run together
     source: str = "openlineage"
+    by_hand: str | None = None  # What it was before someone changed what its tool says about it.
 
 
 @dataclass

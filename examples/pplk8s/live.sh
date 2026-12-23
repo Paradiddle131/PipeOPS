@@ -41,11 +41,11 @@ if [ ! -f "$here/web/dist/index.html" ] || [ -n "$(find "$here/web/src" "$here/w
   (cd "$here/web" && npm ci --silent && npm run build) >"$kept/web.log" 2>&1 || stop "It did not build: $kept/web.log"
 fi
 
-more=() warehouse=
+more=() warehouse= url=postgresql://warehouse:warehouse@localhost:5433/warehouse
 if open 5433; then
   warehouse=1
   has "Warehouse"
-  more+=(--warehouse postgresql://warehouse:warehouse@localhost:5433/warehouse)
+  more+=(--warehouse "$url")
 else
   lacks "Warehouse: nothing on localhost:5433" "For columns and looking up numbers: \`make services-up\` in pplk8s, then this again."
 fi
@@ -61,6 +61,7 @@ project() (
   rm -rf "$kept/dbt" && cp -R "$lab/dbt" "$kept/dbt" && cd "$kept/dbt" && rm -rf target && dbt deps && dbt parse || exit 1
   if open 5433; then
     dbt source freshness || true # It fails when a source is late.
+    "$here/collector/.venv/bin/pipeops" grants "$url" --out "$kept/grants.json" >>"$kept/dbt.log" 2>&1 || true
     dbt docs generate || lacks "dbt could not describe every table" "The canvas may miss columns: $kept/dbt.log"
   fi
   for file in sources catalog manifest; do [ ! -f target/$file.json ] || mv target/$file.json "$kept/target/"; done
@@ -104,6 +105,7 @@ versions() {
 uv sync --quiet --project "$here/collector" --extra postgres
 seen=$(looks)
 project || stop "dbt cannot read it: $kept/dbt.log"
+[ ! -s "$kept/grants.json" ] || more+=(--grants "$kept/grants.json")
 
 airflow=http://localhost:8080
 answers() { curl -sf -m 5 -o /dev/null "$airflow/api/v2/monitor/health"; }

@@ -59,6 +59,8 @@ def collect(tmp_path, monkeypatch):
             given / "airflow.json",
             "--queries",
             given / "queries.json",
+            "--grants",
+            given / "grants.json",
         ]
         more += ["--repo", given / "repo", "--github", given / "github.json", "--now", NOW.isoformat()]
         more += ["--marks", given / "contract.yaml", given / "bigquery.json"]
@@ -143,8 +145,21 @@ def _write(folder: Path, loud: bool) -> None:
         for sql in ("select zz_margin from marts.daily_margin", "select * from marts.customer_value")
     ]  # fmt: skip
     (folder / "queries.json").write_text("".join(json.dumps(a) + "\n" for a in asked if loud))
+    _rights(folder, loud)
     _marks(folder, loud)
     _repository(folder, loud)
+
+
+def _rights(folder: Path, loud: bool) -> None:
+    """Colleagues are named, and who may read an open table is not for everyone either."""
+    tables = ("marts.daily_margin", "marts.customer_value", "staging.stg_orders")
+    rights = [
+        {"who": "zz_ada", "table": f"platform_small.{t}", "by": ["zz_bosses", "everyone"]} for t in tables
+    ]
+    accounts = [{"who": "zz_ada", "roles": ["zz_bosses"]}, {"who": "zz_root", "everything": True}]
+    said = {"accounts": accounts, "rights": rights, "lacks": ["zz_groups"]}
+    calm = {"accounts": [], "rights": []}
+    (folder / "grants.json").write_text(json.dumps((said if loud else calm) | {"asked_at": NOW.isoformat()}))
 
 
 def _marks(folder: Path, loud: bool) -> None:
@@ -306,6 +321,13 @@ def test_marks_reach_those_who_may_see_the_table(collect):
 def test_an_open_metric_stays(collect):
     nodes = {n["name"]: n for n in json.loads(collect(True, "internal")["shop.json"])["nodes"]}
     assert [p["metric"] for p in nodes["Board"]["parts"]] == ["orders"]
+
+
+def test_rights_reach_only_those_who_may_see_everything(collect):
+    assert not [name for name in collect(True, "confidential") if "access" in name]
+    rights = json.loads(collect(True, "secret")["shop/access.json"])["rights"]
+    assert (rights["everything"], len(rights["given"][0]["tables"])) == (["zz_root"], 3)
+    assert ["platform_small.marts.daily_margin", "zz_ada"] in rights["above"]
 
 
 def test_the_test_above_would_notice(collect):
