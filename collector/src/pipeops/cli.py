@@ -109,7 +109,7 @@ def build(
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
     readers.add(graph, graph.access, config)
     deliveries.add(graph, listings)
-    status.apply(graph, ran, config, now, heard, timetable.plans(records)[0])
+    status.apply(graph, ran, config, now, heard, timetable.plans([*records, *workflows])[0])
     labels.check(graph)
     unwatched.add(graph, project)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
@@ -362,7 +362,7 @@ def _write(
 ) -> list[dict[str, Any]]:
     """Every file, for each audience. The runs come back with nothing cut, so not to be shown."""
     now = args.now or datetime.now(UTC)
-    planned, asked = timetable.plans(args.airflow)
+    planned, asked = timetable.plans([*args.airflow, *args.actions])
     if not past and asked and asked < now:  # What happened after that is not in the file.
         heard = asked
     full, runs_seen, project = _build(args, now, heard)
@@ -443,7 +443,7 @@ def _actions(args: argparse.Namespace) -> int:
     since = (datetime.now(UTC) - timedelta(days=args.days)).strftime("%Y-%m-%d")
     saved = actions.fetch(args.repository, since, Config.load(args.config), args.branch, known)
     args.out.write_text(json.dumps(saved))
-    names = [w["name"] for w in saved["workflows"]]
+    names = [w["dag_id"] for w in saved["pipelines"]]
     print(f"{args.out}: {len(saved['runs'])} runs of {_few(names) if names else 'no workflow'}")
     if saved["left_out"]:
         _say(f"left out, neither running dbt nor named in pipeops.yml: {_few(saved['left_out'])}")
