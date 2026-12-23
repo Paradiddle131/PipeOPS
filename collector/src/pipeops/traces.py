@@ -73,7 +73,8 @@ def from_jobs(jobs: list[Job]) -> Spans:
         if span["kind"] == "query" and span["status"] == "ok" and not (job.inputs or job.outputs):
             continue  # Airflow reports a query it could not read as an empty one.
         by_source[job.source][key] = span
-    return merge(*by_source.values())
+    # Airflow's records come last, whichever job began first: only they have the lines of the log.
+    return merge(*(by_source[source] for source in sorted(by_source, key="airflow".__eq__)))
 
 
 def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:

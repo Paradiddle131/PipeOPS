@@ -346,3 +346,29 @@ def test_a_dbt_command_starts_with_its_process():
     file = common | {"start": "2026-12-22T00:00:09Z", "seen_by": ["dbt"]}
     assert traces.merge({key: process}, {key: file})[key]["start"] == process["start"]
     assert traces.merge({key: file}, {key: process})[key]["start"] == process["start"]
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_what_airflow_recorded_of_a_task_counts_whichever_was_read_first(order):
+    def job(source: str, **instance) -> openlineage.Job:
+        dag = {"dag_id": "shop", "run_id": "1"}
+        about = {"dagRun": dag, "task": {"task_id": "load"}, "taskInstance": {"try_number": 1, **instance}}
+        times = "2026-12-22T15:00:00Z", "2026-12-22T15:01:00Z"
+        return openlineage.Job(
+            source,
+            "shop.load",
+            "shop",
+            "AIRFLOW",
+            None,
+            *times,
+            "FAIL",
+            facets={"airflow": about},
+            source=source,
+        )
+
+    told = [
+        job("openlineage", log_url="http://a/1"),
+        job("airflow", log_url="http://b/1", log_tail=["No disk"]),
+    ]
+    (span,) = traces.from_jobs(told[::order]).values()
+    assert span["log"] == {"url": "http://b/1", "tail": ["No disk"]}
