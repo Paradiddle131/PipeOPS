@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Field } from '../graph/filter.ts';
-import type { Status, Tile } from '../graph/types.ts';
+import { STATUS_LABEL, type Status, type Tile } from '../graph/types.ts';
 import type { OddRows } from '../trace/types.ts';
 import { holding, lacks } from '../trace/carried.ts';
 import { lacking, oddly, warn } from '../trace/words.ts';
@@ -42,7 +42,13 @@ export const oddIcon = ({ rows, usual = 0 }: OddRows): LucideIcon =>
 
 /** What takes the place of "Healthy" on a table that ran well when something in it looks wrong. */
 export function instead(status: Status, odd: OddRows | undefined, tile?: Tile) {
-  if (status !== 'ok') return undefined;
+  if (status !== 'ok')
+    return tile?.waits && status === tile.status
+      ? {
+          Icon: STATUS_ICON[status],
+          text: `${STATUS_LABEL[status]} in ${tile.waits.in!.size} of ${tile.waits.of}`,
+        }
+      : undefined;
   if (tile?.gap) return { Icon: CalendarX2, text: lacking(tile.gap) };
   if (odd) return { Icon: oddIcon(odd), text: oddly(odd) };
   if (tile?.warnedTests) return { Icon: TriangleAlert, text: warn(tile) };

@@ -486,6 +486,10 @@ test('a dashboard says which of its figures can be used', async ({ page }) => {
   await expect(card.locator('.head')).toContainText('8 days missing in 1 of 3 charts');
   await expect(card.getByRole('button', { name: 'Returned value' }).getByRole('img')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Orders per day' }).getByRole('img')).toHaveCount(0);
+  // the same after a failure: one of its charts is old, the other is not
+  await page.goto('/#graph=made-up-130&table=finance.output.ledger_entries');
+  await expect(card.locator('.head')).toContainText('Waiting on a failure in 1 of 2 charts');
+  await expect(card.getByRole('img', { name: 'Waiting on a failure' })).toHaveCount(1);
 });
 
 test('a table that lacks days says so on the map, and leads to where its runs stopped', async ({ page }) => {

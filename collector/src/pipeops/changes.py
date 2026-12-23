@@ -8,15 +8,15 @@ import json
 import re
 import sys
 from collections import defaultdict
-from collections.abc import Collection
 from dataclasses import dataclass, field
-from heapq import heapify, heappop, heappush
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
 from .config import Config
 from .graph import ROWS, ConfigError, Graph, find, iso, parse_time
 from .jobs import shaped
+from .reach import Uses, tables, uses
 from .repo import Repo
 from .touched import Code, Compiled, Touch, from_queries, from_text, same_python
 
@@ -157,10 +157,14 @@ class Changes:
         found["touches"] = [{k: v for k, v in t.items() if v} for t in found["touches"]]
         return {k: v for k, v in found.items() if v not in (None, [], False)}
 
+    @cached_property
+    def used(self) -> Uses:
+        return uses(self.graph)
+
     def _reaches(self, touches: dict[str, Touch]) -> list[str]:
         """Everything after it, nearest first, as far as the changed columns go."""
         start = {at: t.columns or [ROWS] for at, t in sorted(touches.items()) if t.how in FILLS}
-        return [at for at in reach(self.graph, start) if at not in start]
+        return [at for at in tables(self.used, start) if at not in start]
 
     def _models(
         self, files: list[str], old: str, new: str, about: dict[str, Any]
@@ -290,54 +294,3 @@ def _first_use(
 
 def _listed(value: str | list[str] | None) -> list[str]:
     return [value] if isinstance(value, str) else value or []
-
-
-def reach(graph: Graph, start: dict[str, list[str]]) -> list[str]:
-    """The tables whose data depends on these columns, or on the rows (`*`), of these tables."""
-    return list(dict.fromkeys(at for at, _ in cells(graph, start)))
-
-
-def cells(
-    graph: Graph, start: dict[str, list[str]], more: bool = False, without: Collection[str] = ()
-) -> dict[tuple[str, str], int]:
-    """The columns that depend on these, or on the rows (`*`), and how many tables away each is. Where the
-    rows depend on them so does every column, and none is named. `more` is for rows too many, which a join
-    repeats. It does not go through the tables in `without`.
-    """
-    # Tables that are joined whole each bring the key, so it is there without one of them.
-    keys = {(table, column, to) for table, column, to, name, how in graph.column_edges if how == "join"}
-    made_of: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
-    for table, column, to, name, _ in graph.column_edges:
-        made_of[to, name].add((table, column))
-    shared = {
-        (to, name) for (to, name), origins in made_of.items()
-        if len({table for table, _ in origins}) > 1 and all((*o, to) in keys for o in origins)
-    }  # fmt: skip
-    uses: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
-    unread: dict[str, set[tuple[str, str]]] = defaultdict(set)
-    for table, column, to, name, how in graph.column_edges:
-        uses[table, column].add((to, name))
-        if (name != ROWS or how == "filter" or more) and (
-            to,
-            name,
-        ) not in shared:  # Without a match a row stays, but may not pass.
-            uses[table, ROWS].add((to, name))
-    read, linked = {e[2] for e in graph.column_edges}, {(e[0], e[2]) for e in graph.column_edges}
-    for (source, target), edge in graph.edges.items():
-        # A tool may name the columns of some of the tables that a dashboard shows.
-        whole = graph.nodes[target].get("stage") == "output" and (source, target) not in linked
-        if whole or target not in read:
-            unread[source].add((target, ROWS))
-        elif edge.get("restricted") or graph.nodes[source].get("restricted"):
-            uses[source, ROWS] |= {gap for gap in graph.column_gaps if gap[0] == target}
-    queue = [(column != ROWS, 0, at, column) for at, columns in start.items() for column in columns]
-    heapify(queue)
-    seen: dict[tuple[str, str], int] = {}
-    while queue:  # Rows first, as they say more than columns.
-        _, far, at, column = heappop(queue)
-        if (at, column) in seen or (at, ROWS) in seen or at in without:
-            continue
-        seen[at, column] = far
-        for to, name in uses[at, column] | unread[at]:
-            heappush(queue, (name != ROWS, far + 1, to, name))
-    return seen

@@ -8,8 +8,9 @@ reaches a column the step looks at.
 from collections.abc import Callable
 from typing import Any
 
-from .changes import FILLS, Codes, cells
+from .changes import FILLS, Codes
 from .graph import ROWS, Graph, parse_time
+from .reach import cells, uses
 from .replay import Step
 
 Change = dict[str, Any]
@@ -18,7 +19,7 @@ Wrote = Callable[[str, Step], Step | None]  # The span that last wrote a table b
 
 class Suspects:
     def __init__(self, changes: list[Change], codes: Codes, graph: Graph):
-        self.graph = graph
+        self.used = uses(graph)
         self.versions: dict[str, list[tuple[float, str | None, str | None]]] = {}
         for (_, node), (old, new, at) in sorted(codes.items(), key=lambda c: c[1][2]):
             self.versions.setdefault(node, []).append((parse_time(at).timestamp(), old, new))
@@ -70,7 +71,7 @@ class Suspects:
         """How many tables lie between what changed and what the step looks at, or None when it can't tell."""
         key = change["id"], touch["node"]
         if key not in self.reached:
-            self.reached[key] = cells(self.graph, {touch["node"]: touch.get("columns", [ROWS])})
+            self.reached[key] = cells(self.used, {touch["node"]: touch.get("columns", [ROWS])})
         hits = [
             far for (at, column), far in self.reached[key].items()
             if at in columns and (column == ROWS or columns[at] in (None, column))

@@ -13,11 +13,14 @@ export function Parts({
   open,
   nameOf,
   onPart,
+  now,
 }: {
   tile: Tile;
   open: string | null;
   nameOf: (table: string) => string;
   onPart: (name: string | null) => void;
+  /** Not in a past run. */
+  now: boolean;
 }) {
   const [all, setAll] = useState(false);
   const parts = tile.node!.parts ?? [];
@@ -54,7 +57,7 @@ export function Parts({
           >
             <Icon size={14} />
             {p.name}
-            <Wrong tile={tile} name={p.name} />
+            {now && <Wrong tile={tile} name={p.name} />}
           </button>
         </Hint>
       ))}

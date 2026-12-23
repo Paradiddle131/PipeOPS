@@ -1,5 +1,5 @@
 import { ribbonWidth } from '../design/shapes';
-import { carry } from '../trace/carried.ts';
+import { carry, waiting } from '../trace/carried.ts';
 import { reasons } from '../trace/holds.ts';
 import type { Carried, Gap, LateFile, OddRows, Problem, Run as Traced, Warning } from '../trace/types.ts';
 import type { GraphFile, GraphNode, Link, Run, Status, Tile, View } from './types.ts';
@@ -170,6 +170,7 @@ export function readGraph(
       t.out.some((i) => tiles[i].status === 'ok' || tiles[i].status === 'stale');
   }
   for (const [t, why] of reasons(tiles)) t.why = why;
+  for (const t of tiles) t.waits = waiting(t, tiles, view.byKey);
   if (carried) carry(tiles, carried);
   return view;
 }

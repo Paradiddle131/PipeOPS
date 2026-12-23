@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { passes } from '../../src/graph/filter.ts';
 import type { Gap, OddRows } from '../../src/trace/types.ts';
+import { instead } from '../../src/panels/icons.ts';
 import { holding, lacks } from '../../src/trace/carried.ts';
 import { graph } from './helpers.ts';
 
@@ -90,4 +91,32 @@ test('a table knows where its fault ends up, and what is built on one can be fou
     passes(t, [{ field: 'known', value: 'built on data that looks wrong' }]),
   );
   expect(found.map((t) => t.name)).toEqual(['daily', 'levels', 'report', 'agent', 'board']);
+});
+
+test('what waits or is late in a dashboard or an agent, when the rest is as it should be', () => {
+  const both = (key: string) => [`good>${key}`, `held>${key}`];
+  const { tiles } = graph(
+    [
+      { id: 'good', stage: 'mart' },
+      { id: 'held', stage: 'mart', status: 'blocked' },
+      { id: 'old', stage: 'mart', status: 'stale' },
+      {
+        ...{ id: 'board', stage: 'output', status: 'blocked' },
+        parts: [
+          { name: 'Sales', tables: ['good'] },
+          { name: 'Back', tables: ['good', 'held'] },
+        ],
+      },
+      { id: 'agent', stage: 'output', status: 'stale' },
+      { id: 'file', stage: 'output', status: 'blocked' },
+    ],
+    [...both('board'), 'good>agent', 'old>agent', 'held>file'],
+  );
+  const [board, agent, file] = tiles.slice(3);
+  expect(instead('blocked', undefined, board)!.text).toBe('Waiting on a failure in 1 of 2 charts');
+  expect([...board.waits!.in!]).toEqual(['Back']);
+  expect(instead('stale', undefined, agent)!.text).toBe('Late in 1 of 2 tables');
+  expect(file.waits).toBeUndefined();
+  // in a past run its state is about that run
+  expect(instead('failed', undefined, board)).toBeUndefined();
 });
