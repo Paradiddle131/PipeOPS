@@ -1,4 +1,5 @@
 import type { Access } from '../access/types.ts';
+import type { Changed } from '../changes/types.ts';
 import type { Part } from '../columns/types.ts';
 import type { Gap, LateFile, Problem } from '../trace/types.ts';
 import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
@@ -130,6 +131,10 @@ export interface Tile {
   problem?: Problem;
   /** Days or other periods that nothing was written to it for. */
   gap?: Gap;
+  /** What changed its code or its data, newest first. */
+  changes?: Changed[];
+  /** What the change that is on show does to it. */
+  turned?: Changed;
   more?: More;
   /** It stands for one column of its table. */
   part?: Part;

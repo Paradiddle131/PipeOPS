@@ -1,5 +1,7 @@
 import { Eye, X } from 'lucide-react';
+import { sayRule } from '../changes/words.ts';
 import { asText, saying, type Rule } from '../graph/filter.ts';
+import type { View } from '../graph/types.ts';
 import { Hint } from './Hint.tsx';
 import { FIELD_ICON, FIELD_WORD } from './icons.ts';
 
@@ -8,16 +10,18 @@ interface Props {
   /** Tables that are left, out of how many. */
   count: number;
   of: number;
+  all: View;
   onRules: (rules: Rule[]) => void;
 }
 
 /** Why the map is smaller than the platform. A press turns a rule around, the cross takes it away. */
-export function Rules({ rules, count, of, onRules }: Props) {
+export function Rules({ rules, count, of, all, onRules }: Props) {
   return (
     <div className="rules" role="group" aria-label={`Shows ${count} of ${of} tables`}>
       {rules.map((rule) => {
         const Icon = rule.field === 'closed' && rule.not ? Eye : FIELD_ICON[rule.field];
-        const { text: word, struck } = saying(rule);
+        const { text, struck } = saying(rule);
+        const word = rule.field === 'change' ? sayRule(rule, all) : text;
         const { not, ...only } = rule;
         const turned: Rule = not ? only : { ...only, not: true };
         return (

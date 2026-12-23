@@ -6,6 +6,7 @@ import {
   Clock,
   Eye,
   EyeOff,
+  GitCommitHorizontal,
   Hourglass,
   Layers,
   Lock,
@@ -38,6 +39,7 @@ export const FIELD_ICON: Record<Field, LucideIcon> = {
   known: CircleQuestionMark,
   closed: EyeOff,
   reader: Eye,
+  change: GitCommitHorizontal,
   text: TextCursorInput,
 };
 export const FIELD_WORD: Record<Field, string> = {
@@ -51,5 +53,6 @@ export const FIELD_WORD: Record<Field, string> = {
   known: 'To check',
   closed: 'Closed to',
   reader: 'Read by',
+  change: 'Changed by',
   text: 'Name',
 };

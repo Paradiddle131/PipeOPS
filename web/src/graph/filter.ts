@@ -13,6 +13,7 @@ export const FIELDS = [
   'known',
   'closed',
   'reader',
+  'change',
   'text',
 ] as const;
 export type Field = (typeof FIELDS)[number];
@@ -42,6 +43,7 @@ export function valuesOf(t: Tile, field: Field): string[] {
   if (field === 'level') return n ? [labelOf(t)] : [];
   if (field === 'closed') return t.access?.closed.map((c) => c.to) ?? [];
   if (field === 'reader') return t.access?.reads.map((r) => r.who) ?? [];
+  if (field === 'change') return t.changes?.map((c) => c.change.id) ?? [];
   if (field === 'tag') return n?.tags ?? [];
   if (field === 'known')
     return [
@@ -107,6 +109,11 @@ export function choices(all: View, rules: readonly Rule[], field: Field): Choice
   for (const t of left) for (const v of valuesOf(t, field)) counts.set(v, (counts.get(v) ?? 0) + 1);
   // what can harm someone comes before what is only untidy
   const rank = (value: string) => Number(field === 'known' && !HARM.includes(value));
+  const newest = new Map<string, string>();
+  if (field === 'change')
+    for (const t of left) for (const { change } of t.changes ?? []) newest.set(change.id, change.at);
+  const order = [...newest].sort((a, b) => b[1].localeCompare(a[1])).map(([id]) => id);
+  const newer = (c: Choice) => order.indexOf(c.rule.value);
   return [...counts]
     .filter(
       ([value, count]) => count < left.length || rules.some((r) => r.field === field && r.value === value),
@@ -114,6 +121,7 @@ export function choices(all: View, rules: readonly Rule[], field: Field): Choice
     .map(([value, count]) => ({ rule: { field, value }, count }))
     .sort(
       (a, b) =>
+        newer(a) - newer(b) ||
         rank(a.rule.value) - rank(b.rule.value) ||
         b.count - a.count ||
         a.rule.value.localeCompare(b.rule.value),

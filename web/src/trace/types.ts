@@ -57,6 +57,7 @@ export interface Problem {
   began: string[];
   failed: string[];
   held_up: string[];
+  changes?: string[];
   /** The latest is in front. `over` is missing while it still goes on. */
   times: { since: string; last: string; over?: string; runs: string[] }[];
 }
@@ -107,6 +108,8 @@ export interface Cause {
   quote?: string;
   /** The id of the problem it is part of. */
   problem?: string;
+  /** Changes to the code that may have caused it, the nearest first. */
+  changes?: string[];
 }
 /** Something that was not as usual. Seconds, a count for `rows` and `retry`, a factor for `everything`. */
 export interface Change {

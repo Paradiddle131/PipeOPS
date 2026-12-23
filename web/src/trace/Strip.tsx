@@ -1,5 +1,5 @@
 import { ChartGantt, ChevronLeft, ChevronRight, Clock, Map as MapIcon, Rows2, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { As } from '../address.ts';
 import type { Stage } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
@@ -29,6 +29,8 @@ interface Props {
   onHead: (at: number | null) => void;
   onRun: (id: string) => void;
   onCause: (cause: Cause) => void;
+  /** The changes to the code that may be behind it. */
+  blame: (ids?: string[]) => ReactNode;
   onTable: (node: string) => void;
   onAs: (as: As) => void;
   onClose: () => void;
@@ -62,6 +64,7 @@ export function Strip(props: Props) {
     onHead,
     onRun,
     onCause,
+    blame,
     onTable,
     onAs,
     onClose,
@@ -99,7 +102,7 @@ export function Strip(props: Props) {
         </div>
       )}
       {run.cause && (
-        <Why key={run.id} first={run.cause} start={own} {...{ causes, problems, failed, onCause }} />
+        <Why key={run.id} first={run.cause} start={own} {...{ causes, problems, failed, onCause, blame }} />
       )}
       <Hint side="top" tip={older ? `The ${one} before: ${about(older)}` : `No earlier ${one} is known`}>
         <button
@@ -187,6 +190,7 @@ function Why({
   problems,
   failed,
   onCause,
+  blame,
 }: {
   first: Pick<Cause, 'text' | 'sure'>;
   /** The one of the selected table, or -1. */
@@ -196,6 +200,7 @@ function Why({
   /** Otherwise it is what a run that is still going waits for. */
   failed: boolean;
   onCause: (cause: Cause) => void;
+  blame: Props['blame'];
 }) {
   const [{ at, from }, setAt] = useState({ at: Math.max(0, start), from: start });
   if (from !== start) setAt({ at: start < 0 ? at : start, from: start });
@@ -221,12 +226,13 @@ function Why({
       >
         <button onClick={() => cause && onCause(cause)}>
           {!failed && <Waiting size={15} />}
-          <span>
+          <span title={text}>
             {SURE[sure]}
             {text}
           </span>
         </button>
       </Hint>
+      {blame(cause?.changes)}
       {causes.length > 1 && (
         <Hint side="top" tip={failed ? 'Press for the next failure' : 'Press for what else it waits for'}>
           <button className="rest" onClick={() => show((at + 1) % causes.length)}>

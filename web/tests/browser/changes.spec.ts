@@ -1,0 +1,62 @@
+import { expect, test } from '@playwright/test';
+
+test('an open pull request shows what it touches, reaches and breaks, and Escape goes back', async ({
+  page,
+}) => {
+  await page.goto('/#graph=made-up-130');
+  await page.waitForFunction(() => window.lineage);
+  const tables = () => page.evaluate(() => window.lineage!.scene.view.tiles.length);
+  const all = await tables();
+  await page.getByRole('button', { name: /open pull request/ }).click();
+  const bar = page.getByRole('region', { name: 'Open change' });
+  await expect(bar).toContainText('still reads currency');
+  await expect.poll(tables).toBeLessThan(all);
+  await expect(page).toHaveURL(/only=change/);
+  const turned = await page.evaluate(() =>
+    window.lineage!.scene.view.tiles.flatMap((t) =>
+      t.turned ? (t.turned.breaks ? 'broken' : 'changed') : [],
+    ),
+  );
+  expect(new Set(turned)).toEqual(new Set(['broken', 'changed']));
+
+  const first = await bar.locator('.which').innerText();
+  await bar.getByRole('button', { name: 'Newer change' }).click();
+  await expect(bar.locator('.which')).not.toHaveText(first);
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveCount(0);
+  await expect.poll(tables).toBe(all);
+});
+
+test('a table names its last change, and a press shows all of that change', async ({ page }) => {
+  await page.goto('/#graph=pplk8s&table=warehouse.silver.returns');
+  const card = page.locator('.card');
+  await card.getByRole('button', { name: /^#264/ }).click();
+  await expect(page.getByRole('region', { name: 'Open change' })).toContainText('#264');
+  await page.goBack();
+  await expect(card).toContainText('slv_returns');
+  await card.getByRole('button', { name: /more changes/ }).click();
+  await expect(card.locator('.when')).toHaveCount(5);
+});
+
+test('what failed names the change right before it, in the list, on the card and in its run', async ({
+  page,
+}) => {
+  await page.goto('/#graph=made-up-130');
+  await page.getByRole('button', { name: /Failed$/ }).click();
+  const blamed = page.locator('.holds .before');
+  const name = (await blamed.innerText()).trim();
+  await page
+    .locator('.holds .why', { has: page.locator('.before') })
+    .getByRole('button')
+    .first()
+    .click();
+  await expect(page.locator('.why .before')).toHaveText(name);
+  await page.goBack();
+  await page.getByRole('button', { name: 'Next failed table' }).click();
+  await page.locator('.times .before').click();
+  const bar = page.getByRole('region', { name: 'Open change' });
+  await expect(bar).toContainText(name);
+  await expect
+    .poll(() => page.evaluate(() => window.lineage!.scene.view.tiles.some((t) => t.turned)))
+    .toBe(true);
+});

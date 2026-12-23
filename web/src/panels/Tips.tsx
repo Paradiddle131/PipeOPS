@@ -1,6 +1,7 @@
-import { CircleDashed, FlaskConical, Lock, LockOpen } from 'lucide-react';
+import { CircleDashed, FlaskConical, Lock, LockOpen, Pencil, Unlink } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
+import { doing } from '../changes/words.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import { holes, lacking, lasting, lateness, SURE } from '../trace/words.ts';
 import { labelOf } from '../graph/filter.ts';
@@ -67,6 +68,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
   ].filter(Boolean);
   return (
     <>
+      {tile.turned && <Turned tile={tile} />}
       <State status={status}>
         {STATUS_LABEL[status]}
         {tests > 0 &&
@@ -124,6 +126,18 @@ export function TableFacts({ tile }: { tile: Tile }) {
       )}
     </>
   );
+}
+
+/** What the change on show does to it. */
+function Turned({ tile: { turned } }: { tile: Tile }) {
+  const { touch, breaks } = turned!;
+  const lines = [...(breaks ? [`Reads ${breaks}, which is taken away`] : []), ...(touch ? doing(touch) : [])];
+  return lines.map((text, i) => (
+    <span className="state" key={text}>
+      {!i && (breaks ? <Unlink size={14} /> : <Pencil size={14} />)}
+      <span>{text}</span>
+    </span>
+  ));
 }
 
 /** Floats beside a place on the map, and always inside the window. */

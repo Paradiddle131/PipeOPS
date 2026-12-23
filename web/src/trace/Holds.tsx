@@ -1,5 +1,5 @@
 import { Clock } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import { TileIcon } from '../panels/TileIcon.tsx';
@@ -19,10 +19,12 @@ interface Props {
   most: number;
   isNew: (problem?: Problem) => boolean;
   onHold: (hold: Problem | LateFile) => void;
+  /** The changes to the code that may be behind it. */
+  blame: (ids?: string[]) => ReactNode;
 }
 
 /** What keeps tables from being as they should, over the map while those are picked out. */
-export function Holds({ holds, most, isNew, onHold }: Props) {
+export function Holds({ holds, most, isNew, onHold, blame }: Props) {
   const [all, setAll] = useState(false);
   const rest = holds.length - most;
   const Failed = STATUS_ICON.failed;
@@ -53,9 +55,10 @@ export function Holds({ holds, most, isNew, onHold }: Props) {
             >
               <button onClick={() => onHold(problem ?? late)}>
                 {problem ? <Failed size={15} /> : <Clock size={15} />}
-                <span>{said}</span>
+                <span title={said}>{said}</span>
               </button>
             </Hint>
+            {blame(problem?.changes)}
             <span className="rest">
               <span>{plural(tiles.length, 'table')}</span>
               {problem && <span>{isNew(problem) ? 'new' : `since ${sinceShort(problem)}`}</span>}
