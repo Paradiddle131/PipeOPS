@@ -874,6 +874,30 @@ test('a link to a followed table fits it above its card on a phone', async ({ pa
   expect(low).toBeLessThan((await card.boundingBox())!.y);
 });
 
+test('on a phone the card of a followed table leaves its room to the map until it is pressed', async ({
+  page,
+}) => {
+  await page.setViewportSize(PHONE.viewport);
+  await open(page, '#graph=made-up-700&table=sales.intermediate.quotes');
+  const card = page.locator('.card');
+  const size = async () => (await card.boundingBox())!.height;
+  await expect(card.getByRole('button', { name: 'Follow' })).toBeVisible();
+  const before = await size();
+  await card.getByRole('button', { name: 'Follow' }).click();
+  await expect.poll(size).toBeLessThan(before * 0.6);
+  await settle(page);
+  const free = (await card.boundingBox())!.y;
+  const low = await page.evaluate(() => {
+    const { boxes, camera } = window.lineage!.scene;
+    return Math.max(...boxes.map((b) => (b.y + b.height / 2) * camera.zoom + camera.y));
+  });
+  // the map takes what the card gave
+  expect(low).toBeLessThan(free);
+  expect(low).toBeGreaterThan(free - 80);
+  await card.locator('h2').click();
+  await expect.poll(size).toBeGreaterThan(before);
+});
+
 test('a tablet held upright shows whole domains, and its card is below them', async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 1180 });
   await open(page, '#graph=pplk8s');
