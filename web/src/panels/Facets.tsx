@@ -8,6 +8,8 @@ import { plural } from './Tips.tsx';
 
 /** Values on show before the rest folds away. */
 const FEW = 8;
+/** And fields, in two lines on a phone. */
+const ASKED = 5;
 
 interface Props {
   all: View;
@@ -20,6 +22,7 @@ interface Props {
 export function Facets({ all, rules, words, onRules }: Props) {
   const [open, setOpen] = useState<Field | null>(null);
   const [more, setMore] = useState(false);
+  const [every, setEvery] = useState(false);
   const fields = useMemo(
     () =>
       FIELDS.filter((f) => f !== 'status' && f !== 'text')
@@ -27,6 +30,7 @@ export function Facets({ all, rules, words, onRules }: Props) {
         .filter(({ list }) => list.length > 0),
     [all, rules],
   );
+  const asked = every || fields.length <= ASKED + 1 ? fields : fields.slice(0, ASKED);
   const text = words.toLowerCase();
   const fits = useMemo((): Choice[] => {
     if (!text) return [];
@@ -48,7 +52,7 @@ export function Facets({ all, rules, words, onRules }: Props) {
     <div className="facets">
       {!text && (
         <div role="group" aria-label="Tell tables apart by">
-          {fields.map(({ field, list }) => {
+          {asked.map(({ field, list }) => {
             const Icon = FIELD_ICON[field];
             return (
               <Hint
@@ -80,6 +84,18 @@ export function Facets({ all, rules, words, onRules }: Props) {
               </Hint>
             );
           })}
+          {fields.length > asked.length && (
+            <Hint
+              tip={fields
+                .slice(ASKED)
+                .map((f) => FIELD_WORD[f.field])
+                .join(', ')}
+            >
+              <button className="chip" onClick={() => setEvery(true)}>
+                +{fields.length - ASKED}
+              </button>
+            </Hint>
+          )}
         </div>
       )}
       {shown.length > 0 && (
