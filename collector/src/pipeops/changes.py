@@ -41,6 +41,7 @@ class Changes:
         self.graph, self.pipelines = graph, pipelines
         self.branch = sources.branch or self._main()
         self.places = {n["dbt_id"].split(".")[2]: at for at, n in graph.nodes.items() if n.get("dbt_id")}
+        self.config = config
         self.rules = [(shaped(rule["file"]), rule) for rule in config.code]
         self.codes: dict[str, Code] = {}
         self.compiled: dict[str, Compiled | None] = {}
@@ -156,7 +157,7 @@ class Changes:
 
     def _reaches(self, touches: dict[str, Touch]) -> list[str]:
         """Everything after it, nearest first, as far as the changed columns go."""
-        start = {at: t.columns or [ROWS] for at, t in touches.items() if t.how in FILLS}
+        start = {at: t.columns or [ROWS] for at, t in sorted(touches.items()) if t.how in FILLS}
         return [at for at in reach(self.graph, start) if at not in start]
 
     def _models(
@@ -176,10 +177,20 @@ class Changes:
                 if codes[0] != codes[1]:
                     self.codes_of[new, at] = (*codes, about["at"])
         adds = []
-        for name in sorted(n for n, t in found.items() if t.how == "new" and n not in self.places):
-            code = self._code(new, now).models.get(name, "")
-            reads = re.findall(r"\bref\(\s*['\"](\w+)['\"]\s*\)", code)
-            adds.append({"name": name, "reads": sorted({self.places[r] for r in reads if r in self.places})})
+        fresh = sorted(n for n, t in found.items() if t.how == "new" and n not in self.places)
+        for name in fresh:
+            code = self._code(new, now)
+            reads = set(re.findall(r"\bref\(\s*['\"](\w+)['\"]\s*\)", code.models.get(name, "")))
+            path = code.paths.get(name, "")
+            folder = path.split("/")[1:-1]
+            adds.append({
+                "name": name,
+                "stage": self.config.stages.get(folder[0], "mart") if folder else "mart",
+                "domain": self.config.domain_of(path),
+                "reads": sorted(self.places[r] for r in reads if r in self.places),
+                "after": sorted(reads.intersection(fresh)),
+            })  # fmt: skip
+        adds = [{k: v for k, v in a.items() if v or k == "reads"} for a in adds]
         broken = [
             {"node": self.places[name], "from": self.places[source], "column": column}
             for name, source, column in (after.missing(set(found)) if after else [])

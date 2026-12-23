@@ -83,10 +83,11 @@ export function makeChanges(graph, { traces, list: { problems } }, random) {
   });
   open[1].checks = { state: 'failed', ran: 3, failed: ['tests'] };
   open[2].draft = true;
-  open[3].adds = ['customer_names', 'customer_titles'].map((name) => ({
-    name,
-    reads: [open[3].touches[0].node],
-  }));
+  const [seed] = open[3].touches;
+  open[3].adds = [
+    { name: 'customer_names', stage: 'intermediate', reads: [seed.node] },
+    { name: 'customer_titles', stage: 'mart', reads: [], after: ['customer_names'] },
+  ];
   const dropped = open.at(0);
   const from = dropped.touches[0];
   from.columns = ['currency'];

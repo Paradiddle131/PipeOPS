@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { ownOf } from '../../src/changes/Last.tsx';
 import type { Change, Changed } from '../../src/changes/types.ts';
+import { withAdded } from '../../src/changes/added.ts';
 import { withChanges } from '../../src/changes/useChanges.ts';
 import { doing, firstWith, sayRule, titleOf } from '../../src/changes/words.ts';
 import { choices, narrow } from '../../src/graph/filter.ts';
@@ -97,4 +98,21 @@ test('the first run of a table with new code is marked, also when another pipeli
   });
   const first = firstWith('a', [used('new', 'query'), used('tests', 'config')], runs);
   expect([...first].map(([id, list]) => [id, list.map((c) => c.id)])).toEqual([['next', ['new']]]);
+});
+
+test('new tables come next to what they read, and what they read is on the map with them', () => {
+  const adds: Change['adds'] = [
+    { name: 'fines', stage: 'mart', reads: [], after: ['late'] },
+    { name: 'late', stage: 'staging', reads: ['orders'] },
+  ];
+  const only = change('only', '2026-01-04T00:00:00Z', { state: 'open', adds });
+  const all = withChanges(shop, [only], []);
+  const left = withAdded(narrow(all, [{ field: 'change', value: 'only' }]), only);
+  const names = left.tiles.map((t) => t.name);
+  expect(names).toEqual(['orders', 'fines', 'late']);
+  expect(left.links.map((l) => `${names[l.from]}>${names[l.to]}`).sort()).toEqual([
+    'late>fines',
+    'orders>late',
+  ]);
+  expect(left.tiles[1].turned?.added).toBe(true);
 });

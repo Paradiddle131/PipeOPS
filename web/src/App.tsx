@@ -2,6 +2,7 @@ import { ArrowLeft, ChartGantt, ChevronsUpDown, Maximize, Search, X } from 'luci
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAccess, withAccess } from './access/useAccess.ts';
 import { usePlace, type As } from './address.ts';
+import { isAdded, withAdded } from './changes/added.ts';
 import { Bar } from './changes/Bar.tsx';
 import { Before } from './changes/Before.tsx';
 import { Waiting } from './changes/Waiting.tsx';
@@ -258,11 +259,16 @@ export function App() {
       const own = t.changes?.find((c) => c.change.id === about);
       return { ...t, turned: own?.breaks || own?.touch ? own : undefined };
     });
-    return { ...left, tiles: turned };
+    return withAdded(
+      { ...left, tiles: turned },
+      changes.find((c) => c.id === about)!,
+    );
   }, [all, hiding, about, plan]);
   const by = !inDomain && isGroup(place.by) ? place.by : 'domain';
   const lanes = useMemo(() => base && regroup(base, by), [base, by]);
   const sort = isSort(place.sort) ? place.sort : null;
+  /** What the change on show does to each table that is left. */
+  const ofOne = base?.tiles.flatMap((t) => t.changes?.filter((c) => c.change === change) ?? []) ?? [];
   /** The change has the lower edge, unless a run is there. */
   const barred = !!change && !run && !follow && !column && !place.runs;
   const under = hiding.length > (barred ? 1 : 0) && size.width < INLINE;
@@ -304,7 +310,7 @@ export function App() {
   }, [run, trace, head]);
   const counted = useMemo(() => {
     if (!base) return [];
-    if (!onMap) return base.tiles.filter((t) => !inDomain || t.domain === domain);
+    if (!onMap) return base.tiles.filter((t) => !t.turned?.added && (!inDomain || t.domain === domain));
     const ran = base.tiles.map((t) => ({ ...t, ...markOf(onMap, t) }));
     return ran.filter((t) => !t.absent);
   }, [base, inDomain, domain, onMap]);
@@ -396,7 +402,10 @@ export function App() {
   const view = part ?? timed?.view ?? map;
   const stageOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.stage, [all]);
 
-  const chosen = { all, table, centre, page: page?.of === table ? page!.name : null, filter, onMap };
+  /** With the tables that the change on show would add, so that the path of a table goes on into them. */
+  const whole = useMemo(() => (all && change ? withAdded(all, change) : all), [all, change]);
+  const its = page?.of === table ? page!.name : null;
+  const chosen = { all: whole, table, centre, page: its, filter, onMap };
   const main = useChosen(view, chosen);
   const below = useChosen(both ? timed!.view : null, chosen);
   const picked = main.picked ?? below.picked;
@@ -476,8 +485,9 @@ export function App() {
   /** A step that writes no table is not on the map. */
   const showAs = (as: As, deeper = false) =>
     go({ as, table: as === 'map' && card && !all!.byKey.has(card.key) ? null : table }, deeper);
-  const pick = (key: string | null) => go({ table: key });
+  const pick = (key: string | null) => !isAdded(key) && go({ table: key });
   const open = (t: Tile) => {
+    if (t.turned?.added) return;
     if (t.more) {
       turn([t.cell], !t.more.keys.length);
       if (t.key === table) go({ table: t.more.keys[0] ?? null });
@@ -550,7 +560,7 @@ export function App() {
         const time = timed && (!both || at.closest('.below')) ? timed : null;
         const from = (time && both ? below : main).picked?.index ?? null;
         const next = time ? walkAlong(time, from, e.key) : walk(view, from, e.key, tall);
-        if (next !== null) go({ table: (time?.view ?? view).tiles[next].key });
+        if (next !== null) pick((time?.view ?? view).tiles[next].key);
       }
     };
     addEventListener('keydown', press);
@@ -771,7 +781,7 @@ export function App() {
           <Rules
             rules={barred ? hiding.filter((r) => r.value !== change!.id) : hiding}
             all={all}
-            count={base!.tiles.length}
+            count={base!.tiles.filter((t) => !t.turned?.added).length}
             of={all.tiles.length}
             took={builtTogether(base!.tiles)}
             onRules={(next) =>
@@ -938,8 +948,11 @@ export function App() {
           first={runs.find((r) => r.id === change!.first_run?.trace)}
           onRun={(id) => go({ run: id, only: [], as: 'map' }, true)}
           others={shown.filter((c) => c.state === change!.state)}
-          touched={base!.tiles.filter((t) => t.changes!.some((c) => c.change === change && c.touch)).length}
-          reached={base!.tiles.filter((t) => t.changes!.some((c) => c.change === change && !c.touch)).length}
+          touched={ofOne.filter((c) => c.touch).length}
+          reached={ofOne.filter((c) => !c.touch && !c.read).length}
+          ends={base!.tiles.filter(
+            (t) => t.stage === 'output' && t.changes?.some((c) => c.change === change && !c.read),
+          )}
           onChange={showChange}
           onTable={(key) => go(select(key))}
           onClose={() => showChange(null)}

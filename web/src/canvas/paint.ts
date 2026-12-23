@@ -61,6 +61,7 @@ const CLOCK = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3.500 2.500';
 const LOCK = 'M5 11h14v9.500H5z M8 11V8a4 4 0 0 1 8 0v3';
 const OPEN = 'M5 11h14v9.500H5z M8 11V7a4 4 0 0 1 7.500-1.900';
 const PENCIL = 'M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.5.5a2.100 2.100 0 0 1 0 3L8.500 19z';
+const PLUS = 'M5 12h14 M12 5v14';
 const UNLINKED = 'M9 17H7A5 5 0 0 1 7 7 M15 7h2a5 5 0 0 1 4 8 M3 3l18 18';
 const FLASK = 'M8 3h8 M10 3v6L4.700 18a2 2 0 0 0 1.700 3h11.200a2 2 0 0 0 1.700-3L14 9V3 M7.500 14.500h9';
 
@@ -366,7 +367,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.globalAlpha = words;
     to -= wide;
   }
-  if (t.turned) sign(t.turned.breaks ? UNLINKED : PENCIL, ink);
+  if (t.turned) sign(t.turned.added ? PLUS : t.turned.breaks ? UNLINKED : PENCIL, ink);
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
   else if (status === 'stale' || late) sign(CLOCK, ink);
   if (t.gap && !mark) sign(LEFT_OUT, ink);

@@ -1,10 +1,21 @@
+import { GitCommitHorizontal, GitPullRequest, GitPullRequestDraft } from 'lucide-react';
 import type { View } from '../graph/types.ts';
 import { wordFor, type Rule } from '../graph/filter.ts';
 import type { Run } from '../trace/types.ts';
+import { day } from '../trace/words.ts';
 import type { Change, Changed, Touch } from './types.ts';
 
 /** What people call it: the number of its pull request, or the start of its commit. */
 export const short = ({ number, commit, id }: Change) => (number ? `#${number}` : (commit ?? id).slice(0, 7));
+
+export const iconOf = ({ state, draft }: Change) =>
+  state === 'merged' ? GitCommitHorizontal : draft ? GitPullRequestDraft : GitPullRequest;
+
+/** When it landed, or that it has not. */
+export const stateOf = ({ state, draft, at }: Change) =>
+  state === 'merged'
+    ? `Merged ${day(Date.parse(at))}`
+    : `${draft ? 'Draft' : 'Open'}, last changed ${day(Date.parse(at))}`;
 
 /** Its title without a prefix such as `feat(sales):`. */
 export function titleOf({ title }: Change): string {
