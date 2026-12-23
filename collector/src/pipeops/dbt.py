@@ -10,6 +10,7 @@ from .graph import Graph, parse_time, table_address, uri_address
 
 TABLES = ("model", "seed", "snapshot")
 STAGE_NAMES = ("raw", "staging", "intermediate", "mart")
+NOT_BUILT = ("compile", "generate", "show")  # They save results as well, though no table was built or tested.
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -27,6 +28,10 @@ def in_order(run_files: list[Path]) -> list[dict[str, Any]]:
     return sorted(documents, key=lambda d: parse_time(d["metadata"]["generated_at"]))
 
 
+def did_build(document: dict[str, Any]) -> bool:
+    return (document.get("args") or {}).get("which") not in NOT_BUILT
+
+
 class Runs:
     """The latest result of every model and test, over any number of run_results.json files."""
 
@@ -35,7 +40,7 @@ class Runs:
         self.last_success: dict[str, dict] = {}
         self.history: dict[str, list[dict]] = defaultdict(list)
         self.cost: dict[str, Counter[str]] = defaultdict(Counter)
-        for doc in in_order(files):
+        for doc in filter(did_build, in_order(files)):
             for result in doc["results"]:
                 self._add(result, doc["metadata"]["generated_at"])
 
@@ -76,7 +81,7 @@ class Latest:
             written = file.stat().st_mtime_ns
             if file not in self.known or self.known[file][0] != written:
                 doc = json.loads(file.read_text())
-                nodes = {r["unique_id"] for r in doc["results"]}
+                nodes = {r["unique_id"] for r in doc["results"] if did_build(doc)}
                 self.known[file] = written, doc["metadata"]["generated_at"], nodes
         last = {}
         for file in sorted(files, key=lambda f: self.known[f][1]):
