@@ -1523,6 +1523,55 @@ select.pill {
   color: var(--ink-2);
   font-size: 14px;
 }
+.several {
+  width: min(270px, calc(var(--free) - 16px));
+  padding: 8px;
+}
+.several div {
+  display: grid;
+  gap: 0;
+}
+.several div button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 12px;
+  text-align: start;
+}
+.several div button:hover {
+  background: var(--line);
+}
+.several div span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.several i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--ink-2);
+  border-radius: 7px;
+}
+.several [aria-checked='true'] i {
+  background: var(--ink);
+  color: var(--ground);
+}
+.several button:not([role]) i {
+  visibility: hidden;
+}
+.several > .chip {
+  display: block;
+  overflow: hidden;
+  min-height: 44px;
+  border-radius: 22px;
+  text-overflow: ellipsis;
+}
 .views form {
   display: flex;
   gap: 6px;

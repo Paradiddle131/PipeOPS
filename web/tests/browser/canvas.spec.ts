@@ -979,10 +979,34 @@ test('what tables share takes the rest off the map, and the address carries it',
   await page.reload();
   await page.waitForFunction(() => window.lineage);
   expect((await text(page)).length).toBe(few);
-  await page.getByRole('button', { name: 'Only Sales team' }).click();
-  await expect(page.getByRole('button', { name: 'All but Sales team' })).toBeVisible();
+  await page.locator('.rule').getByRole('button', { name: 'Only Sales team' }).click();
+  await page.locator('.several').getByRole('button', { name: 'All but Sales team' }).click();
+  await expect(page.locator('.rule').getByRole('button', { name: 'All but Sales team' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Sales team' })).not.toBeChecked();
   await page.getByRole('button', { name: 'Drop Sales team' }).click();
   await expect(rule).toBeHidden();
+});
+
+test('several domains are chosen from the one button that a first one leaves', async ({ page }) => {
+  await open(page);
+  const domains = () =>
+    page.evaluate(() => [
+      ...new Set(window.lineage!.scene.view.tiles.filter((t) => !t.guest).map((t) => t.domain)),
+    ]);
+  await page.locator('.lanes button', { hasText: 'Finance' }).click();
+  await page.locator('.rule').getByRole('button', { name: 'Only Finance' }).click();
+  await page.getByRole('checkbox', { name: 'Supply' }).click();
+  await expect.poll(async () => (await domains()).sort()).toEqual(['Finance', 'Supply']);
+  await expect(page.locator('.lanes button')).toHaveCount(2);
+  // the list is still there for the next one
+  await page.getByRole('checkbox', { name: 'Sales' }).click();
+  await expect.poll(async () => (await domains()).length).toBe(3);
+  await expect(page.locator('.rule')).toHaveCount(1);
+  await expect(page.locator('.rule')).toContainText('Finance, Supply +1');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.several')).toBeHidden();
+  await page.getByRole('button', { name: 'Drop Finance' }).click();
+  await expect(page.locator('.rule')).toHaveCount(0);
 });
 
 test('finding a table that a filter leaves out brings it back', async ({ page }) => {
