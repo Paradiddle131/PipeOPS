@@ -6,6 +6,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -14,7 +15,7 @@ import pytest
 from conftest import EXAMPLE
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from pipeops import live, record
+from pipeops import live, record, warehouse
 from pipeops.config import Config
 from pipeops.graph import ConfigError
 
@@ -123,7 +124,8 @@ def test_no_address_leads_to_what_others_get(canvas, tmp_path):
     assert not [p for p in folder.rglob("*") if p.is_file() and "zz_hidden" in p.read_text()]
 
 
-def test_a_question_is_answered_for_the_level_of_who_asks(canvas):
+def test_a_question_is_answered_for_the_level_of_who_asks(canvas, monkeypatch):
+    monkeypatch.setattr(warehouse, "connect", lambda *_: nullcontext(lambda sql: []))
     served = canvas("--warehouse", "postgresql://nowhere/shop")
     for level, shelf in served.platform.args.each.items():
         assert shelf.asking.args.audience == level

@@ -544,7 +544,7 @@ test('a layer folds away at its name, and a press on that shows it again', async
   const raw = () =>
     page.evaluate(() => window.lineage!.scene.view.tiles.filter((t) => t.stage === 'raw' && !t.more).length);
   const before = await raw();
-  const name = page.getByRole('button', { name: 'Raw', exact: true });
+  const name = page.getByRole('button', { name: /^Raw/ });
   await name.hover();
   await page.getByRole('button', { name: 'Fold Raw away' }).click();
   await expect.poll(raw).toBe(0);
@@ -567,9 +567,9 @@ test('zooming out stops where the whole map is in sight', async ({ page }) => {
   expect(right - left).toBeGreaterThan(page.viewportSize()!.width * 0.6);
 });
 
-test('a stand-in says what is not real about it', async ({ page }) => {
+test('a table that is partly made up says what is not real about it', async ({ page }) => {
   await open(page, '#graph=pplk8s&table=system:shop');
-  await page.getByText('Stand-in').hover();
+  await page.getByText('Partly made up').hover();
   await expect(page.locator('.tip')).toContainText('No shop exists.');
 });
 
@@ -735,4 +735,10 @@ test('lanes by owner and the slowest first, kept in the address', async ({ page 
   expect(await said()).toBeGreaterThan(10);
   await page.getByRole('button', { name: 'Finance team' }).click();
   await expect(page.getByRole('button', { name: 'Only Finance team' })).toBeVisible();
+});
+
+test('a layer with made-up parts says so once, and what of it is real', async ({ page }) => {
+  await page.goto('/#graph=pplk8s');
+  await page.getByRole('button', { name: 'Sources with made-up parts' }).hover();
+  await expect(page.locator('.tip')).toContainText('except Open-Meteo and NYC taxi trip files');
 });

@@ -14,7 +14,7 @@ import { doing, short as called } from '../changes/words.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import { amount, day, fewOf, holes, lacking, lasting, lateness, SURE } from '../trace/words.ts';
 import { lacks } from '../trace/carried.ts';
-import { capital, labelOf } from '../graph/filter.ts';
+import { capital, closedLine, labelOf } from '../graph/filter.ts';
 import { tidy } from '../graph/load.ts';
 import { givenOf } from '../graph/names.ts';
 import { cost } from '../graph/spent.ts';
@@ -175,7 +175,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
       {tile.guarded && (
         <span className="state">
           <Lock size={14} />
-          {node?.restricted ? 'Contents hidden' : labelOf(tile)}
+          {node?.restricted ? closedLine(tile) : labelOf(tile)}
         </span>
       )}
       {node?.carries && (

@@ -38,7 +38,7 @@ from . import (
     warehouse,
 )
 from .answers import add_answers
-from .asking import Asking
+from .asking import TO_FIND, Asking
 from .audience import above_clearance, changes_for_audience, closed, for_audience, traces_for_audience
 from .config import Config
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
@@ -306,6 +306,8 @@ def _collect(args: argparse.Namespace) -> int:
 def _live(args: argparse.Namespace) -> int:
     if args.warehouse and not args.serve:
         raise ConfigError("--warehouse is for a canvas that asks, so it needs --serve")
+    if args.warehouse:
+        _try_out(args.warehouse)
     args.asking = Asking(args) if args.warehouse else None
     if Config.load(args.config).readers:
         if not args.serve:
@@ -317,6 +319,17 @@ def _live(args: argparse.Namespace) -> int:
         audience = args.tell_audience or min("internal", args.audience, key=SENSITIVITY.__getitem__)
         args.teller = tell.Teller(args.tell, audience, args.link, args)
     return live.follow(args, _write)
+
+
+def _try_out(url: str) -> None:
+    """Who starts it hears what is wrong, rather than the first one with a question."""
+    try:
+        with warehouse.connect(url, TO_FIND) as ask:
+            ask("select 1")
+    except warehouse.NeverAnswers as error:
+        raise ConfigError(f"--warehouse: {error}") from None
+    except CannotAsk as error:
+        print(f"pipeops: the warehouse does not answer yet: {error}", file=sys.stderr)
 
 
 def _shelf(args: argparse.Namespace, level: str) -> argparse.Namespace:

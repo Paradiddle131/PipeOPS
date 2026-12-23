@@ -1,6 +1,6 @@
 import { Download, EyeOff, Glasses, Lock, LockOpen, OctagonX, UserRound } from 'lucide-react';
 import { useState } from 'react';
-import { labelOf, wordFor } from '../graph/filter.ts';
+import { closedLine, labelOf, wordFor } from '../graph/filter.ts';
 import type { Tile } from '../graph/types.ts';
 import { ago } from '../panels/ago.ts';
 import { Hint } from '../panels/Hint.tsx';
@@ -27,7 +27,7 @@ export function Guard({ tile, nameOf, onColumn }: GuardProps) {
   const line = (
     <>
       <Icon size={13} />
-      {node.restricted ? 'Contents hidden' : wordFor({ field: 'level', value: labelOf(tile) })}
+      {node.restricted ? closedLine(tile) : wordFor({ field: 'level', value: labelOf(tile) })}
       {loose && `, shows ${loose[0].level}`}
     </>
   );
@@ -43,6 +43,9 @@ export function Guard({ tile, nameOf, onColumn }: GuardProps) {
               {c.column} has values of {nameOf(c.from[0])}, {c.level}
             </span>
           ))}
+          {!loose && node.sensitivity === 'unclassified' && (
+            <span>It has no label of its own, so it is as strict as what it is built from</span>
+          )}
           {closed.map(({ to, hidden }) => (
             <span className="state" key={to}>
               {hidden ? <EyeOff size={14} /> : <Lock size={14} />}

@@ -1,6 +1,7 @@
 """Numbers asked for on the canvas: found by what someone sees, and nothing personal or hidden on the way."""
 
 import json
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -12,10 +13,12 @@ from http.server import ThreadingHTTPServer
 import pytest
 from test_values import Shop
 
-from pipeops import live, record, warehouse
+from pipeops import cli, live, record, warehouse
 from pipeops.asking import Asking
 from pipeops.finding import find, ranges, words
+from pipeops.graph import ConfigError
 from pipeops.values import Trail
+from pipeops.warehouse import CannotAsk
 
 DAILY, ORDERS, CUSTOMERS = "shop.main.daily", "shop.main.orders", "shop.main.customers"
 
@@ -169,3 +172,18 @@ def test_another_site_cannot_ask(asked):
     assert asked({"text": "1"}, Origin="http://elsewhere.example")[0] == 403
     assert asked({"text": "1"}, Origin="http://elsewhere.example", Host="elsewhere.example")[0] == 403
     assert asked({"text": "1"}, Content_Type="text/plain")[0] == 403
+
+
+def test_a_warehouse_that_can_never_answer_is_refused_at_the_start(monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "psycopg", None)
+    with pytest.raises(ConfigError, match="needs psycopg"):
+        cli._try_out("postgresql://localhost/shop")
+    with pytest.raises(ConfigError, match="only these"):
+        cli._try_out("mysql://localhost/shop")
+
+    def down(url, seconds):
+        raise CannotAsk("connection refused")
+
+    monkeypatch.setattr(warehouse, "connect", down)
+    cli._try_out("postgresql://localhost/shop")  # It may be back before anyone asks.
+    assert "does not answer yet: connection refused" in capsys.readouterr().err

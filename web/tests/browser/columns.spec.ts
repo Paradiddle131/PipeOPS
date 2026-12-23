@@ -139,6 +139,25 @@ test('a number that is not on a dashboard says so', async ({ page }) => {
   expect(asked).toEqual([{ text: '1,234', in: DASHBOARD }]);
 });
 
+test('a number in a closed table is not said to be missing, and there is someone to ask', async ({
+  page,
+}) => {
+  const closed = 'warehouse.gold.daily_sales';
+  await answer(page);
+  await page.route('**/graphs/pplk8s.json', async (r) => {
+    const file = await (await r.fetch()).json();
+    const node = file.nodes.find((n: { id: string }) => n.id === closed);
+    Object.assign(node, { restricted: true, sensitivity: 'confidential', owner: 'Finance', columns: [] });
+    await r.fulfill({ json: { ...file, audience: 'internal' } });
+  });
+  await open(page, `&table=${closed}`);
+  await expect(page.locator('.card')).toContainText('Closed, ask Finance');
+  await page.keyboard.press('/');
+  await page.keyboard.type('1,234');
+  await expect(page.locator('.finder')).toContainText('Not in what is open to you');
+  await expect(page.locator('.finder')).toContainText('1 table closed to you, ask Finance');
+});
+
 test('a page with nothing behind it does not offer to look for numbers', async ({ page }) => {
   await open(page, `&table=${DASHBOARD}`);
   await expect(page.locator('.card').getByRole('button', { name: 'A number' })).toHaveCount(0);

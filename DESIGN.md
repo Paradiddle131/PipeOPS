@@ -32,7 +32,7 @@ Only "Holds for any look" stays.
 
 ## Holds for any look
 - The graph fills the screen, a phone too: no header, list or text panel before a tap.
-- Nothing glows. Motion only answers a tap, hover or zoom.
+- Nothing glows. Motion only answers people.
 - Hover says more, a tap on phones.
 - Show state with shape, fill or width, never colour alone.
 - Every table carries its name, 11px or higher, cut in the middle, full on hover.
@@ -43,17 +43,17 @@ Only "Holds for any look" stays.
 - Too far to read, a group is one counted block.
 - Wide screens flow right, tall ones down. Long groups end in "+12".
 - Say failed, waiting, late. Not known never looks healthy.
-- A new fact goes on an existing mark first. An icon has one meaning, and what looks alike works alike.
+- A new fact goes on an existing mark first. An icon has one meaning, one problem one count. What looks alike works alike.
 
 ## Colors
-- Stage: source blue, raw slate, bronze, silver, gold, delivered green. New ones get an icon or place.
+- Stage: source blue, raw slate, bronze, silver, gold, delivered green.
 - Red is what failed, never what waits on it.
 - No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline or end is not known, a closed end not used.
 
 ## Shapes
-- Round ends are a source, pointed ones a delivery. Wider streams carry more rows. Taller tiles add seven runs as bars, tests as dashes.
-- Marks: cross failed, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, lock restricted, open mislabelled, flask stand-in, pencil changed, plus new, broken link lost a column.
-- A delivery carries the marks of what it is built on.
+- Round ends are a source, pointed ones a delivery. Wider streams carry more rows. Taller tiles show runs as bars, tests as dashes.
+- Marks: cross failed, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, lock restricted, open mislabelled, pencil changed, plus new, broken link lost a column.
+- A delivery carries the marks of what it is built on. A flask at a layer: made-up parts.
 
 ## Components
 - In a run a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.

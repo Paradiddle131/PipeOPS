@@ -153,7 +153,11 @@ export interface Tile {
   /** Why it failed or keeps old data. */
   problem?: Problem;
   /** On the first table of each problem: the reason in a few words, and how many tables wait for it. */
-  why?: { text: string; waits: number };
+  why?: {
+    text: string;
+    /** How many tables wait for it, this one too when it waits itself. */
+    waits: number;
+  };
   /** Days or other periods that nothing was written to it for. */
   gap?: Gap;
   /** Its last write left fewer or more rows than usual, or none. */

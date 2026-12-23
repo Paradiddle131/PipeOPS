@@ -80,7 +80,6 @@ const OPEN = 'M5 11h14v9.500H5z M8 11V7a4 4 0 0 1 7.500-1.900';
 const PENCIL = 'M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.5.5a2.100 2.100 0 0 1 0 3L8.500 19z';
 const PLUS = 'M5 12h14 M12 5v14';
 const UNLINKED = 'M9 17H7A5 5 0 0 1 7 7 M15 7h2a5 5 0 0 1 4 8 M3 3l18 18';
-const FLASK = 'M8 3h8 M10 3v6L4.700 18a2 2 0 0 0 1.700 3h11.200a2 2 0 0 0 1.700-3L14 9V3 M7.500 14.500h9';
 
 export const isLive = ({ lit, hits }: Scene, i: number) => (!lit || lit.has(i)) && (!hits || hits.has(i));
 
@@ -395,7 +394,6 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     Number(!!odd) +
     Number(!!t.warnedTests && !mark) +
     Number(t.guarded || loose) +
-    Number(!!t.node?.stand_in) +
     Number(!!t.turned);
   const free = to - from - (t.more ? 0 : 29) - marks * 27 - (t.nth ? 12 * (t.nth.length - 1) : 0);
   /** The number that is followed, where there is only one line for it. */
@@ -441,7 +439,6 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   if (t.warnedTests && !mark) sign(WARNS, ink);
   if (odd) sign(!odd.rows ? NONE : odd.rows < odd.usual! ? FEWER : MORE, ink);
   if (t.guarded || loose) sign(loose ? OPEN : LOCK, ink);
-  if (t.node?.stand_in) sign(FLASK, ink);
 
   if (named) {
     pen.globalAlpha = words * named;

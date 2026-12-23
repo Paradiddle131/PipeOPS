@@ -107,7 +107,6 @@ function fitting(t: Tile, label = t.label): number {
     odd,
     t.warnedTests,
     t.guarded || t.node?.carries,
-    t.node?.stand_in,
   ];
   return 53 + label.length * 11.4 + marks.filter(Boolean).length * 27 + (t.late?.expected ? 54 : 0);
 }

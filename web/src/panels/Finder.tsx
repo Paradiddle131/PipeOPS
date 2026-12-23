@@ -7,6 +7,8 @@ import { useNumbers, type Ask, type Hit, type Within } from '../columns/useNumbe
 import { rowOf } from '../columns/words.ts';
 import type { Rule } from '../graph/filter.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Tile, type View } from '../graph/types.ts';
+import { reach } from '../graph/views.ts';
+import { fewOf } from '../trace/words.ts';
 import { Facets } from './Facets.tsx';
 import { Name, plural, TableName } from './Tips.tsx';
 import { TileIcon } from './TileIcon.tsx';
@@ -19,6 +21,8 @@ interface Props {
   from: RefObject<HTMLElement | null>;
   onOpenChange: (open: boolean) => void;
   all: View;
+  /** Whether something can be left out for whoever looks. */
+  cut: boolean;
   rules: Rule[];
   /** Shows only the tables that these let through. */
   onRules: (rules: Rule[]) => void;
@@ -40,8 +44,10 @@ interface Found {
 
 /** Finds numbers by what they are, tables by name, domain, layer or state, failures first, and columns by name. */
 export function Finder(props: Props) {
-  const { open, from, onOpenChange, all, rules, onRules, onFind, onColumn, ask, within, onNumber } = props;
+  const { open, from, onOpenChange, all, cut, rules, onRules, onFind, onColumn, ask, within, onNumber } =
+    props;
   const place = within && all.tiles[all.byKey.get(within.table)!].name;
+  const near = within && [...reach(all, all.byKey.get(within.table)!, 'in').keys()].map((i) => all.tiles[i]);
   const what = within
     ? within.column
       ? `Row of ${within.column}`
@@ -222,7 +228,9 @@ export function Finder(props: Props) {
             )}
             {(refused || !found.length || numbers.found?.more) && (
               <li className="none">
-                <span role="status">{refused ?? lastLine(numbers, found.length, place)}</span>
+                <span role="status">
+                  {refused ?? lastLine(numbers, found.length, place, cut, near ?? all.tiles)}
+                </span>
               </li>
             )}
           </ul>
@@ -242,12 +250,25 @@ function lastLine(
   { wanted, looking, found }: ReturnType<typeof useNumbers>,
   some: number,
   place: string | null,
+  cut: boolean,
+  tiles: Tile[],
 ) {
   if (found?.error) return `${found.error}.`;
   if (some) return 'There are more. Type to find them.';
   if (looking) return 'Looking';
   const silent = found?.silent ? ` ${plural(found.silent, 'table')} gave no answer.` : '';
-  if (place) return wanted ? `Not in ${place}.${silent}` : `Type a number you see in ${place}.`;
-  if (wanted) return `Not in a table that people get to see. To look in another one, open it.${silent}`;
+  if (place && !wanted) return `Type a number you see in ${place}.`;
+  if (wanted) {
+    // said to everyone who may see less than all, so it does not tell whether something is hidden
+    const open = cut ? 'what is open to you of ' : '';
+    const closed = tiles.filter((t) => t.node?.restricted);
+    const owners = [...new Set(closed.flatMap((t) => t.node!.owner ?? []))];
+    const ask = owners.length ? `, ask ${fewOf(owners, 3)}` : '';
+    const shut = closed.length ? ` ${plural(closed.length, 'table')} closed to you${ask}.` : '';
+    const here = place
+      ? `Not in ${open}${place}.`
+      : `Not in ${open}the tables behind dashboards and files. To look in another one, open it.`;
+    return here + shut + silent;
+  }
   return 'No table or column is called that.';
 }
