@@ -183,11 +183,6 @@ def tried_again(step: Step) -> bool:
     return any(s.span["kind"] == "attempt" and s is not tries(s.parent)[-1] for s in around(step))
 
 
-def _failed(step: Step) -> bool:
-    """Also when someone marked it as success since: that repairs nothing."""
-    return step.span["status"] == "failed" or step.span.get("by_hand") == "failed"
-
-
 def _made_up_for(step: Step) -> bool:
     """Whether a later try of its task has ended. While that still runs, the last failure is all there is."""
     return any(
@@ -261,15 +256,14 @@ class Analysis:
         Of a run that failed or is still trying, or of one try of a task that got through later.
         """
         early = tried_again(run)
-        failed = [s for s in inside(run) if _failed(s) and (early or not _made_up_for(s))]
+        failed = [s for s in inside(run) if s.span["status"] == "failed" and (early or not _made_up_for(s))]
         outer = {a for s in failed for a in around(s)[1:]}
         pieces: dict[Step, list[Step]] = defaultdict(list)
         for step in sorted((s for s in failed if s not in outer), key=began_at):
             piece = _piece(step)
             got_over_it = piece.span["status"] == "ok" and not (early and piece is run.parent)
-            got_over_it |= (
-                piece.span.get("by_hand") == "deleted"
-            )  # Whoever did it wants to hear no more of it.
+            # Someone saw to it. That nobody knows how is what its tables say.
+            got_over_it |= "by_hand" in piece.span
             if not got_over_it:
                 pieces[piece].append(step)
         broken = {at for piece in pieces for at in tables(piece)}
