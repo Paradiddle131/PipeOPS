@@ -678,6 +678,10 @@ select.pill {
   height: 40px;
   margin: -8px -8px 0 0;
 }
+/* ends where the line below the name begins */
+.head .close {
+  height: 30px;
+}
 .runs {
   display: flex;
   align-items: flex-end;
