@@ -119,6 +119,7 @@ export default {
     'find-by': { path: '#graph=made-up-700', act: async (page) => { await page.getByRole('button', { name: 'This view' }).click(); await page.getByRole('button', { name: 'Owner' }).click() } },
     arrange: { path: '#graph=made-up-700', act: async (page) => { await page.getByRole('button', { name: 'This view' }).click(); await page.getByRole('button', { name: /^First/ }).click() } },
     settings: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Settings' }).click() },
+    several: { path: '#graph=made-up-700&only=domain:Sales&only=domain:Finance&only=domain:Supply', act: (page) => page.locator('.rule button').first().click() },
     unused: { path: '#graph=made-up-700&only=known:nobody+uses+it' },
     'most-built': { path: '#graph=pplk8s&sort=build' },
     'by-owner': { path: '#graph=made-up-700&by=owner&sort=slow' },

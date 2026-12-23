@@ -521,9 +521,11 @@ export function App() {
       if (passage) return stepByStep(all, passage, [centre!, other!], room);
       if (follow) return followView(all, centre!, before, after, room);
       const arranged = { ...room, double: !wide, order: sort ? ORDERS[sort] : undefined, shut };
-      return platformView(lanes!, arranged, by !== 'domain');
+      // someone who chose several domains tells them apart, however few tables those have
+      const several = hiding.filter((r) => r.field === 'domain').length > 1;
+      return platformView(lanes!, arranged, by !== 'domain' || several);
     };
-  }, [all, lanes, sort, scope, cells, filter, slots, wide, columns, number, shut, passage]);
+  }, [all, lanes, hiding, sort, scope, cells, filter, slots, wide, columns, number, shut, passage]);
   const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
