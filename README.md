@@ -24,7 +24,7 @@ For your project, point `--dbt` at its `target` folder. `manifest.json` suffices
 pipeops live --dbt target --airflow http://airflow:8080 --serve 4300
 ```
 
-`collect`, every few seconds. The built [canvas](web/README.md) follows, silent sources included.
+`collect`, every few seconds. The built [canvas](web/README.md) follows.
 
 ## Follow one number
 
@@ -40,9 +40,10 @@ Only this command reads data, never writing personal values.
 | Source | What it adds |
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, exposures |
+| dbt's log (`--log-format-file json`) | results while dbt runs |
 | OpenLineage events | loads from source systems, file deliveries |
 | Airflow's API (`--airflow`) | every try and wait: saved by `pipeops airflow <url>` |
-| OpenTelemetry (`--otel`) | requests, queries, dbt's steps: exported files |
+| OpenTelemetry (`--otel`) | requests, queries, dbt's steps |
 | Kubernetes (`--pods`) | why pods waited or died: `kubectl get pods -w -o json`, then `events` |
 | Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog, BigQuery's `JOBS` |
 | Lists of files (`--files`) | which deliveries arrived: JSON from `gcloud`, `aws` or `rclone` |
@@ -56,8 +57,8 @@ Only this command reads data, never writing personal values.
 More in [pplk8s](examples/pplk8s/pipeops.yml).
 
 ```yaml
-stages: {landing: raw, reporting: mart} # your folders, their stage
-domains: {models/silver/sales: sales}   # by folder
+stages: {landing: raw, reporting: mart} # your folders
+domains: {models/silver/sales: sales}
 unlabelled: confidential                # tables nobody labelled
 late_after_hours: 26                    # without a schedule
 accounts: [loader]                      # pipelines, not readers
@@ -80,5 +81,5 @@ Without a label, a table takes the strictest level it is built from.
 - Confidential tables keep their name, owner and state, not their contents.
 - Secret tables disappear, also from other text. Paths through them stay, `restricted`.
 
-Without it, the files hold everything, also who read what: never publish that. `pipeops log`
+Without it, the files hold everything: never publish that. `pipeops log`
 shows what was made for whom.

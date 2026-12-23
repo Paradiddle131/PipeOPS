@@ -80,7 +80,7 @@ class Live:
         self.state.mkdir(parents=True, exist_ok=True)
         self.folder: Path = args.out.with_suffix("")
         self.given = {k: getattr(args, k) or [] for k in ("runs", "events", "otel", "pods", "datahub")}
-        self.given["runs"] = self.given["runs"] or [f"{args.dbt}/run_results.json"]
+        self.given["runs"] = self.given["runs"] or dbt.usual_runs(args.dbt)
         asked = [a for a in args.airflow if a.startswith("http")]
         self.airflow = [AirflowSource(url, args.state, args.days) for url in asked]
         self.records = [Path(a) for a in args.airflow if a not in asked]

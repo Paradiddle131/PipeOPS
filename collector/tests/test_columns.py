@@ -147,7 +147,10 @@ def test_the_sql_that_ran_last_counts_and_not_the_one_that_failed(tmp_path):
         ran = {"unique_id": "model.shop.total", "status": status}
         ran["compiled_code"] = f"select sum({column}) as total from db.raw.orders"
         files.append(tmp_path / f"{day}.json")
-        doc = {"metadata": {"generated_at": f"2026-12-0{day}T00:00:00Z"}, "results": [ran]}
+        doc = {
+            "metadata": {"invocation_id": day, "generated_at": f"2026-12-0{day}T00:00:00Z"},
+            "results": [ran],
+        }
         files[-1].write_text(json.dumps(doc))
     assert origins(Project(tmp_path, files), "total", "total") == {"orders.tax": "aggregation"}
 

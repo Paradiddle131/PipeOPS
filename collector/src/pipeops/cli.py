@@ -182,7 +182,9 @@ def main(argv: list[str] | None = None) -> int:
 def _add_inputs(parser: argparse.ArgumentParser, file: type = Path) -> None:
     """`live` looks for files again every time, so it takes them as patterns."""
     parser.add_argument("--dbt", type=Path, required=True, help="dbt target folder, with manifest.json")
-    parser.add_argument("--runs", type=file, nargs="*", help="run results (default: the one in --dbt)")
+    parser.add_argument(
+        "--runs", type=file, nargs="*", help="dbt's results or JSON logs (default: those of --dbt)"
+    )
     parser.add_argument(
         "--events", type=file, nargs="*", default=[], help="OpenLineage .ndjson or .ndjson.gz"
     )
@@ -243,8 +245,7 @@ def _pair(text: str) -> tuple[str, str]:
 def _build(
     args: argparse.Namespace, now: datetime, heard: datetime | None = None
 ) -> tuple[Graph, list[dict[str, Any]], columns.Project]:
-    default_run = args.dbt / "run_results.json"
-    runs = args.runs if args.runs is not None else [default_run] if default_run.exists() else []
+    runs = args.runs if args.runs is not None else [f for f in dbt.usual_runs(args.dbt) if f.exists()]
     config = Config.load(args.config)
     project = columns.Project(args.dbt, runs)
     full, ran = build(
