@@ -76,7 +76,9 @@ function toTile(
     warnedTests: warnings?.length ?? n.tests_warned,
     runs: (
       runs ??
-      (n.history ?? []).map((h) => ({ at: h.at, size: h.duration_s ?? 0, state: RUN_STATE[h.state] ?? 'ok' }))
+      (n.history ?? [])
+        .filter((h) => h.state !== 'unknown')
+        .map((h) => ({ at: h.at, size: h.duration_s ?? 0, state: RUN_STATE[h.state] ?? 'ok' }))
     ).slice(-14),
     seen: false,
     guest: false,
@@ -114,7 +116,7 @@ function historyOf(runs: Traced[]) {
   const history = new Map<string, Run[]>();
   for (const { visits } of [...runs].reverse())
     for (const { node, status, start, end } of visits.values()) {
-      if (start === undefined) continue;
+      if (start === undefined || status === 'unknown') continue; // a bar would look like a good run
       const before = history.get(node) ?? [];
       // two clocks can differ, and then a step that just began ends before that
       let size = Math.max(0, (end ?? start) - start) / 1000;

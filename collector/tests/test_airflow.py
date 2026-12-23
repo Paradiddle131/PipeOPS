@@ -200,3 +200,9 @@ def test_the_first_time_a_pipeline_that_runs_seldom_comes_with_its_last_runs(mon
     assert len(first["dag_runs"]) == len(first["task_instances"]) == airflow.LAST
     kept = airflow.recent(airflow.fetch(airflow.Api("http://airflow"), "2026-12-14", first), NOW)
     assert len(kept["dag_runs"]) == airflow.LAST
+
+
+def test_a_state_that_airflow_never_had_before_is_not_known_once_the_task_is_over():
+    task = TASK | {"state": "a new word", "start_date": "2026-12-21T02:00:00Z"}
+    assert airflow._state(task) == "QUEUED"
+    assert airflow._state(task | {"end_date": "2026-12-21T02:01:00Z"}) == "UNKNOWN"

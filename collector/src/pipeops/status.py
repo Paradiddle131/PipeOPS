@@ -73,7 +73,7 @@ def apply(
         if plan and plan.asked:
             tool, silent = plan.tool, plan.asked if now - plan.asked > UNHEARD else None
         _set_status(node, last, _states(above), config, silent or now, since)
-        built = parse_time(node["last_run_at"]) if node["last_run_at"] else None
+        built = _good_at(node)
         if plan and plan.due(silent or now) and node["status"] == "ok" and built and built < plan.next:
             node["status"], node["status_reason"] = "stale", plan.why(silent or now)
         if silent and node["status"] == "ok" and _missed(node, config, now, plan, since):
@@ -136,6 +136,8 @@ def _set_status(
     success = node.get("last_success")
     if not success and job and job.state == "COMPLETE":
         success = {"at": job.end}
+    if kept := node.get("kept_at"):
+        success = {**(success or {}), "at": max(kept, (success or {}).get("at") or kept, key=parse_time)}
     output = node["stage"] == "output"
     # A failed dbt task does not mean every table in it failed: dbt says which. Unless dbt never got there.
     unreported = job and not (run and job.start and parse_time(run["at"]) >= parse_time(job.start))
@@ -149,6 +151,8 @@ def _set_status(
         status, reason = "failed", _short(job.error) or f"{job.name} failed"
     elif run.get("state") == "skipped" or (unreported and job.state == "BLOCKED"):
         status, reason = "blocked", "waiting on a failure upstream"
+    elif run.get("state") == "unknown":
+        reason = run["message"]
     elif said := verdict(node, success and success["at"]):
         status, reason = said
     elif freshness.get("state") in ("warn", "error"):
@@ -185,12 +189,16 @@ def _run(job: Job) -> dict[str, Any]:
     return run
 
 
+def _good_at(node: dict[str, Any]) -> datetime | None:
+    """When it was last built, or last found still good."""
+    return max((parse_time(at) for at in (node["last_run_at"], node.get("kept_at")) if at), default=None)
+
+
 def _missed(
     node: dict[str, Any], config: Config, now: datetime, plan: Plan | None, since: datetime | None
 ) -> bool:
-    if not node["last_run_at"]:
+    if not (built := _good_at(node)):
         return False
-    built = parse_time(node["last_run_at"])
     overdue = plan and plan.next + plan.grace < now
     return built < _due(node, config, now, since) or bool(overdue and built < plan.next)
 

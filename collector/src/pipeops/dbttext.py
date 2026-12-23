@@ -28,6 +28,7 @@ STATUS = {
     "FAIL": "fail",
     "ERROR": "error",
     "SKIP": "skipped",
+    "PARTIAL": "error",
 }
 
 
