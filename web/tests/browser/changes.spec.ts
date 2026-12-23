@@ -1,4 +1,4 @@
-import { expect, test } from './test.ts';
+import { expect, settle, test } from './test.ts';
 
 test('an open pull request shows what it touches, reaches and breaks, and Escape goes back', async ({
   page,
@@ -56,6 +56,7 @@ test('what failed names the change right before it, in the list, on the card and
     .click();
   await expect(page.locator('.why .before')).toHaveText(name);
   await page.goBack();
+  await settle(page);
   const at = await page.evaluate(() => {
     const { view, boxes, camera } = window.lineage!.scene;
     const { x, y } = boxes[view.tiles.find((t) => t.status === 'failed' && t.problem?.changes)!.index];
