@@ -315,7 +315,10 @@ def follow(args: Namespace, collect: Collect) -> int:
     live = Live(args, collect)
     if args.serve:
         host, _, port = args.serve.rpartition(":")
-        server = ThreadingHTTPServer((host or "127.0.0.1", int(port)), _handler(args))
+        try:
+            server = ThreadingHTTPServer((host or "127.0.0.1", int(port)), _handler(args))
+        except OSError as error:
+            raise ConfigError(f"cannot serve at {args.serve}: {error.strerror}") from None
         threading.Thread(target=server.serve_forever, daemon=True).start()
         print(f"http://{host or 'localhost'}:{port}")
     # Each asks at its own pace: one that hangs does not hold up the others, nor the first map.

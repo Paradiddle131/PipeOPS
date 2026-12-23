@@ -269,6 +269,13 @@ def test_a_stopped_dbt_says_so_and_keeps_what_it_built():
     assert doc["error"] == "dbt was stopped" and len(doc["results"]) == 3
 
 
+def test_a_newer_dbt_names_a_failed_test_otherwise():
+    text = BUILD.replace("Database Error in model daily_sales (", "[ERROR]: in model daily_sales (")
+    results = dbttext.documents(list(actions._lines(text)), "job")[0]["results"]
+    (failed,) = [r for r in results if r["status"] == "error"]
+    assert failed["message"].startswith('column "amount" does not exist')
+
+
 def test_dbt_can_also_print_json():
     lines = [("2026-12-22T04:20:09Z", line) for line in log("run-7")]
     assert actions._said(lines, FAILED)["dbt"][0]["metadata"]["invocation_id"] == "run-7"

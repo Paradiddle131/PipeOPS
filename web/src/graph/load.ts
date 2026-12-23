@@ -111,8 +111,14 @@ function historyOf(runs: Traced[]) {
   for (const { visits } of [...runs].reverse())
     for (const { node, status, start, end } of visits.values()) {
       if (start === undefined) continue;
-      const run = { at: new Date(start).toISOString(), size: ((end ?? start) - start) / 1000 };
-      history.set(node, [...(history.get(node) ?? []), { ...run, state: RUN_STATE[status] ?? 'ok' }]);
+      const before = history.get(node) ?? [];
+      // two clocks can differ, and then a step that just began ends before that
+      let size = Math.max(0, (end ?? start) - start) / 1000;
+      // while it runs that can be all of its task, which would dwarf the ones before
+      if (status === 'running' && before.length)
+        size = Math.min(size, Math.max(...before.map((r) => r.size)));
+      const run = { at: new Date(start).toISOString(), size, state: RUN_STATE[status] ?? 'ok' };
+      history.set(node, [...before, run]);
     }
   return history;
 }

@@ -27,8 +27,10 @@ open() { (exec 3<>"/dev/tcp/localhost/$1") 2>/dev/null; }
 
 kept=$here/.pipeops/pplk8s
 results=$kept/results
-mkdir -p "$results"
-tidy() { for job in $(jobs -p); do kill "$job" $(pgrep -P "$job") 2>/dev/null || true; done; }
+rm -rf "$kept"/version.* # What a stop left half done.
+mkdir -p "$results" "$kept/target" "$kept/versions"
+end() { for child in $(pgrep -P "$1"); do end "$child"; done; kill "$1" 2>/dev/null || true; }
+tidy() { for job in $(jobs -p); do end "$job"; done; }
 trap tidy EXIT
 # Starts it again when the cluster comes back.
 keep() { while true; do "$@" </dev/null 2>/dev/null || true; sleep 5; done; }
@@ -39,8 +41,9 @@ if [ ! -f "$here/web/dist/index.html" ] || [ -n "$(find "$here/web/src" "$here/w
   (cd "$here/web" && npm ci --silent && npm run build) >"$kept/web.log" 2>&1 || stop "It did not build: $kept/web.log"
 fi
 
-more=()
+more=() warehouse=
 if open 5433; then
+  warehouse=1
   has "Warehouse"
   more+=(--warehouse postgresql://warehouse:warehouse@localhost:5433/warehouse)
 else
@@ -48,16 +51,56 @@ else
 fi
 
 echo "… Reading the dbt project"
-rm -rf "$kept/dbt" && cp -R "$lab/dbt" "$kept/dbt" && rm -rf "$kept/dbt/target"
 export DBT_HOST=localhost DBT_PORT=5433 DBT_PROFILES_DIR=. DBT_SEND_ANONYMOUS_USAGE_STATS=False
 export PGOPTIONS="-c default_transaction_read_only=on"
-dbt() { (cd "$kept/dbt" && uvx --with-requirements requirements-postgres.txt --from dbt-core dbt "$@") >>"$kept/dbt.log" 2>&1; }
 : >"$kept/dbt.log"
-{ dbt deps && dbt parse; } || stop "dbt cannot read it: $kept/dbt.log"
-if [ ${#more[@]} -gt 0 ]; then
-  dbt source freshness || true # It fails when a source is late.
-  dbt docs generate || lacks "dbt could not describe every table" "The canvas may miss columns: $kept/dbt.log"
-fi
+dbt() { uvx --with-requirements "$lab/dbt/requirements-postgres.txt" --from dbt-core dbt "$@" >>"$kept/dbt.log" 2>&1; }
+# In a copy, and the canvas gets the files only when all are there.
+project() (
+  rm -rf "$kept/dbt" && cp -R "$lab/dbt" "$kept/dbt" && cd "$kept/dbt" && rm -rf target && dbt deps && dbt parse || exit 1
+  if open 5433; then
+    dbt source freshness || true # It fails when a source is late.
+    dbt docs generate || lacks "dbt could not describe every table" "The canvas may miss columns: $kept/dbt.log"
+  fi
+  for file in sources catalog manifest; do [ ! -f target/$file.json ] || mv target/$file.json "$kept/target/"; done
+)
+# What the project looks like: its files, the columns in the warehouse, and the hour, because sources get late.
+looks() {
+  (cd "$lab/dbt" && find . \( -name target -o -name dbt_packages -o -name logs \) -prune -o -type f -exec cksum {} + | sort)
+  ! open 5433 || "$here/collector/.venv/bin/python" - 2>/dev/null <<'SQL' || return 1
+import psycopg
+with psycopg.connect("postgresql://warehouse:warehouse@localhost:5433/warehouse", connect_timeout=5) as ask:
+    print(ask.execute("""select md5(string_agg(concat_ws('.', table_schema, table_name, column_name, data_type), ',' order by
+        table_schema, table_name, ordinal_position)) from information_schema.columns where table_name not like '%\\_\\_dbt\\_%'""").fetchone())
+SQL
+  date +%H
+}
+again() {
+  local now
+  [ -z "$warehouse" ] || open 5433 || return 0
+  now=$(looks) && [ "$now" != "$seen" ] || return 0
+  seen=$now
+  project || lacks "dbt cannot read the project as it is now" "The canvas keeps the last one: $kept/dbt.log"
+}
+# With the newest versions compiled, a change says which columns it takes away and who reads them.
+versions() {
+  local refs version commit folder work
+  refs=$(git -C "$lab" show-ref)
+  [ "$refs" != "${had:-}" ] && open 5433 || return 0
+  had=$refs
+  "$here/collector/.venv/bin/pipeops" versions --dbt "$kept/target" --repo "$lab" | sed -n '1,10p' |
+    while read -r version commit folder; do
+      [ ! -d "$kept/versions/$version" ] || continue
+      work=$(mktemp -d "$kept/version.XXXX")
+      git -C "$lab" archive "$commit" "$folder" | tar -x -C "$work"
+      (cd "$work/$folder" && dbt deps && dbt compile) || true
+      mkdir "$work/done" && mv "$work/$folder/target/manifest.json" "$work/done/" 2>/dev/null || true
+      mv "$work/done" "$kept/versions/$version" && rm -rf "$work"
+    done
+}
+uv sync --quiet --project "$here/collector" --extra postgres
+seen=$(looks)
+project || stop "dbt cannot read it: $kept/dbt.log"
 
 airflow=http://localhost:8080
 answers() { curl -sf -m 5 -o /dev/null "$airflow/api/v2/monitor/health"; }
@@ -93,12 +136,18 @@ else
   lacks "No traces, and no results of dbt" "\`make tracing-up\` in pplk8s keeps them, for tests, rows, requests and queries. Airflow says the rest."
 fi
 
-if why=$(git -C "$lab" rev-parse HEAD 2>&1 >/dev/null); then more+=(--repo "$lab"); else lacks "No history of changes" "$why"; fi
+if why=$(git -C "$lab" rev-parse HEAD 2>&1 >/dev/null); then
+  more+=(--repo "$lab" --versions "$kept/versions")
+  while true; do versions && sleep 15; done &
+else
+  lacks "No history of changes" "$why"
+fi
+while sleep 15; do again; done &
 
 export AIRFLOW_USERNAME=${AIRFLOW_USERNAME:-admin} AIRFLOW_PASSWORD=${AIRFLOW_PASSWORD:-admin}
 export PIPEOPS_LOG=${PIPEOPS_LOG:-$kept/log.jsonl}
 echo "… Reading the runs. Ctrl+C stops it."
 cd "$here/collector"
-uv run --quiet --extra postgres pipeops live --platform pplk8s --serve "$port" --dbt "$kept/dbt" --runs "$results/*.json" \
+uv run --quiet --extra postgres pipeops live --platform pplk8s --serve "$port" --dbt "$kept/target" --runs "$results/*.json" \
   --airflow "$airflow" --otel "$spans" --pods "$kept/pods.json" "$kept/events.json" \
   --config "$here/examples/pplk8s/pipeops.yml" --state "$kept/state" --out "$kept/pplk8s.json" "${more[@]}" "$@"

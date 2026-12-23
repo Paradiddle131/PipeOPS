@@ -118,6 +118,29 @@ test('a task around one table is one bar that shows when nothing was done for it
   ]);
 });
 
+test('a task that only tests is one bar, unless a test failed', () => {
+  const check = { kind: 'test', writes: [], parent: 'dbt' };
+  const barsOf = (status: SpanFile['status']) => {
+    const run = trace(['dbt 10 50', 'unique 30 40'], {
+      task: { status },
+      dbt: { kind: 'command', writes: [], status },
+      unique: { ...check, status },
+    });
+    return timeline(run, tables(), SCREENS.desktop, NONE).picture;
+  };
+  expect(barsOf('ok').frames[0].span).toBeUndefined();
+  expect(barsOf('ok').bars.map((b) => [b.span?.name, b.idle])).toEqual([
+    [
+      'dbt_build',
+      [
+        [moment(0), moment(30)],
+        [moment(40), moment(60)],
+      ],
+    ],
+  ]);
+  expect(barsOf('failed').frames[0].span?.name).toBe('dbt_build');
+});
+
 test('a step that ends after its run stays on the picture', () => {
   const run = trace(['orders 0 2', 'published 2 63'], { published: { kind: 'wait', writes: [] } });
   const { picture } = timeline(run, tables('orders'), SCREENS.desktop, NONE);

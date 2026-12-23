@@ -7,7 +7,7 @@ import type { Box } from '../canvas/layout.ts';
 import type { Status, Tile } from '../graph/types.ts';
 import { Beside, Counts, Name, plural, State } from '../panels/Tips.tsx';
 import { logOf, type Log } from './log.ts';
-import { triesOf } from './timeline.ts';
+import { testsIn, triesOf } from './timeline.ts';
 import type { Run, Span, Trace, Visit } from './types.ts';
 import { about, clock, gist, RAN, took, unusual, wentWrong } from './words.ts';
 
@@ -247,6 +247,7 @@ export function StepCard({
   const odd = oddities(trace, span);
   const links = [span, ...span.children].flatMap((s) => s.after);
   const others = runs.filter((r) => r.id !== trace.run.id && links.some((l) => l.trace === r.id));
+  const tests = triesOf(span).length ? 0 : testsIn(span).length;
   const verb = span.kind === 'wait' && span.status === 'ok' ? 'Waited' : `${sentence(RAN[span.status])} in`;
   return (
     <>
@@ -261,7 +262,7 @@ export function StepCard({
           <p className={span.status}>
             {span.start === undefined
               ? sentence(RAN[span.status])
-              : `${verb} ${took(span.end! - span.start)}`}
+              : `${verb} ${took(span.end! - span.start)}${tests ? `, ${plural(tests, 'test')}` : ''}`}
           </p>
         </div>
         <button className="close" onClick={onClose} aria-label="Close">

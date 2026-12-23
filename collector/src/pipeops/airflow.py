@@ -154,8 +154,13 @@ ITS_POD = re.compile(r"Building pod (\S+)")
 
 
 def _lines(log: list[dict[str, Any]]) -> list[tuple[str, str]]:
-    said = ((e.get("timestamp"), str(e.get("event"))) for e in log)
-    return [(at, logs.FROM_POD.sub("", line)) for at, text in said if at for line in text.splitlines()]
+    out = []
+    for at, text in ((e.get("timestamp"), str(e.get("event"))) for e in log):
+        lines = [logs.FROM_POD.sub("", line) for line in text.splitlines()]
+        # An error that holds all that dbt printed before is no second run of it.
+        if at and not any(dbttext.STARTS.match(dbttext.plain(line)) for line in lines[1:]):
+            out += [(at, line) for line in lines]
+    return out
 
 
 def last_words(log: list[dict[str, Any]], good: Callable[[], list[dict[str, Any]]] = list) -> dict[str, Any]:
