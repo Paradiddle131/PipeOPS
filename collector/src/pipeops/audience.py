@@ -58,6 +58,7 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             node = node | {"carries": carries}
         else:
             node = {k: v for k, v in node.items() if k != "carries"}
+        node = {**_known(node, secret), "columns": [_known(c, secret) for c in node["columns"]]}
         out.nodes[at] = dict(_scrub(node, names, own=("id", "name", "dbt_id")))
 
     children: dict[str, list[str]] = {}
@@ -92,6 +93,12 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             {k: v for k, v in c.items() if k != "unwatched"} for c in out.nodes[at]["columns"]
         ]
     return out
+
+
+def _known(tested: dict[str, Any], secret: set[str]) -> dict[str, Any]:
+    """Without the tests that compare a table, or a column of it, with one that is secret."""
+    tests = [t for t in tested.get("tests", []) if t.get("to") not in secret]
+    return {k: v for k, v in tested.items() if k != "tests"} | ({"tests": tests} if tests else {})
 
 
 def _parts(parts: list[dict[str, Any]], secret: set[str], names: Names | None) -> list[dict[str, Any]]:
