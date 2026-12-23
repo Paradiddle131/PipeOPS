@@ -3,6 +3,7 @@ import { passes } from '../../src/graph/filter.ts';
 import type { Gap, OddRows } from '../../src/trace/types.ts';
 import { instead } from '../../src/panels/icons.ts';
 import { holding, lacks, looked, marked } from '../../src/trace/carried.ts';
+import { isIn, looks } from '../../src/trace/words.ts';
 import { graph } from './helpers.ts';
 
 const gap: Gap = { pipeline: 'shop', every: 'day', due: [1, 2, 3, 4], lacks: new Set([2, 3]) };
@@ -113,6 +114,10 @@ test('what was built on a load that was done again since says so, the table itse
   expect(holding(lacks(agent)!)).toBe('Too few rows in 1 of 2 tables');
   expect(instead('ok', undefined, raw)).toBeUndefined();
   expect(raw.spoils).toBeUndefined();
+  // it counts once, where building it again puts it right
+  expect(tiles.map((t) => isIn(t, new Set(['look'])))).toEqual([false, true, false, false]);
+  expect(marked(sales).odd).toEqual({ rows: 8, usual: 39 });
+  expect(looks(sales)).toBe('raw had 8 rows then, 39 now');
 });
 
 test('what waits or is late in a dashboard or an agent, when the rest is as it should be', () => {

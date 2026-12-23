@@ -38,6 +38,7 @@ const PLACES = [
   at({ table: 'wh.hr.headcount', follow: 'wh.hr.bonus' }),
   at({ column: 'wh.hr.payroll|salary' }),
   at({ run: 'of:wh.hr.payroll' }),
+  at({ again: 'rows:wh.hr.payroll' }),
   at({ run: 'of:wh.hr.bonus@1234', table: 'wh.hr.bonus|amount' }),
 ];
 
@@ -56,7 +57,7 @@ test('an address of anything else stays as it is', () => {
   for (const place of [
     at({ table: 'wh.hr.headcount', follow: 'wh.hr.headcount' }),
     at({ table: 'more|Hr|mart', run: 'abc' }),
-    at({ table: 'step#payroll' }),
+    at({ table: 'step#payroll', again: 'gap:payroll' }),
   ])
     expect(hide(place)).toEqual(place);
 });
