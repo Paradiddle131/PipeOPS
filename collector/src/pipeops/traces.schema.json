@@ -156,6 +156,7 @@
         "status": { "$ref": "#/$defs/status" },
         "status_reason": { "type": "string", "description": "What the tool said, on a failure or a warning" },
         "warned": { "const": true },
+        "by_hand": { "enum": ["failed", "never ran", "stopped"], "description": "What it was before someone marked it as success" },
         "queued_at": { "$ref": "#/$defs/time", "description": "When it could have started. Until start it waited" },
         "start": { "$ref": "#/$defs/time", "description": "Missing when it never started. With an end, nobody saw it start" },
         "end": { "$ref": "#/$defs/time" },

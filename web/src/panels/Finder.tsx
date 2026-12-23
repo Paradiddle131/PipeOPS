@@ -3,12 +3,13 @@ import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Asked } from '../columns/types.ts';
 import { useNumbers, type Ask, type Hit, type Within } from '../columns/useNumbers.ts';
-import { rowOf } from '../columns/words.ts';
+import { whichOf } from '../columns/words.ts';
 import type { Rule } from '../graph/filter.ts';
 import { briefOf } from '../graph/names.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
 import { fewOf } from '../trace/words.ts';
+import { sideOf } from './Between.tsx';
 import { Facets } from './Facets.tsx';
 import { Name, plural, TableName } from './Tips.tsx';
 import { TileIcon } from './TileIcon.tsx';
@@ -35,6 +36,8 @@ interface Props {
   ask: Ask | null;
   /** Finds only numbers, and only here. */
   within: Within | null;
+  /** The table that is followed. Another one that is connected to it opens the way between them. */
+  centre: string | null;
   onNumber: (asked: Asked) => void;
 }
 /** A column or a number that is on its own in what was found, or a table. */
@@ -50,7 +53,7 @@ interface Found {
 /** Finds numbers by what they are, tables by name, domain, layer or state, failures first, columns and metrics by name, and then all by what is said about it. */
 export function Finder(props: Props) {
   const { open, from, onOpenChange, all, cut, rules, onRules, onFind, onMetric } = props;
-  const { onColumn, ask, within, onNumber } = props;
+  const { onColumn, ask, within, centre, onNumber } = props;
   const place = within && all.tiles[all.byKey.get(within.table)!].name;
   const near = within && [...reach(all, all.byKey.get(within.table)!, 'in').keys()].map((i) => all.tiles[i]);
   const what = within
@@ -88,6 +91,10 @@ export function Finder(props: Props) {
       if (names.some((name) => name.startsWith(whole))) return 2;
       return Number(parts.every((p) => names[0].includes(p)));
     };
+    const start = centre === null ? undefined : all.byKey.get(centre)!;
+    const joined = new Set(
+      start === undefined ? [] : [...reach(all, start, 'in').keys(), ...reach(all, start, 'out').keys()],
+    );
     const tables = all.tiles
       .filter((t) => {
         const text = `${t.name} ${t.domain} ${STAGE_LABEL[t.stage]} ${STATUS_LABEL[t.status]}`.toLowerCase();
@@ -95,7 +102,10 @@ export function Finder(props: Props) {
       })
       .sort(
         (a, b) =>
-          named(b) - named(a) || STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || b.feeds - a.feeds,
+          named(b) - named(a) ||
+          Number(joined.has(b.index)) - Number(joined.has(a.index)) ||
+          STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) ||
+          b.feeds - a.feeds,
       )
       .map((tile) => ({ tile }));
     if (!parts.length) return tables;
@@ -132,7 +142,7 @@ export function Finder(props: Props) {
     );
     const [byName, rest] = [columns.filter((c) => !c.said), columns.filter((c) => c.said)];
     return [...tables, ...own, ...byName, ...coded, ...told, ...other, ...rest];
-  }, [open, words, all, !onColumn, within]);
+  }, [open, words, all, !onColumn, within, centre]);
   const found = useMemo((): Found[] => {
     const hits = (numbers.found?.hits ?? []).filter((h) => all.byKey.has(h.table));
     return [...hits.map((hit) => ({ tile: all.tiles[all.byKey.get(hit.table)!], hit })), ...named];
@@ -230,7 +240,7 @@ export function Finder(props: Props) {
                   <TileIcon tile={tile} size={32} />
                   <span>
                     {hit || column || metric ? (
-                      <Name>{hit ? rowOf(hit.row) || 'One row' : (column ?? metric)!}</Name>
+                      <Name>{hit ? whichOf(hit) || 'One row' : (column ?? metric)!}</Name>
                     ) : (
                       <TableName of={tile} />
                     )}
@@ -242,6 +252,9 @@ export function Finder(props: Props) {
                         <TableName of={tile} />
                       </small>
                     )}
+                    {centre && !hit && !column && !metric && !said && (
+                      <small>{sideOf(all, centre, tile)}</small>
+                    )}
                     {said && (
                       <small className="said" title={said}>
                         {said}
@@ -252,6 +265,13 @@ export function Finder(props: Props) {
                 </button>
               </li>
             ))}
+            {numbers.addUp && (
+              <li>
+                <button className="further" onClick={numbers.addUp}>
+                  {numbers.looking ? 'Looking' : 'Look for a total of many rows'}
+                </button>
+              </li>
+            )}
             {found.length > shown && (
               <li>
                 <button className="further" onClick={() => setShown(shown + 60)}>
@@ -279,10 +299,12 @@ function around(said: string, at: number) {
   return (from ? '… ' : '') + said.slice(from);
 }
 
-const whereOf = ({ column }: Hit, tile: Tile, within: Within | null) =>
-  [!within?.column && (column === '*' ? 'the row itself' : column), within?.table !== tile.key && tile.name]
+const whereOf = ({ column, over }: Hit, tile: Tile, within: Within | null) => {
+  const what = column === '*' ? 'the row itself' : over ? `${column} added up` : column;
+  return [(over || !within?.column) && what, within?.table !== tile.key && tile.name]
     .filter(Boolean)
     .join(' in ');
+};
 
 /** What the list can't say: that there is nothing, or more. */
 function lastLine(
@@ -304,9 +326,10 @@ function lastLine(
     const owners = [...new Set(closed.flatMap((t) => t.node!.owner ?? []))];
     const ask = owners.length ? `, ask ${fewOf(owners, 3)}` : '';
     const shut = closed.length ? ` ${plural(closed.length, 'table')} closed to you${ask}.` : '';
+    if (found?.vague) return `No row has it. Totals that fit can be chance, with so few digits.${silent}`;
     const here = place
-      ? `Not in ${open}${place}.`
-      : `Not in ${open}the tables behind dashboards and files. To look in another one, open it.`;
+      ? `Not in ${open}${place}, as a row or a total over days.`
+      : `Not in ${open}the tables behind dashboards and files, as a row or a total over days. To look in another one, open it.`;
     return here + shut + silent;
   }
   return 'No table or column is called that.';

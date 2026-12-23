@@ -8,6 +8,8 @@ export interface Place {
   table: string | null;
   /** The table whose steps before and after it are on show. */
   follow: string | null;
+  /** The other end, when only what lies between the two is on show. */
+  to: string | null;
   before: number;
   after: number;
   /** The open run, and how it is shown: on the map, along time, or both, one above the other. */
@@ -48,6 +50,7 @@ function read(): Place {
     graph: q.get('graph') ?? '',
     table: q.get('table'),
     follow: follow === '1' ? q.get('table') : follow,
+    to: follow ? q.get('to') : null,
     before: steps('before'),
     after: steps('after'),
     run: q.get('run'),
@@ -71,6 +74,7 @@ function write(p: Place): string {
   if (p.table) q.set('table', p.table);
   if (p.follow) {
     q.set('follow', p.follow);
+    if (p.to) q.set('to', p.to);
     q.set('before', String(p.before));
     q.set('after', String(p.after));
   }
@@ -100,11 +104,14 @@ export function usePlace() {
     addEventListener('popstate', sync);
     return () => removeEventListener('popstate', sync);
   }, []);
-  /** `deeper` adds a step to go back to. Without it the current step is replaced. */
+  /**
+   * `deeper` adds a step to go back to. Without it the current step is replaced. The other end of a way goes with the
+   * one that was followed.
+   */
   const go = useCallback((change: Partial<Place>, deeper = false) => {
     // who goes elsewhere no longer waits for a run
     const found = Object.keys(change).length > 0 && { dag: null, dagRun: null };
-    const next = { ...read(), ...found, ...change };
+    const next = { ...read(), ...found, ...('follow' in change && { to: null }), ...change };
     if (deeper) history.pushState({ depth: depth() + 1 }, '', write(cover.current(next)));
     else history.replaceState({ depth: depth() }, '', write(cover.current(next)));
     setPlace(next);
@@ -117,6 +124,7 @@ export function usePlace() {
     else if (now.column || now.value) go({ column: null, value: null, table: null });
     else if (now.as !== 'map') go({ as: 'map' });
     else if (now.run) go({ run: null });
+    else if (now.to) go({ to: null });
     else go(now.follow ? { follow: null } : { table: null });
   }, [go]);
   return { place, go, back, cover };

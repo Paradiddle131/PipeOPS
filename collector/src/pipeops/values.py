@@ -29,6 +29,9 @@ from .warehouse import Ask, CannotAsk
 Cell = dict[str, Any]
 
 SHOWN = 50  # Rows listed behind one value. The largest parts come first.
+MOST_ADDED = (
+    2000  # Rows in one total, and listed in each table behind it: what is wrong can be in a small one.
+)
 FEWEST = 5
 LONGEST_VALUE = 200
 MOST_TRIED = 12  # Late rows to try every mix of. Among more, one would fit by chance.
@@ -47,6 +50,19 @@ PEOPLE = re.compile(  # A `name` in such a table is a person's.
 )
 FIELD = re.compile(r"[<,]\s*(\w+)\s+[A-Z]", re.IGNORECASE)  # In `STRUCT<email STRING, city STRING>`.
 LOADED = re.compile(r"load|sync|extract|ingest", re.IGNORECASE)
+
+
+class TooMany(ConfigError):
+    """More rows than anyone would follow."""
+
+
+@dataclass(frozen=True)
+class Over:
+    """The rows a total adds up: all, or those of some days, the first and the last included."""
+
+    column: str | None = None
+    first: str | None = None
+    last: str | None = None
 
 
 @dataclass
@@ -88,6 +104,7 @@ class Trail:
         self.row: dict[str, Any] = {}  # What names the row in question, as the warehouse holds it.
         self.hops: dict[tuple[tuple[str, str], tuple[str, str]], Hop] = defaultdict(Hop)
         self.partly: set[tuple[str, str]] = set()  # Not all its rows were followed further.
+        self.total = False  # Many rows were asked about.
         self.behind: dict[tuple[str, str], Decimal] = defaultdict(Decimal)  # What the value misses of now.
 
     def follow(
@@ -127,12 +144,33 @@ class Trail:
             test += f" and {there} = {origins.literal(value, dialect)}"
         return self.walk(at, column, test, through)
 
+    def follow_total(
+        self, at: str, column: str, where: dict[str, str | None], over: Over, through: str | None = None
+    ) -> dict[str, Any]:
+        """The sum of a column over many rows, each of them followed."""
+        if {at, through} & self.above:
+            raise ConfigError(f"{at} is above the clearance of those who will read this")
+        if {(at, name) for name in (*where, column, over.column)} & self.personal:
+            raise ConfigError(f"{at} is told apart by something personal here")
+        dialect, tests = self.project.dialect, [self.fits(where)]
+        if over.column:
+            day = origins.as_type(f"t.{origins.quoted(over.column, dialect)}", "date", dialect)
+            first, last = (f"cast({origins.literal(d, dialect)} as date)" for d in (over.first, over.last))
+            tests.append(f"{day} between {first} and {last}")
+        self.total = True
+        found = self.walk(at, column, " and ".join(tests), through)
+        days = {"column": over.column, "from": over.first, "to": over.last} if over.column else {}
+        rows = len(self.steps[at, column]["cells"])
+        found["asked"] |= {"row": where, "value": display(self.value), "over": {"rows": rows} | days}
+        return found
+
     def walk(self, at: str, column: str, test: str, through: str | None) -> dict[str, Any]:
-        value = self.start(at, column, test)
+        value = self.start_all(at, column, test) if self.total else self.start(at, column, test)
         while self.waiting:  # The table built last goes first, so all values that need a row are known.
             step = max(self.waiting, key=lambda s: self.order.get(s[0], -1))
             self.explain(*step, self.waiting.pop(step))
         self.settle(value)
+        self.mark_partly()
         first = next(iter(self.cells.values()))
         asked = {"table": at, "column": column, "row": first["row"], "value": first.get("value")}
         self.asked, self.column, self.value = at, column, value
@@ -181,6 +219,44 @@ class Trail:
         first = self.cell(at, column, key, read(value), [read(x) for x in labels])
         self.scale[first["id"]], self.row = Decimal(1), first["_row"]
         return read(value)
+
+    def start_all(self, at: str, column: str, test: str) -> Decimal:
+        """Every row that has something to add, each once: a row that is there twice can't be told apart."""
+        dialect, about = self.project.dialect, self.about(at)
+        there = f"t.{origins.quoted(column, dialect)}"
+        labels = [self.json(f"t.{origins.quoted(n, dialect)}") for n in about.label]
+        found = self.ask(
+            f"select {origins.fingerprint('t', about.identity, dialect)}, "
+            f"{', '.join([self.json(there), *labels])} "
+            f"from {self.project.items[at]['relation_name']} as t where {test} and {there} is not null "
+            f"limit {MOST_ADDED + 1}"
+        )
+        if len(found) > MOST_ADDED:
+            raise TooMany(f"more than {MOST_ADDED} rows of {at} are in it")
+        if not found or len({key for key, *_ in found}) < len(found):
+            raise ConfigError(f"no rows of {at} fit, or some are there twice")
+        amounts = [read(value) for _, value, *_ in found]
+        if not all(isinstance(amount, Decimal) and amount.is_finite() for amount in amounts):
+            raise ConfigError(f"{at}.{column} holds more than numbers")
+        for (key, _, *labels), amount in zip(found, amounts, strict=True):
+            self.scale[self.cell(at, column, key, amount, [read(x) for x in labels])["id"]] = Decimal(1)
+        return sum(amounts, Decimal(0))
+
+    def mark_partly(self) -> None:
+        """Say of a table where not every row is listed. Then those behind it are not all there either."""
+        rows: dict[tuple[str, str], set[str]] = defaultdict(set)
+        after_cut = set()
+
+        def cut(place: tuple[str, str]) -> bool:
+            return place in after_cut or len(rows[place]) > len(self.steps[place]["cells"])
+
+        for (to, place), hop in self.hops.items():  # In the order of the walk.
+            rows[place] |= hop.rows.keys()
+            if cut(to) or any("too_many" in c for c in self.steps[to]["cells"]):
+                after_cut.add(place)
+        for place, step in self.steps.items():
+            if cut(place):
+                step["partly"] = True
 
     def json(self, value: str) -> str:
         return f"coalesce({origins.JSON[self.project.dialect].format(value)}, 'null')"
@@ -277,7 +353,7 @@ class Trail:
                 reason = "failed" if isinstance(error, CannotAsk) else "unreadable"
                 print(f"pipeops: {at}.{column}: {error}", file=sys.stderr)
                 continue
-            fewer = max(FEWEST, SHOWN // max(1, len(cells)))
+            fewer, left = max(FEWEST, SHOWN // max(1, len(cells))), MOST_ADDED
             for key, value, size, found in rows:
                 if cell := waiting.pop(key, None):
                     self.compare(cell, (at, column), values[key], read(value))
@@ -285,7 +361,9 @@ class Trail:
                         cell["too_many"] = True
                         self.partly.add((at, column))
                     else:
-                        self.connect(cell, (at, column), read(value), read(found), tables, fewer)
+                        shown = max(FEWEST, left) if self.total else fewer
+                        self.connect(cell, (at, column), read(value), read(found), tables, shown)
+                        left -= len(cell["from"])
         if reason and len(waiting) == len(cells):
             step["ends"] = reason
         elif not self.project.versions(at):

@@ -7,19 +7,19 @@ import { isLost, isSecret, tells, veil } from '../../src/views/veil.ts';
 import { example, graph } from './helpers.ts';
 
 const at = (change: Partial<Place>): Place => ({
-  ...{ graph: 'g', table: null, follow: null, before: 2, after: 2, run: null, as: 'map' },
   ...{
+    graph: 'g',
+    table: null,
+    follow: null,
+    to: null,
+    before: 2,
+    after: 2,
+    run: null,
+    as: 'map',
     dag: null,
     dagRun: null,
-    column: null,
-    value: null,
-    again: null,
-    runs: false,
-    only: [],
-    by: null,
-    sort: null,
-    fold: null,
   },
+  ...{ column: null, value: null, again: null, runs: false, only: [], by: null, sort: null, fold: null },
   ...change,
 });
 const column = (name: string) => ({ name });
@@ -47,6 +47,7 @@ const cut = graph(NODES.slice(2), []);
 const PLACES = [
   at({ table: 'wh.hr.payroll' }),
   at({ table: 'wh.hr.headcount', follow: 'wh.hr.bonus' }),
+  at({ follow: 'wh.hr.headcount', to: 'wh.hr.payroll' }),
   at({ column: 'wh.hr.payroll|salary' }),
   at({ run: 'of:wh.hr.payroll' }),
   at({ again: 'rows:wh.hr.payroll' }),
@@ -75,7 +76,7 @@ test('an address of anything else stays as it is', () => {
 
 test('someone who may see less learns nothing from a link, not even whether the table exists', () => {
   const { find } = veil(cut);
-  const places = PLACES.map(veil(full).hide).filter((p) => p.table ?? p.follow ?? p.column);
+  const places = PLACES.map(veil(full).hide).filter((p) => p.table ?? p.to ?? p.follow ?? p.column);
   for (const place of places) expect(isLost(find(place), cut)).toBe(true);
   expect(isLost(at({ table: '~nonsense' }), cut)).toBe(true);
   expect(isLost(at({ table: 'wh.hr.headcount' }), cut)).toBe(false);
