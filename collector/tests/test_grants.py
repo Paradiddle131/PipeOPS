@@ -14,10 +14,12 @@ from pipeops.config import Config
 CUSTOMERS, SALES, PAY = "shop.main.customers", "shop.main.daily", "shop.main.pay"
 RIGHTS = """
 create schema main; create schema shut;
-create table main.customers (id int, "Email" text); create table main.daily (net int); create table main.pay (net int);
+create table main.customers (id int, "Email" text);
+create table main.daily (net int); create table main.pay (net int);
 create table shut.hidden (id int); create view main.seen as select id from main.customers;
 create role analysts; create role lead in role analysts; create role robot login; create role nobody login;
-create role ada login in role lead; create role asks login noinherit in role analysts; create role root login superuser;
+create role ada login in role lead;
+create role asks login noinherit in role analysts; create role root login superuser;
 create role reads_all login in role pg_read_all_data;
 grant usage on schema main to public;
 grant select on main.customers to analysts; grant select (id) on main.customers to robot;
@@ -73,7 +75,7 @@ def test_postgres_says_who_may_read_through_whatever_role(postgres, tmp_path):
 
 @pytest.fixture
 def bigquery(serve, monkeypatch):
-    """Two datasets, as BigQuery's API describes them. `answers` is what it says of rights on single tables."""
+    """Two datasets, as BigQuery's API describes them. `answers` is what it says of single tables."""
     readers = [
         {"role": "READER", "specialGroup": "projectReaders"},
         {"role": "WRITER", "groupByEmail": "analysts@shop.example"},

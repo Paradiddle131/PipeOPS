@@ -896,6 +896,11 @@ select.pill {
 .did.refused {
   color: var(--ink-2);
 }
+/* Something to press or hover needs its height. */
+.crowd > .more,
+.head p[tabindex] {
+  min-height: 24px;
+}
 .crowd .key {
   display: flex;
   align-items: center;

@@ -135,7 +135,7 @@ export function Crowd({ crowd, loose, access, room, onTable, onReader, onClose }
                   </th>
                   {across.map(({ who }) => {
                     const mark = marks.get(who);
-                    return <td key={who}>{mark && <Cell {...{ who, tile, mark }} />}</td>;
+                    return <td key={who}>{mark && <Cell {...{ who, tile, mark, rights }} />}</td>;
                   })}
                 </tr>
               ))}
@@ -160,7 +160,14 @@ export function Crowd({ crowd, loose, access, room, onTable, onReader, onClose }
   );
 }
 
-function Cell({ who, tile, mark: { did, read, may } }: { who: string; tile: Tile; mark: Mark }) {
+interface CellProps {
+  who: string;
+  tile: Tile;
+  mark: Mark;
+  rights: AccessFile['rights'];
+}
+
+function Cell({ who, tile, mark: { did, read, may }, rights }: CellProps) {
   return (
     <Hint
       side="top"
@@ -173,9 +180,9 @@ function Cell({ who, tile, mark: { did, read, may } }: { who: string; tile: Tile
             {tile.name}
           </span>
           {may ? (
-            <MayLines may={may} never={!read} />
+            <MayLines may={may} since={read ? undefined : tile.access?.since} />
           ) : (
-            <span>May not read it now, or that is not known</span>
+            rights && <span>{rights.lacks ? 'Not known by what right' : 'May not read it now'}</span>
           )}
         </>
       }

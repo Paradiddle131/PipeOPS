@@ -104,6 +104,13 @@ def test_an_unknown_setting_is_refused(tmp_path):
         Config.load(file)
 
 
+def test_people_are_cleared_for_a_label_that_exists(tmp_path):
+    file = tmp_path / "pipeops.yml"
+    file.write_text("cleared: {analysts: privat}\n")
+    with pytest.raises(ConfigError, match="privat"):
+        Config.load(file)
+
+
 def test_command_writes_a_graph_that_matches_the_schema(tmp_path, capsys):
     out = tmp_path / "graph.json"
     arguments = ["collect", "--dbt", str(EXAMPLE / "dbt"), "--config", str(EXAMPLE / "pipeops.yml")]

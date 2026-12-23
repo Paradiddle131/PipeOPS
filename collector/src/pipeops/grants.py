@@ -113,7 +113,9 @@ def columns_for(access: dict[str, Any], who: str) -> dict[str, list[str] | None]
 
 
 def _bigquery(url: str, policy: dict[str, Any] | None) -> dict[str, Any]:
-    whole = {b["role"]: b["members"] for b in (policy or {}).get("bindings", [])}
+    whole: dict[str, list[str]] = {}
+    for bound in (policy or {}).get("bindings", []):  # A role comes twice when one of them has a condition.
+        whole.setdefault(bound["role"], []).extend(bound.get("members", []))
     basic = {name: whole.get(role, []) for role, name in BASIC.items()}
     wide = [(m, "rights on the project") for role, ms in whole.items() if role in READING for m in ms]
     rights: dict[tuple[str, str], dict[str, Any]] = {}
@@ -124,8 +126,9 @@ def _bigquery(url: str, policy: dict[str, Any] | None) -> dict[str, Any]:
         for listed in client.list_datasets():
             given = list(wide)
             for entry in client.get_dataset(listed.reference).access_entries:
-                members = basic.get(entry.entity_id) or [_member(entry.entity_type, str(entry.entity_id))]
-                given += [(m, "rights on the dataset") for m in members if entry.role in READING]
+                if entry.role in READING:  # A view that may read it has none.
+                    members = basic.get(entry.entity_id) or [_member(entry.entity_type, entry.entity_id)]
+                    given += [(m, "rights on the dataset") for m in members]
             for item in client.list_tables(listed.reference):
                 own = []
                 if single:
@@ -163,7 +166,7 @@ def _of_table(client: Any, table: Any) -> list[tuple[str, str]]:
 def _member(kind: str, who: str) -> str:
     """A dataset names people in other words than a policy does."""
     said = {"userByEmail": "user:", "groupByEmail": "group:", "domain": "domain:"}
-    return said.get(kind, "") + str(who)
+    return said.get(kind, "") + who
 
 
 def _name(member: str) -> str:
@@ -178,7 +181,8 @@ def add(graph: Graph, file: Path | None, config: Config) -> None:
     """Put the rights into what is known about access, and next to them where they go further than a label."""
     personal: dict[str, list[str]] = {}
     for at, name in sorted(personal_columns(graph)):
-        personal.setdefault(at, []).append(name)
+        if graph.nodes[at]["stage"] != "output":
+            personal.setdefault(at, []).append(name)
     graph.access["personal"] = personal
     if not file:
         return

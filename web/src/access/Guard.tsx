@@ -111,7 +111,7 @@ export function Readers({ access, onReader }: { access: Access; onReader: (who: 
       />
       <Few
         icon={KeyRound}
-        name="May read it, and did not"
+        name="Others who may read it"
         list={others.map((m) => (
           <Hint
             key={m.who}
@@ -120,7 +120,7 @@ export function Readers({ access, onReader }: { access: Access; onReader: (who: 
             tip={
               <>
                 <b>{m.who}</b>
-                <MayLines may={m} never />
+                <MayLines may={m} since={access.since} />
               </>
             }
           >
@@ -153,7 +153,7 @@ function Few({ icon: Icon, name, list }: { icon: LucideIcon; name: string; list:
 }
 
 /** What someone may read of a table, and why. */
-export function MayLines({ may, never }: { may: May; never?: boolean }) {
+export function MayLines({ may, since }: { may: May; since?: string }) {
   const by = may.by?.filter((role) => role !== 'everyone') ?? [];
   return (
     <>
@@ -162,7 +162,7 @@ export function MayLines({ may, never }: { may: May; never?: boolean }) {
           ? 'May read every table'
           : `May read ${may.columns ? fewOf(may.columns) : 'all of it'}`}
         {by.length > 0 && `, through ${fewOf(by)}`}
-        {never && '. Not seen reading it'}
+        {since && `. Did not since ${since.slice(0, 10)}`}
       </span>
       {may.by && by.length < may.by.length && <span>Open to everyone who can sign in</span>}
       {may.unsure && <span>{fewOf(may.unsure)}: only with rights on its policy tag</span>}
