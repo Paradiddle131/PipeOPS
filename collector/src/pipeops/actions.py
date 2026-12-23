@@ -9,7 +9,7 @@ import base64
 import json
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 from croniter import croniter
 
-from . import dbt, dbtlog, dbttext, github, logs
+from . import dbt, dbttext, github, logs
 from .config import Config
 from .files import documents
 from .graph import parse_time
@@ -53,14 +53,16 @@ def collect(files: list[Path], target: Path) -> tuple[list[Job], list[Record], l
     if not files:
         return [], [], []
     nodes = json.loads((target / "manifest.json").read_text())["nodes"]
-    find = _finder(nodes)
+    find = dbttext.finder(nodes)
     jobs: list[Job] = []
     results: list[Record] = []
     kept: Counter[str] = Counter()
     for saved in documents(files):
         by_hand = {w["dag_id"]: w["by_hand"] for w in saved["pipelines"]}
         for run in saved["runs"]:
-            found = [doc for job in run["jobs"] for doc in _results(job, find)]
+            found = [
+                doc for job in run["jobs"] for doc in dbttext.placed(job.get("dbt", []), find, job["key"])
+            ]
             asked, built = (any(doc[k] for doc in found) for k in ("tables", "built"))
             kept[run["workflow"]] += 0
             if asked and not built:
@@ -74,32 +76,6 @@ def collect(files: list[Path], target: Path) -> tuple[list[Job], list[Record], l
                 job.outputs = {dbt.address(nodes[key]) for key in its}
                 jobs.append(job)
     return sorted(jobs, key=lambda j: j.start), results, sorted(name for name, n in kept.items() if not n)
-
-
-def _finder(nodes: dict[str, Record]) -> Callable[[Record], str | None]:
-    """The dbt id of what a result is about. A table of the same name in another schema is not it: someone
-    tried something out there.
-    """
-    ids = {}
-    for key, node in nodes.items():
-        if node["resource_type"] in dbt.TABLES:
-            ids[f"{node['schema']}.{node.get('alias') or node['name']}".lower()] = key
-        elif node["resource_type"] == "test":
-            ids[node["name"].lower()] = ids[(node.get("alias") or node["name"]).lower()] = key
-
-    def find(result: Record) -> str | None:
-        key = result.get("unique_id")
-        return ids.get(result["called"].lower()) if "called" in result else key if key in nodes else None
-
-    return find
-
-
-def _results(job: Record, find: Callable[[Record], str | None]) -> Iterator[Record]:
-    for doc in job.get("dbt", []):
-        found = [{**r, "unique_id": key} for r in doc["results"] if (key := find(r))]
-        tables = any("." in r.get("called", "") for r in doc["results"])
-        built = {r["unique_id"] for r in found if r["unique_id"].split(".")[0] in dbt.TABLES}
-        yield {**doc, "results": found, "tables": tables, "built": built, "pod": None, "within": job["key"]}
 
 
 def _jobs(run: Record, results: list[Record], about: Record) -> Iterator[Job]:
@@ -387,19 +363,12 @@ def _lines(log: str) -> Iterator[tuple[str, str]]:
 
 def _said(lines: list[tuple[str, str]], job: Record) -> Record:
     """Of a job's log: what dbt built, and why the job failed. The rest is not kept."""
-    results = dbtlog.documents(text for _, text in lines) or dbttext.documents(lines, f"github-{job['id']}")
-    kept: Record = {"dbt": [_safe(d) for d in results]} if results else {}
+    results = dbttext.told(lines, f"github-{job['id']}")
+    kept: Record = {"dbt": results} if results else {}
     if job["conclusion"] in ("failure", "timed_out"):
         found = logs.pick(list(_events(_of_failed_step(lines, job["steps"]))))
         kept |= {"log_tail": found["lines"], "log_of": found["of"]}
     return kept
-
-
-def _safe(doc: Record) -> Record:
-    results = [{k: v for k, v in r.items() if k != "compiled_code"} for r in doc["results"]]
-    for result in results:
-        result["message"] = without_values(result.get("message") or "") or None
-    return {**doc, "results": results}
 
 
 def _of_failed_step(lines: list[tuple[str, str]], steps: list[Record]) -> Iterable[tuple[str, str]]:

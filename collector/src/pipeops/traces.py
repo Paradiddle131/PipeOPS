@@ -123,7 +123,8 @@ def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
             "data_to": run.get("data_interval_end"),
             "logical_date": run.get("logical_date") or run.get("execution_date"),
             "trigger": {"kind": started_by},
-            "attributes": {"airflow.dag_run.run_id": run["run_id"]},
+            "attributes": {"airflow.dag_run.run_id": run["run_id"]}
+            | ({"airflow.version": run["airflow"]} if run.get("airflow") else {}),
             "started_by": [
                 keys.airflow_task(
                     keys.airflow_run(e["source_dag_id"], e["source_run_id"]), e["source_task_id"], None, None
@@ -433,6 +434,20 @@ def _adopt(spans: Spans) -> None:
                 if k not in tried and (t.get("runs_dbt") or (called and _task(k) in gave[called]))
             ],
         )
+        if not command.get("parent"):  # Python code can call dbt too, and nothing in its record says so.
+            took = _seconds(command["end"]) - _seconds(command["start"])
+            _claim(
+                command,
+                [
+                    t
+                    for k, t in airflow.items()
+                    if k not in tried
+                    and t["kind"] not in ("pipeline", "wait")
+                    and (
+                        "dbt" in t["name"].lower() or _seconds(t.get("end")) - _seconds(t["start"]) < 2 * took
+                    )
+                ],
+            )
 
 
 def _claim(command: Span, tasks: list[Span]) -> None:

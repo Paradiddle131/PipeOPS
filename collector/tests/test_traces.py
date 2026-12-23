@@ -270,6 +270,11 @@ def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to(tmp_path):
     other = task("beside", 31, 41)
     other.outputs = set()
     assert roots(said, other) == ["dbt", "dbt"]
+    said.facets["airflow"]["taskInstance"] = {}  # Python can start dbt without a word about it.
+    assert roots(said) == ["dbt"]
+    said.start = "2026-12-22T14:00:00Z"  # Something else that happened to run all along is not it.
+    said.name, said.facets["airflow"]["task"]["task_id"] = "shop.move", "move"
+    assert roots(said) == ["dbt build", "move"]
     script = openlineage.Job(
         "x1", "load", "load", None, None, later.end, later.end, "COMPLETE", outputs=later.outputs
     )

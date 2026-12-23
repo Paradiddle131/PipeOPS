@@ -5,6 +5,7 @@ and what starts or goes on by itself.
 """
 
 import json
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -395,6 +396,9 @@ class Plan:
             return
         if tool == "airflow" and how == "fill":  # It skips the periods that ran.
             first, last = _date(group[0].period), _date(group[-1].period)
+            if _is_two(self.of.runs[pipeline][-1]):
+                yield f"airflow dags backfill --start-date {first} --end-date {last} {quote(pipeline)}"
+                return
             yield f"airflow backfill create --dag-id {quote(pipeline)} --from-date {first} --to-date {last}"
         elif tool == "airflow" and how == "again":
             yield from self._clear(pipeline, parts, [r.run for r in group])
@@ -405,8 +409,10 @@ class Plan:
 
     def _clear(self, pipeline: str, parts: tuple[str, ...], runs: list[Step]) -> Iterator[str]:
         """With Airflow's command line where that can name the tasks. The rest goes to its API."""
-        named = self._can_name(pipeline, parts)
-        only = f" --task-regex {quote(parts[0])} --downstream" if parts else ""
+        two = _is_two(runs[0])
+        named = two or self._can_name(pipeline, parts)
+        which = f"^({'|'.join(map(re.escape, parts))})$" if two else "".join(parts[:1])
+        only = f" --task-regex {quote(which)} --downstream" if parts else ""
         dated = [(at, run) for run in self.of.runs[pipeline] if (at := self._logical_date(run))]
         for wanted, some in groupby(dated, key=lambda d: d[1] in runs):
             if wanted:
@@ -419,7 +425,7 @@ class Plan:
                     yield _ask_to_clear(pipeline, between, parts)
         for run in runs:
             if not self._logical_date(run):
-                yield _ask_to_clear(pipeline, {"dag_run_id": _id(run)}, parts)
+                yield _ask_to_clear(pipeline, {"dag_run_id": _id(run)}, parts, two)
 
     def _can_name(self, pipeline: str, parts: tuple[str, ...]) -> bool:
         """Airflow 3 takes --task-regex for a piece of the name, and says nothing when no task has it. So it
@@ -450,12 +456,17 @@ def _on_github(run: Step) -> str:
     return f"gh run rerun {about['run_id']} {home}{failed}"
 
 
-def _ask_to_clear(pipeline: str, runs: dict[str, str], parts: tuple[str, ...]) -> str:
+def _is_two(run: Step) -> bool:
+    return run.span.get("attributes", {}).get("airflow.version") == "2"
+
+
+def _ask_to_clear(pipeline: str, runs: dict[str, str], parts: tuple[str, ...], two: bool = False) -> str:
     about = {"dry_run": False, **runs, "only_failed": False}
     about |= {"task_ids": list(parts), "include_downstream": True} if parts else {}
+    who = '-u "$AIRFLOW_USERNAME:$AIRFLOW_PASSWORD"' if two else '-H "Authorization: Bearer $AIRFLOW_TOKEN"'
     return (
-        f"curl -X POST $AIRFLOW_URL/api/v2/dags/{quote(pipeline)}/clearTaskInstances"
-        ' -H "Authorization: Bearer $AIRFLOW_TOKEN" -H "Content-Type: application/json"'
+        f"curl -X POST $AIRFLOW_URL/api/{'v1' if two else 'v2'}/dags/{quote(pipeline)}/clearTaskInstances"
+        f' {who} -H "Content-Type: application/json"'
         f" -d {quote(json.dumps(about))}"
     )
 

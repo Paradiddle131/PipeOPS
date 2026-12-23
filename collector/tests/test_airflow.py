@@ -3,9 +3,11 @@
 import json
 from datetime import UTC, datetime
 
-from conftest import make_graph
+from conftest import EXAMPLE, make_graph
+from test_actions import BUILD
 
 from pipeops import airflow, status
+from pipeops.cli import build
 from pipeops.config import Config
 
 NOW = datetime(2026, 12, 21, 3, 0, tzinfo=UTC)
@@ -94,3 +96,43 @@ def test_a_failed_try_counts_only_when_airflow_gives_up(tmp_path):
         told(first | {"state": "failed"}, again | {"state": "failed", "end_date": ends["end_date"]})
         == "failed"
     )
+
+
+def test_a_task_of_cosmos_says_what_its_dbt_did(monkeypatch, tmp_path):
+    """Cosmos runs dbt in a folder that is gone afterwards, so its log is all there is."""
+    there = Airflow(monkeypatch)
+    said = [line.split(" ", 1) for line in BUILD.lstrip("\ufeff").splitlines()]
+    log = [
+        {"timestamp": at, "event": text, "level": "info"} for at, text in said if "[" in text or "=" in text
+    ]
+    monkeypatch.setattr(airflow.Api, "log", lambda *_: log)
+    there.runs = [
+        RUN | {"dag_run_id": run, "state": state, "start_date": f"2026-12-2{day}T04:19:00Z"}
+        for run, state, day in (("r1", "success", 2), ("r2", "failed", 3))
+    ]
+    done = {"start_date": "2026-12-22T04:20:00Z", "end_date": "2026-12-22T04:20:18Z"}
+    there.tasks = [
+        TASK | done | {"task_id": "dbt.all.run", "operator_name": "DbtRunLocalOperator"},
+        TASK | {"task_id": "dbt.all.run", "dag_run_id": "r2", "state": "upstream_failed", "try_number": 0},
+        TASK | done | {"task_id": "tidy", "operator_name": "DbtRunOperationLocalOperator"},
+    ]
+    saved = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14")
+    assert [bool(t.get("dbt")) for t in saved["task_instances"]] == [True, False, False]
+    records = tmp_path / "airflow.json"
+    records.write_text(json.dumps(saved))
+    graph, ran = build(EXAMPLE / "dbt", [], [], Config(), NOW, [records])
+    nodes = {n["name"]: n for n in graph.nodes.values()}
+    assert nodes["int_paid_orders"]["rows"] == 512
+    spans = {s["step"]: s for s in next(t for t in ran if len(t["spans"]) > 3)["spans"]}
+    assert spans["sales/dbt.all.run/dbt build/int_paid_orders"]["status"] == "ok"
+    # The day that did not get to it still says which tables it holds up.
+    assert nodes["stg_orders"]["status"] == "blocked"
+
+    # A results file that was kept knows more than the log of the same run.
+    kept = json.loads((EXAMPLE / "dbt" / "run_results.json").read_text())
+    kept["metadata"] |= {
+        "invocation_started_at": "2026-12-22T04:20:09Z", "generated_at": "2026-12-22T04:20:18Z",
+    }  # fmt: skip
+    (tmp_path / "run_results.json").write_text(json.dumps(kept))
+    _, ran = build(EXAMPLE / "dbt", [tmp_path / "run_results.json"], [], Config(), NOW, [records])
+    assert sum(s["name"] == "dbt build" for t in ran for s in t["spans"]) == 1

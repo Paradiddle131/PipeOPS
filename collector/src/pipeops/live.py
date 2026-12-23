@@ -84,7 +84,7 @@ class AirflowSource:
     def ask(self) -> None:
         since = datetime.now(UTC) - timedelta(days=self.days)
         try:
-            self.api = self.api or airflow.Api(self.url)
+            self.api = self.api or airflow.connect(self.url)
             beat = self.api.get("monitor/health")["scheduler"].get("latest_scheduler_heartbeat")
             found = airflow.fetch(self.api, since.isoformat(), self.known)
             now = self.api.now()
