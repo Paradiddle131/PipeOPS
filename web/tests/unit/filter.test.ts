@@ -121,6 +121,18 @@ test('a value that all tables have is not offered, unless it is what someone ask
   expect(choices(small, [], 'owner')).toHaveLength(2);
 });
 
+test('a tag that only repeats a domain or a layer is not offered, unless it is on', () => {
+  const g = graph(
+    [
+      { id: 'a', stage: 'raw', domain: 'net_sales', tags: ['net-sales', 'raw', 'nightly'] },
+      { id: 'b', stage: 'mart', domain: 'returns', tags: ['Returns'] },
+    ],
+    [],
+  );
+  expect(choices(g, [], 'tag').map((c) => c.rule.value)).toEqual(['nightly']);
+  expect(choices(g, rules('tag:raw'), 'tag').map((c) => c.rule.value)).toContain('raw');
+});
+
 test('a table nobody uses says so, and not that its reader is unknown', () => {
   const spent = { runs: 30, seconds: 150 };
   const g = graph(

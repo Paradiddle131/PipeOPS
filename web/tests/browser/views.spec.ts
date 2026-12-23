@@ -46,7 +46,7 @@ test('a view of a secret table is kept, and its name is in no link and on no map
   await expect.poll(() => page.url()).not.toContain('payroll');
   const link = new URL(page.url()).hash;
   await page.getByRole('button', button).click();
-  await page.getByRole('button', { name: 'Keep', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('.kept')).toHaveText(/payroll/);
 
   await reload(page, link);
@@ -72,7 +72,7 @@ test('a kept view opens as it was, also after a reload', async ({ page }) => {
   await page.getByRole('button', button).click();
   await page.getByRole('textbox', { name: 'Name of this view' }).fill('Monday');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Forget Monday' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete Monday' })).toBeVisible();
   await reload(page, '#graph=made-up-130');
   await page.getByRole('button', button).click();
   await page.getByRole('button', { name: 'Monday', exact: true }).click();

@@ -122,10 +122,9 @@ export function usePlace() {
     if (now.runs) go({ runs: false });
     else if (now.again) go({ again: null });
     else if (now.column || now.value) go({ column: null, value: null, table: null });
-    else if (now.as !== 'map') go({ as: 'map' });
-    else if (now.run) go({ run: null });
-    else if (now.to) go({ to: null });
-    else go(now.follow ? { follow: null } : { table: null });
+    else if (now.follow && now.as === 'map') go(now.to ? { to: null } : { follow: null });
+    else if (now.run) go({ run: null, as: 'map' });
+    else go({ table: null, only: now.only.filter((rule) => !rule.startsWith('change:')) });
   }, [go]);
   return { place, go, back, cover };
 }

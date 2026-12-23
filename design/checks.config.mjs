@@ -116,14 +116,15 @@ export default {
     'way-from-card': { low: true, path: '#graph=pplk8s&follow=exposure.pplk8s.finance_dashboard&before=6&table=warehouse.silver.orders' },
     'way-found': { path: '#graph=made-up-700&follow=people.output.employees', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('combobox').fill('stripe') } },
     find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('combobox').fill('orders') } },
-    'find-by': { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('button', { name: 'Owner' }).click() } },
-    arrange: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'This view' }).click() },
+    'find-by': { path: '#graph=made-up-700', act: async (page) => { await page.getByRole('button', { name: 'This view' }).click(); await page.getByRole('button', { name: 'Owner' }).click() } },
+    arrange: { path: '#graph=made-up-700', act: async (page) => { await page.getByRole('button', { name: 'This view' }).click(); await page.getByRole('button', { name: /^First/ }).click() } },
     settings: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Settings' }).click() },
+    several: { path: '#graph=made-up-700&only=domain:Sales&only=domain:Finance&only=domain:Supply', act: (page) => page.locator('.rule button').first().click() },
     unused: { path: '#graph=made-up-700&only=known:nobody+uses+it' },
     'most-built': { path: '#graph=pplk8s&sort=build' },
     'by-owner': { path: '#graph=made-up-700&by=owner&sort=slow' },
     'by-layer': { path: '#graph=made-up-700&by=none&sort=large' },
-    'keep-view': { path: '#graph=made-up-700&only=owner:Sales+team', act: async (page) => { await page.getByRole('button', { name: 'This view' }).click(); await page.getByRole('button', { name: 'Keep', exact: true }).click() } },
+    'keep-view': { path: '#graph=made-up-700&only=owner:Sales+team', act: async (page) => { await page.getByRole('button', { name: 'This view' }).click(); await page.getByRole('button', { name: 'Save', exact: true }).click() } },
     'closed-to': { path: '#graph=made-up-130&only=-closed:internal' },
     'shows-more': { low: true, path: '#graph=made-up-130&only=known:shows+more+than+its+label', act: async (page) => { await page.evaluate(() => { location.hash += '&table=' + encodeURIComponent(window.lineage.scene.view.tiles[0].key) }); await page.locator('.card').waitFor() } },
     'personal-data': { low: true, path: '#graph=made-up-700&only=known:personal+data' },
@@ -145,7 +146,7 @@ export default {
       await page.route('**/live.json', (r) => (calls++ ? r.fulfill({ status: 401 }) : r.fulfill({ json: { at, until: at, every: 5, files: {}, sources: [] } })))
       await page.reload()
       await page.getByRole('button', { name: 'Signed out' }).waitFor()
-      await page.getByRole('button', { name: 'This view' }).click()
+      await page.getByRole('button', { name: 'Settings' }).click()
     } },
     narrowed: { path: '#graph=made-up-700&only=owner:Sales+team&only=-stage:raw' },
     runs: { path: '#graph=made-up-700&runs=1' },
