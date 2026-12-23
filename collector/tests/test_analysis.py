@@ -1,5 +1,6 @@
 """Nights with a known cause, and what the analysis has to make of them."""
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -464,3 +465,26 @@ def test_what_was_built_on_rows_a_test_warns_of_holds_them_too():
     late["spans"] = late["spans"][:5]  # The mart was not built that night, so it has none of them.
     assert answers(good(0), late)[1]["carried"] == []
     assert answers(good(0), late, *after)[1]["carried"] == found
+
+
+def test_hidden_names_do_not_change_what_is_over():
+    """What is cut from the name of a step is what tells it apart, from its tries and from other steps."""
+    hidden = {"sensitivity": "secret"}
+    tables = TABLES | {"dash:superset:1": hidden, "customers": hidden, "suppliers": hidden, "task": hidden}
+
+    def tried(day, name, *states):
+        task = {"kind": "task", "status": states[-1], "step": f"{name}/move"}
+        spans = [span(2, "move", 0, 900, **task)]
+        for n, state in enumerate(states, 1):
+            about = {"kind": "attempt", "status": state, "step": f"{name}/move/try {n}"}
+            spans.append(span(2 + n, f"try {n}", n * 60, n * 60 + 50, parent=2, **about))
+        return night(day, spans, 900, name=name, status=states[-1])
+
+    second = tried(0, "load_customers", "failed", "ok")
+    later = [tried(0, "load_customers", "failed"), tried(1, "load_suppliers", "ok")]
+    for clearance in ("secret", "internal"):
+        _, found = answers(second, now=9 * DAY, clearance=clearance, tables=tables)
+        assert [bool(p["times"][0].get("over")) for p in found["problems"]] == [True], clearance
+        shown, found = answers(*later, now=9 * DAY, clearance=clearance, tables=tables)
+        assert [bool(p["times"][0].get("over")) for p in found["problems"]] == [False], clearance
+    assert "customers" not in json.dumps(shown) and shown[0]["spans"][1]["kind"] == "task"

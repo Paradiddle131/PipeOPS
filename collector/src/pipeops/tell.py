@@ -63,7 +63,7 @@ def items(problems: list[dict[str, Any]], traces: list[dict[str, Any]], graph: G
     return out
 
 
-def missed(late: list[dict[str, Any]], graph: Graph) -> list[Item]:
+def missed(late: list[dict[str, Any]], graph: Graph, built: dict[str, datetime]) -> list[Item]:
     """A run that never came fails nowhere. It is over when the tables that wait for it are built."""
     waits: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for entry in late:
@@ -72,9 +72,11 @@ def missed(late: list[dict[str, Any]], graph: Graph) -> list[Item]:
     out = []
     for (pipeline, since), entries in waits.items():
         tables = [e["node"] for e in entries]
+        filled = [at for at in tables if at in built]  # No dashboards.
+        text = f"{pipeline} did not start" if "earliest" in entries[0] else entries[0]["text"]
         out.append(Item(
-            f"run {pipeline} after {since}", entries[0]["text"], parse_time(entries[0]["missing"]["due"]),
-            tables=tables, failed=tables, holds=_names(tables, graph),
+            f"run {pipeline} after {since}", text, parse_time(entries[0]["missing"]["due"]),
+            tables=tables, failed=filled, holds=_names(tables, graph),
         ))  # fmt: skip
     return out
 
@@ -85,10 +87,17 @@ def _names(tables: list[str], graph: Graph) -> list[str]:
     return [n["name"] for n in sorted(nodes, key=lambda n: n["stage"] != "output")]
 
 
-def built(graph: Graph) -> dict[str, datetime]:
-    """When each table was last filled, of those that are fine."""
-    fine = (n for n in graph.nodes.values() if n["status"] in ("ok", "stale") and n.get("last_run_at"))
-    return {n["id"]: parse_time(n["last_run_at"]) for n in fine}
+def built(graph: Graph, traces: list[dict[str, Any]]) -> dict[str, datetime]:
+    """When each table was last filled, of those that are fine. Some are only seen in runs."""
+    times = [(n["id"], n["last_run_at"]) for n in graph.nodes.values() if n.get("last_run_at")]
+    for table in (table for t in traces for table in t["summary"]["tables"]):
+        if table["status"] == "ok" and table.get("end"):
+            times.append((table["node"], table["end"]))
+    out: dict[str, datetime] = {}
+    for at, filled in times:
+        if at in graph.nodes and graph.nodes[at]["status"] not in ("failed", "blocked"):
+            out[at] = max(parse_time(filled), out.get(at, parse_time(filled)))
+    return out
 
 
 def sources(told: Iterable[dict[str, Any]], now: datetime) -> list[Item]:
@@ -123,8 +132,8 @@ class Teller:
 
     def learn(self, graph: Graph, traces: list[dict[str, Any]], found: dict[str, list]) -> None:
         """All of it cut for the audience of the messages."""
-        self.found = items(found["problems"], traces, graph) + missed(found["late"], graph)
-        self.built = built(graph)
+        self.built = built(graph, traces)
+        self.found = items(found["problems"], traces, graph) + missed(found["late"], graph, self.built)
 
     def hear(self, told: Iterable[dict[str, Any]], now: datetime) -> None:
         self.heard = [*self.found, *sources(told, now)]
