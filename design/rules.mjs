@@ -128,7 +128,7 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
     for (const r of names.filter((t) => !tiles.some((tile) => holds(tile, t)))) for (let y = Math.max(0, r.top) >> 2; y < Math.min(H, r.bottom) >> 2; y++) for (let x = Math.max(0, r.left) >> 2; x < Math.min(W, r.right) >> 2; x++) inked[y * across + x] = 1
     const text = inked.reduce((a, x) => a + x, 0) / inked.length, limit = W < 600 ? 0.1 : 0.05
     if (share < graphFirst) add('graph-not-first', page, `the canvas fills ${Math.round(share * 100)}% of the window, at least ${graphFirst * 100}%`)
-    for (const tile of tiles) if (tile.left >= 0 && tile.right <= innerWidth && (tile.top + tile.bottom) / 2 < innerHeight && !names.some((t) => holds(tile, t))) found.push({ rule: 'tile-without-name', where: `tile "${tile.name}"`, why: 'nobody should have to hover to learn what it is' })
+    for (const tile of tiles) if (tile.left >= 0 && tile.right <= innerWidth && tile.top + tile.bottom > 0 && (tile.top + tile.bottom) / 2 < innerHeight && !names.some((t) => holds(tile, t))) found.push({ rule: 'tile-without-name', where: `tile "${tile.name}"`, why: 'nobody should have to hover to learn what it is' })
     if (text > limit) add('text-heavy', page, `text covers ${(text * 100).toFixed(1)}% of the window, at most ${limit * 100}%`)
   }
 
