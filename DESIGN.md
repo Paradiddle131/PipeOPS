@@ -33,7 +33,7 @@ Only "Holds for any look" stays.
 ## Holds for any look
 - The graph fills the screen, a phone too: no header, list or text panel before a tap.
 - Nothing glows or moves on its own. Motion only answers a tap, hover or zoom.
-- Hovering says more, on a phone a tap does.
+- Hovering says more, a tap on phones.
 - Show state with shape, fill or width, never colour alone.
 - Every table carries its name, at least 11px high, cut in the middle, full on hover.
 - Write only what picture and hover don't say.
@@ -42,7 +42,7 @@ Only "Holds for any look" stays.
 - Escape only closes. What you press stays put.
 - Too far to read, a group is one block with its count.
 - Wide screens flow right, tall ones down. A long group ends in a "+12" tile.
-- Say failed, waiting, late, not known. Not known never looks healthy.
+- Say failed, waiting, late. Not known never looks healthy.
 - A new fact goes on an existing mark first. An icon has one meaning.
 
 ## Colors
@@ -53,7 +53,7 @@ Only "Holds for any look" stays.
 ## Shapes
 - Round ends are a source, square corners a table, pointed ends a delivery.
 - Streams are wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
-- A cross is failed, a clock late, a calendar lacks days, a lock restricted, an open lock mislabelled, a flask a stand-in, a pencil changed, a broken link lost a column.
+- A cross is failed, a clock late, a calendar lacks days, a lock restricted, open mislabelled, a flask a stand-in, a pencil changed, a plus new, a broken link lost a column.
 
 ## Components
 - A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.

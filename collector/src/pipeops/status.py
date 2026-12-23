@@ -132,7 +132,7 @@ def _set_status(
     node["last_run_at"] = run.get("at") or (job.end if job else None) or freshness.get("loaded_at")
     node["duration_s"] = run.get("duration_s") or (_run(job).get("duration_s") if job and not run else None)
     rows = (success or {}).get("rows")
-    if isinstance(rows, int) and rows > 0:  # Some adapters say -1, or 0 for a view.
+    if rows or (rows == 0 and node.get("materialized") == "table"):  # Others may just have nothing new.
         node["rows"] = rows
 
 

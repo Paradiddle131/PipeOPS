@@ -1,7 +1,7 @@
-import { CircleDashed, FlaskConical, Lock, LockOpen, Pencil, Unlink } from 'lucide-react';
+import { CircleDashed, FlaskConical, Lock, LockOpen, Pencil, Plus, Unlink } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
-import { doing } from '../changes/words.ts';
+import { doing, short as called } from '../changes/words.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import { day, holes, lacking, lasting, lateness, SURE } from '../trace/words.ts';
 import { labelOf } from '../graph/filter.ts';
@@ -64,6 +64,16 @@ function unknownEnds({ node, fed }: Tile): string[] {
 
 /** The facts about one table that fit in a glance. */
 export function TableFacts({ tile }: { tile: Tile }) {
+  if (tile.turned?.added)
+    return (
+      <>
+        <span className="state">
+          <Plus size={14} />
+          New with {called(tile.turned.change)}
+        </span>
+        <span>Reads from {tile.fed}</span>
+      </>
+    );
   const { node, tests, failedTests, status } = tile;
   const facts = [
     node?.rows !== undefined && `${short.format(node.rows)} rows`,

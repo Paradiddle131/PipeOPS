@@ -11,6 +11,7 @@ from itertools import combinations
 from statistics import median
 from typing import Any
 
+from .counts import find_tables, off
 from .graph import CARRIES, Graph
 from .replay import NEARBY, NEVER, Night, Part, Replay, Step
 from .suspects import Suspects
@@ -70,6 +71,7 @@ class Change:
     now: float | None = None
     added: float = 0.0  # Seconds it made the run longer, often less than it took longer itself.
     cause: "Cause | None" = None  # why the first tries failed
+    follows: str | None = None  # the table whose count says what is usual
 
 
 class Normal:
@@ -196,7 +198,7 @@ class Analysis:
     ):
         self.night, self.graph, self.now, self.suspects = Night(traces), graph, now, suspects
         self.history = History(self.night)
-        self.parents = graph.parents()
+        self.parents, self.counted = graph.parents(), find_tables(self.night, graph)
         self.children: dict[str, list[str]] = defaultdict(list)
         for source, target in graph.edges:
             self.children[source].append(target)
@@ -435,7 +437,7 @@ class Analysis:
             all_usual = {s: s.seconds / pace for s in own}
             out.append(Change(run, "everything", 1.0, pace, length - self._again(run, all_usual)))
         out = sorted((c for c in out if c.added >= worth), key=lambda c: -c.added)
-        return out + self._retries(ran, path) + self._different_rows(usual) + self._new_code(steps)
+        return out + self._retries(ran, path) + self._odd_rows(run) + self._new_code(steps)
 
     def _side_by_side(self, run: Step, length: float, slow: list[Change]) -> None:
         """Steps that were slow at once hide each other: without one, the run still waits for the next."""
@@ -468,15 +470,15 @@ class Analysis:
                 out.append(Change(task, "retry", 1, len(tries(task)), added, why[task]))
         return out
 
-    def _different_rows(self, usual: dict[Step, list[Step]]) -> list[Change]:
-        out = []
-        for step, past in usual.items():
-            rows = [p.span["rows"] for p in past if "rows" in p.span]
-            if len(rows) >= ENOUGH_RUNS and step.span["status"] == "ok" and step.span.get("writes"):
-                now = step.span.get("rows", 0)
-                if now > 1.5 * max(rows) + 10 or now < min(rows) / 2 - 5:
-                    out.append(Change(step, "rows", median(rows), now))
-        return out
+    def _odd_rows(self, run: Step) -> list[Change]:
+        """The furthest off in front."""
+        found = {}
+        for step in inside(run):
+            for at in step.span.get("writes", []):
+                table = self.counted.get(at)
+                if table and (odd := table.odd.get(run.trace)) and step in table.writes:
+                    found[step] = Change(step, "rows", odd.usual, step.span["rows"], follows=odd.follows)
+        return sorted(found.values(), key=lambda c: -off(c.now, c.usual))
 
     def _new_code(self, steps: list[Step]) -> list[Change]:
         """Not on the first few runs, when a table that grows bit by bit was still being set up."""

@@ -12,6 +12,7 @@ from typing import Any
 
 from .again import plans
 from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root, tables, tries
+from .counts import Table, off
 from .gaps import find_gaps
 from .graph import Graph, iso
 from .late import Late, find_late
@@ -55,8 +56,8 @@ def add_answers(
 ) -> dict[str, list[dict[str, Any]]]:
     """Put `analysis` in every run and its first cause in the summary.
 
-    Returns what the runs say together: the `problems`, what will probably be `late`, the `gaps` in what
-    pipelines handled, and what to run `again`.
+    Returns what the runs say together: the `problems`, what will probably be `late`, the `counts` of rows
+    that look wrong, the `gaps` in what pipelines handled, and what to run `again`.
     """
     analysis = Analysis(traces, graph, now.timestamp(), suspects)
     failures: list[Failure] = []
@@ -70,6 +71,7 @@ def add_answers(
     return {
         "problems": [_problem(analysis, p) for p in problems],
         "late": [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())],
+        "counts": _counts(analysis),
         "gaps": gaps,
         "again": plans(analysis, traces, problems, gaps),
     }
@@ -276,10 +278,40 @@ def _part(run: Step, part: Part, steps: int) -> dict[str, Any]:
 
 def _change(graph: Graph, run: Step, change: Change) -> dict[str, Any]:
     numbers = {"usual": change.usual, "now": change.now, "added_s": change.added or None}
+    follows = {"follows": change.follows} if change.follows else {}
     return {
         **_where(run, change.step), "what": change.what,
         **{k: round(v, 2) for k, v in numbers.items() if v is not None},
-        **(_why(graph, change.cause) if change.cause else {}),
+        **(_why(graph, change.cause) if change.cause else {}), **follows,
+    }  # fmt: skip
+
+
+def _counts(analysis: Analysis) -> list[dict[str, Any]]:
+    """Tables whose last write left an odd number of rows, or none, the furthest off in front."""
+    out = []
+    for at, table in analysis.counted.items():
+        built = analysis.graph.nodes.get(at, {}).get("materialized") == "table"  # Others only add to it.
+        if found := _odd_count(table, built):
+            out.append({"node": at, **found})
+    return sorted(out, key=lambda c: (-off(c["rows"], c.get("usual", c["rows"])), c["node"]))
+
+
+def _odd_count(table: Table, built: bool) -> dict[str, Any] | None:
+    last, rows = table.writes[-1], table.rows[-1]
+    empty = built and rows == 0
+    if last.trace not in table.odd and not empty:
+        return None
+    first, usual, follows = len(table.rows) - 1, None, None
+    while first >= 0 and (table.writes[first].trace in table.odd or (empty and table.rows[first] == 0)):
+        if odd := table.odd.get(table.writes[first].trace):
+            usual, follows = odd.usual, odd.follows
+        first -= 1
+    if usual is None and first >= 0:
+        usual = table.rows[first]
+    return {
+        "trace": last.trace, "span": shown(last).span["id"], "rows": rows,
+        **({"usual": usual} if usual is not None else {}), **({"follows": follows} if follows else {}),
+        "since": iso(table.writes[first + 1].start),
     }  # fmt: skip
 
 
