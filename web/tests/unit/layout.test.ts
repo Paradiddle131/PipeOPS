@@ -3,6 +3,7 @@ import {
   BUTTONS,
   fitting,
   layout,
+  quiet,
   NAME,
   READABLE,
   slotsFor,
@@ -312,6 +313,20 @@ test('a layer that is folded away is narrow, keeps its links and gives its room 
   const [key] = raw[0].more!.keys;
   const found = platformView(all, room(8, { shut: new Set(['raw']), pinned: [key] }));
   expect(found.tiles[found.byKey.get(key)!].cell).toBe(raw[0].cell);
+});
+
+test('links between domains wait where most groups are folded, but leave no table without any', () => {
+  const large = platformView(example('made-up-700'), room(3));
+  const waiting = quiet(large);
+  const crosses = large.links.filter((l) => large.tiles[l.from].domain !== large.tiles[l.to].domain);
+  expect(waiting.size).toBeGreaterThan(crosses.length / 2);
+  const left = large.links.filter((l) => !waiting.has(l.index));
+  const ends = (way: 'from' | 'to') => new Set(left.map((l) => l[way]));
+  for (const t of large.tiles) {
+    if (t.in.length) expect(ends('to')).toContain(t.index);
+    if (t.out.length) expect(ends('from')).toContain(t.index);
+  }
+  expect(quiet(platformView(example('pplk8s'), room(6))).size).toBe(0);
 });
 
 test('in a small window few names are cut, and none beyond recognition', () => {

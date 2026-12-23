@@ -31,16 +31,16 @@ Only "Holds for any look" stays.
 ## Holds for any look
 - The graph fills the screen, a phone too: no header, list or text panel before a tap. On phones small domains share a page.
 - Nothing glows. Motion only answers people.
-- Hover says more, a tap on phones.
+- Hover says more, on phones a tap.
 - Show state with shape, fill or width, never colour alone.
-- Every table carries its name, 11px or higher when Large, cut in the middle.
+- Every table has its name, 11px or higher when Large, cut in the middle.
 - Write only what picture and hover lack.
-- Panels never cover chosen tables or their path. They scroll inside, fold and resize.
+- Panels never cover chosen tables or their path. They scroll, fold and resize.
 - What dims the map is a pressed control. Dimmed names stay readable.
 - Escape only closes. What you press stays put.
-- Too far to read, a group is one counted block.
-- Wide screens flow right, tall ones down. Long groups end in "+12".
-- Say failed, waiting, late. Not known never looks healthy.
+- Too far to read, a group is a counted block.
+- Wide screens flow right, tall ones down. Long groups end in "+12". Where most do, hover brings links between domains.
+- Failed, waiting, late. Not known never looks healthy.
 - A new fact goes on an existing mark first. An icon has one meaning, one problem one count. What looks alike works alike.
 
 ## Colors
