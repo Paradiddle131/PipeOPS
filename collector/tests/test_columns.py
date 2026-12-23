@@ -140,6 +140,15 @@ def test_a_catalog_older_than_the_sql_still_leads_to_the_new_column(tmp_path):
     assert origins(shop, "a", "amount") == {"orders.amount": "identity"}
 
 
+def test_without_a_catalog_a_lone_star_still_tells_where_a_column_comes_from(tmp_path):
+    sql = "with s as (select * from db.raw.orders), r as (select tax as vat from s) select * from r"
+    shop = project(tmp_path, ("a", sql), columns={})
+    assert origins(shop, "a", "vat") == {"orders.tax": "identity"}
+    graph = make_graph({at: {} for at in shop.items}, [])
+    follow(graph, shop)
+    assert [c["name"] for c in graph.nodes["db.shop.a"]["columns"]] == ["vat"]
+
+
 def test_the_sql_that_ran_last_counts_and_not_the_one_that_failed(tmp_path):
     project(tmp_path, ("total", None))
     files = []
@@ -155,12 +164,16 @@ def test_the_sql_that_ran_last_counts_and_not_the_one_that_failed(tmp_path):
     assert origins(Project(tmp_path, files), "total", "total") == {"orders.tax": "aggregation"}
 
 
+TWO_STARS = "with s as (select * from db.raw.new_a, db.raw.new_b) select tax from s"
+
+
 @pytest.mark.parametrize("sql", [
     None,
     "select * from db.raw.unheard_of",
     "select from where",
     "select x from (select 1)",
     "select id, amount from db.raw.orders union all select * from db.raw.unheard_of",
+    TWO_STARS,
 ])  # fmt: skip
 def test_what_cannot_be_followed_is_not_known(tmp_path, sql):
     shop = project(tmp_path, ("odd", sql))

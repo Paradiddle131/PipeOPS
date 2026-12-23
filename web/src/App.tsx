@@ -7,6 +7,9 @@ import { Bar } from './changes/Bar.tsx';
 import { Before } from './changes/Before.tsx';
 import { Waiting } from './changes/Waiting.tsx';
 import { useChanges, withChanges } from './changes/useChanges.ts';
+import { Again } from './again/Again.tsx';
+import { findPlan, planFor, planId, planView } from './again/plans.ts';
+import type { Plan } from './again/types.ts';
 import type { Painter } from './canvas/Painter.ts';
 import { rowsFor, slotsFor, type Screen } from './canvas/layout.ts';
 import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
@@ -181,7 +184,7 @@ export function App() {
 
   const opens = written.column || written.value ? null : written.run;
   const single = useRuns(known && source?.runs ? wanted : undefined, opens, live);
-  const { made, runs, problems, late, gaps, ready } = single;
+  const { made, runs, problems, late, gaps, plans, ready } = single;
   const seen = useLastVisit(wanted, made);
   /** Whether it went wrong since the last visit. */
   const isNew = (problem?: Problem) =>
@@ -212,7 +215,9 @@ export function App() {
   /** The table that is followed. Another one can be selected meanwhile. */
   const centre = !column && place.follow && all?.byKey.has(place.follow) ? place.follow : null;
   const follow = !!centre;
-  const inDomain = !column && !!domain && !!all?.tiles.some((t) => t.domain === domain);
+  /** What to run again. An open run lies over it. */
+  const plan = (!column && !follow && !wantedRun && findPlan(plans, place.again)) || null;
+  const inDomain = !column && !plan && !!domain && !!all?.tiles.some((t) => t.domain === domain);
   // the open run can also stand for all runs that led to what is in one table
   const past = useMemo(
     () => (all && isPast(wantedRun) ? readPast(all, runs, wantedRun!) : null),
@@ -225,12 +230,13 @@ export function App() {
   const head = moment.run === run?.id ? moment.at : null;
   const roomy = wide && high >= TALL;
   const nameOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.name ?? node, [all]);
+  const [planHigh, setPlanHigh] = useState(0);
   const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
   const [along, both] = [as !== 'map', as === 'both'];
   // what is followed, and a run along time, are asked for by name and stay whole
   const hiding = useMemo(
-    () => (follow || column || along ? NO_RULES : rules.filter((r) => !isState(r))),
-    [rules, follow || !!column || along],
+    () => (follow || column || along || plan ? NO_RULES : rules.filter((r) => !isState(r))),
+    [rules, follow || !!column || along || !!plan],
   );
   /** Changes that touch or reach something on the map. */
   const shown = useMemo(() => {
@@ -243,9 +249,10 @@ export function App() {
   // a line more says why the open run failed, or what is missing
   const more =
     run?.cause || run?.past?.behind || (column && number && doubt(number, nameOf)) || change?.breaks;
-  const low = (wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0);
+  const low = plan ? planHigh + 26 : (wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0);
   /** The tables that may be on the map. */
   const base = useMemo(() => {
+    if (all && plan) return planView(all, plan);
     const left = all && narrow(all, hiding);
     if (!left || !about) return left;
     const turned = left.tiles.map((t): Tile => {
@@ -256,7 +263,7 @@ export function App() {
       { ...left, tiles: turned },
       changes.find((c) => c.id === about)!,
     );
-  }, [all, hiding, about]);
+  }, [all, hiding, about, plan]);
   const by = !inDomain && isGroup(place.by) ? place.by : 'domain';
   const lanes = useMemo(() => base && regroup(base, by), [base, by]);
   const sort = isSort(place.sort) ? place.sort : null;
@@ -277,7 +284,7 @@ export function App() {
   const way = column && `${column} ${number?.id ?? ''}`;
   const scope = [
     wanted,
-    way ?? (follow ? `${centre} ${before} ${after}` : inDomain ? domain : ''),
+    way ?? (follow ? `${centre} ${before} ${after}` : plan ? planId(plan) : inDomain ? domain : ''),
     wide,
     ...hiding.map(asText),
     by,
@@ -317,6 +324,15 @@ export function App() {
     const last = new Map([...runs].reverse().map((r) => [r.name, r]));
     return [...last.values()].filter((r) => r.status === 'failed');
   }, [runs]);
+  /** Pipelines, or tables where no runs are known. The tab says it, also from behind another one. */
+  const failing = red.length || (all?.tiles.filter((t) => t.status === 'failed').length ?? 0);
+  const title = [
+    failing && `${failing} failed`,
+    live?.silent[0] && `${live.silent[0].name} silent`,
+    source?.name,
+    'PipeOPS',
+  ];
+  useEffect(() => void (document.title = title.filter(Boolean).join(' · ')), [title.join()]);
   const largest = useMemo(() => {
     const sizes = new Map<string, Map<string, number>>();
     for (const { domain, stage } of lanes?.tiles ?? []) {
@@ -329,7 +345,7 @@ export function App() {
     follow ||
     inDomain ||
     column ||
-    ((hiding.length || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
+    ((hiding.length || plan || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
       : slotsFor(largest, mapRoom(size));
   /** What someone looks at keeps its order when there is news, and gets a new one when they look at something else. */
@@ -422,7 +438,7 @@ export function App() {
     );
   };
   /** Whoever asks for a table that is left out wants to see it. */
-  const allow = (key: string) => !base!.byKey.has(key) && { only: [] };
+  const allow = (key: string) => !base!.byKey.has(key) && (plan ? { again: null } : { only: [] });
   /** Selects a table, and goes there when it is outside the steps on show. */
   const select = (key: string) => ({
     table: key,
@@ -445,6 +461,10 @@ export function App() {
   const showGap = ({ pipeline, due }: Gap) => {
     left.set(wanted!, { open: new Map([[pipeline, due.length]]), scroll: 0, at: pipeline });
     go({ runs: true, table: null }, true);
+  };
+  const showPlan = (plan: Plan) => {
+    const rest = { run: null, follow: null, column: null, value: null, domain: null, table: null };
+    go({ again: planId(plan), ...rest, only: [] }, true);
   };
   const showHold = (hold: Problem | LateFile) => {
     if (!runs.some((r) => r.id === hold.trace)) return;
@@ -480,7 +500,8 @@ export function App() {
     setFinding(false);
     const t = all!.tiles[all!.byKey.get(key)!];
     const domain = inDomain ? t.domain : null;
-    go({ table: key, follow: follow ? key : null, domain, column: null, value: null, ...allow(key) }, true);
+    const rest = { domain, column: null, value: null };
+    go({ table: key, follow: follow ? key : null, ...rest, ...allow(key) }, true);
   };
   const show = (next: Rule[], deeper = false) => {
     setFinding(false);
@@ -488,6 +509,7 @@ export function App() {
       {
         only: next.map(asText),
         table: null,
+        again: null,
         ...((follow || column) && { follow: null, column: null, value: null }),
       },
       deeper,
@@ -505,7 +527,7 @@ export function App() {
     go(
       {
         ...{ only: ofChange(id).map(asText), table: null, domain: null, follow: null },
-        ...{ run: null, as: 'map', column: null, value: null, runs: false },
+        ...{ run: null, as: 'map', column: null, value: null, again: null, runs: false },
       },
       true,
     );
@@ -529,6 +551,7 @@ export function App() {
         else if (follow && !timed) go({ follow: null });
         else if (run) go({ run: null, as: 'map' });
         else if (column) go({ column: null, value: null });
+        else if (plan) go({ again: null });
         else if (inDomain) go({ domain: null });
         else go({ only: [] });
       } else if (e.key === 'Enter' && onMap && picked) open(picked);
@@ -568,7 +591,7 @@ export function App() {
   );
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
-    const bottom = run || column || barred ? low : 76;
+    const bottom = run || column || barred || plan ? low : 76;
     const row = under ? 50 : 0;
     if (both) return { top: TOP.alone, right: beside, bottom: 16, left: 24 };
     if (timed)
@@ -592,7 +615,7 @@ export function App() {
       // beside a card the names of domains make room, and only their icons stay
       left: !lanes || tall ? 24 : card ? 46 : 134,
     };
-  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under, barred]);
+  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under, barred, !!plan]);
   const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
 
   const Failed = STATUS_ICON.failed;
@@ -714,19 +737,19 @@ export function App() {
           onRun={(id) => go({ runs: false, run: id, as: 'time' }, true)}
         />
       )}
-      {all && isLost(place, all) && (
+      {all && (isLost(place, all) || (place.again && !findPlan(plans, place.again))) && (
         <p className="lost" role="status">
           This link points at something that is not on this map
           <button
             aria-label="Close this message"
-            onClick={() => go({ table: null, follow: null, column: null, value: null })}
+            onClick={() => go({ table: null, follow: null, column: null, value: null, again: null })}
           >
             <X size={18} />
           </button>
         </p>
       )}
       <div className={under ? 'top two' : 'top'}>
-        {(follow || inDomain || place.runs || column) && (
+        {(follow || inDomain || place.runs || column || plan) && (
           <Hint tip="Back to where you came from (Esc)">
             <button
               className="pill back"
@@ -804,7 +827,10 @@ export function App() {
           ref={sized}
           style={
             wide
-              ? ({ width: cardWide, '--low': `${run || column ? low : 76}px` } as React.CSSProperties)
+              ? ({
+                  width: cardWide,
+                  '--low': `${run || column || barred || plan ? low : 76}px`,
+                } as React.CSSProperties)
               : undefined
           }
           {...(!wide && pull)}
@@ -861,6 +887,8 @@ export function App() {
               onGap={showGap}
               onChange={openChange}
               blame={blame}
+              plan={planFor(plans, all.tiles[all.byKey.get(card.key)!]) ?? null}
+              onPlan={showPlan}
               onShowRun={run && !wide ? () => pick(null) : null}
               onStep={(key) => go(select(key))}
               onClose={() => pick(null)}
@@ -930,10 +958,20 @@ export function App() {
           onClose={() => showChange(null)}
         />
       )}
-      {!run && !column && !barred && !card && !place.runs && holds.length > 0 && (
-        <Holds {...{ holds }} most={wide ? 3 : 2} isNew={isNew} onHold={showHold} blame={blame} />
+      {plan && (wide || !card) && !place.runs && (
+        <Again
+          key={planId(plan)}
+          {...{ plan, problems, runs, nameOf }}
+          most={wide ? 5 : 4}
+          onHigh={setPlanHigh}
+          onProblem={showHold}
+          onClose={() => go({ again: null })}
+        />
       )}
-      {!run && !column && !barred && !place.runs && (wide || !card) && (
+      {!run && !column && !barred && !plan && !card && !place.runs && holds.length > 0 && (
+        <Holds {...{ holds, isNew, plans, blame }} most={wide ? 3 : 2} onPlan={showPlan} onHold={showHold} />
+      )}
+      {!run && !column && !barred && !plan && !place.runs && (wide || !card) && (
         <div className="dock">
           {sources.length > 1 && (
             <Hint
@@ -947,7 +985,8 @@ export function App() {
                   value={wanted}
                   onChange={(e) => {
                     const graph = e.target.value;
-                    go({ graph, domain: null, table: null, follow: null, runs: false, only: [] }, true);
+                    const rest = { domain: null, table: null, follow: null, again: null };
+                    go({ graph, ...rest, runs: false, only: [] }, true);
                   }}
                 >
                   {sources.map((s) => (

@@ -2,6 +2,8 @@ import { CalendarX2, ChartGantt, Clock, FlaskConical, History, Route, X } from '
 import { useMemo, useState, type ReactNode } from 'react';
 import { Queries } from '../access/Queries.tsx';
 import { Guard, Readers } from '../access/Guard.tsx';
+import { ToPlan } from '../again/Again.tsx';
+import type { Plan } from '../again/types.ts';
 import { HUE } from '../canvas/look.ts';
 import { Last, ownOf } from '../changes/Last.tsx';
 import { firstWith } from '../changes/words.ts';
@@ -68,6 +70,9 @@ interface TableProps {
   onPast: () => void;
   /** Shows what went wrong, or what keeps it from coming in time. */
   onHold: (hold: Problem | LateFile) => void;
+  /** What puts it right, when it failed or lacks something. */
+  plan: Plan | null;
+  onPlan: (plan: Plan) => void;
   /** Shows the days its pipeline left out. */
   onGap: (gap: Gap) => void;
   /** Shows all that a change to the code touches. */
@@ -109,6 +114,7 @@ export function TableCard(props: TableProps) {
   const worked = trace?.byId.get(visit?.span ?? '');
   const came = run?.past?.node === tile.key ? null : past;
   const problem = !run && tile.problem;
+  const plan = !run && props.plan;
   const late = !run && !problem && tile.late;
   const blamed = problem ? problem.changes : undefined;
   const own = useMemo(
@@ -210,7 +216,7 @@ export function TableCard(props: TableProps) {
             </button>
           </Hint>
         )}
-        {(came || late || problem || thin.length > 0 || own.length > 0 || props.onShowRun) && (
+        {(came || late || problem || plan || thin.length > 0 || own.length > 0 || props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (
               <button onClick={props.onShowRun}>
@@ -237,6 +243,7 @@ export function TableCard(props: TableProps) {
               </Hint>
             )}
             {props.blame(blamed)}
+            {plan && <ToPlan {...{ plan, onPlan: props.onPlan }} />}
             {late && (
               <Hint
                 side="top"

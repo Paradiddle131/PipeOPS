@@ -1,4 +1,5 @@
 import { STAGES, type Link, type Stage, type Tile, type View } from '../graph/types.ts';
+import { ranks } from '../graph/views.ts';
 
 /**
  * Where everything sits. Pure functions: a view and a screen in, a picture out. A table is a plate with its name on
@@ -272,6 +273,16 @@ function untangle(view: View, columns: number[][]): void {
   }
 }
 
+/** Splits a stage whose tables feed each other, so that they follow one another as stages do. */
+function inOrder(view: View, columns: number[][]): number[][] {
+  return columns.flatMap((column) => {
+    const rank = ranks(view, new Set(column));
+    const steps: number[][] = [];
+    for (const tile of column) (steps[rank.get(tile)!] ??= []).push(tile);
+    return steps.filter(Boolean);
+  });
+}
+
 /**
  * Tables by stage, or by distance when following one table. Of all ways to fold them, the one that shows the
  * plates largest on this screen is used.
@@ -283,43 +294,54 @@ function columns(view: View, screen: Screen): Picture {
   const plain = view.high ?? FULL;
   const found: number[][] = [];
   view.tiles.forEach((t) => (found[t.column] ??= []).push(t.index));
-  const used = found.filter(Boolean);
-  if (!view.sorted) untangle(view, used);
+  let used = found.filter(Boolean);
 
   const least = path ? view.least! : follow ? 270 : 220;
   const gutter = vertical ? (path ? 84 : 104) : path ? 84 : 110;
-  const between = (used.length - 1) * gutter;
-  const longest = Math.max(...used.map((c) => c.length));
-  const options = [plain, SLIM].flatMap((high) =>
-    Array.from({ length: longest }, (_, i) => {
-      const row = high + (high === SLIM ? 8 : 22);
-      // tall screens fold a stage into so many columns, wide ones into so many rows
-      const shape = used.map(({ length: n }) => {
-        const wide = vertical ? Math.min(n, i + 1) : Math.ceil(n / (i + 1));
-        return { wide, high: Math.ceil(n / wide) };
-      });
-      const wide = shape.map((s) => s.wide * (least + 14));
-      const rows = shape.map((s) => s.high * row);
-      const width = vertical ? Math.max(...wide) : total(wide) + between;
-      const height = vertical ? total(rows) + between : Math.max(...rows);
-      return {
-        high,
-        row,
-        shape,
-        zoom: Math.min(CLOSEST, screen.width / width, screen.height / height),
-      };
-    }),
-  );
-  const largest = (list: typeof options) => list.reduce((a, b) => (b.zoom > a.zoom * 1.04 ? b : a));
-  const full = largest(options.filter((o) => o.high !== SLIM));
-  // one column may run on past the edge of the screen, because it is read from one end to the other
-  const best =
-    full.zoom * NAME >= (path ? 0.7 * READABLE : READABLE + 1)
-      ? full
-      : largest(options.filter((o) => o.high === SLIM));
+  const fit = (used: number[][]) => {
+    const between = (used.length - 1) * gutter;
+    const longest = Math.max(...used.map((c) => c.length));
+    const options = [plain, SLIM].flatMap((high) =>
+      Array.from({ length: longest }, (_, i) => {
+        const row = high + (high === SLIM ? 8 : 22);
+        // tall screens fold a stage into so many columns, wide ones into so many rows
+        const shape = used.map(({ length: n }) => {
+          const wide = vertical ? Math.min(n, i + 1) : Math.ceil(n / (i + 1));
+          return { wide, high: Math.ceil(n / wide) };
+        });
+        const wide = shape.map((s) => s.wide * (least + 14));
+        const rows = shape.map((s) => s.high * row);
+        const width = vertical ? Math.max(...wide) : total(wide) + between;
+        const height = vertical ? total(rows) + between : Math.max(...rows);
+        return {
+          high,
+          row,
+          shape,
+          zoom: Math.min(CLOSEST, screen.width / width, screen.height / height),
+        };
+      }),
+    );
+    const largest = (list: typeof options) => list.reduce((a, b) => (b.zoom > a.zoom * 1.04 ? b : a));
+    const full = largest(options.filter((o) => o.high !== SLIM));
+    // one column may run on past the edge of the screen, because it is read from one end to the other
+    const best =
+      full.zoom * NAME >= (path ? 0.7 * READABLE : READABLE + 1)
+        ? full
+        : largest(options.filter((o) => o.high === SLIM));
+    return { ...best, between };
+  };
+  let best = fit(used);
+  if (!follow && !view.sorted) {
+    const split = inOrder(view, used);
+    const fits = fit(split);
+    // only where every table keeps its size, or nearly
+    if (fits.high === best.high && fits.zoom * NAME >= READABLE + 1 && fits.zoom > best.zoom * 0.75)
+      [used, best] = [split, fits];
+  }
+  if (!view.sorted) untangle(view, used);
 
   // what is left of the screen goes into longer names first, and then into longer ribbons
-  const { row, high, shape } = best;
+  const { row, high, shape, between } = best;
   const zoom = path ? Math.max(best.zoom, READABLE / NAME) : best.zoom;
   const [free, tall] = [screen.width / zoom, screen.height / zoom];
   const side = vertical ? Math.max(...shape.map((s) => s.wide)) : total(shape.map((s) => s.wide));

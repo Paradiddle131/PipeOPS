@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Plan } from '../again/types.ts';
 import { load, type Live } from '../live/useLive.ts';
 import { readGaps, readLate, readProblems, readRuns, readTrace } from './load.ts';
 import type { LateFile, ListFile, Problem, Run, TraceFile } from './types.ts';
@@ -6,6 +7,7 @@ import type { LateFile, ListFile, Problem, Run, TraceFile } from './types.ts';
 const NO_RUNS: Run[] = [];
 const NO_PROBLEMS = new Map<string, Problem>();
 const NOTHING_LATE = new Map<string, LateFile>();
+const NO_PLANS: Plan[] = [];
 const NO_GAPS = readGaps({ generated_at: '', traces: [] });
 
 /**
@@ -46,6 +48,7 @@ export function useRuns(graph: string | undefined, open: string | null, live: Li
     problems,
     late,
     gaps,
+    plans: file?.again ?? NO_PLANS,
     ready: !graph || list?.graph === graph,
     run,
     trace: run && read?.run.id === run.id ? read : null,

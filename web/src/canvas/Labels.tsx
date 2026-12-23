@@ -25,7 +25,7 @@ interface Props {
   /** Without a width the stage is as wide as it is by itself. */
   onWidth: (stage: Stage, width?: number) => void;
 }
-const LANE = { x: 8, width: 116, small: 32 };
+const LANE = { x: 8, width: 116, small: 32, line: 16 };
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
 export function Labels({
@@ -82,8 +82,7 @@ export function Labels({
         el.lastElementChild!.classList.toggle('unseen', small);
         el.style.width = `${vertical ? room : small ? LANE.small : LANE.width}px`;
         el.style.height = `${high}px`;
-        // two lines have to fit beside a single row
-        el.style.fontSize = !vertical && high < 32 && el.textContent!.length > 11 ? '11.5px' : '';
+        if (!vertical) el.style.setProperty('--lines', `${Math.max(1, Math.floor(high / LANE.line))}`);
         if (vertical) place(el, middle - room / 2, top - row - 24, middle > 0 && middle < width);
         else {
           // a table on the selected path comes before the name of its domain

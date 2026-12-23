@@ -5,5 +5,7 @@ __pycache__/
 node_modules/
 dist/
 /graph*.json
+/graph/
+/collector/graph*
 pipeops.log.jsonl
 .pipeops/

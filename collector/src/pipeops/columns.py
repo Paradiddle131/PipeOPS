@@ -149,6 +149,9 @@ def follow(graph: Graph, project: Project) -> dict[str, str]:
         project.built[at] = names
         project.columns.setdefault(at, names)  # The catalog may be older than the project.
         told = {c["name"]: c for c in node["columns"]}
+        for name in names:  # Without a catalog the project names only what someone described.
+            if name not in told and not name.startswith("_"):
+                node["columns"].append(told.setdefault(name, {"name": name}))
         for name in formulas.keys() & told.keys():
             told[name]["formula"] = formulas[name]
     seen = {e for e in graph.column_edges if e[2] not in found}
@@ -200,12 +203,12 @@ class Query:
 
     def __init__(self, sql: str | None, project: Project, at: str):
         if not sql:
-            raise ValueError("dbt saved no compiled SQL for it")
+            raise ValueError("dbt saved no compiled SQL for it (`dbt compile` does)")
         self.dialect, self.ephemeral = project.dialect, project.ephemeral
         self.scope = open_query(sql, project.dialect, project.columns, at)
         self.names = [s.alias_or_name.lower() for s in self.scope.expression.selects]
         if ROWS in self.names:
-            raise ValueError("it selects *, and catalog.json does not say what that is")
+            raise ValueError("it selects *, and only catalog.json says what that is (`dbt docs generate`)")
         self.known: dict[tuple[int, int], Uses] = {}
         self.decided: dict[int, Uses] = {}
 
@@ -322,6 +325,8 @@ class Query:
         if isinstance(source.expression, exp.UDTF):
             return _through("transformation", self.uses(source.parent or source, source.expression))
         names = [s.alias_or_name.lower() for s in source.expression.selects]
+        if name not in names and (whole := _whole(source)):
+            return self.origins(source, exp.column(name, table=whole))
         if name not in names:
             raise ValueError(f"cannot tell where the column {column.name} comes from")
         return self.value(names.index(name), source)
@@ -344,6 +349,18 @@ class Query:
         parent = source.expression.parent
         name = parent.alias if isinstance(parent, exp.CTE) else ""
         return self.ephemeral.get(name.removeprefix(EPHEMERAL)) if name.startswith(EPHEMERAL) else None
+
+
+def _whole(scope: Scope) -> str | None:
+    """The one table a query hands on with `select *`, so that every column it lacks must come from there."""
+    if scope.set_operation_scopes or len(scope.selected_sources) != 1:
+        return None
+    stars = [s for s in scope.expression.selects if s.is_star]
+    if len(stars) != 1 or any(
+        s.args.get("replace") or s.args.get("rename") for s in stars[0].find_all(exp.Star)
+    ):
+        return None
+    return next(iter(scope.selected_sources))
 
 
 def _merge(many: Iterable[Uses]) -> Uses:

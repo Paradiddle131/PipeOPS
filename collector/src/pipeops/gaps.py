@@ -39,7 +39,7 @@ def find_gaps(traces: list[dict[str, Any]], graph: Graph) -> list[dict[str, Any]
         if not (rhythm := Rhythm.of(periods)):
             continue
         none, lacking = rhythm.left_out(), []
-        for node in sorted(at for at in writes[name] - unclear if had[at] and _adds_up(graph.nodes[at])):
+        for node in sorted(at for at in writes[name] - unclear if had[at] and adds_up(graph.nodes[at])):
             first, last = max(min(had[node]), rhythm.periods[0]), max(had[node])
             if lacks := [at for at in sorted({*none, *lost[node]} - had[node]) if first < at < last]:
                 lacking.append({"node": node, "lacks": [at.isoformat() for at in lacks]})
@@ -51,7 +51,7 @@ def find_gaps(traces: list[dict[str, Any]], graph: Graph) -> list[dict[str, Any]
     return sorted(out, key=lambda g: (-len(g["tables"]), -len(g["none"]), g["pipeline"]))
 
 
-def _adds_up(node: dict[str, Any]) -> bool:
+def adds_up(node: dict[str, Any]) -> bool:
     """Whether each run adds its own period. What is built anew every time gets a lost day back with the next
     run, and so may an incremental model.
     """

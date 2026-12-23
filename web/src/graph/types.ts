@@ -135,6 +135,8 @@ export interface Tile {
   access?: Access;
   /** What its place in its group goes by, in a few letters. */
   say?: string;
+  /** In which steps it is written again, as `1 3`. */
+  nth?: string;
   /** A run is working on it. */
   busy?: boolean;
   /** It will probably come later than usual. */
