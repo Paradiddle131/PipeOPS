@@ -12,7 +12,18 @@ import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { doing, short as called } from '../changes/words.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
-import { amount, day, fewOf, holes, lacking, lasting, lateness, SHORT, SURE } from '../trace/words.ts';
+import {
+  amount,
+  day,
+  fewOf,
+  holes,
+  lacking,
+  lasting,
+  lateness,
+  SHORT,
+  SURE,
+  wentWrong,
+} from '../trace/words.ts';
 import { lacks } from '../trace/carried.ts';
 import { capital, closedLine, labelOf } from '../graph/filter.ts';
 import { givenOf } from '../graph/names.ts';
@@ -79,6 +90,18 @@ export function State({
   );
 }
 
+/** What dbt's own tests complain about is said as the reason. Of another one its name says most. */
+const PLAIN = new Set(['not_null', 'unique', 'accepted_values', 'relationships']);
+
+/** The test that failed by its name, or how many did. */
+export function brokenTests({ node, tests, failedTests }: Tile): string | undefined {
+  if (!failedTests) return;
+  const all = [...(node?.tests ?? []), ...(node?.columns ?? []).flatMap((c) => c.tests ?? [])];
+  const broken = all.filter((t) => t.state === 'fail');
+  if (failedTests === 1 && broken.length === 1 && !PLAIN.has(broken[0].is)) return broken[0].is;
+  return `${failedTests} of ${plural(tests, 'test')}`;
+}
+
 /** Where the map stops at this table. */
 function unknownEnds({ node, fed }: Tile): string[] {
   const said = [
@@ -105,7 +128,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
         <span>Reads from {tile.fed}</span>
       </>
     );
-  const { node, tests, failedTests, status } = tile;
+  const { node, tests, status } = tile;
   const wrong = instead(status, tile.odd, tile);
   const touch = lacks(tile);
   const facts = [
@@ -119,13 +142,11 @@ export function TableFacts({ tile }: { tile: Tile }) {
       {tile.turned && <Turned tile={tile} />}
       <State status={status} icon={wrong?.Icon}>
         {wrong?.text ?? STATUS_LABEL[status]}
-        {tests > 0 &&
-          !(wrong && tile.warnedTests) &&
-          (failedTests ? `, ${failedTests} of ${plural(tests, 'test')}` : `, ${plural(tests, 'test')}`)}
+        {tests > 0 && !(wrong && tile.warnedTests) && `, ${brokenTests(tile) ?? plural(tests, 'test')}`}
       </State>
       {tile.problem ? (
         <>
-          <span>{SURE[tile.problem.sure] + tile.problem.text}</span>
+          <span>{wentWrong(tile.problem)}</span>
           <span>{lasting(tile.problem)}</span>
         </>
       ) : tile.late ? (

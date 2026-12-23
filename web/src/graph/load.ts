@@ -23,8 +23,12 @@ function abbreviated(nodes: GraphNode[]) {
   return new Set(large.filter((w) => !small.has(w.toLowerCase())));
 }
 
+const LITTLE = new Set(['of', 'in', 'to', 'by', 'on', 'at', 'or', 'as']);
+
 export const tidy = (domain: string, abbreviations = new Set<string>()) => {
-  const upper = (w: string) => (abbreviations.has(w.toUpperCase()) ? w.toUpperCase() : w);
+  // two letters are an abbreviation too, such as nl or hr
+  const short = (w: string) => /^[a-z]{2}$/.test(w) && !LITTLE.has(w);
+  const upper = (w: string) => (abbreviations.has(w.toUpperCase()) || short(w) ? w.toUpperCase() : w);
   const words = domain.split(/[_-]+/).map(upper).join(' ');
   return words[0].toUpperCase() + words.slice(1);
 };
