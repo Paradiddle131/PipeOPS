@@ -20,6 +20,15 @@ const openFailed = async (page, rest = '') => {
   await page.locator('.card').waitFor()
 }
 
+/** As if PipeOPS ran behind the page with a warehouse. Any question gets the last days. */
+const withWarehouse = async (page) => {
+  const hits = [21, 20, 19, 18, 17, 16, 15, 14].map((d) => ({ hit: `${d}`, table: 'warehouse.exposed.net_sales_daily', column: 'net_revenue_eur', row: { order_date: `2026-12-${d}` } }))
+  await page.route('**/graphs/index.json', async (r) => r.fulfill({ json: (await (await r.fetch()).json()).map((g) => ({ ...g, ask: true })) }))
+  await page.route('**/ask', (r) => r.fulfill({ json: { hits, more: true, silent: 0 } }))
+  await page.reload()
+  await page.waitForFunction(() => window.lineage)
+}
+
 /** The newest run in which something failed. */
 const failedRun = async (page, time = '') => {
   const id = await page.evaluate(async () => (await (await fetch('graphs/made-up-700/traces.json')).json()).traces.find((t) => t.status === 'failed').id)
@@ -115,6 +124,9 @@ export default {
     column: { path: '#graph=pplk8s&column=warehouse.gold.daily_sales|revenue_eur' },
     'column-mixed': { path: '#graph=pplk8s&column=warehouse.ds_source.synthetic_applications|stage_ts' },
     number: { path: '#graph=pplk8s&value=eaf065a98c924341' },
+    'number-found': { low: true, path: '#graph=pplk8s', act: async (page) => { await withWarehouse(page); await page.keyboard.press('/'); await page.getByRole('textbox').fill('10,599.03'); await page.locator('.finder .none').waitFor() } },
+    'number-rows': { path: '#graph=pplk8s&value=eaf065a98c924341', act: async (page) => { await withWarehouse(page); await page.locator('button.which').click() } },
+    'number-in-card': { low: true, path: '#graph=pplk8s&table=exposure.pplk8s.finance_dashboard', act: withWarehouse },
     'number-late': { path: '#graph=pplk8s&value=eaf065a98c924341', act: (page) => page.locator('.why button').click() },
     'run-both-ways': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&both=1') },
     'both-then-time': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&both=1'); await page.waitForTimeout(500); await page.getByRole('button', { name: 'Time', exact: true }).click() } },

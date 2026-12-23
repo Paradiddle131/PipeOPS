@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Clock, Columns3, Hash, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronsUpDown, Clock, Columns3, Hash, X } from 'lucide-react';
 import { Hint } from '../panels/Hint.tsx';
 import type { Asked, ValueFile } from './types.ts';
 import { doubt, neat, rowOf } from './words.ts';
@@ -14,13 +14,15 @@ interface Props {
   nameOf: (table: string) => string;
   onColumn: () => void;
   onNumber: (id: string) => void;
+  /** Looks for another row. Null when nothing here can look into the warehouse. */
+  onAsk: (() => void) | null;
   onDoubt: (table: string, column: string) => void;
   onClose: () => void;
 }
 
 /** What is being followed: a column, or one number in it. */
 export function Way(props: Props) {
-  const { column, table, about, number, others, nameOf, onColumn, onNumber, onDoubt, onClose } = props;
+  const { column, table, about, number, others, nameOf, onColumn, onNumber, onAsk, onDoubt, onClose } = props;
   const value = number?.asked.value;
   const wrong = number && doubt(number, nameOf);
   const at = others.findIndex((o) => o.id === number?.id);
@@ -35,6 +37,19 @@ export function Way(props: Props) {
       </button>
     </Hint>
   );
+  const which = (
+    <>
+      <b>
+        {value === undefined ? column : neat(value)}
+        {number && onAsk && <ChevronsUpDown size={14} />}
+      </b>
+      <span>
+        {number
+          ? `${value === undefined ? '' : `${column}, `}${rowOf(number.asked.row)}`
+          : `${table}, ${about}`}
+      </span>
+    </>
+  );
   return (
     <section className="strip way" aria-label={number ? 'Open number' : 'Open column'}>
       {wrong && (
@@ -48,17 +63,18 @@ export function Way(props: Props) {
         </div>
       )}
       {others.length > 1 && number && step(before, 'Number before', ChevronLeft)}
-      <div className="which">
-        <b>{value === undefined ? column : neat(value)}</b>
-        <span>
-          {number
-            ? `${value === undefined ? '' : `${column}, `}${rowOf(number.asked.row)}`
-            : `${table}, ${about}`}
-        </span>
-      </div>
+      {number && onAsk ? (
+        <Hint side="top" tip="Press to follow another row">
+          <button className="which" onClick={onAsk}>
+            {which}
+          </button>
+        </Hint>
+      ) : (
+        <div className="which">{which}</div>
+      )}
       {others.length > 1 && number && step(after, 'Next number', ChevronRight)}
       <span className="gap" />
-      {others.length > 0 && (
+      {(others.length > 0 || onAsk) && (
         <div className="ways" role="group" aria-label="Follow">
           <Hint side="top" tip="Everything this column is made of, and what is made of it">
             <button aria-pressed={!number} aria-label="Column" onClick={onColumn}>
@@ -70,7 +86,7 @@ export function Way(props: Props) {
             <button
               aria-pressed={!!number}
               aria-label="Number"
-              onClick={() => number || onNumber(others[0].id)}
+              onClick={() => number || (onAsk ? onAsk() : onNumber(others[0].id))}
             >
               <Hash size={18} />
               <span>Number</span>

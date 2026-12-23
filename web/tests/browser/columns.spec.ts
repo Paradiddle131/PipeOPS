@@ -95,3 +95,58 @@ test('a number with personal data shows its way and none of its values', async (
   await page.mouse.click(x, y);
   await expect(page.locator('.card')).toContainText('left out because it is personal');
 });
+
+/** PipeOPS with a warehouse behind the page. It knows one number, and the rows it was asked for last. */
+async function answer(page: Page) {
+  const asked: { text?: string; in?: string; column?: string; hit?: string }[] = [];
+  const place = { table: 'warehouse.exposed.net_sales_daily', column: 'net_revenue_eur' };
+  const row = { order_date: '2026-12-20' };
+  await page.route('**/graphs/index.json', async (r) => {
+    const known: { id: string }[] = await (await r.fetch()).json();
+    await r.fulfill({ json: known.map((g) => ({ ...g, ask: true })) });
+  });
+  await page.route('**/graphs/pplk8s/ask', async (r) => {
+    const question = r.request().postDataJSON();
+    asked.push(question);
+    if (question.hit === 'its-row')
+      return r.fulfill({ json: { ...place, id: 'eaf065a98c924341', at: '2027', row, value: '10599.03' } });
+    const hits = question.text === '1,234' ? [] : [{ ...place, hit: 'its-row', row }];
+    return r.fulfill({ json: { hits, more: false, silent: 0 } });
+  });
+  return asked;
+}
+
+test('a number someone saw leads to its rows, also when Enter comes before the answer', async ({ page }) => {
+  const asked = await answer(page);
+  await open(page, '');
+  await page.keyboard.press('/');
+  await page.keyboard.type('10,599.03');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Open number' })).toContainText('10,599.03');
+  expect(asked).toEqual([{ text: '10,599.03' }, { hit: 'its-row' }]);
+
+  // and from there to another row of the same column
+  await page.locator('button.which').click();
+  await expect(page.getByRole('textbox', { name: 'Row of net_revenue_eur' })).toBeFocused();
+  await page.getByRole('button', { name: '20 Dec' }).click();
+  await expect(page.locator('.finder')).toHaveCount(0);
+  const column = { in: 'warehouse.exposed.net_sales_daily', column: 'net_revenue_eur' };
+  expect(asked.slice(2)).toEqual([{ text: '', ...column }, { hit: 'its-row' }]);
+});
+
+test('a number that is not on a dashboard says so', async ({ page }) => {
+  const asked = await answer(page);
+  await open(page, `&table=${DASHBOARD}`);
+  await page.locator('.card').getByRole('button', { name: 'A number' }).click();
+  await page.keyboard.type('1,234');
+  await expect(page.locator('.finder')).toContainText('Not in Finance daily net sales dashboard.');
+  expect(asked).toEqual([{ text: '1,234', in: DASHBOARD }]);
+});
+
+test('a page with nothing behind it does not offer to look for numbers', async ({ page }) => {
+  await open(page, `&table=${DASHBOARD}`);
+  await expect(page.locator('.card').getByRole('button', { name: 'A number' })).toHaveCount(0);
+  await page.keyboard.press('/');
+  await page.keyboard.type('1,234');
+  await expect(page.locator('.finder')).toContainText('No table or column is called that.');
+});
