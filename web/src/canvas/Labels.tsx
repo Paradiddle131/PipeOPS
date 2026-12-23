@@ -7,7 +7,7 @@ import { Hint } from '../panels/Hint.tsx';
 import { Counts } from '../panels/Tips.tsx';
 import { PageNames } from './PageNames.tsx';
 import { BUTTONS, THIN, type Picture } from './layout.ts';
-import { domainIcon, HUE, ownIcon } from './look.ts';
+import { HUE, ownIcon } from './look.ts';
 import { asBlocks } from './paint.ts';
 import type { Painter } from './Painter.ts';
 import { sides } from '../size.ts';
@@ -178,7 +178,7 @@ export function Labels({
   return (
     <>
       <div className="shade" ref={shade} />
-      {paged && <PageNames {...{ all, view, picture, painter, top, by, onDomain }} />}
+      {paged && <PageNames {...{ all, view, picture, painter, top, onDomain }} />}
       <div className={`lanes ${grid ? 'grid' : vertical ? 'tall' : ''}`} ref={lanes}>
         {(paged ? [] : picture.lanes).map(({ domain }) => (
           <Hint
@@ -198,7 +198,7 @@ export function Labels({
             >
               {by === 'domain' && !grid && pictured && (
                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d={domainIcon(domain)} />
+                  {ownIcon(domain) && <path d={ownIcon(domain)} />}
                 </svg>
               )}
               <span>{domain}</span>

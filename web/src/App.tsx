@@ -39,7 +39,17 @@ import { Way } from './columns/Way.tsx';
 import { isIn, PICKS, type Picked } from './trace/words.ts';
 import { doubt, reachOf, whichOf } from './columns/words.ts';
 import { groupsFor, isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
-import { OPEN, PERSONAL, asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
+import {
+  asksForLocks,
+  OPEN,
+  PERSONAL,
+  asText,
+  fromText,
+  narrow,
+  valuesOf,
+  type Field,
+  type Rule,
+} from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
 import { builtTogether } from './graph/spent.ts';
 import { STAGES, type GraphFile, type Stage, type Tile, type View } from './graph/types.ts';
@@ -338,7 +348,11 @@ export function App() {
   /** The tables that may be on the map. */
   const base = useMemo(() => {
     if (all && plan) return planView(all, plan);
-    const left = all && narrow(all, hiding);
+    const some = all && narrow(all, hiding);
+    const left =
+      some && asksForLocks(hiding)
+        ? { ...some, tiles: some.tiles.map((t): Tile => ({ ...t, locked: t.guarded })) }
+        : some;
     if (!left || !about) return left;
     const turned = left.tiles.map((t): Tile => {
       const own = t.changes?.find((c) => c.change.id === about);

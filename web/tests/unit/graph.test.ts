@@ -205,6 +205,16 @@ test('letters that stand for a layer go, letters that say something else stay', 
   expect(briefOf(by.get('weather')!)).toBe('weather');
 });
 
+test('a word that most of a layer starts with goes, once it is in domain after domain', () => {
+  const made = (...domains: string[]) => {
+    const names = ['made_orders', 'made_leads', 'made_calls', 'weather'];
+    const tables = names.map((id, i) => ({ id, stage: 'raw' as const, domain: domains[i % domains.length] }));
+    return graph(tables, []).tiles.map((t) => t.label);
+  };
+  expect(made('sales', 'marketing', 'service')).toEqual(['orders', 'leads', 'calls', 'weather']);
+  expect(made('sales', 'marketing')).toEqual(['made_orders', 'made_leads', 'made_calls', 'weather']);
+});
+
 test('one page of a dashboard lights what it reads, and one table of a source what it fills', () => {
   expect([...pathOf(shop(), 'board', ['fct'])].sort()).toEqual(['board', 'db', 'fct', 'raw', 'stg']);
   expect(pathOf(shop(), 'db', ['stg'])).toContain('money');

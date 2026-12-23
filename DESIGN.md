@@ -4,7 +4,6 @@ name: Streams (candidate)
 description: Every table on one dark map, joined by thin streams of colour.
 colors:
   ground: "#0C1118"
-  ground-dot: "#1E2836"
   panel: "#151D28"
   line: "#2A3747"
   ink: "#EEF3F8"
@@ -32,16 +31,16 @@ Only "Holds for any look" stays.
 ## Holds for any look
 - The graph fills the screen, a phone too: no header, list or text panel before a tap. On phones small domains share a page.
 - Nothing glows. Motion only answers people.
-- Hover says more, a tap on phones.
+- Hover says more, on phones a tap.
 - Show state with shape, fill or width, never colour alone.
-- Every table carries its name, 11px or higher when Large, cut in the middle.
+- Every table has its name, 11px or higher when Large, cut in the middle.
 - Write only what picture and hover lack.
-- Panels never cover chosen tables or their path. They scroll inside, fold and resize.
+- Panels never cover chosen tables or their path. They scroll, fold and resize.
 - What dims the map is a pressed control. Dimmed names stay readable.
 - Escape only closes. What you press stays put.
-- Too far to read, a group is one counted block.
-- Wide screens flow right, tall ones down. Long groups end in "+12".
-- Say failed, waiting, late. Not known never looks healthy.
+- Too far to read, a group is a counted block.
+- Wide screens flow right, tall ones down. Long groups end in "+12". Where most do, hover brings links between domains.
+- Failed, waiting, late. Not known never looks healthy.
 - A new fact goes on an existing mark first. An icon has one meaning, one problem one count. What looks alike works alike.
 
 ## Colors
@@ -50,7 +49,7 @@ Only "Holds for any look" stays.
 
 ## Shapes
 - Round ends: source. Pointed: delivery. Wider streams carry more rows. Taller tiles show runs as bars. A plain table has no icon.
-- Marks: cross failed, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, lock restricted, open mislabelled, pencil changed, plus new, broken link lost a column.
+- Marks: cross failed without a reason, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, lock closed (or while labels are filtered), open mislabelled, pencil changed, plus new, broken link lost a column.
 - A frayed edge is still being written.
 - A delivery carries the marks of what it is built on.
 

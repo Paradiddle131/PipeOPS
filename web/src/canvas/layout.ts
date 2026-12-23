@@ -49,6 +49,8 @@ export interface Picture {
   layers?: Layer[];
   /** Stages without the room for what most of their names start with. */
   brief?: Set<Stage>;
+  /** Links that come only when someone points at a table or selects one. */
+  quiet?: Set<number>;
   pages?: Pages;
   /** Drawn smaller, it does not come closer than this. */
   closest?: number;
@@ -161,11 +163,11 @@ export function fitting(t: Tile, label = t.label): number {
   if (t.more) return 0;
   const { gap, odd } = marked(t);
   const marks = [
-    t.status === 'failed' || t.status === 'stale',
+    (t.status === 'failed' && !t.why) || t.status === 'stale',
     gap,
     odd,
     t.warnedTests,
-    t.guarded || t.node?.carries,
+    t.locked || t.node?.carries,
   ];
   // the ends of a system or a delivery are not straight
   const edges = t.stage === 'source' || t.stage === 'output' ? 36 : 24;
@@ -174,7 +176,9 @@ export function fitting(t: Tile, label = t.label): number {
     (isPlain(t) ? 0 : 29) +
     lengthOf(label) +
     marks.filter(Boolean).length * 27 +
-    (t.late?.expected ? 54 : 0)
+    (t.stage === 'output' && t.late?.expected ? 54 : 0) +
+    // a frayed edge takes room as well
+    (t.busy ? 30 : 0)
   );
 }
 
@@ -422,6 +426,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     boxes,
     blocks,
     brief,
+    quiet: quiet(view),
     closest: scale() < 1 ? closest : undefined,
     ports: ports(view.links, boxes, vertical),
     regions: stages.map((stage, i) =>
@@ -444,6 +449,19 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
           shut: shut[i],
         })),
   };
+}
+
+/**
+ * Links from one domain to another, where most groups are folded: they would be a tangle between a few tables and the
+ * rest of them. One that is all a table reads, or all that reads it, stays, or it would look like a loose end.
+ */
+export function quiet({ tiles, links }: View): Set<number> {
+  const cells = new Set(tiles.map((t) => t.cell));
+  if (tiles.filter((t) => t.more?.keys.length && !t.more.all).length * 2 < cells.size) return new Set();
+  const home = (t: Tile, way: 'in' | 'out') => t[way].some((i) => tiles[i].domain === t.domain);
+  const goes = ({ from, to, held }: Link) =>
+    !held && tiles[from].domain !== tiles[to].domain && home(tiles[from], 'out') && home(tiles[to], 'in');
+  return new Set(links.filter(goes).map((l) => l.index));
 }
 
 /** Sorts every column so that linked tables sit level with each other. */
