@@ -11,6 +11,9 @@ import type { Way } from './phone.ts';
 import { Labels } from './Labels.tsx';
 import {
   BUTTONS,
+  EDGE,
+  HEAD,
+  isFlat,
   layout,
   renew,
   type Block,
@@ -21,7 +24,7 @@ import {
 } from './layout.ts';
 import type { Scene } from './paint.ts';
 import { indexOf, Painter, type Inset } from './Painter.ts';
-import { scale } from '../size.ts';
+import { scale, sides } from '../size.ts';
 
 interface Props {
   view: View;
@@ -72,10 +75,15 @@ const GUTTER = 106;
 const scopeOn = (scope: string, { width, height }: Screen, way?: Way) => `${scope}|${width}|${height}|${way}`;
 
 /** What the floating controls leave of the screen. */
-export const mapRoom = ({ width, height }: Screen): Screen => ({
-  width: Math.max(200, width - (width >= height ? 158 : 16)),
-  height: Math.max(200, height - 198),
-});
+export const mapRoom = (screen: Screen): Screen => {
+  const { width, height } = screen;
+  const { left, right } = sides();
+  const taken = isFlat(screen) ? HEAD.flat + EDGE : HEAD.usual + BUTTONS;
+  return {
+    width: Math.max(200, width - (width >= height ? 158 : 16) - left - right),
+    height: Math.max(200, height - taken - 22),
+  };
+};
 
 /** Pan, pinch and zoom come from d3-zoom, and the picture is painted. */
 export function LineageCanvas(props: Props) {

@@ -236,7 +236,7 @@ for (const [device, size] of Object.entries({ desktop: { width: 1440, height: 86
 
 test('from far away a group is one block, and a press on it goes back in', async ({ page }) => {
   // too low for the whole map with its names
-  await page.setViewportSize({ width: 1000, height: 460 });
+  await page.setViewportSize({ width: 1000, height: 360 });
   await open(page, '#graph=made-up-700');
   const near = await look(page);
   await page.mouse.move(600, 250);
