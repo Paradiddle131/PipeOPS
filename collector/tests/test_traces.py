@@ -265,6 +265,16 @@ def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to(tmp_path):
     named.write_text((EXAMPLE / "dbt" / "run_results.json").read_text())
     assert roots(around, task("beside", 31, 41, pod="dbt-x1"), results=named) == ["dbt", "dbt"]
 
+    said = task("around", 30, 40, runs_dbt=True)
+    said.outputs = set()
+    other = task("beside", 31, 41)
+    other.outputs = set()
+    assert roots(said, other) == ["dbt", "dbt"]
+    script = openlineage.Job(
+        "x1", "load", "load", None, None, None, later.end, "COMPLETE", outputs=later.outputs
+    )
+    assert roots(around, later, script) == ["dbt", "dbt"]
+
     # Without this, the last try and its own dbt command fail apart, as two problems.
     first, last = (task("around", 20 + n, 40, try_number=n, pod=f"dbt-x{3 - n}") for n in (1, 2))
     first.run_id += "#1"
@@ -314,6 +324,16 @@ def test_an_export_names_the_file_it_delivered():
     export = {"operator_name": "PostgresToGCSOperator", "state": "success", "rendered_fields": about}
     assert airflow._delivered(export) == "gs://deliveries/sales/2026-12-21.csv"
     assert airflow._delivered(export | {"state": "failed"}) is None
+
+
+def test_a_task_that_calls_dbt_is_known_by_its_command():
+    def runs(**fields):
+        return airflow._runs_dbt({"rendered_fields": fields})
+
+    assert runs(bash_command="cd /repo && uv run dbt build --select a")
+    assert runs(cmds=["dbt"], arguments=["--quiet", "test"])
+    assert not runs(bash_command="python load.py my-dbt build")
+    assert not runs()
 
 
 def test_a_dbt_command_starts_with_its_process():

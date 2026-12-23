@@ -791,11 +791,11 @@ export function App() {
             card ? `, ${STATUS_LABEL[card.status]}, reads from ${card.fed}, read by ${card.feeds}` : ''
           }`}
       </p>
-      {place.runs && runs.length > 0 && (
+      {loaded && place.runs && runs.length > 0 && (
         <Runs
           {...{ runs, problems, stageOf }}
           gaps={gaps.pipelines}
-          key={loaded!.id}
+          key={loaded.id}
           kept={left.get(wanted!) ?? left.set(wanted!, { scroll: 0 }).get(wanted!)!}
           slots={wide ? Math.max(3, Math.min(8, Math.floor((size.width - 238) / 124))) : 3}
           onRun={(id) => go({ runs: false, run: id, as: 'time' }, true)}

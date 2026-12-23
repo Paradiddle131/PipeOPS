@@ -159,6 +159,15 @@ test('a press on the reason goes to the table where it began', async ({ page }) 
   await expect.poll(async () => (await look(page)).name).toBe('synthetic_orders');
 });
 
+test('the list of runs waits for the map when it is opened by its address', async ({ page }) => {
+  await page.route('**/graphs/made-up-130.json*', async (route) => {
+    await page.waitForResponse('**/graphs/made-up-130/traces.json*');
+    await route.continue();
+  });
+  await page.goto('/#graph=made-up-130&runs=1');
+  await expect(page.getByRole('region', { name: 'Runs' }).locator('.run').first()).toBeVisible();
+});
+
 test('all runs at a glance, and into one of them', async ({ page }) => {
   await open(page, '#graph=made-up-130');
   await page.getByRole('button', { name: /^Runs/ }).click();

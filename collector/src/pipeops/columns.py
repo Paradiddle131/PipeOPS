@@ -36,6 +36,7 @@ class Project:
         catalog = json.loads(path.read_text()) if (path := target / "catalog.json").exists() else {}
         described = {**catalog.get("nodes", {}), **catalog.get("sources", {})}
         self.dialect: str = manifest["metadata"].get("adapter_type") or ""
+        self.target = target
         self.ran = _compiled(dbt.in_order(runs))
         self.items: dict[str, dict[str, Any]] = {}
         self.columns: dict[str, list[str]] = {}
@@ -60,13 +61,20 @@ class Project:
         """Its SQL, the last to run first. An incremental table can hold rows of more than one."""
         item = self.items.get(at, {})
         config = item.get("config") or {}
-        found = self.ran.get(item.get("unique_id")) or [item.get("compiled_code") or ""]
+        found = self.ran.get(item.get("unique_id")) or [item.get("compiled_code") or self._left(item)]
         if config.get("materialized") != "incremental":
             found = found[:1]
         found = [sql for text in found if (sql := text.strip().rstrip(";"))]
         if item.get("resource_type") == "snapshot" and (stamp := config.get("updated_at")):
             return [SNAPSHOT.format(sql=sql, stamp=stamp) for sql in found]
         return found
+
+    def _left(self, item: dict[str, Any]) -> str:
+        """What dbt compiled earlier: a run of a few tables leaves the SQL of others out of the manifest."""
+        if not (package := item.get("package_name")) or item["resource_type"] not in ("model", "snapshot"):
+            return ""
+        path = self.target / "compiled" / package / item["original_file_path"]
+        return path.read_text() if path.is_file() else ""
 
 
 def _compiled(runs: list[dict[str, Any]]) -> dict[str, list[str]]:

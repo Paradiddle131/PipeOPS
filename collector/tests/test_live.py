@@ -49,6 +49,20 @@ def test_only_what_changed_gets_a_new_version(tmp_path, follow):
     assert after["columns"] == before["columns"]
 
 
+def test_a_run_of_a_few_tables_keeps_what_earlier_runs_said_of_the_others(tmp_path, follow):
+    platform = follow()
+    platform.turn()
+    before = {n["id"]: n["status"] for n in json.loads((tmp_path / "out/shop.json").read_text())["nodes"]}
+    results = tmp_path / "dbt/run_results.json"
+    doc = json.loads(results.read_text())
+    doc["metadata"] |= {"invocation_id": "few", "generated_at": NOW.isoformat()}
+    doc["results"] = [r for r in doc["results"] if r["unique_id"].startswith("model.")][:1]
+    results.write_text(json.dumps(doc))
+    platform.turn()
+    after = {n["id"]: n["status"] for n in json.loads((tmp_path / "out/shop.json").read_text())["nodes"]}
+    assert after == before
+
+
 def test_a_half_written_file_leaves_what_was_there(tmp_path, follow, capsys):
     platform = follow()
     platform.turn()

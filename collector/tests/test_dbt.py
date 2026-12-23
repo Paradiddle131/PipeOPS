@@ -3,8 +3,8 @@ import json
 import pytest
 
 from pipeops.config import Config
-from pipeops.dbt import _add_tests, _place, _promise, _table, target_folder
-from pipeops.graph import ConfigError
+from pipeops.dbt import Latest, Runs, _add_tests, _place, _place_unnamed, _promise, _table, target_folder
+from pipeops.graph import ConfigError, Graph
 
 
 @pytest.mark.parametrize(
@@ -26,9 +26,48 @@ def test_folders_name_the_layer_and_the_domain_in_either_order(folders, name, ex
 
 
 def test_a_seed_is_raw_unless_its_folder_says_otherwise():
-    item = {"name": "codes", "original_file_path": "seeds/codes.csv", "resource_type": "seed"}
-    assert _place({**item, "fqn": ["shop", "terminology", "codes"]}, Config()) == ("seeds", "terminology")
-    assert _place({**item, "fqn": ["shop", "silver", "codes"]}, Config()) == ("silver", None)
+    item = {"name": "codes", "resource_type": "seed"}
+    for folder, expected in (("terminology", ("seeds", "terminology")), ("silver", ("silver", None))):
+        item |= {"original_file_path": f"seeds/{folder}/codes.csv", "fqn": ["shop", folder, "codes"]}
+        assert _place(item, Config()) == expected
+
+
+@pytest.mark.parametrize(
+    ("file", "fqn", "expected"),
+    [
+        ("marts/ledger/ledger.sql", ["marts", "ledger", "ledger"], "ledger"),
+        ("marts/ledger_v2.sql", ["marts", "ledger", "v2"], None),
+    ],
+)
+def test_a_table_may_be_called_after_its_folder(file, fqn, expected):
+    item = {"name": "ledger", "original_file_path": f"models/{file}", "resource_type": "model"}
+    assert _place({**item, "fqn": ["shop", *fqn]}, Config()) == ("marts", expected)
+
+
+def test_a_folder_that_names_no_layer_goes_before_what_is_made_from_it():
+    graph = Graph()
+    for at, stage in (("days", None), ("periods", None), ("checks", None), ("totals", "intermediate")):
+        graph.nodes[at] = {"id": at, "stage": stage}
+    for edge in (("days", "periods"), ("periods", "totals"), ("totals", "checks")):
+        graph.link(*edge, ["dbt"])
+    _place_unnamed(graph)
+    assert [n["stage"] for n in graph.nodes.values()] == [
+        "intermediate",
+        "intermediate",
+        "mart",
+        "intermediate",
+    ]
+
+
+def test_a_skipped_test_keeps_what_it_found_before(tmp_path):
+    files = []
+    for day, status in (("01", "pass"), ("02", "skipped")):
+        result = {"unique_id": "test.shop.a", "status": status, "timing": [], "execution_time": 1}
+        about = {"generated_at": f"2026-01-{day}T00:00:00Z", "invocation_id": day}
+        files.append(tmp_path / f"{day}.json")
+        files[-1].write_text(json.dumps({"metadata": about, "args": {}, "results": [result]}))
+    assert Runs(files).last["test.shop.a"]["state"] == "pass"
+    assert Latest().needed(files, since=1e12)[0] == files[0]
 
 
 def test_the_project_folder_will_do_and_a_wrong_one_says_what_to_run(tmp_path):

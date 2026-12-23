@@ -33,3 +33,7 @@ def pod(name: str) -> str:
 def code_name(sql: str) -> str:
     """A short name for one version of a query, the same wherever it was compiled for the same warehouse."""
     return hashlib.sha256(sql.encode()).hexdigest()[:12]
+
+
+def calls_dbt(script: str) -> bool:
+    return bool(re.search(r"(?:^|[^\w.-])dbt(?:-ol)?\W.*?\b(?:build|run|test|seed|snapshot)\b", script))

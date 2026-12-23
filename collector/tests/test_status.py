@@ -71,3 +71,25 @@ def test_the_last_run_is_the_one_that_began_last_whatever_was_read_first():
     status.apply(graph, jobs, Config(), NOW)
     assert graph.nodes["a"]["status"] == "ok"
     assert [run["state"] for run in graph.nodes["a"]["history"]] == ["error", "success"]
+
+
+def test_a_task_and_the_script_in_it_are_one_run():
+    graph = make_graph({"a": {}}, [])
+    airflow = {"dagRun": {"dag_id": "d", "run_id": "1"}, "task": {"task_id": "load"}, "taskInstance": {}}
+    times = [("10", "20", {"airflow": airflow}), ("15", "15", {}), ("30", "31", {})]
+    jobs = [
+        Job(
+            run_id=start,
+            name="load",
+            root="load",
+            integration=None,
+            outputs={"a"},
+            state="COMPLETE",
+            start=f"2026-12-22T15:00:{start}Z",
+            end=f"2026-12-22T15:00:{end}Z",
+            facets=facets,
+        )
+        for start, end, facets in times
+    ]
+    status.apply(graph, jobs, Config(), NOW)
+    assert [run["at"][-3:-1] for run in graph.nodes["a"]["history"]] == ["20", "31"]

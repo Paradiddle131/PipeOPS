@@ -78,7 +78,7 @@ def apply(
             node["status"], node["status_reason"] = "stale", plan.why(silent or now)
         if silent and node["status"] == "ok" and _missed(node, config, now, plan, since):
             node["status"], node["status_reason"] = "unknown", f"due again since {tool} was last heard"
-        node["history"] = node.get("history") or [_run(job) for job in writers if job.end] or None
+        node["history"] = node.get("history") or [_run(job) for job in _whole(writers)] or None
         named = (graph.edges[p, at].get("job") for p in parents[at])
         node["job"] = next(filter(None, named), writers[-1].root if writers else None)
         node["knowledge"] = node.get("knowledge") or ("full" if node.get("description") else "partial")
@@ -97,6 +97,16 @@ def _states(above: list[dict[str, Any]]) -> set[str | None]:
 def _began(job: Job) -> datetime:
     at = job.start or job.end
     return parse_time(at) if at else datetime.max.replace(tzinfo=UTC)
+
+
+def _whole(writers: list[Job]) -> list[Job]:
+    """Finished work, without what a task's own script says it wrote while that task ran."""
+    done = [(_began(job), parse_time(job.end), job) for job in writers if job.end]
+    return [
+        job
+        for start, end, job in done
+        if airflow_key(job) or not any(airflow_key(t) and s <= start and end <= e for s, e, t in done)
+    ]
 
 
 def _task(job: Job) -> str:

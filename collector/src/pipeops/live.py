@@ -9,6 +9,7 @@ import gzip
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -143,6 +144,7 @@ class Live:
         self.github = [GitHubSource(name, args) for name in asked]
         self.given["actions"] = [a for a in args.actions if a not in asked]
         self.latest = dbt.Latest()
+        self.copied: dict[Path, tuple[int, int]] = {}
         self.past = Past(args.state / "runs", args.days)
         self.files: dict[str, list[Path]] = {}
         self.read: tuple[dict[Path, tuple[int, int]], bool] | None = None
@@ -197,7 +199,7 @@ class Live:
         for kind, patterns in self.given.items():
             paths = sorted({p for pattern in patterns for p in _matching(str(pattern))})
             if kind == "runs":
-                paths = self.latest.needed(paths, since)
+                paths = self._results(paths, since)
             elif kind != "datahub":
                 paths = [p for p in paths if p.stat().st_mtime > since]
             found[kind] = paths
@@ -209,6 +211,23 @@ class Live:
         found["config"] = [p for p in (*single, *self.args.queries, *listings) if p]
         found["powerbi"] = [p for f in self.args.powerbi for p in f.rglob("*") if p.is_file()]
         return found
+
+    def _results(self, paths: list[Path], since: float) -> list[Path]:
+        """dbt writes each run over the last one, which may have built other tables. So keep them all."""
+        kept = self.state / "results"
+        for path in [p for p in paths if p.name == "run_results.json"]:
+            if self.copied.get(path) != (stamp := _stamp(path)):
+                at = json.loads(path.read_text())["metadata"]["invocation_id"]
+                (kept / at).mkdir(parents=True, exist_ok=True)
+                copy = shutil.copy2(path, kept / at / "new")
+                Path(copy).replace(kept / at / path.name)
+                self.copied[path] = stamp
+            paths.remove(path)
+        copies = sorted(kept.glob("*/run_results.json"))
+        needed = self.latest.needed([*paths, *copies], since)
+        for path in set(copies) - set(needed):
+            shutil.rmtree(path.parent)
+        return needed
 
     def _silent_since(self) -> datetime | None:
         return min((s.heard for s in self.airflow if s.problem and s.heard), default=None)

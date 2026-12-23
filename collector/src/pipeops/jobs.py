@@ -31,7 +31,9 @@ def shaped(task: str) -> re.Pattern[str]:
 def _filled(rule: dict[str, Any], fields: dict[str, str], tables: Graph) -> set[str]:
     try:
         if "writes" in rule:
-            return {find(rule["writes"].format(**fields), set(tables.nodes), f"job {rule['task']}")}
+            told, known = rule["writes"], set(tables.nodes)
+            names = told if isinstance(told, list) else [told]
+            return {find(name.format(**fields), known, f"job {rule['task']}") for name in names}
         tags = {t.format(**fields) for t in rule["builds"]}
     except KeyError as error:
         raise ConfigError(f"job {rule['task']}: nothing in the task's name fills {error}") from None
