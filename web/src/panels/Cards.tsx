@@ -423,14 +423,8 @@ export function TableCard(props: TableProps) {
 }
 
 const RAN = { ok: 'passed', failed: 'failed', skipped: 'did not run' };
-const DAY = new Intl.DateTimeFormat('en', {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-});
 const runLine = ({ at, size, state }: PastRun) =>
-  `${DAY.format(new Date(at))}, ${RAN[state]}${size ? ` in ${size.toLocaleString('en')} s` : ''}`;
+  `${day(Date.parse(at))}, ${RAN[state]}${size ? ` in ${size.toLocaleString('en')} s` : ''}`;
 
 function Neighbours({ tiles, onStep }: { tiles: Tile[]; onStep: (key: string) => void }) {
   const [shown, setShown] = useState(tiles.length > 5 ? 4 : 5);

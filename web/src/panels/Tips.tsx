@@ -12,7 +12,7 @@ import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { doing, short as called } from '../changes/words.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
-import { amount, day, fewOf, holes, lacking, lasting, lateness, SURE } from '../trace/words.ts';
+import { amount, day, fewOf, holes, lacking, lasting, lateness, SHORT, SURE } from '../trace/words.ts';
 import { lacks } from '../trace/carried.ts';
 import { capital, closedLine, labelOf } from '../graph/filter.ts';
 import { tidy } from '../graph/load.ts';
@@ -22,7 +22,6 @@ import { instead, STATUS_ICON } from './icons.ts';
 
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
-const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
 /** Lets a long name break after its separators instead of inside a word. */
 export const Name = ({ children }: { children: string }) =>
@@ -96,7 +95,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
   const wrong = instead(status, tile.odd, tile);
   const touch = lacks(tile);
   const facts = [
-    node?.rows !== undefined && !tile.odd && `${short.format(node.rows)} rows`,
+    node?.rows !== undefined && !tile.odd && `${SHORT.format(node.rows)} rows`,
     node?.files?.last_at &&
       `${plural(node.files.count, 'file')}, the newest ${ago(node.files.last_at, Date.now())}`,
     node?.built && node.built.runs > 1 && `${plural(node.built.runs, 'run')} took ${cost(node.built)}`,

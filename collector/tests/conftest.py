@@ -1,5 +1,7 @@
 import shutil
+import threading
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,26 @@ NOW = datetime.fromisoformat("2026-12-22T15:45:26+00:00")
 @pytest.fixture(autouse=True)
 def log_elsewhere(tmp_path, monkeypatch):
     monkeypatch.setenv("PIPEOPS_LOG", str(tmp_path / "pipeops.log.jsonl"))
+
+
+class Quiet(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+@pytest.fixture
+def serve():
+    """Start a server on this machine for the rest of the test. Returns its address."""
+    servers = []
+
+    def start(handler) -> str:
+        servers.append(ThreadingHTTPServer(("127.0.0.1", 0), handler))
+        threading.Thread(target=servers[-1].serve_forever, args=(0.01,), daemon=True).start()
+        return f"http://127.0.0.1:{servers[-1].server_port}"
+
+    yield start
+    for server in servers:
+        server.shutdown()
 
 
 @pytest.fixture

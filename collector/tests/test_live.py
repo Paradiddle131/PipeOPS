@@ -2,11 +2,9 @@
 
 import json
 import shutil
-import threading
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
-from http.server import ThreadingHTTPServer
 
 import pytest
 from conftest import EXAMPLE, make_graph
@@ -65,7 +63,7 @@ def test_a_half_written_file_leaves_what_was_there(tmp_path, follow, capsys):
     assert all("problem" not in s for s in told(tmp_path)["sources"])
 
 
-def test_nothing_secret_is_served_and_nothing_outside_the_graph(tmp_path, follow):
+def test_nothing_secret_is_served_and_nothing_outside_the_graph(serve, tmp_path, follow):
     manifest = json.loads((tmp_path / "dbt/manifest.json").read_text())
     model = next(n for n in manifest["nodes"].values() if n["resource_type"] == "model")
     model["name"] = model["alias"] = "zz_hidden"
@@ -76,15 +74,12 @@ def test_nothing_secret_is_served_and_nothing_outside_the_graph(tmp_path, follow
     platform.turn()
     assert not [p for p in (tmp_path / "out").rglob("*") if p.is_file() and "zz_hidden" in p.read_text()]
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), live._handler(platform.args))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    at = f"http://127.0.0.1:{server.server_port}/graphs"
+    at = f"{serve(live._handler(platform.args))}/graphs"
     assert json.load(urllib.request.urlopen(f"{at}/index.json"))[0]["live"] is True
     assert json.load(urllib.request.urlopen(f"{at}/shop/live.json"))["files"]
     for path in ("../state/airflow.json", "shop/../../dbt/manifest.json", "%2e%2e/dbt/manifest.json"):
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(f"{at}/{path}")
-    server.shutdown()
 
 
 def test_a_silent_airflow_makes_what_is_due_again_unknown_and_nothing_late():
