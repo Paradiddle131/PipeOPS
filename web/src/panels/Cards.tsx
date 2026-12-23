@@ -14,6 +14,7 @@ import { Visits, Work } from '../trace/Work.tsx';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
+import { Parts } from './Parts.tsx';
 import { Name, plural, TableFacts } from './Tips.tsx';
 
 /** Neighbours are shown from this much room on. With less there is none for their names, and the map has them. */
@@ -38,6 +39,10 @@ interface TableProps {
   onRun: (id: string) => void;
   /** Numbers in it that were followed. */
   asked: Asked[];
+  /** The page or chart whose tables are lit. */
+  part: string | null;
+  onPart: (name: string | null) => void;
+  nameOf: (table: string) => string;
   /** Null when nobody knows what its columns are made of. */
   onColumn: ((column: string) => void) | null;
   onNumber: (id: string) => void;
@@ -258,6 +263,7 @@ export function TableCard(props: TableProps) {
             <Neighbours tiles={tile.out.map((i) => all.tiles[i])} onStep={onStep} />
           </div>
         )}
+        <Parts tile={tile} open={props.part} nameOf={props.nameOf} onPart={props.onPart} />
         {!run && tile.access && <Readers reads={tile.access.reads} onReader={props.onReader} />}
         {!run && (
           <Columns {...{ tile, asked: props.asked, onColumn: props.onColumn, onNumber: props.onNumber }} />

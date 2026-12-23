@@ -49,6 +49,8 @@ export function valuesOf(t: Tile, field: Field): string[] {
       t.access?.gives.length && HARM[1],
       t.gap && `${t.gap.every}s missing`,
       n?.stand_in && 'stand-in',
+      n?.source_unknown && 'source not known',
+      n?.reader_unknown && 'no known reader',
       !n?.owner && 'no owner',
       // what is withheld is not missing
       !n?.restricted && !n?.description && 'no description',

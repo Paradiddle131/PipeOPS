@@ -4,7 +4,7 @@ One map of an entire data platform: source systems, tables, dbt models, dashboar
 
 ## Try it
 
-With [uv](https://docs.astral.sh/uv/) and Node 22, open your dbt project at http://localhost:8000:
+With [uv](https://docs.astral.sh/uv/) and Node 22, see your dbt project at http://localhost:8000:
 
 ```sh
 (cd web && npm ci && npm run build)
@@ -13,10 +13,10 @@ uv run pipeops live --serve 8000 --dbt ~/your/dbt/project
 ```
 
 `dbt parse` gives a map, `dbt build` adds runs and columns.
-The [canvas](web/README.md) follows. `collect` runs once.
-Folders like `staging/payments` name layers and domains.
+The [canvas](web/README.md) follows; `collect` runs once.
+Folders (`staging/payments`) name layers and domains.
 
-`../examples/corner_shop` has a made-up shop: `dbt`, `--events`, `--config`.
+`../examples/corner_shop` is an invented shop: `dbt`, `--events`, `--powerbi`, `--config`.
 
 ## Follow one number
 
@@ -25,7 +25,7 @@ uv run pipeops value --dbt … ds:marts.daily_sales web --row sale_date=2026-12-
 ```
 
 This finds its source rows, loads and, with `--repo`, commits.
-Only this reads data, never writing personal values.
+Only this reads data. Personal values stay out.
 
 ## What it reads
 

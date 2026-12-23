@@ -41,11 +41,27 @@ export interface GraphNode {
   sensitivity_inherited: string;
   restricted?: true;
   tags?: string[];
+  /** The map stops here: nobody told what fills it, all or part of it, or what reads it. */
+  source_unknown?: true;
+  reader_unknown?: true;
+  /** Queries on it by anyone but the pipelines, when there is a week or more of query log. */
+  reads?: number;
+  /** The pages or charts of a dashboard, or the tables of a source system. */
+  parts?: Inside[];
+  /** What a listing of the bucket shows, whatever the run reported. */
+  files?: { count: number; last_at?: string; last_bytes?: number };
   /** Columns that show values of a table with a stricter label. */
   carries?: { table: string; column: string; from: [table: string, column: string]; level: string }[];
   columns?: Column[];
   /** Nobody could tell what its columns are made of. */
   columns_unknown?: true;
+}
+
+export interface Inside {
+  name: string;
+  /** The tables it reads, or for a source system the ones it fills. */
+  tables?: string[];
+  source_unknown?: true;
 }
 
 export interface Column {
