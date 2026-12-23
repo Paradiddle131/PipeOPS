@@ -189,7 +189,7 @@ test('hovering says more about tiles, names and buttons', async ({ page }) => {
   await page.mouse.move(x, y);
   await expect(tip).toContainText(/ran .* ago|Waiting|Failed|Late/);
   await page.getByRole('button', { name: /Failed$/ }).hover();
-  await expect(tip).toContainText('Press to show only these');
+  await expect(tip).toContainText('did not run because of it');
   await page.getByRole('button', { name: 'Finance' }).hover();
   await expect(tip).toContainText('waiting on a failure');
   await expect(page.getByRole('button', { name: 'Fit everything' })).toBeHidden();
@@ -523,7 +523,7 @@ test.describe('on a phone', () => {
     const pill = page.getByRole('button', { name: /Failed$/ });
     const at = (await pill.boundingBox())!;
     await hold({ x: at.x + 20, y: at.y + 20 });
-    await expect(page.locator('.tip')).toContainText('Press to show only these');
+    await expect(page.locator('.tip')).toContainText('did not run because of it');
     await expect(pill).toHaveAttribute('aria-pressed', 'false');
     await pill.tap();
     await expect(pill).toHaveAttribute('aria-pressed', 'true');
@@ -1038,5 +1038,5 @@ test('a layer with made-up parts says so once, and what of it is real', async ({
   await expect(page.locator('.tip')).toContainText('except Open-Meteo and NYC taxi trip files');
   // a layer with a few of them only says so on hover
   await page.getByRole('button', { name: 'Bronze', exact: true }).hover();
-  await expect(page.locator('.tip')).toContainText('made up, all or in part');
+  await expect(page.locator('.tip')).toContainText('partly made up');
 });

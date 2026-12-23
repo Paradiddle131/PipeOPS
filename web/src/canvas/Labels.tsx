@@ -229,8 +229,8 @@ export function Labels({
                         <FlaskConical size={14} />
                         <span>
                           {real.length > 0 && real.length <= FEW
-                            ? `Made up, all or in part, except ${LIST.format(real.map((t) => t.name))}`
-                            : `${staged} of ${whole.length} made up, all or in part`}
+                            ? `Partly made up, except ${LIST.format(real.map((t) => t.name))}`
+                            : `${staged} of ${whole.length} partly made up`}
                         </span>
                       </span>
                     )}
@@ -277,7 +277,7 @@ export function Labels({
             name={`Width of ${STAGE_LABEL[stage]}`}
             tip={
               <>
-                <b>Drag to give its names more room</b>
+                <b>Drag to resize</b>
                 <small>
                   {width === fits ? 'Press twice for its usual width' : 'Press twice to fit them all'}
                 </small>

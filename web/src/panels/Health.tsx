@@ -27,13 +27,11 @@ interface Props {
   onGo: (key: string) => void;
 }
 
-const MEANS: Record<Picked, string> = {
-  failed: 'The last run or one of its tests failed.',
-  blocked: 'Something before them failed, so they did not run.',
+/** What the word leaves open. */
+const MEANS: Partial<Record<Picked, string>> = {
   stale: 'No new data in the time agreed.',
-  ok: 'The last run and its tests passed.',
   unknown: 'Nothing reports on these.',
-  look: 'They ran well, but something is not as it should be.',
+  look: 'Ran well, but something looks off.',
 };
 const ICON = { ...STATUS_ICON, look: TriangleAlert };
 const LABEL = { ...STATUS_LABEL, look: 'To look at' };
@@ -99,7 +97,7 @@ export function Health({
           <>
             <b>{next.name}</b>
             <small>
-              Press to go there, {((now + 1) % list.length) + 1} of {list.length.toLocaleString('en')}
+              {((now + 1) % list.length) + 1} of {list.length.toLocaleString('en')}
             </small>
           </>
         }
@@ -137,12 +135,7 @@ export function Health({
                 {explained && waiting > 0 && (
                   <span>{plural(waiting, 'table')} did not run because of it</span>
                 )}
-                {!picks && <small>Press to see {stopped.length > 1 ? 'the runs' : 'where'}</small>}
-                {picks && (
-                  <small>
-                    {chosen.has('blocked') ? 'Press to show everything' : 'Press to show what waits'}
-                  </small>
-                )}
+                {picks && chosen.has('blocked') && <small>Press to show everything</small>}
               </>
             }
           >
@@ -173,7 +166,7 @@ export function Health({
                   <b>
                     {count} {LABEL[s].toLowerCase()}
                   </b>
-                  <span>{MEANS[s]}</span>
+                  {MEANS[s] && <span>{MEANS[s]}</span>}
                   {s === 'failed' && waiting > 0 && (
                     <span>{waiting.toLocaleString('en')} more did not run because of it</span>
                   )}
@@ -186,7 +179,7 @@ export function Health({
                     </span>
                   ))}
                   {list.length > NAMED && <span>and {(list.length - NAMED).toLocaleString('en')} more</span>}
-                  <small>{chosen.has(s) ? 'Press to show everything' : 'Press to show only these'}</small>
+                  {chosen.has(s) && <small>Press to show everything</small>}
                 </>
               }
             >
