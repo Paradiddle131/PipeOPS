@@ -34,3 +34,19 @@ test('the search also finds a table and a column by what is said about them, las
   await expect(found.first()).toContainText('orders_cancelled');
   await expect(found.filter({ hasText: 'placed, shipped or cancelled' }).first()).toContainText('status');
 });
+
+test('a table that is called what someone types comes first, and changes to the code take one line', async ({
+  page,
+}) => {
+  await page.goto('/#graph=pplk8s');
+  await page.waitForFunction(() => window.lineage);
+  await page.keyboard.press('/');
+  await page.getByRole('textbox').fill('orders');
+  await expect(page.locator('.finder li').first()).toHaveText('slv_orders');
+  await page.getByRole('textbox').fill('daily');
+  const chips = page.getByRole('group', { name: 'Show only tables with' }).getByRole('button');
+  await expect(chips.first()).toContainText('“daily” in the name');
+  await expect(chips).toHaveCount(3);
+  await chips.last().click();
+  await expect(chips).toHaveCount(4);
+});
