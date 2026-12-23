@@ -1,6 +1,6 @@
 import type { Tile } from '../graph/types.ts';
 import type { Carried, Rows } from './types.ts';
-import { amount, EXACT, lacking, looks } from './words.ts';
+import { lacking, looks, thenAndNow } from './words.ts';
 
 /** Some of the charts of a dashboard, or else of the columns, or else of the tables it reads. */
 export interface Some {
@@ -14,6 +14,8 @@ export interface Touch extends Some {
   from: Tile;
   /** What was wrong there when this was built, and is not any more. */
   was?: Rows;
+  /** Nothing that this one reads holds it any more, so here is where to put it right. */
+  first?: boolean;
   /** The columns are not its own, so its card has no other place for them. */
   tell?: true;
 }
@@ -68,27 +70,26 @@ export function carry(tiles: Tile[], carried: ReadonlyMap<string, Carried[]>) {
       if (!from) return [];
       const was = rows === undefined ? undefined : { rows, usual: now };
       if (t.stage === 'output' && !was) (from.spoils ??= []).push(t);
-      if (columns.length && !parts) return [{ from, was, ...some('column', own, columns.length) }];
+      const about = { from, was, first: !!was && !t.in.some((i) => into(tiles[i].key, key)) };
+      if (columns.length && !parts) return [{ ...about, ...some('column', own, columns.length) }];
       if (only?.length && !parts)
-        return [{ from, was, ...some('column', into(read.key, key)?.columns, only.length), tell: true }];
+        return [{ ...about, ...some('column', into(read.key, key)?.columns, only.length), tell: true }];
       const holds = (table: string) => (table === key ? !was : !!into(table, key));
-      return [{ from, was, ...reading(t, tiles, holds) }];
+      return [{ ...about, ...reading(t, tiles, holds) }];
     });
     if (found.length) t.touched = found.sort((a, b) => weight(b) - weight(a));
   }
 }
 
-/** 8 rows then, 39 now. */
-export const looked = ({ from, was }: Touch) =>
-  was ? `${amount({ rows: was.rows })} then, ${EXACT.format(was.usual!)} now` : looks(from);
+export const looked = ({ from, was }: Touch) => (was ? thenAndNow(was) : looks(from));
 
 /** What keeps someone from using all of it, if anything does. */
 export const lacks = ({ touched: [first] = [] }: Tile) => (first && weight(first) ? first : undefined);
 
-/** What its tile shows. Where data is delivered, what is wrong further up counts as well. */
+/** What its tile shows. Where data is delivered or has to be put right, what is wrong further up counts too. */
 export function marked(t: Tile): Marks {
-  const touch = t.stage === 'output' ? lacks(t) : undefined;
-  const further = touch && wrongIn(touch);
+  const touch = lacks(t);
+  const further = touch && (t.stage === 'output' || touch.first) ? wrongIn(touch) : undefined;
   const gap = t.gap ?? further?.gap;
   return { gap, odd: t.odd ?? (gap ? undefined : further?.odd) };
 }

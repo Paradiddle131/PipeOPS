@@ -97,6 +97,26 @@ describe.each(['pplk8s', 'made-up-130', 'made-up-700'])('every run of %s', (id) 
   });
 });
 
+test.each([
+  ['1440 x 860', 330],
+  ['1280 x 720', 250],
+])('all of a run with many short stages fits below its map at %s', (size, height) => {
+  const all = example('pplk8s');
+  const run = runsOf('pplk8s').find((r) => r.name === 'sales_elt')!;
+  const width = Number(size.split(' ')[0]);
+  const { picture } = timeline(open('pplk8s', run.id), all, { width: width - 48, height }, NONE);
+  expect(picture.height * picture.zoom).toBeLessThan(height);
+  expect(apart(picture.boxes)).toBe(true);
+  // a task is never on the frame of another one
+  const x = (ms: number) => picture.x(ms, 1);
+  const frames = picture.frames.filter((f) => f.span?.start !== undefined);
+  const boxes = frames.map(({ span, y, height }) => {
+    const [left, right] = [x(span!.start!), x(span!.end!)];
+    return { x: (left + right) / 2, y: y + height / 2, width: right - left, height };
+  });
+  expect(apart(boxes)).toBe(true);
+});
+
 test('waiting gets a bar of its own beside the tables it delayed', () => {
   const wait = { kind: 'wait', writes: [] };
   const run = trace(['starts 0 40', 'brief 40 41', 'orders 41 60', 'sales 41 50'], {

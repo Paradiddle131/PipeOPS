@@ -194,7 +194,7 @@ function frame(pen: Pen, { span, y, height }: Frame, x: (ms: number) => number) 
 
 function title(
   pen: Pen,
-  { camera, width, arrival }: Scene,
+  { camera, width, arrival, stretch }: Scene,
   { span, y, first }: Frame,
   x: (ms: number) => number,
 ) {
@@ -204,17 +204,19 @@ function title(
   pen.globalAlpha = arrival;
   const failed = span!.status === 'failed';
   pen.font = `600 ${Math.max(NAME, 14 * pixel)}px ${look.FONT}`;
-  // the name stays on the screen while any of the task does
-  const last = (width - 8 - camera.x) * pixel - pen.measureText(span!.name).width;
-  const from = Math.max(Math.min(left + 12, last), (14 - camera.x) * pixel);
+  // the name stays on the screen while the task has room for it there, and at the end of the run it goes before the task
+  const long = pen.measureText(span!.name).width;
+  const last = stretch > 1 ? Infinity : (width - 8 - camera.x) * pixel - long;
+  const end = Math.max(left + 12, x(span!.end!) - long - 12);
+  const from = Math.min(end, Math.max(Math.min(left + 12, last), (14 - camera.x) * pixel));
   pen.textAlign = 'left';
   pen.textBaseline = 'middle';
   pen.fillStyle = look.PANEL;
-  pen.fillRect(from - 4, y + 8, pen.measureText(span!.name).width + 8, 26);
+  pen.fillRect(from - 4, y + 8, long + 8, 26);
   pen.fillStyle = failed ? look.FAILED_TEXT : look.INK_2;
   pen.fillText(span!.name, from, y + 22);
   // a line from its name to the first table shows how long it took to get going
-  const line = from + pen.measureText(span!.name).width + 12;
+  const line = from + long + 12;
   if (x(first) > line) pen.fillRect(line, y + 21, x(first) - line, Math.max(2, pixel));
 }
 

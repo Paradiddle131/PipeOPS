@@ -2152,22 +2152,27 @@ button.reason[aria-expanded='true'] svg {
   .redo > svg {
     display: none;
   }
-  .holds .rest {
-    display: grid;
-    flex: none;
-    grid-template-columns: 1fr auto;
-    gap: 0 8px;
-    justify-items: end;
-    line-height: 1.2;
+  /* what went wrong has a line of its own, or only half of its name is left */
+  .holds .why {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 16px;
+    height: 62px;
   }
-  .holds .rest button {
-    min-height: 24px;
+  .holds .why > :first-child {
+    flex-basis: 100%;
   }
-  .holds .rest button:not(.hit),
-  .holds .rest .hit.none + span {
-    grid-column: 1 / -1;
+  .holds .why > :first-child span {
+    -webkit-line-clamp: 1;
+    word-break: break-all;
   }
-  /* the map shows them, and there is room for two lines */
+  .holds .why .before {
+    margin-left: 0;
+  }
+  .holds .why button {
+    min-height: 26px;
+  }
+  /* the map shows them */
   .holds .all,
   .holds .rest i,
   .holds .hit.none {

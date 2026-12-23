@@ -110,14 +110,15 @@ def add_answers(
     late = {x.node: _late(graph, x, now.timestamp()) for x in found}
     late |= {x["node"]: x for x in not_coming(analysis, timetable, now)}
     counts, warnings = _counts(analysis), _warnings(analysis)
+    carried = _carried(analysis, counts, warnings, gaps)
     return {
         "problems": [_problem(analysis, p) for p in problems],
         "late": sorted(late.values(), key=itemgetter("usual")),
         "counts": counts,
         "warnings": [w for w, _ in warnings],
         "gaps": gaps,
-        "carried": _carried(analysis, counts, warnings, gaps),
-        "again": plans(analysis, traces, problems, gaps),
+        "carried": carried,
+        "again": plans(analysis, traces, problems, gaps, counts, carried),
     }
 
 

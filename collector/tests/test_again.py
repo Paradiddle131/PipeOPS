@@ -144,6 +144,36 @@ def test_a_table_whose_code_took_a_column_away_is_built_again_before_what_reads_
     assert advice(*runs, repaired) == []
 
 
+def loaded(day, rows, *again):
+    """A good run of the shop with as many rows, and what of it was done again after the report."""
+    first = shop(day)
+    for number, task in enumerate(again, 20):
+        old = next(s for s in first["spans"] if s["name"] == task)
+        times = {
+            k: (datetime.fromisoformat(old[k]) + timedelta(hours=2)).isoformat() for k in ("start", "end")
+        }
+        first["spans"].append(old | times | {"id": f"{number:016x}", "rows": 1000} | {"after": []})
+    next(s for s in first["spans"] if s["name"] == "load")["rows"] = rows
+    return first
+
+
+def test_a_thin_load_begins_with_what_brings_the_rows():
+    days = [r for day in range(9) for r in (loaded(day, 1000), report(day))]
+    (plan,) = advice(*days, loaded(9, 100), report(9))
+    assert plan["for"] == [{"rows": "raw.orders"}] and plan["first"] == "fix"
+    assert lines(plan) == ["shop again load 10", "report again report 10"]
+
+
+def test_what_was_built_before_a_load_was_repeated_is_built_again():
+    (plan,) = advice(loaded(0, 100, "load", "build"), report(0))
+    assert plan["for"] == [{"rows": "raw.orders"}] and "first" not in plan
+    assert lines(plan) == ["shop again publish 01", "report again report 01"]
+    assert (
+        advice(loaded(0, 100, "load", "build", "publish"), report(0))[0]["steps"][0]["pipeline"] == "report"
+    )
+    assert advice(loaded(0, 1000), report(0)) == []
+
+
 def test_what_a_later_run_made_up_for_stays_out():
     lost = "server closed the connection unexpectedly"
     assert advice(*GOOD[:4], shop(2, "publish", lost), *GOOD[6:]) == []
