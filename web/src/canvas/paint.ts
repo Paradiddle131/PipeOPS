@@ -128,7 +128,6 @@ export function paint(pen: Pen, scene: Scene): void {
   pen.globalAlpha = 1;
   pen.fillStyle = look.GROUND;
   pen.fillRect(0, 0, width, height);
-  dots(pen, camera, width, height);
   pen.setTransform(
     camera.zoom * density,
     0,
@@ -248,13 +247,6 @@ export function onScreen({ camera, width, height }: Scene, b: Box): boolean {
   return x > -right && x < width + right && y > -down && y < height + down;
 }
 
-function dots(pen: Pen, { x, y, zoom }: Camera, width: number, height: number) {
-  const step = 44 * zoom * 2 ** Math.max(0, Math.ceil(Math.log2(20 / (44 * zoom))));
-  pen.fillStyle = look.DOT;
-  for (let a = ((x % step) + step) % step; a < width; a += step)
-    for (let b = ((y % step) + step) % step; b < height; b += step) pen.fillRect(a, b, 1.6, 1.6);
-}
-
 function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
   const { view, boxes, picture, camera, hovered } = scene;
   const lit = scene.lit ?? view.kind === 'path';
@@ -317,7 +309,7 @@ function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
   pen.globalAlpha = 1;
 }
 
-/** A dashed end where something fills or reads a table and nobody told what, a closed one where nobody does. */
+/** A dashed end where something fills a table and nobody told what, a closed one where nobody reads it. */
 function loose(pen: Pen, scene: Scene, tiles: Tile[], strength: number) {
   const { boxes, camera } = scene;
   const { vertical } = scene.picture;
@@ -332,7 +324,7 @@ function loose(pen: Pen, scene: Scene, tiles: Tile[], strength: number) {
     pen.globalAlpha = strength * (live ? 1 : 0.13);
     for (const [unknown, way] of [
       [t.node.source_unknown, -1],
-      [t.node.reader_unknown, 1],
+      [t.node.unused_since, 1],
     ] as const) {
       if (!unknown) continue;
       const [near, ring] = [(half + 2) * way, (half + long) * way];
@@ -342,7 +334,7 @@ function loose(pen: Pen, scene: Scene, tiles: Tile[], strength: number) {
       const [x, y] = at(ring);
       if (vertical && boxes.some((b) => Math.abs(b.x - x) < b.width / 2 && Math.abs(b.y - y) < b.height / 2))
         continue;
-      const over = way > 0 && !!t.node.unused_since;
+      const over = way > 0;
       pen.setLineDash(over ? [] : [6, 5]);
       pen.beginPath();
       pen.moveTo(...at(near));
@@ -457,13 +449,15 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   // here its name matters, and what it does with the column
   const signs = !t.takes;
   const { gap, odd } = !signs ? {} : mark ? { odd: mark.odd } : marked(t);
-  const clock = status === 'stale' || !!late || (!mark && !!t.late?.ahead);
+  /** Not beside words that say why. */
+  const crossed = broken || (failed && !(why && live));
+  const clock = !failed && !broken && (status === 'stale' || !!late || (!mark && !!t.late?.ahead));
   /** It shows more than its label says. */
   const loose = signs && !!t.node?.carries;
-  const guarded = signs && (t.guarded || loose);
+  const guarded = signs && (t.locked || loose);
   const warns = signs && !!t.warnedTests && !mark;
   const marks =
-    Number(failed || broken || clock) +
+    Number(crossed || clock) +
     Number(!!gap) +
     Number(!!odd) +
     Number(warns) +
@@ -473,7 +467,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const free = to - from - (pictured ? 29 : 0) - marks * 27 - (t.nth ? 12 * (t.nth.length - 1) : 0);
   /** The number that is followed, where there is only one line for it. */
   const amount = t.part && !full && free > 110 ? amountOf(t.part) : null;
-  const expected = !mark && t.late?.expected ? hour(t.late.expected) : '';
+  const expected = !mark && t.stage === 'output' && t.late?.expected ? hour(t.late.expected) : '';
   const both = amount && rowsOf(t.part!);
   let due = (both || amount?.text) ?? (free > 160 && !t.more ? (t.say ?? expected) : '');
   let wide = due ? Math.max(48, pen.measureText(due).width) + 6 : 0;
@@ -513,7 +507,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     to -= wide;
   }
   if (t.turned) sign(t.turned.added ? PLUS : t.turned.breaks ? UNLINKED : PENCIL, ink);
-  if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
+  if (crossed) sign(CROSS, filled ? ink : look.FAILED);
   else if (clock) sign(CLOCK, ink);
   if (gap) sign(LEFT_OUT, ink);
   if (warns) sign(WARNS, ink);

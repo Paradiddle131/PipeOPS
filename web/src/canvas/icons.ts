@@ -94,8 +94,19 @@ const BY_HOW: Partial<Record<How, keyof typeof DRAWN>> = {
   aggregation: 'sum',
 };
 
-/** A table like most others. On the map that needs no picture, and leaves the room to its name. */
-export const isPlain = (t: Tile) => iconOf(t).path === DRAWN.table;
+/** Words in the name of a delivery that say what its picture would. */
+const SAYS: [path: string, word: RegExp][] = [
+  [DRAWN.bars, /\b(dashboard|report)\b/i],
+  [DRAWN.file, /\.[a-z]{3,7}$/i],
+  [DRAWN.app, /\b(app|agent|automation)\b/i],
+  [DRAWN.sum, /\bmetrics\b/i],
+];
+/** A table like most others, or a delivery that says what it is. No picture, which leaves the room to its name. */
+export function isPlain(t: Tile): boolean {
+  const { path } = iconOf(t);
+  const said = t.stage === 'output' && !t.part && SAYS.some(([of, word]) => of === path && word.test(t.name));
+  return said || path === DRAWN.table;
+}
 
 export function iconOf(t: Tile): Icon {
   if (t.part?.column === '*') return { path: DRAWN.rows };
@@ -109,7 +120,7 @@ export function iconOf(t: Tile): Icon {
   return { path: DRAWN[BY_KIND[t.kind] ?? BY_STAGE[t.stage]] };
 }
 
-/** Simple line drawings for the business domains most platforms have. Any other domain gets boxes. */
+/** Simple line drawings for the business domains most platforms have. */
 const DOMAINS: [RegExp, string][] = [
   [
     /financ|money|billing/i,
@@ -146,4 +157,3 @@ const DOMAINS: [RegExp, string][] = [
 ];
 /** The icon of a domain that has one. */
 export const ownIcon = (domain: string) => DOMAINS.find(([word]) => word.test(domain))?.[1];
-export const domainIcon = (domain: string) => ownIcon(domain) ?? DRAWN.boxes;

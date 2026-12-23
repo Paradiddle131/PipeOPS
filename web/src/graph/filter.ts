@@ -148,6 +148,10 @@ export function choices(all: View, rules: readonly Rule[], field: Field): Choice
     );
 }
 
+/** Rules about labels put the locks on the map, where they would only be in the way of what is wrong today. */
+export const asksForLocks = (rules: readonly Rule[]) =>
+  rules.some((r) => r.field === 'level' || r.field === 'closed' || HARM.includes(r.value));
+
 /** Someone who asks for a domain or an owner also wants to know what it is made from. */
 const isHome = (r: Rule) => !r.not && (r.field === 'domain' || r.field === 'owner');
 

@@ -170,6 +170,8 @@ export interface Tile {
   status: Status;
   /** Confidential or secret by its label, or without one, by what it is built from. */
   guarded: boolean;
+  /** Its lock is on the map: it is closed to who looks, or they look for labels. Else its hover and card say it. */
+  locked?: boolean;
   tests: number;
   failedTests: number;
   /** They found bad rows and let them through. */

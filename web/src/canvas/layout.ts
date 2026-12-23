@@ -161,11 +161,11 @@ export function fitting(t: Tile, label = t.label): number {
   if (t.more) return 0;
   const { gap, odd } = marked(t);
   const marks = [
-    t.status === 'failed' || t.status === 'stale',
+    (t.status === 'failed' && !t.why) || t.status === 'stale',
     gap,
     odd,
     t.warnedTests,
-    t.guarded || t.node?.carries,
+    t.locked || t.node?.carries,
   ];
   // the ends of a system or a delivery are not straight
   const edges = t.stage === 'source' || t.stage === 'output' ? 36 : 24;
@@ -174,7 +174,9 @@ export function fitting(t: Tile, label = t.label): number {
     (isPlain(t) ? 0 : 29) +
     lengthOf(label) +
     marks.filter(Boolean).length * 27 +
-    (t.late?.expected ? 54 : 0)
+    (t.stage === 'output' && t.late?.expected ? 54 : 0) +
+    // a frayed edge takes room as well
+    (t.busy ? 30 : 0)
   );
 }
 
