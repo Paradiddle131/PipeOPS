@@ -246,20 +246,28 @@ export function TableCard(props: TableProps) {
               {over ? `, ${over}` : worked?.start !== undefined && `, ${took(worked.end! - worked.start)}`}
             </p>
             {came && !chip && !run && <Came {...{ came, onPast }} />}
+            <Guard
+              tile={tile}
+              nameOf={(key) => all.tiles[all.byKey.get(key)!]?.name ?? key}
+              onColumn={props.onColumn}
+            />
+            {node.stand_in && (
+              <Hint
+                side="left"
+                tells
+                tip={
+                  <>
+                    <b>Partly made up</b>
+                    <span>{node.stand_in}</span>
+                  </>
+                }
+              >
+                <button className="made-up" aria-label="Partly made up">
+                  <FlaskConical size={15} />
+                </button>
+              </Hint>
+            )}
           </div>
-          <Guard
-            tile={tile}
-            nameOf={(key) => all.tiles[all.byKey.get(key)!]?.name ?? key}
-            onColumn={props.onColumn}
-          />
-          {node.stand_in && (
-            <Hint side="left" tip={node.stand_in}>
-              <p>
-                <FlaskConical size={13} />
-                Partly made up
-              </p>
-            </Hint>
-          )}
         </div>
         <Close onClick={onClose} />
       </div>
