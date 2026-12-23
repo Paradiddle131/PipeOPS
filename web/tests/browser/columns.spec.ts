@@ -57,6 +57,15 @@ test('from a number on a dashboard to the rows that came too late for it, and to
   await expect.poll(() => tiles(page)).toMatchObject({ kind: 'path' });
 });
 
+test('a card marks the columns that hold personal data', async ({ page }) => {
+  await open(page, '&table=warehouse.silver.customers');
+  await page.locator('.about').click();
+  const marked = page.locator('.sheet li').filter({ has: page.getByLabel('Personal data') });
+  await expect(marked).toHaveText([/name/, /email/]);
+  await marked.last().hover();
+  await expect(page.locator('.tip')).toContainText('Personal data');
+});
+
 test('from a table to one of its columns, on to another, and back to the map', async ({ page }) => {
   await open(page, '&table=warehouse.exposed.net_sales_daily');
   await page.locator('.about').click();
