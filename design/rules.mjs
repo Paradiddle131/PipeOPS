@@ -30,7 +30,7 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
     const px = Number.parseFloat(s.fontSize) * scale
     if (px < minText - 0.05) add('text-too-small', el, `${px.toFixed(1)}px on screen, the floor is ${minText}px`)
     const cut = el.scrollWidth > el.clientWidth + 1 && s.overflowX !== 'visible' && el.clientWidth > 0
-    if (cut && !el.closest('[title]')) add('cut-text-has-no-full-version', el, 'truncated text needs a title or tooltip with the full value')
+    if (cut && !el.closest('[title], [aria-expanded="false"]')) add('cut-text-has-no-full-version', el, 'truncated text needs a title, or a press that unfolds it')
     // A caption placed outside its tile on purpose is its own box; one that clips is the cut-text rule's job.
     let box = el.closest(`button, li, aside, ${parts.floats}`)
     for (let up = el.parentElement; up && up !== box; up = up.parentElement) { const u = getComputedStyle(up); if (u.overflowX !== 'visible') { box = null; break } if (u.position === 'absolute') { box = up; break } }
