@@ -398,6 +398,8 @@ class Plan:
             yield f"airflow backfill create --dag-id {quote(pipeline)} --from-date {first} --to-date {last}"
         elif tool == "airflow" and how == "again":
             yield from self._clear(pipeline, parts, [r.run for r in group])
+        elif tool == "github" and how != "wait":
+            yield _on_github(group[-1].run or self.of.runs[pipeline][-1])
         elif tool == "dbt" and how == "again":
             yield f"dbt build --select {' '.join(quote(f'{part}+') for part in parts)}"
 
@@ -434,6 +436,16 @@ class Plan:
             return self.of.period[run]
         by_hand = re.fullmatch(r"manual__(\d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d:\d\d)", _id(run))
         return parse_time(by_hand[1]) if by_hand else None
+
+
+def _on_github(run: Step) -> str:
+    """Trying a run again uses the code of that time, so a new run is better where one can be asked for."""
+    about = {k.partition(".")[2]: v for k, v in run.span["attributes"].items()}
+    home = f"--repo {quote(about['repository'])}"
+    if about["by_hand"]:
+        return f"gh workflow run {quote(about['workflow'])} {home} --ref {quote(about['branch'])}"
+    failed = " --failed" if run.span["status"] == "failed" else ""
+    return f"gh run rerun {about['run_id']} {home}{failed}"
 
 
 def _ask_to_clear(pipeline: str, runs: dict[str, str], parts: tuple[str, ...]) -> str:

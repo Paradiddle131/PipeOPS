@@ -90,7 +90,9 @@ class Live:
         self.args, self.collect = args, collect
         self.state: Path = args.state
         self.state.mkdir(parents=True, exist_ok=True)
-        self.given = {k: getattr(args, k) or [] for k in ("runs", "events", "otel", "pods", "datahub")}
+        self.given = {
+            k: getattr(args, k) or [] for k in ("runs", "events", "actions", "otel", "pods", "datahub")
+        }
         self.given["runs"] = self.given["runs"] or dbt.usual_runs(args.dbt)
         asked = [a for a in args.airflow if a.startswith("http")]
         self.airflow = [AirflowSource(url, args.state, args.days) for url in asked]
