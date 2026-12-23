@@ -206,18 +206,22 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
 
   const boxes: Box[] = [];
   const blocks: Block[] = [];
-  for (const [cell, tiles] of cells) {
-    const { stage, domain } = tiles[0];
+  for (const [cell, group] of cells) {
+    const { stage, domain } = group[0];
     const [s, d] = [stages.indexOf(stage), order.indexOf(domain)];
     const middle = {
       along: alongAt[s] + alongSizes[s] / 2,
       across: acrossAt[d] + acrossSizes[d] / 2,
     };
     const [x, y] = vertical ? [middle.across, middle.along] : [middle.along, middle.across];
-    const { wide, high } = shapeOf(tiles.length);
+    const { wide, high } = shapeOf(group.length);
     const plate = plates[s];
-    tiles.forEach((t, i) => {
-      boxes[t.index] = {
+    const inOrder = feedersFirst(
+      view,
+      group.map((t) => t.index),
+    );
+    inOrder.forEach((tile, i) => {
+      boxes[tile] = {
         x: x + (Math.floor(i / high) - (wide - 1) / 2) * (plate + 10),
         y: y + ((i % high) - (high - 1) / 2) * row,
         width: plate,
@@ -273,13 +277,33 @@ function untangle(view: View, columns: number[][]): void {
   }
 }
 
+const cut = (list: number[], size: number) =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+const deal = (list: number[], hands: number) =>
+  Array.from({ length: hands }, (_, i) => list.filter((_, k) => k % hands === i));
+
+/** How many tables of the same group come before each. The tile for the rest is last, as it is before and after all. */
+function steps(view: View, group: number[]): (tile: number) => number {
+  const rank = ranks(view, new Set(group.filter((tile) => !view.tiles[tile].more)));
+  const last = Math.max(0, ...rank.values());
+  return (tile) => rank.get(tile) ?? last;
+}
+
+/** What feeds others in the same group comes before them. */
+function feedersFirst(view: View, group: number[]): number[] {
+  if (view.sorted) return group;
+  const step = steps(view, group);
+  const more = (tile: number) => Number(!!view.tiles[tile].more);
+  return [...group].sort((a, b) => step(a) - step(b) || more(a) - more(b));
+}
+
 /** Splits a stage whose tables feed each other, so that they follow one another as stages do. */
 function inOrder(view: View, columns: number[][]): number[][] {
   return columns.flatMap((column) => {
-    const rank = ranks(view, new Set(column));
-    const steps: number[][] = [];
-    for (const tile of column) (steps[rank.get(tile)!] ??= []).push(tile);
-    return steps.filter(Boolean);
+    const step = steps(view, column);
+    const found: number[][] = [];
+    for (const tile of column) (found[step(tile)] ??= []).push(tile);
+    return found.filter(Boolean);
   });
 }
 
@@ -338,10 +362,20 @@ function columns(view: View, screen: Screen): Picture {
     if (fits.high === best.high && fits.zoom * NAME >= READABLE + 1 && fits.zoom > best.zoom * 0.75)
       [used, best] = [split, fits];
   }
-  if (!view.sorted) untangle(view, used);
 
   // what is left of the screen goes into longer names first, and then into longer ribbons
   const { row, high, shape, between } = best;
+  if (!view.sorted) untangle(view, used);
+  // each stage in lines across the way the data flows
+  const lines = used.map((column, c) => {
+    const { wide, high } = shape[c];
+    const mine = new Set(column);
+    const feeds =
+      !follow && !view.sorted && column.some((tile) => view.tiles[tile].out.some((i) => mine.has(i)));
+    if (feeds) return cut(feedersFirst(view, column), vertical ? wide : high);
+    return vertical ? cut(column, wide) : deal(column, wide);
+  });
+  if (!view.sorted) untangle(view, lines.flat());
   const zoom = path ? Math.max(best.zoom, READABLE / NAME) : best.zoom;
   const [free, tall] = [screen.width / zoom, screen.height / zoom];
   const side = vertical ? Math.max(...shape.map((s) => s.wide)) : total(shape.map((s) => s.wide));
@@ -352,21 +386,22 @@ function columns(view: View, screen: Screen): Picture {
   const sizes = shape.map((s) => (vertical ? s.high * row - (row - high) : s.wide * (plate + 14) - 14));
   const starts = tracks(sizes, space);
   const boxes: Box[] = [];
-  used.forEach((column, c) => {
-    const { wide, high: rows } = shape[c];
-    column.forEach((tile, i) => {
-      const [col, line] = [i % wide, Math.floor(i / wide)];
-      const inLine = Math.min(wide, column.length);
-      const middle = starts[c] + sizes[c] / 2;
-      const x = (col - (inLine - 1) / 2) * (plate + 14);
-      const y = (line - (rows - 1) / 2) * row;
-      boxes[tile] = {
-        x: vertical ? x : middle + x,
-        y: vertical ? middle + y : y,
-        width: plate,
-        height: high,
-      };
-    });
+  lines.forEach((list, c) => {
+    const middle = starts[c] + sizes[c] / 2;
+    list.forEach((line, i) =>
+      line.forEach((tile, k) => {
+        const [col, at] = vertical ? [k, i] : [i, k];
+        const [beside, below] = vertical ? [line.length, list.length] : [list.length, line.length];
+        const x = (col - (beside - 1) / 2) * (plate + 14);
+        const y = (at - (below - 1) / 2) * row;
+        boxes[tile] = {
+          x: vertical ? x : middle + x,
+          y: vertical ? middle + y : y,
+          width: plate,
+          height: high,
+        };
+      }),
+    );
   });
   const picture = { vertical, boxes, ports: ports(view.links, boxes, vertical), lanes: [], blocks: [] };
   if (view.kind === 'follow' || view.mixed) return { ...picture, regions: [] };
