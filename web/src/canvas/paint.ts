@@ -253,7 +253,10 @@ function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
   const rich = view.links.length <= RICH;
   const near = (l: Link) => l.from === hovered || l.to === hovered;
   const { pages } = picture;
+  /** Someone picked tables out, and then every link between those counts. */
+  const asked = lit || !!scene.hits || !!scene.run;
   for (const l of links) {
+    if (!asked && picture.quiet?.has(l.index) && !near(l)) continue;
     const [a, b] = [boxes[l.from], boxes[l.to]];
     const [from, to] = [view.tiles[l.from], view.tiles[l.to]];
     const live = near(l) || (isLive(scene, l.from) && isLive(scene, l.to));

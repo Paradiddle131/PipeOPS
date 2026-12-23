@@ -49,6 +49,8 @@ export interface Picture {
   layers?: Layer[];
   /** Stages without the room for what most of their names start with. */
   brief?: Set<Stage>;
+  /** Links that come only when someone points at a table or selects one. */
+  quiet?: Set<number>;
   pages?: Pages;
   /** Drawn smaller, it does not come closer than this. */
   closest?: number;
@@ -424,6 +426,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     boxes,
     blocks,
     brief,
+    quiet: quiet(view),
     closest: scale() < 1 ? closest : undefined,
     ports: ports(view.links, boxes, vertical),
     regions: stages.map((stage, i) =>
@@ -446,6 +449,19 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
           shut: shut[i],
         })),
   };
+}
+
+/**
+ * Links from one domain to another, where most groups are folded: they would be a tangle between a few tables and the
+ * rest of them. One that is all a table reads, or all that reads it, stays, or it would look like a loose end.
+ */
+export function quiet({ tiles, links }: View): Set<number> {
+  const cells = new Set(tiles.map((t) => t.cell));
+  if (tiles.filter((t) => t.more?.keys.length && !t.more.all).length * 2 < cells.size) return new Set();
+  const home = (t: Tile, way: 'in' | 'out') => t[way].some((i) => tiles[i].domain === t.domain);
+  const goes = ({ from, to, held }: Link) =>
+    !held && tiles[from].domain !== tiles[to].domain && home(tiles[from], 'out') && home(tiles[to], 'in');
+  return new Set(links.filter(goes).map((l) => l.index));
 }
 
 /** Sorts every column so that linked tables sit level with each other. */
