@@ -11,6 +11,7 @@ from typing import Any
 from . import dbtlog
 from .config import Config
 from .graph import ConfigError, Graph, parse_time, table_address, uri_address
+from .rules import can_tell
 
 TABLES = ("model", "seed", "snapshot")
 STAGE_NAMES = ("raw", "staging", "intermediate", "mart")
@@ -265,6 +266,8 @@ def _promise(item: dict[str, Any], items: dict[str, Any], state: str | None) -> 
         said["to"] = others[0] if others else None
     elif together := told.get("combination_of_columns") or told.get("columns"):
         said["columns"] = [str(c).lower() for c in together] if isinstance(together, list) else None
+    if state in ("fail", "warn") and can_tell(item):
+        said["test"] = item["name"]
     return {k: v for k, v in said.items() if v}
 
 

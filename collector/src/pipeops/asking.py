@@ -17,12 +17,14 @@ from typing import Any
 from uuid import uuid4
 
 from . import record, warehouse
+from .audience import names_to_cut
 from .columns import Project
 from .comparing import NoOtherDay, compare
 from .finding import Hit, find
 from .graph import ConfigError, Graph
 from .origins import CannotFollow
 from .output import LISTED, listed_values, write_value
+from .refusing import FURTHEST, NotTold, refused
 from .values import Trail
 from .warehouse import CannotAsk, TooDear
 
@@ -49,12 +51,12 @@ class Asking:
         self.latest = graph, project, runs, older
 
     def answer(self, question: dict[str, Any], reader: str | None = None) -> dict[str, Any]:
-        texts = [question.get(k) for k in ("text", "in", "column", "hit", "beside")]
+        texts = [question.get(k) for k in ("text", "in", "column", "hit", "beside", "refused")]
         if any(not isinstance(t, str | None) or len(t or "") > 10 * LONGEST for t in texts):
             raise Refused("That is not a question")
-        typed, within, column, hit, beside = texts
-        days = question.get("days")
-        if days not in (None, WEEK):
+        typed, within, column, hit, beside, test = texts
+        days, skip = question.get("days"), question.get("skip", 0)
+        if days not in (None, WEEK) or type(skip) is not int or not 0 <= skip < FURTHEST:
             raise Refused("That is not a question")
         if self.latest is None:
             raise Refused("Still reading the platform, try again in a moment")
@@ -63,7 +65,11 @@ class Asking:
         try:
             if beside:
                 return self._compare(beside, days, reader)
+            if test:
+                return self._refused(within or "", test, skip, reader)
             return self._follow(hit, reader) if hit else self._find((typed or "")[:LONGEST], within, column)
+        except NotTold:
+            raise Refused("These rows can't be shown") from None
         except (CannotAsk, CannotFollow, ConfigError) as error:
             print(f"pipeops: {error}", file=sys.stderr)
             told = "The warehouse gave no answer" if isinstance(error, CannotAsk) else "That row is gone"
@@ -80,11 +86,31 @@ class Asking:
         hits = []
         for hit in found.hits:
             through = within if within and within != hit.table else None
-            hits.append({"hit": uuid4().hex, "table": hit.table, "column": hit.column, "row": dict(hit.row)})
-            self.hits[hits[-1]["hit"]] = hit, through
+            hits.append(self._listed(hit, through))
+        return {"hits": hits, "more": found.more, "silent": found.silent}
+
+    def _listed(self, hit: Hit, through: str | None = None) -> dict[str, Any]:
+        """Something that can be asked about next."""
+        token = uuid4().hex
+        self.hits[token] = hit, through
         while len(self.hits) > REMEMBERED:
             self.hits.popitem(last=False)
-        return {"hits": hits, "more": found.more, "silent": found.silent}
+        return {"hit": token, "table": hit.table, "column": hit.column, "row": dict(hit.row)}
+
+    def _refused(self, at: str, test: str, skip: int, reader: str | None) -> dict[str, Any]:
+        """The rows a test does not want, as they are now. They are only told, and not kept anywhere."""
+        graph, project, *_ = self.latest
+        names = names_to_cut(graph, self.args.audience)
+        with warehouse.connect(self.args.warehouse, TO_FIND) as ask:
+            found = refused(Trail(project, graph, ask, self.args.audience), at, test, names, skip)
+        given = {"platform": self.args.platform, "audience": self.args.audience, "table": at, "test": test}
+        given |= {"reader": reader} if reader else {}
+        record.add(self.args.log, "rows", **given, rows=len(found.hits), asked_on="canvas")
+        rows = [
+            self._listed(hit) | {"beside": beside, "times": times}
+            for hit, beside, times in zip(found.hits, found.beside, found.times, strict=True)
+        ]
+        return {"rows": rows, "all": found.all, "most": FURTHEST}
 
     def _follow(self, token: str, reader: str | None) -> dict[str, Any]:
         if token not in self.hits:
