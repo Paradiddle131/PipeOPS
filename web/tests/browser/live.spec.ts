@@ -160,7 +160,7 @@ test('who signed in can sign out, and shares links that survive a sign-in', asyn
   await page.goto('/?graph=made-up-700&by=owner');
   await expect(page).toHaveURL(/\/#graph=made-up-700&by=owner$/);
   await page.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(new Error('no'))));
-  await page.getByRole('button', { name: 'Keep or share this view' }).click();
+  await page.getByRole('button', { name: 'This view' }).click();
   await expect(page.getByRole('link', { name: 'Sign out' })).toHaveAttribute('href', '/oauth2/sign_out');
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await expect(page.getByLabel('Link to this view')).toHaveValue(/\/\?graph=made-up-700&by=owner$/);

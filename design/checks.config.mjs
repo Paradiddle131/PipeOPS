@@ -85,12 +85,12 @@ export default {
     follow: { low: true, path: '#graph=made-up-700', act: (page) => openFailed(page, '&follow=1') },
     find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('orders') } },
     'find-by': { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('button', { name: 'Owner' }).click() } },
-    arrange: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Group and sort' }).click() },
+    arrange: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'This view' }).click() },
     unused: { path: '#graph=made-up-700&only=known:nobody+uses+it' },
     'most-built': { path: '#graph=pplk8s&sort=build' },
     'by-owner': { path: '#graph=made-up-700&by=owner&sort=slow' },
     'by-layer': { path: '#graph=made-up-700&by=none&sort=large' },
-    'keep-view': { path: '#graph=made-up-700&only=owner:Sales+team', act: async (page) => { await page.getByRole('button', { name: 'Keep or share this view' }).click(); await page.getByRole('button', { name: 'Keep', exact: true }).click() } },
+    'keep-view': { path: '#graph=made-up-700&only=owner:Sales+team', act: async (page) => { await page.getByRole('button', { name: 'This view' }).click(); await page.getByRole('button', { name: 'Keep', exact: true }).click() } },
     'closed-to': { path: '#graph=made-up-130&only=-closed:internal' },
     'shows-more': { low: true, path: '#graph=made-up-130&only=known:shows+more+than+its+label', act: async (page) => { await page.evaluate(() => { location.hash += '&table=' + encodeURIComponent(window.lineage.scene.view.tiles[0].key) }); await page.locator('.card').waitFor() } },
     'lost-link': { path: '#graph=corner-shop&table=~gone' },
@@ -108,7 +108,7 @@ export default {
       await page.route('**/live.json', (r) => (calls++ ? r.fulfill({ status: 401 }) : r.fulfill({ json: { at, until: at, every: 5, files: {}, sources: [] } })))
       await page.reload()
       await page.getByRole('button', { name: 'Signed out' }).waitFor()
-      await page.getByRole('button', { name: 'Keep or share this view' }).click()
+      await page.getByRole('button', { name: 'This view' }).click()
     } },
     narrowed: { path: '#graph=made-up-700&only=owner:Sales+team&only=-stage:raw' },
     runs: { path: '#graph=made-up-700&runs=1' },
@@ -128,7 +128,7 @@ export default {
     'data-behind': { path: '#graph=pplk8s&run=of:warehouse.exposed.net_sales_daily&both=1' },
     spent: { path: '#graph=pplk8s&runs=1', act: async (page) => { await page.getByRole('button', { name: /^marketing_elt, / }).first().click(); await page.waitForTimeout(500); await page.locator('.strip .which').hover() } },
     late: { path: '#graph=made-up-130', act: (page) => page.locator('.health .stale').click() },
-    waiting: { path: '#graph=made-up-700', act: (page) => page.locator('.health .blocked').click() },
+    waiting: { path: '#graph=pplk8s', act: (page) => page.locator('.health .blocked').click() },
     'late-card': { low: true, path: '#graph=made-up-130&table=supply.output.suppliers' },
     'days-missing': { low: true, path: '#graph=pplk8s&table=warehouse.ds_source.partner_returns' },
     'rows-unusual': { low: true, path: '#graph=made-up-130', act: async (page) => { await page.getByRole('button', { name: 'to look at' }).click(); await page.getByRole('button', { name: 'Next table to look at' }).click(); await page.waitForTimeout(300) } },

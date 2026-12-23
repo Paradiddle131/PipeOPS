@@ -1,5 +1,5 @@
 import { Popover } from '@base-ui/react/popover';
-import { Bookmark, Check, Link, Lock, User, X } from 'lucide-react';
+import { Bookmark, Check, Link, Lock, SlidersHorizontal, User, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { throughSignIn, type Place } from '../address.ts';
 import { useKept } from './Grip.tsx';
@@ -24,6 +24,10 @@ interface Props {
   onOpen: (place: Place) => void;
   /** Who signed in to open this canvas. */
   reader?: Reader;
+  /** Ways to arrange it, where it has any. */
+  children?: React.ReactNode;
+  /** It is arranged in another way than it opens. */
+  changed: boolean;
 }
 export interface Reader {
   reader?: string;
@@ -45,8 +49,8 @@ function picture(): string {
   return small.toDataURL('image/webp', 0.8);
 }
 
-/** Keeps what is on show to come back to, and copies a link to it. */
-export function Views({ shelf, name, place, tells, fits, onOpen, reader }: Props) {
+/** Arranges what is on show, keeps it to come back to, and copies a link to it. */
+export function Views({ shelf, name, place, tells, fits, onOpen, reader, children, changed }: Props) {
   const [kept, setKept] = useKept<Kept[]>(`views of ${shelf}`, []);
   const [words, setWords] = useState('');
   const [all, setAll] = useState(false);
@@ -73,15 +77,17 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader }: Props
     );
   return (
     <Popover.Root onOpenChange={() => setCopied('no')}>
-      <Hint tip="Keep or share this view">
-        <Popover.Trigger className="pill square" aria-label="Keep or share this view">
-          <Bookmark size={19} />
+      <Hint tip={`${children ? 'Group, sort, keep' : 'Keep'} or share this view`}>
+        <Popover.Trigger className="pill square" aria-label="This view" aria-pressed={changed}>
+          <SlidersHorizontal size={19} />
         </Popover.Trigger>
       </Hint>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={8} className="over">
           <Popover.Popup className="arrange views">
-            <Popover.Title className="unseen">Keep or share this view</Popover.Title>
+            <Popover.Title className="unseen">This view</Popover.Title>
+            {children}
+            {children && <small>Keep or share</small>}
             <form
               onSubmit={(e) => {
                 e.preventDefault();

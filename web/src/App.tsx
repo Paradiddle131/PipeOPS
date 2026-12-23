@@ -714,6 +714,7 @@ export function App() {
       </button>
     </Hint>
   );
+  const arranged = !follow && !along && !column;
   const views = veiled && !place.runs && (
     <Views
       key={`${wanted} for ${loaded!.file.audience}`}
@@ -724,7 +725,16 @@ export function App() {
       fits={(kept) => !isLost(veiled.find(kept), all!)}
       onOpen={(kept) => go(kept, true)}
       reader={source}
-    />
+      changed={arranged && (!!sort || by !== 'domain')}
+    >
+      {arranged && (
+        <Arrange
+          {...{ by, sort, sorts: sortsFor(all!, sort) }}
+          onBy={(next) => go({ by: next === 'domain' ? null : next, table: null })}
+          onSort={(next) => go({ sort: next })}
+        />
+      )}
+    </Views>
   );
   if (problem) return <p className="notice">{problem}</p>;
   return (
@@ -880,13 +890,6 @@ export function App() {
             open={waiting}
             shown={change?.state === 'open'}
             onShow={(id) => show([...hiding.filter((r) => r.field !== 'change'), ...ofChange(id)], !!id)}
-          />
-        )}
-        {all && !follow && !along && !column && !place.runs && (
-          <Arrange
-            {...{ by, sort, sorts: sortsFor(all, sort) }}
-            onBy={(next) => go({ by: next === 'domain' ? null : next, table: null })}
-            onSort={(next) => go({ sort: next })}
           />
         )}
         {wide && views}
