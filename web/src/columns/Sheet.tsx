@@ -89,7 +89,7 @@ export function Sheet({ tile, all: map, nameOf, onColumn, onStep, older, onChang
                   <Prose text={description} />
                 </span>
               )}
-              <small>{['Press to unfold it', ...holds].join(', ')}</small>
+              {holds.length > 0 && <small>{holds.join(', ')}</small>}
             </>
           )
         }

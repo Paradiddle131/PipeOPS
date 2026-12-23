@@ -285,7 +285,6 @@ export function StepCard({
                 <>
                   <b>{span.kind === 'wait' ? 'It waited for this run' : 'It came after this run'}</b>
                   <span>{about(r)}</span>
-                  <small>Press to open it</small>
                 </>
               }
             >
@@ -316,7 +315,6 @@ export function WorkTip({ tile, trace, at }: { tile: Tile; trace: Trace; at: Box
       <Beside at={at}>
         <b>{tile.name}</b>
         <Counts of={tile.more.statuses} />
-        <small>{tile.more.keys.length ? 'Press to show them' : 'Press to fold them'}</small>
       </Beside>
     );
   const visit = trace.run.visits.get(tile.key);

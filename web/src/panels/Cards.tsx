@@ -283,7 +283,6 @@ export function TableCard(props: TableProps) {
                 <b>{wentWrong(problem)}</b>
                 <span>{lasting(problem)}</span>
                 <Whom {...whomOf(all, [tile])} />
-                <small>Press to go to where it went wrong</small>
               </>
             }
           >
@@ -419,7 +418,6 @@ export function TableCard(props: TableProps) {
                   <>
                     <b>{lateness(late)}</b>
                     <span>{SURE[late.sure] + late.text}</span>
-                    {late.trace && <small>Press to go to what holds it up</small>}
                   </>
                 }
               >
@@ -554,7 +552,6 @@ const Came = ({ came, failed, onPast }: { came: Past; failed?: boolean; onPast: 
       <>
         <b>{origin(came)}</b>
         {came.behind && <span>{missing(came)}</span>}
-        <small>Press to see how its data got here</small>
       </>
     }
   >
