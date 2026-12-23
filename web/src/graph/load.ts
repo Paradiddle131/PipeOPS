@@ -86,7 +86,7 @@ export function connect(kind: View['kind'], tiles: Tile[], links: Link[]): View 
   return { kind, tiles, links, byKey: new Map(tiles.map((t) => [t.key, t.index])) };
 }
 
-export const stopsFlow = (t: Tile) => t.status === 'failed' || t.status === 'blocked';
+const stopsFlow = (t: Tile) => t.status === 'failed' || t.status === 'blocked';
 
 /** How much of what usually flows on is there. */
 const filled = (odd?: OddRows) => (odd ? Math.min(1, odd.rows / (odd.usual ?? 1)) : 1);

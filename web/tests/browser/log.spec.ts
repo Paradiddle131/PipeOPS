@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.ts';
 
 test('a problem says whom it reaches, and a press on it leads to the lines of the log', async ({ page }) => {
   await page.goto('/#graph=made-up-130');

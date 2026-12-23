@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { makeAccess } from './make-access.mjs';
 import { makeChanges } from './make-changes.mjs';
 import { makeTraces } from './make-traces.mjs';
+import { randomFrom } from './random.mjs';
 
 const NOW = Math.floor(Date.now() / 3_600_000) * 3_600_000 - 2 * 3_600_000;
 const HOUR = 3_600_000;
@@ -23,16 +24,6 @@ const DOMAINS = {
 };
 const VARIANTS = ['', '_daily', '_hist', '_eu', '_us', '_delta', '_monthly', '_keys', '_enriched'];
 const DELIVERY = ['dashboard', 'file_delivery', 'application'];
-
-function randomFrom(seed) {
-  let s = seed;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function nameOf(stage, domain, entity, system, kind) {
   const words = entity.replaceAll('_', ' ');

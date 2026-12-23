@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './test.ts';
 import type { GraphFile } from '../../src/graph/types.ts';
 import type { Heard } from '../../src/live/useLive.ts';
 
@@ -92,7 +93,7 @@ test('a source that goes silent says so and since when', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Follows the platform' })).toBeVisible();
 });
 
-test('the page notices by itself that nobody writes news any more', async ({ page }) => {
+test('the page notices by itself that nobody writes news any more', async ({ page, problems }) => {
   await page.clock.install();
   await follow(page);
   await page.route('**/live.json', (r) => r.abort());
@@ -101,6 +102,7 @@ test('the page notices by itself that nobody writes news any more', async ({ pag
     await page.waitForTimeout(30);
   }
   await expect(page.getByRole('button', { name: /^PipeOPS silent since/ })).toBeVisible();
+  problems.length = 0;
 });
 
 test('a page behind another one says in its title what failed', async ({ page }) => {

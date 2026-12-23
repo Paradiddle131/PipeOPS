@@ -1,4 +1,6 @@
 // Invents the last runs of an invented platform, in the format of a real collector. Same platform, same runs.
+import { randomFrom as seeded } from './random.mjs';
+
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const DAY = 24 * 60 * MINUTE;
@@ -34,15 +36,8 @@ const logFor = ({ name, file = `models/${name}.sql` }, { quote }) => ({
   of: 140 + name.length * 9,
 });
 
-function randomFrom(text) {
-  let s = [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const randomFrom = (text) =>
+  seeded([...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261));
 const hex = (random, length) => Array.from({ length }, () => Math.floor(random() * 16).toString(16)).join('');
 
 /** A large platform runs as one nightly build, a smaller one as a pipeline per domain. */
