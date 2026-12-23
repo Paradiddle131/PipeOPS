@@ -4,6 +4,7 @@ import { ranks } from '../graph/views.ts';
 import { marked } from '../trace/carried.ts';
 import { isPlain } from './icons.ts';
 import { pages, sheet, whole, type Pages, type Way } from './phone.ts';
+import { scale } from '../size.ts';
 
 /**
  * Where everything sits. Pure functions: a view and a screen in, a picture out. A table is a plate with its name on
@@ -49,6 +50,8 @@ export interface Picture {
   /** Stages without the room for what most of their names start with. */
   brief?: Set<Stage>;
   pages?: Pages;
+  /** Drawn smaller, it does not come closer than this. */
+  closest?: number;
 }
 interface Layer {
   stage: Stage;
@@ -99,6 +102,18 @@ const LEAST_GUTTER = 110;
 const NARROW_GUTTER = 72;
 
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
+/** How close this much of a map comes when it fills the screen. */
+const fill = (screen: Screen, width: number, height: number) =>
+  Math.min(screen.width / width, screen.height / height);
+/**
+ * The same, but where everything is drawn smaller the tables get smaller too, instead of filling what that leaves. They
+ * can still show what a full one shows.
+ */
+export function near(screen: Screen, width: number, height: number): number {
+  const most = fill(screen, width, height);
+  return scale() < 1 ? Math.min(most, Math.max((READABLE + 1) / NAME, most * scale())) : most;
+}
+
 const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
@@ -198,7 +213,7 @@ export function slotsFor(largest: number[], { width, height }: Screen, telling: 
   // a little of the margins is better than one name less in every group
   const most = high + MARGINS * (NAME / READABLE);
   const need = (slots: number, lane: number) => total(largest.map((_, i) => rows(slots, i) * row + lane));
-  const fit = [8, 7, 6, 5, 4].find((slots) => need(slots, 20) <= most);
+  const fit = [...(scale() < 1 ? [9] : []), 8, 7, 6, 5, 4].find((slots) => need(slots, 20) <= most);
   // with many domains a name less in every group brings the last ones into sight
   return fit ?? (need(3, CLOSE) > most * 1.05 && need(2, CLOSE) < most * 1.15 ? 2 : 3);
 }
@@ -302,6 +317,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
   let lane = 20;
   let gutter = 84;
   let least = LEAST_GUTTER;
+  let closest = Infinity;
   if (vertical)
     gutter = clamp(
       (screen.height * (NAME / READABLE) - total(along) * row) / (stages.length - 1 || 1),
@@ -313,10 +329,8 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     const high = total(across) * row + order.length * lane;
     const gaps = stages.length - 1 || 1;
     const named = total(whole.map((names, i) => Math.max(...names) * along[i]));
-    const zoom = Math.max(
-      READABLE / NAME,
-      Math.min(screen.height / high, screen.width / (named + gaps * LEAST_GUTTER + 32)),
-    );
+    const zoom = Math.max(READABLE / NAME, near(screen, named + gaps * LEAST_GUTTER + 32, high));
+    closest = zoom;
     const free = screen.width / zoom - 32;
     least = clamp((free - named) / gaps, NARROW_GUTTER, LEAST_GUTTER);
     const names = Math.max(236 * total(along), free - gaps * least);
@@ -392,6 +406,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     boxes,
     blocks,
     brief,
+    closest: scale() < 1 ? closest : undefined,
     ports: ports(view.links, boxes, vertical),
     regions: stages.map((stage, i) =>
       vertical
@@ -521,7 +536,7 @@ function columns(view: View, screen: Screen): Picture {
           const left = screen.width / (READABLE / NAME) - total(wide);
           const gap = vertical || path ? gutter : clamp(left / (gaps || 1), 64, gutter);
           const width = vertical ? Math.max(...wide) : total(wide) + gaps * gap;
-          const zoom = Math.min(CLOSEST, screen.width / width, screen.height / height);
+          const zoom = Math.min(CLOSEST, near(screen, width, height));
           // the map fits where names can still be read, then names are whole, and then they are large
           const small = Math.min(1, (zoom * NAME) / READABLE) ** 8;
           // in a single column links hide each other
@@ -595,7 +610,11 @@ function columns(view: View, screen: Screen): Picture {
       }),
     );
   });
-  const picture = { vertical, boxes, ports: ports(view.links, boxes, vertical), lanes: [], blocks: [] };
+  const closest = scale() < 1 ? zoom : undefined;
+  const picture = {
+    ...{ vertical, boxes, closest, lanes: [], blocks: [] },
+    ports: ports(view.links, boxes, vertical),
+  };
   if (view.kind === 'follow' || view.mixed) return { ...picture, regions: [] };
   const all = extent(boxes);
   const regions: Region[] = [];
@@ -662,12 +681,15 @@ export function ports(links: Link[], boxes: Box[], vertical: boolean): Port[] {
 }
 
 /** What a picture covers with the plates of its stages, and how close the camera comes to show all of it. */
-export function spread({ boxes, regions }: Picture, free: Screen): { all: Extent; zoom: number } {
+export function spread(
+  { boxes, regions, closest = Infinity }: Picture,
+  free: Screen,
+): { all: Extent; zoom: number } {
   const plates = regions.map((r) => ({ ...r, x: r.x + r.width / 2, y: r.y + r.height / 2 }));
   const all = extent([...boxes, ...plates]);
   // a table or two would fill the screen
-  const closest = boxes.length < 6 ? 0.9 : 1.3;
-  return { all, zoom: Math.min(closest, free.width / all.width, free.height / all.height) };
+  const most = Math.min(closest, boxes.length < 6 ? 0.9 : 1.3);
+  return { all, zoom: Math.min(most, fill(free, all.width, all.height)) };
 }
 
 export function extent(boxes: Iterable<Box>): Extent {

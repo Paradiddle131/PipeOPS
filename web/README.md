@@ -17,6 +17,7 @@ Shows the [collector](../collector)'s `graph.json` as one map.
 - `src/access/`, `src/views/`: who read what, and links that name no secret table.
 - `src/panels/`: what lies on the map, each control in a `Hint`.
 - `src/design/`: colours and shapes.
+- `src/size.ts`: how large everything is drawn. Divide what the pointer or the window says by its `scale()`.
 - `src/address.ts`: the view on show, as in `#graph=corner-shop&table=<id>&follow=<id>`.
 
 **Checks:** `npm run check`, `npm test`, `npm run build`, `npm run e2e`. Browser tests read what is painted from `window.lineage.scene`.

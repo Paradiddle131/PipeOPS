@@ -3,6 +3,7 @@ import type { Stage } from '../graph/types.ts';
 import type { Run } from './types.ts';
 import { lineOf } from './timeline.ts';
 import { paintWall } from './wall.ts';
+import { density } from '../size.ts';
 
 interface Props {
   run: Run;
@@ -26,10 +27,10 @@ export function Wall({ run, stageOf, head = null, span, room }: Props) {
   useLayoutEffect(() => {
     const { width, height } = size;
     if (!width || !height) return;
-    const density = Math.min(2, devicePixelRatio || 1);
-    Object.assign(canvas.current!, { width: width * density, height: height * density });
+    const dots = density();
+    Object.assign(canvas.current!, { width: width * dots, height: height * dots });
     const pen = canvas.current!.getContext('2d')!;
-    pen.scale(density, density);
+    pen.scale(dots, dots);
     const line = lineOf(run, room);
     const visits = [...run.visits.values()];
     paintWall(pen, visits, line, span ?? line.length, width, height, stageOf, head, run.steps);

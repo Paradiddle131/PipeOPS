@@ -12,6 +12,7 @@ import {
   type Port,
   type Screen,
 } from './layout.ts';
+import { scale } from '../size.ts';
 
 /** A phone shows one domain per page, or the whole platform as numbers. */
 export type Way = 'pages' | 'whole';
@@ -168,7 +169,9 @@ export function pages(view: View, screen: Screen): Picture {
     return { zoom, page, inside, places, packs, high, tall: sum(high) * ROW + LABEL * stages.length };
   };
   let fit = at(0.62);
-  while (fit.zoom > READABLE / NAME && fit.tall * fit.zoom > screen.height)
+  // drawn smaller, the letters do not grow into the room that this leaves
+  const limit = (zoom: number) => screen.height * (zoom > (READABLE + 1) / NAME ? scale() : 1);
+  while (fit.zoom > READABLE / NAME && fit.tall * fit.zoom > limit(fit.zoom))
     fit = at(Math.max(READABLE / NAME, fit.zoom - 0.02));
   const { zoom, page, inside, places, packs, high } = fit;
   const count = places[places.length - 1].page + 1;

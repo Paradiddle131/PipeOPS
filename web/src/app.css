@@ -1,7 +1,11 @@
 :root {
   color-scheme: dark;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* the window as the app sees it, which is larger when everything is drawn smaller */
+  --size: 1;
+  --wide: calc(100vw / var(--size));
+  --high: calc(100dvh / var(--size));
+  --safe-top: calc(env(safe-area-inset-top, 0px) / var(--size));
+  --safe-bottom: calc(env(safe-area-inset-bottom, 0px) / var(--size));
 }
 main {
   user-select: none;
@@ -78,6 +82,18 @@ main,
 .stage {
   position: relative;
   overflow: hidden;
+}
+main {
+  container-type: size;
+  width: var(--wide);
+  height: calc(100% / var(--size));
+  scale: var(--size);
+  transform-origin: 0 0;
+}
+/* these float outside it */
+.over > *,
+.finder {
+  zoom: var(--size);
 }
 .map,
 .stage {
@@ -253,7 +269,7 @@ main,
   display: grid;
   gap: 4px;
   width: max-content;
-  max-width: min(290px, calc(100vw - 16px));
+  max-width: min(290px, calc(var(--wide) - 16px));
   padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -394,7 +410,7 @@ select.pill {
   display: none;
 }
 /* rules and steps need the room themselves */
-@media (min-width: 1100px) {
+@container (min-width: 1100px) {
   .top:not(:has(.rules, .steps)) .word {
     display: inline;
   }
@@ -461,7 +477,7 @@ select.pill {
   translate: -50% 0;
   display: flex;
   gap: 8px;
-  max-width: calc(100vw - 16px);
+  max-width: calc(var(--wide) - 16px);
 }
 .card {
   position: absolute;
@@ -1052,14 +1068,14 @@ select.pill {
 }
 .finder {
   position: fixed;
-  top: max(9vh, calc(12px + var(--safe-top)));
+  top: max(0.09 * var(--high), calc(12px + var(--safe-top)));
   left: 50%;
   z-index: 21;
   translate: -50% 0;
   display: flex;
   flex-direction: column;
-  width: min(520px, calc(100vw - 20px));
-  max-height: calc(100dvh - 2 * max(9vh, 12px + var(--safe-top)));
+  width: min(520px, calc(var(--wide) - 20px));
+  max-height: calc(var(--high) - 2 * max(0.09 * var(--high), 12px + var(--safe-top)));
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -1136,8 +1152,8 @@ select.pill {
 .arrange {
   display: grid;
   gap: 8px;
-  width: min(330px, calc(100vw - 16px));
-  max-height: var(--available-height);
+  width: min(330px, calc(var(--wide) - 16px));
+  max-height: calc(var(--available-height) / var(--size));
   overflow: auto;
   padding: 14px;
   border: 1px solid var(--line);
@@ -1180,7 +1196,7 @@ select.pill {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  max-height: 50vh;
+  max-height: calc(var(--high) / 2);
   overflow: auto;
 }
 .views li {
@@ -1227,7 +1243,7 @@ select.pill {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(100vw - 16px);
+  max-width: calc(var(--wide) - 16px);
   padding: 4px 6px 4px 18px;
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -1301,7 +1317,7 @@ select.pill {
   color: var(--ink-2);
 }
 
-@media (max-width: 759px), (max-width: 1099px) and (max-aspect-ratio: 1/1) {
+@container (max-width: 759px) or ((max-width: 1099px) and (max-aspect-ratio: 1/1)) {
   .top {
     inset-inline: 8px;
     gap: 6px;
@@ -1361,12 +1377,12 @@ select.pill {
     height: 30px;
   }
 }
-@media (max-height: 599px) {
+@container (max-height: 599px) {
   .card .runs {
     height: 30px;
   }
 }
-@media (max-width: 380px) {
+@container (max-width: 380px) {
   .back span {
     display: none;
   }
@@ -1382,7 +1398,7 @@ select.pill {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  width: min(980px, calc(100vw - 24px));
+  width: min(980px, calc(var(--wide) - 24px));
   padding: 9px 10px 9px 6px;
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -1779,7 +1795,7 @@ button.redo:hover {
   background: var(--line);
   color: var(--ink);
 }
-@media (max-width: 1000px) {
+@container (max-width: 1000px) {
   .ways span {
     display: none;
   }
@@ -2066,7 +2082,7 @@ button.reason[aria-expanded='true'] svg {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 759px), (max-width: 1099px) and (max-aspect-ratio: 1/1) {
+@container (max-width: 759px) or ((max-width: 1099px) and (max-aspect-ratio: 1/1)) {
   .why {
     height: 48px;
     padding-inline: 12px;
@@ -2077,7 +2093,7 @@ button.reason[aria-expanded='true'] svg {
   }
   .strip {
     bottom: calc(10px + var(--safe-bottom));
-    width: calc(100vw - 16px);
+    width: calc(var(--wide) - 16px);
     padding: 6px 8px 10px;
   }
   .which {
