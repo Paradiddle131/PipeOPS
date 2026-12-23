@@ -287,7 +287,7 @@ def _change(graph: Graph, run: Step, change: Change) -> dict[str, Any]:
 
 
 def _counts(analysis: Analysis) -> list[dict[str, Any]]:
-    """Tables whose last write left an odd number of rows, or none, the furthest off in front."""
+    """Tables whose last write left fewer or more rows than usual, or none, the furthest off in front."""
     out = []
     for at, table in analysis.counted.items():
         built = analysis.graph.nodes.get(at, {}).get("materialized") == "table"  # Others only add to it.

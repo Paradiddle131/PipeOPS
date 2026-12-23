@@ -55,6 +55,7 @@ export function makeTraces(graph) {
     generated_at: graph.generated_at,
     audience: 'internal',
   };
+  const usually = makeOdd(graph, going);
   const traces = [...pipelines].flatMap(([name, nodes], p) =>
     Array.from({ length: large ? 6 : 12 }, (_, back) => {
       const random = randomFrom(`${name} ${back}`);
@@ -69,6 +70,7 @@ export function makeTraces(graph) {
           random,
           usual: randomFrom(name),
           odd: randomFrom(`odd ${name} ${back}`),
+          usually,
           back,
           ...(!back && name === going && { now }),
         }),
@@ -88,7 +90,33 @@ export function makeTraces(graph) {
   const list = traces.map((t) => t.summary).sort((a, b) => b.start.localeCompare(a.start));
   const problems = problemsOf(traces, graph);
   const again = againFor(problems, traces, graph);
-  return { list: { ...head, traces: list, problems, late, again }, traces };
+  const counts = countsOf(list, graph, usually);
+  return { list: { ...head, traces: list, problems, late, counts, again }, traces };
+}
+
+/** Of usual, what the last run left in a few tables that went well. */
+const ODD = [0.12, 3.4, 0];
+/** Changes their rows in the graph. Returns what each had before. */
+function makeOdd(graph, going) {
+  const fine = graph.nodes.filter(
+    (n) => n.status === 'ok' && n.stage === 'mart' && `${n.domain}_daily` !== going && n.rows > 5000,
+  );
+  const usually = new Map();
+  for (const share of ODD.slice(0, fine.length)) {
+    const [node] = fine.splice(Math.floor(randomFrom(`rows ${share}`)() * fine.length), 1);
+    usually.set(node.id, node.rows);
+    node.rows = Math.round(node.rows * share);
+  }
+  return usually;
+}
+function countsOf(list, graph, usually) {
+  return [...usually].flatMap(([node, usual]) => {
+    const last = list.find((t) => t.tables.some((v) => v.node === node));
+    const { status, rows, span, start } = last.tables.find((v) => v.node === node);
+    if (status !== 'ok') return [];
+    const follows = rows > usual ? graph.edges.find((e) => e.to === node)?.from : undefined;
+    return { node, trace: last.id, span, rows, usual, follows, since: start };
+  });
 }
 
 const TO_FIX = ['data', 'schema', 'permission', 'code'];
@@ -158,7 +186,7 @@ function problemsOf(traces, graph) {
   return found.sort((a, b) => over(b) - over(a) || b.times[0].last.localeCompare(a.times[0].last));
 }
 
-function simulate({ name, nodes, graph, start, random, usual, odd, back, now: cut }) {
+function simulate({ name, nodes, graph, start, random, usual, usually, odd, back, now: cut }) {
   const spans = [];
   const [causes, changes] = [[], []];
   const because = new Map(); // what each span had to wait for the longest
@@ -284,7 +312,9 @@ function simulate({ name, nodes, graph, start, random, usual, odd, back, now: cu
           quote,
           problem: hex(randomFrom(`${kind} ${began}`), 12),
         });
-      } else if (node.rows) span.rows = node.rows;
+      } else if (back && usually.has(node.id))
+        span.rows = Math.round(usually.get(node.id) * (0.94 + randomFrom(`${node.id} ${back}`)() * 0.12));
+      else if (node.rows !== undefined) span.rows = node.rows;
       by.set(node.id, span);
       at = span.end;
       for (let i = 0; i < (node.tests_run ?? 0) && !fails; i++) {

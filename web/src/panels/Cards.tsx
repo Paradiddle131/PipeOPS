@@ -1,4 +1,4 @@
-import { CalendarX2, ChartGantt, Clock, FlaskConical, History, Route, X } from 'lucide-react';
+import { CalendarX2, ChartGantt, Clock, FlaskConical, History, Route, TriangleAlert, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Queries } from '../access/Queries.tsx';
 import { Guard, Readers } from '../access/Guard.tsx';
@@ -6,15 +6,19 @@ import { ToPlan } from '../again/Again.tsx';
 import type { Plan } from '../again/types.ts';
 import { HUE } from '../canvas/look.ts';
 import { Last, ownOf } from '../changes/Last.tsx';
+import { capital } from '../graph/filter.ts';
 import { firstWith } from '../changes/words.ts';
 import { Columns } from '../columns/Panels.tsx';
 import type { Asked } from '../columns/types.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
 import { Days } from '../trace/Days.tsx';
+import { Rows } from '../trace/Rows.tsx';
 import { pastOf } from '../trace/past.ts';
+import { oddIn } from '../trace/paint.ts';
 import type { Gap, LateFile, Problem, Run, Trace } from '../trace/types.ts';
 import {
+  amount,
   day,
   due,
   holes,
@@ -22,7 +26,9 @@ import {
   lacking,
   lasting,
   lateness,
+  looks,
   missing,
+  oddly,
   origin,
   sinceShort,
   SURE,
@@ -30,7 +36,7 @@ import {
 } from '../trace/words.ts';
 import { Visits, Work } from '../trace/Work.tsx';
 import { Hint } from './Hint.tsx';
-import { STATUS_ICON } from './icons.ts';
+import { oddIcon, STATUS_ICON } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
 import { Parts } from './Parts.tsx';
 import { Name, plural, TableFacts } from './Tips.tsx';
@@ -91,8 +97,12 @@ export function TableCard(props: TableProps) {
     props;
   const visit = run?.visits.get(tile.key);
   const status = visit && visit.status in STATUS_LABEL ? (visit.status as Status) : tile.status;
-  const Icon = STATUS_ICON[status];
+  const odd = run ? visit && oddIn(run, trace?.changes, visit) : tile.odd;
+  /** Nothing else is wrong with it. */
+  const only = status === 'ok' && odd;
+  const Icon = only ? oddIcon(only) : STATUS_ICON[status];
   const Failed = STATUS_ICON.failed;
+  const OddIcon = odd ? oddIcon(odd) : Icon;
   const node = tile.node!;
   const { before, after, delivered } = useMemo(() => {
     const down = [...reach(all, tile.index, 'out').keys()].slice(1);
@@ -102,14 +112,16 @@ export function TableCard(props: TableProps) {
       delivered: down.filter((i) => all.tiles[i].stage === 'output').length,
     };
   }, [all, tile]);
-  /** What it is made from, near or far, that lacks days. The one lacking most is in front. */
+  /** What it is made from, near or far, that lacks days, most in front, or has an odd number of rows. */
   const thin = useMemo(() => {
     const up = [...reach(all, tile.index, 'in').keys()].slice(1).map((i) => all.tiles[i]);
-    return up.filter((t) => t.gap).sort((a, b) => b.gap!.lacks.size - a.gap!.lacks.size);
+    const lacks = (t: Tile) => t.gap?.lacks.size ?? 0;
+    return up.filter(looks).sort((a, b) => lacks(b) - lacks(a));
   }, [all, tile]);
   const past = useMemo(() => pastOf(all, runs, tile.key), [all, runs, tile]);
   const tallest = Math.max(0.001, ...tile.runs.map((r) => r.size));
   const visited = runs.some((r) => r.visits.has(tile.key));
+  const bars = Math.floor(room / 27);
   const failedRuns = tile.runs.filter((r) => r.state === 'failed').length;
   const worked = trace?.byId.get(visit?.span ?? '');
   const came = run?.past?.node === tile.key ? null : past;
@@ -145,7 +157,7 @@ export function TableCard(props: TableProps) {
           </h2>
           <p className={status}>
             <Icon size={15} />
-            {visit?.status === 'skipped' ? 'Not needed' : STATUS_LABEL[status]}
+            {visit?.status === 'skipped' ? 'Not needed' : only ? oddly(only) : STATUS_LABEL[status]}
             {!run && tile.failedTests > 0 && `, ${tile.failedTests} of ${tile.tests} tests`}
             {worked?.start !== undefined && `, ${took(worked.end! - worked.start)}`}
           </p>
@@ -171,7 +183,7 @@ export function TableCard(props: TableProps) {
             node={tile.key}
             hue={HUE[tile.stage]}
             runs={runs}
-            most={Math.floor(room / 27)}
+            most={bars}
             first={first}
             open={run?.id ?? null}
             onRun={onRun}
@@ -212,6 +224,26 @@ export function TableCard(props: TableProps) {
               <span className="holes">
                 <CalendarX2 size={16} />
                 {holes(tile.gap)}
+              </span>
+            </button>
+          </Hint>
+        )}
+        {odd?.usual !== undefined && (
+          <Hint
+            side="top"
+            tip={
+              <>
+                <b>Since {day(Date.parse(odd.since))}</b>
+                {odd.follows && <span>Going by the rows of {props.nameOf(odd.follows)}</span>}
+                <small>Press to see the run that wrote it</small>
+              </>
+            }
+          >
+            <button className="gap-days" style={{ color: HUE[tile.stage] }} onClick={() => onRun(odd.trace)}>
+              <Rows node={tile.key} odd={odd} runs={runs} most={bars} open={run?.id} />
+              <span className="holes">
+                <OddIcon size={16} />
+                {capital(amount(odd))}
               </span>
             </button>
           </Hint>
@@ -268,10 +300,10 @@ export function TableCard(props: TableProps) {
                 side="top"
                 tip={
                   <>
-                    <b>Built from tables that lack something</b>
+                    <b>Built from tables that look wrong</b>
                     {thin.slice(0, 4).map((t) => (
                       <span key={t.key}>
-                        {t.name}, {lacking(t.gap!)}
+                        {t.name}, {looks(t)}
                       </span>
                     ))}
                     {thin.length > 4 && <span>and {thin.length - 4} more</span>}
@@ -280,7 +312,7 @@ export function TableCard(props: TableProps) {
                 }
               >
                 <button onClick={() => onStep(thin[0].key)}>
-                  <CalendarX2 size={16} />
+                  <TriangleAlert size={16} />
                   <span>
                     <Name>{thin[0].name}</Name>
                     {thin.length > 1 && ` +${thin.length - 1}`}

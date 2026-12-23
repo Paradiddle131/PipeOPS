@@ -3,12 +3,13 @@ import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { doing, short as called } from '../changes/words.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
-import { day, holes, lacking, lasting, lateness, SURE } from '../trace/words.ts';
-import { labelOf } from '../graph/filter.ts';
+import type { OddRows } from '../trace/types.ts';
+import { amount, day, holes, lacking, lasting, lateness, oddly, SURE } from '../trace/words.ts';
+import { capital, labelOf } from '../graph/filter.ts';
 import { tidy } from '../graph/load.ts';
 import { cost } from '../graph/spent.ts';
 import { ago } from './ago.ts';
-import { STATUS_ICON } from './icons.ts';
+import { oddIcon, STATUS_ICON } from './icons.ts';
 
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
@@ -38,8 +39,17 @@ export function Counts({ tiles, of }: { tiles?: Tile[]; of?: Map<Status, number>
   );
 }
 
-export function State({ status, children }: { status: Status; children: React.ReactNode }) {
-  const Icon = STATUS_ICON[status];
+export function State({
+  status,
+  odd,
+  children,
+}: {
+  status: Status;
+  /** Its rows, when they are what is not right with it. */
+  odd?: OddRows;
+  children: React.ReactNode;
+}) {
+  const Icon = odd && status === 'ok' ? oddIcon(odd) : STATUS_ICON[status];
   return (
     <span className={`state ${status}`}>
       <Icon size={15} />
@@ -76,7 +86,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
     );
   const { node, tests, failedTests, status } = tile;
   const facts = [
-    node?.rows !== undefined && `${short.format(node.rows)} rows`,
+    node?.rows !== undefined && !tile.odd && `${short.format(node.rows)} rows`,
     node?.files?.last_at &&
       `${plural(node.files.count, 'file')}, the newest ${ago(node.files.last_at, Date.now())}`,
     node?.built && node.built.runs > 1 && `${plural(node.built.runs, 'run')} took ${cost(node.built)}`,
@@ -85,8 +95,8 @@ export function TableFacts({ tile }: { tile: Tile }) {
   return (
     <>
       {tile.turned && <Turned tile={tile} />}
-      <State status={status}>
-        {STATUS_LABEL[status]}
+      <State status={status} odd={tile.odd}>
+        {tile.odd && status === 'ok' ? oddly(tile.odd) : STATUS_LABEL[status]}
         {tests > 0 &&
           (failedTests ? `, ${failedTests} of ${plural(tests, 'test')}` : `, ${plural(tests, 'test')}`)}
       </State>
@@ -111,6 +121,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
           {lacking(tile.gap)}: {holes(tile.gap)}
         </span>
       )}
+      {tile.odd?.usual !== undefined && <span>{capital(amount(tile.odd))}</span>}
       <span>
         Reads from {tile.fed.toLocaleString('en')}, read by {tile.feeds.toLocaleString('en')}
       </span>

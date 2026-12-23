@@ -27,7 +27,7 @@ export interface Rule {
 
 const HARM = ['shows more than its label', 'gives personal data'];
 const words = (text: string) => text.replace(/[_-]+/g, ' ');
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+export const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** A label someone gave is their decision. Without one, a table is as strict as what it is built from. */
 export const labelOf = ({ node: n }: Tile) =>
@@ -51,6 +51,7 @@ export function valuesOf(t: Tile, field: Field): string[] {
       n?.carries && HARM[0],
       t.access?.gives.length && HARM[1],
       t.gap && `${t.gap.every}s missing`,
+      t.odd && (t.odd.rows ? 'unusual number of rows' : 'empty'),
       n?.stand_in && 'stand-in',
       n?.source_unknown && 'source not known',
       isUnused(n) ? UNUSED : n?.reader_unknown && 'no known reader',

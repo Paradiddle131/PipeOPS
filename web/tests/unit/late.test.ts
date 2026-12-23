@@ -33,13 +33,10 @@ const read = (nodes: GraphNode[], list: LateFile[], problems: Problem[] = []) =>
     nodes,
     edges: [],
   };
-  return readGraph(
-    file,
-    new Map(list.map((l) => [l.node, l])),
-    [],
-    undefined,
-    new Map(problems.map((p) => [p.id, p])),
-  );
+  return readGraph(file, {
+    late: new Map(list.map((l) => [l.node, l])),
+    problems: new Map(problems.map((p) => [p.id, p])),
+  });
 };
 const never = { expected: undefined, span: 'load', text: 'ads could not be loaded' };
 

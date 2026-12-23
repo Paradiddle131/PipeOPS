@@ -82,6 +82,7 @@ function fitting(t: Tile): number {
   const marks = [
     t.status === 'failed' || t.status === 'stale',
     t.gap,
+    t.odd,
     t.guarded || t.node?.carries,
     t.node?.stand_in,
   ];
