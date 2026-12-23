@@ -55,7 +55,6 @@ const DRAWN = {
   same: 'M5 9.200h14 M5 14.800h14',
   funnel: 'M4 5h16l-6.200 7.500V20l-3.600-2.200v-5.300z',
   rows: 'M4 6h16 M4 12h16 M4 18h16',
-  person: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M4.5 20.500c.4-3.8 3.5-6 7.5-6s7.1 2.2 7.5 6',
   wait: 'M7 3h10 M7 21h10 M8 3v4l4 5-4 5v4 M16 3v4l-4 5 4 5v4',
 };
 const BY_KIND: Record<string, keyof typeof DRAWN> = {
@@ -76,8 +75,6 @@ const BY_KIND: Record<string, keyof typeof DRAWN> = {
   person: 'person',
   metrics: 'sum',
   snapshot: 'camera',
-  account: 'person',
-  person: 'person',
   step: 'step',
   wait: 'wait',
 };
