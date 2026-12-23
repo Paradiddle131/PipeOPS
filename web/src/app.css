@@ -2370,6 +2370,13 @@ button.reason[aria-expanded='true'] svg {
   color: var(--failed-text);
   overflow-wrap: anywhere;
 }
+/* red is what failed, never what waits for it */
+.reason.blocked {
+  color: var(--ink-2);
+}
+button.reason:hover span {
+  text-decoration: underline;
+}
 
 @container (max-width: 599px) or ((max-width: 759px) and (min-height: 600px)) or ((max-width: 1099px) and (max-aspect-ratio: 1/1)) {
   .why {

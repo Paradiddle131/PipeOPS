@@ -606,6 +606,16 @@ test('failures with one cause are one problem, which says since when and leads t
   await expect(page.locator('.card')).toContainText('wait_published');
 });
 
+test('a card says why its table failed or waits, and leads to where that began', async ({ page }) => {
+  await page.goto('/#graph=made-up-130&table=finance.mart.ledger_entries');
+  const reason = page.locator('.card .reason');
+  await expect(reason).toHaveText('raw_finance__ledger_entries ran out of memory');
+  await page.goto('/#graph=made-up-130&table=finance.raw.ledger_entries');
+  await expect(reason).toHaveText('Ran out of memory');
+  await reason.click();
+  await expect(page.getByRole('region', { name: 'Open run' })).toContainText('finance_daily');
+});
+
 test('a pipeline that failed while no table waits for it leads to where it did', async ({ page }) => {
   await page.route('**/pplk8s.json', async (r) => {
     const graph = await (await r.fetch()).json();
