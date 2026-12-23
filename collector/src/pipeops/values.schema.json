@@ -76,9 +76,14 @@
               "table": { "type": "string" },
               "column": { "type": "string" },
               "rows": { "$ref": "#/$defs/pair" },
+              "into": {
+                "type": "array",
+                "description": "The columns made from it, for steps that only the other number has",
+                "items": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 }
+              },
               "totals": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 }
             },
-            "required": ["table", "column", "rows"],
+            "required": ["table", "column", "rows", "into"],
             "additionalProperties": false
           }
         },
@@ -100,6 +105,7 @@
                 "description": "To each of the numbers. For rows that are not in it an estimate, unless every row counts for what it holds",
                 "items": { "type": "string" }, "minItems": 2, "maxItems": 2
               },
+              "holds": { "type": "array", "description": "What these rows hold, in the column of `from` that makes the number", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
               "wider": { "const": true, "description": "Only the day of these rows is known, not whether they belong to this number" },
               "cells": {
                 "type": "array",

@@ -85,7 +85,8 @@ def test_two_days_are_put_side_by_side_and_what_they_are_made_of_adds_up(shop):
     [left] = [i for i in found["parted"] if i["how"] == "left_out"]
     assert left["cells"] == [{"row": {"id": "c3"}, "value": "60.0"}]
     assert found["steps"][0] == {
-        "table": SALES, "column": "amount", "rows": [2, 2], "totals": ["91", "30.25"]
+        "table": SALES, "column": "amount", "rows": [2, 2], "into": [[DAILY, "money"]],
+        "totals": ["91", "30.25"]
     }  # fmt: skip
 
 

@@ -144,6 +144,8 @@ class Comparison:
                 pair = [f[how] for f in found]
                 adds = [-self.worth(s, hops, i) for i, s in enumerate(pair)]
                 item = self.item(how, to, table, [s.behind for s in pair], adds, pair[0].cells)
+                if all(s.amount is not None or not s.behind for s in pair):
+                    item["holds"] = [_text(s.amount or Decimal(0)) for s in pair]
                 if self.is_said(table):
                     there[table] = [s.there for s in pair]
                 elif how == "lost" and any(item.pop("adds", ())):
@@ -210,6 +212,7 @@ class Comparison:
                 for t in self.both
             ]
             step = {"table": place[0], "column": place[1], "rows": [len(r) for r in rows]}
+            step["into"] = [list(to) for to, at in self.every if at == place]
             totals = [sum(r.values(), Decimal(0)) for r in rows]
             if self.adds_up(*place):
                 step["totals"] = [_text(t) for t in totals]
@@ -391,7 +394,7 @@ class Comparison:
             if stayed.amount is not None:
                 size, per = stayed.amount, sum(hop.rows.values(), Decimal(0))
             if per and not per.is_nan():
-                return size * hop.adds / per
+                return size * (hop.adds - hop.twice) / per
         return UNKNOWN
 
     # Small pieces of SQL.
