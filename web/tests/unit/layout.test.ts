@@ -66,6 +66,23 @@ test('tables of one stage that feed each other also flow right', () => {
   expect(regions).toHaveLength(2);
 });
 
+test.each(Object.entries(SCREENS))('a stage folded into lines on a %s still flows forwards', (_, screen) => {
+  const ids = Array.from({ length: 30 }, (_, i) => `t${(i * 7) % 30}`);
+  const feeds = ids.flatMap((id) =>
+    ids.filter((o) => Number(o.slice(1)) > Number(id.slice(1))).map((o) => `${id}>${o}`),
+  );
+  const g = graph(
+    ids.map((id) => ({ id, stage: 'mart' as const })),
+    feeds,
+  );
+  const view = domainView(g, g.tiles[0].domain, room(12));
+  const { boxes, vertical } = layout(view, screen);
+  const along = (tile: number) => (vertical ? boxes[tile].y : boxes[tile].x);
+  const named = view.links.filter((l) => !view.tiles[l.from].more && !view.tiles[l.to].more);
+  expect(named.length).toBeGreaterThan(5);
+  expect(named.filter((l) => along(l.to) < along(l.from) - 1)).toEqual([]);
+});
+
 test('a loop still gets a picture', () => {
   const g = graph(
     [
