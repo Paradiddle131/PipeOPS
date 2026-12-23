@@ -43,14 +43,13 @@ const KINDS: Record<string, [LucideIcon, string]> = {
 
 interface Props {
   tile: Tile;
-  open: boolean;
-  onOpen: (open: boolean) => void;
   nameOf: (table: string) => string;
   onColumn: ((column: string) => void) | null;
 }
 
 /** What a table is, in one line. A press unfolds the rest of it and draws the table: what is in each column and what always holds. */
-export function Sheet({ tile, open, onOpen, nameOf, onColumn }: Props) {
+export function Sheet({ tile, nameOf, onColumn }: Props) {
+  const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const { description, columns = [], tests = [] } = tile.node!;
   if (!description && !columns.length) return null;
@@ -77,7 +76,7 @@ export function Sheet({ tile, open, onOpen, nameOf, onColumn }: Props) {
           )
         }
       >
-        <button className="about" aria-expanded={open} onClick={() => onOpen(!open)}>
+        <button className="about" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span>{description ? <Prose text={description} /> : size}</span>
           {description && columns.length > 0 && (
             <small>
