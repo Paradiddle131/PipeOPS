@@ -72,8 +72,10 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
   useLayoutEffect(() => {
     const at = pipelines.findIndex(({ name }) => name === kept.at);
     kept.at = undefined;
-    if (at < 0) list.current!.scrollTop = kept.scroll;
-    else list.current!.children[at].querySelector('.hole')?.scrollIntoView({ block: 'center' });
+    const box = list.current!;
+    if (at < 0) box.scrollTop = kept.scroll;
+    else box.children[at].querySelector('.hole')?.scrollIntoView({ block: 'center' });
+    return () => void (kept.scroll = box.scrollTop);
   }, []);
   // it stays under the pointer, also when a long row folds from far down
   useLayoutEffect(() => {
@@ -93,13 +95,7 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
   const across = Math.min(slots, most);
   const high = Math.max(26, Math.min(most > 3 ? 64 : 140, (innerHeight - 150) / pipelines.length - 62));
   return (
-    <div
-      className="runs-map"
-      role="region"
-      aria-label="Runs"
-      ref={list}
-      onScroll={(e) => void (kept.scroll = e.currentTarget.scrollTop)}
-    >
+    <div className="runs-map" role="region" aria-label="Runs" ref={list}>
       {pipelines.map(({ name, list, items }) => {
         const count = open.get(name);
         const fit = count ?? slots;

@@ -287,12 +287,15 @@ test('the list of runs is left as it was after a look at one of them', async ({ 
   await open(page, '#graph=pplk8s&runs=1');
   const list = page.getByRole('region', { name: 'Runs' });
   await page.locator('.unfold').first().click();
-  await list.evaluate((el) => (el.scrollTop = 60));
-  await list.locator('.run').nth(1).click();
+  const run = list.locator('.run').last();
+  await run.scrollIntoViewIfNeeded();
+  const far = await list.evaluate((el) => el.scrollTop);
+  expect(far).toBeGreaterThan(100);
+  await run.click();
   await expect(list).toHaveCount(0);
   await page.goBack();
   await expect(page.locator('.unfold').first()).toHaveAttribute('aria-expanded', 'true');
-  expect(await list.evaluate((el) => el.scrollTop)).toBe(60);
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(far);
 });
 
 test('Escape closes one thing at a time, and opens nothing again', async ({ page }) => {
