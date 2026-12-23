@@ -454,6 +454,41 @@ test.describe('on a phone', () => {
     expect((await spot(page, key)).y).toBeLessThan(card.y);
     await expect(page.getByRole('button', { name: 'Both', exact: true })).toHaveCount(0);
   });
+
+  test('a press at the moment a run appears opens what is there now', async ({ page }) => {
+    await page.route(/traces\/.*json/, async (route) => {
+      await new Promise((later) => setTimeout(later, 500));
+      await route.continue();
+    });
+    await open(page, '#graph=made-up-130');
+    const { traces } = await (await page.request.get('./graphs/made-up-130/traces.json')).json();
+    const run = traces.find((r: { status: string }) => r.status === 'failed').id;
+    const picked = await page.evaluate(
+      (run) =>
+        new Promise((done) => {
+          const stage = document.querySelector('.stage')!;
+          new MutationObserver((_, observer) => {
+            observer.disconnect();
+            const { view, boxes, camera } = window.lineage!.scene;
+            const area = stage.getBoundingClientRect();
+            const on = (i: number) => ({
+              clientX: boxes[i].x * camera.zoom + camera.x + area.left,
+              clientY: boxes[i].y * camera.zoom + camera.y + area.top,
+            });
+            const seen = view.tiles.filter((t) => {
+              const { clientX: x, clientY: y } = on(t.index);
+              return !t.more && x > 0 && x < innerWidth && y > 100 && y < innerHeight - 100;
+            });
+            const last = seen[seen.length - 1];
+            stage.dispatchEvent(new MouseEvent('click', { bubbles: true, ...on(last.index) }));
+            done([view.kind, last.name]);
+          }).observe(stage.parentElement!, { childList: true, subtree: true });
+          location.hash += `&run=${run}&time=1`;
+        }),
+      run,
+    );
+    await expect.poll(async () => [(await look(page)).kind, (await look(page)).name]).toEqual(picked);
+  });
 });
 
 test('a table says how new its data is, and opens the runs it came through', async ({ page }) => {
