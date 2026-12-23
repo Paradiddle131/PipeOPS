@@ -310,6 +310,15 @@ export function App() {
     const last = new Map([...runs].reverse().map((r) => [r.name, r]));
     return [...last.values()].filter((r) => r.status === 'failed');
   }, [runs]);
+  /** Pipelines, or tables where no runs are known. The tab says it, also from behind another one. */
+  const failing = red.length || (all?.tiles.filter((t) => t.status === 'failed').length ?? 0);
+  const title = [
+    failing && `${failing} failed`,
+    live?.silent[0] && `${live.silent[0].name} silent`,
+    source?.name,
+    'PipeOPS',
+  ];
+  useEffect(() => void (document.title = title.filter(Boolean).join(' · ')), [title.join()]);
   const largest = useMemo(() => {
     const sizes = new Map<string, Map<string, number>>();
     for (const { domain, stage } of lanes?.tiles ?? []) {
