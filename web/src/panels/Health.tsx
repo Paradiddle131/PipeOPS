@@ -1,5 +1,6 @@
 import { CalendarX2, ChevronRight } from 'lucide-react';
 import { Fragment, useMemo } from 'react';
+import type { Problem } from '../trace/types.ts';
 import { STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import { lacking } from '../trace/words.ts';
 import { Hint } from './Hint.tsx';
@@ -9,6 +10,8 @@ import { TileIcon } from './TileIcon.tsx';
 interface Props {
   tiles: Tile[];
   chosen: ReadonlySet<Status>;
+  /** Whether it went wrong since the last visit. */
+  isNew: (problem?: Problem) => boolean;
   onChange: (chosen: Set<Status>) => void;
   /** The selected table, and a way to the next one in a state. */
   at: string | null;
@@ -25,7 +28,7 @@ const MEANS: Record<Status, string> = {
 const NAMED = 4;
 
 /** How many tables are in each state. A press brings those to the front and dims everything else. */
-export function Health({ tiles, chosen, onChange, at, onGo }: Props) {
+export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
   const by = useMemo(() => {
     const lists = new Map<Status, Tile[]>(STATUSES.map((s) => [s, []]));
     for (const t of tiles) lists.get(t.status)!.push(t);
@@ -42,6 +45,7 @@ export function Health({ tiles, chosen, onChange, at, onGo }: Props) {
         const count = list.length.toLocaleString('en');
         const now = list.findIndex((t) => t.key === at);
         const next = list[(now + 1) % list.length];
+        const fresh = s === 'failed' ? list.filter((t) => isNew(t.problem)).length : 0;
         return (
           <Fragment key={s}>
             <Hint
@@ -51,6 +55,7 @@ export function Health({ tiles, chosen, onChange, at, onGo }: Props) {
                     {count} {STATUS_LABEL[s].toLowerCase()}
                   </b>
                   <span>{MEANS[s]}</span>
+                  {fresh > 0 && <span>{fresh.toLocaleString('en')} since you were last here</span>}
                   {list.slice(0, NAMED).map((t) => (
                     <span className="state" key={t.key}>
                       <TileIcon tile={t} size={20} />
@@ -63,7 +68,7 @@ export function Health({ tiles, chosen, onChange, at, onGo }: Props) {
               }
             >
               <button
-                className={`pill ${s}`}
+                className={`pill ${s}${fresh ? ' new' : ''}`}
                 aria-pressed={chosen.has(s)}
                 aria-label={`${count} ${STATUS_LABEL[s]}`}
                 onClick={() => {

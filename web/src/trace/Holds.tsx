@@ -1,75 +1,68 @@
 import { Clock } from 'lucide-react';
 import { useState } from 'react';
-import type { Tile } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
+import { STATUS_ICON } from '../panels/icons.ts';
+import { TileIcon } from '../panels/TileIcon.tsx';
 import { plural } from '../panels/Tips.tsx';
-import type { LateFile } from './types.ts';
-import { hour, SURE } from './words.ts';
+import type { Hold } from './holds.ts';
+import type { LateFile, Problem } from './types.ts';
+import { hour, lasting, sinceShort, SURE } from './words.ts';
 
 const NAMED = 5;
 
-export interface Hold {
-  late: LateFile;
-  tiles: Tile[];
-}
-/** One entry per thing that holds tables up, the one that holds up most in front. */
-export function holdsOf(tiles: Tile[]): Hold[] {
-  const by = new Map<string, Hold>();
-  for (const t of tiles) {
-    if (!t.late) continue;
-    const { trace, span, text } = t.late;
-    const key = `${trace}|${span}|${text}`;
-    if (!by.has(key)) by.set(key, { late: t.late, tiles: [] });
-    by.get(key)!.tiles.push(t);
-  }
-  return [...by.values()].sort((a, b) => b.tiles.length - a.tiles.length);
-}
+const comes = ({ expected, usual }: LateFile) =>
+  `${expected ? `${hour(expected)} and not ` : 'usually '}${hour(usual)}`;
 
 interface Props {
   holds: Hold[];
   /** Lines shown before the rest folds away. */
   most: number;
-  onHold: (late: LateFile) => void;
+  isNew: (problem?: Problem) => boolean;
+  onHold: (hold: Problem | LateFile) => void;
 }
 
-/** What keeps tables from coming in time, over the map while the late ones are picked out. */
-export function Holds({ holds, most, onHold }: Props) {
+/** What keeps tables from being as they should, over the map while those are picked out. */
+export function Holds({ holds, most, isNew, onHold }: Props) {
   const [all, setAll] = useState(false);
   const rest = holds.length - most;
+  const Failed = STATUS_ICON.failed;
   return (
     <section className="strip holds" aria-label="What holds them up">
-      {holds.slice(0, all ? undefined : most).map(({ late, tiles }) => (
-        <div className="why late" key={`${late.trace}|${late.span}|${late.text}`}>
-          <Hint
-            side="top"
-            tip={
-              <>
-                <b>
-                  {SURE[late.sure]}
-                  {late.text}
-                </b>
-                {tiles.slice(0, NAMED).map(({ key, name, late }) => (
-                  <span key={key}>
-                    {name}, {late!.expected ? `${hour(late!.expected)} and not ` : 'usually '}
-                    {hour(late!.usual)}
-                  </span>
-                ))}
-                {tiles.length > NAMED && <span>and {plural(tiles.length - NAMED, 'more', 'more')}</span>}
-                {late.trace && <small>Press to go to it in its run</small>}
-              </>
-            }
-          >
-            <button onClick={() => onHold(late)}>
-              <Clock size={15} />
-              <span>
-                {SURE[late.sure]}
-                {late.text}
-              </span>
-            </button>
-          </Hint>
-          <span className="rest">{plural(tiles.length, 'table')}</span>
-        </div>
-      ))}
+      {holds.slice(0, all ? undefined : most).map(({ id, problem, late, tiles }) => {
+        const { sure, text, trace } = problem ?? late;
+        const said = SURE[sure] + text;
+        return (
+          <div className={problem ? 'why broken' : 'why'} key={id}>
+            <Hint
+              side="top"
+              tip={
+                <>
+                  <b>{said}</b>
+                  {problem && <span>{lasting(problem)}</span>}
+                  {tiles.slice(0, NAMED).map((t) => (
+                    <span className="state" key={t.key}>
+                      <TileIcon tile={t} size={20} />
+                      {t.name}
+                      {late && `, ${comes(t.late!)}`}
+                    </span>
+                  ))}
+                  {tiles.length > NAMED && <span>and {plural(tiles.length - NAMED, 'more', 'more')}</span>}
+                  {trace && <small>Press to go to it in its run</small>}
+                </>
+              }
+            >
+              <button onClick={() => onHold(problem ?? late)}>
+                {problem ? <Failed size={15} /> : <Clock size={15} />}
+                <span>{said}</span>
+              </button>
+            </Hint>
+            <span className="rest">
+              <span>{plural(tiles.length, 'table')}</span>
+              {problem && <span>{isNew(problem) ? 'new' : `since ${sinceShort(problem)}`}</span>}
+            </span>
+          </div>
+        );
+      })}
       {rest > 0 && !all && (
         <div className="why">
           <button className="rest" onClick={() => setAll(true)}>

@@ -1,6 +1,6 @@
 import { ribbonWidth } from '../design/shapes';
-import type { Gap, LateFile, Run as Traced } from '../trace/types.ts';
-import type { GraphFile, GraphNode, Link, Run, Tile, View } from './types.ts';
+import type { Gap, LateFile, Problem, Run as Traced } from '../trace/types.ts';
+import type { GraphFile, GraphNode, Link, Run, Status, Tile, View } from './types.ts';
 
 const RUN_STATE: Record<string, Run['state']> = {
   error: 'failed',
@@ -19,13 +19,18 @@ export const tidy = (domain: string) => {
 /** It will not come until someone does something. */
 const stuck = (late: LateFile) => !late.expected && !late.earliest;
 
+/** Only tools that build tables report on them. A load that failed, and what waits for it, is known from the runs. */
+function statusOf({ id, status }: GraphNode, late?: LateFile, problem?: Problem): Status {
+  if (status === 'failed' || problem?.failed.includes(id)) return 'failed';
+  if (status === 'blocked' || problem || (late && stuck(late))) return 'blocked';
+  return late ? 'stale' : status;
+}
+
 function toTile(
   n: GraphNode,
   index: number,
   labelled: boolean,
-  late?: LateFile,
-  runs?: Run[],
-  gap?: Gap,
+  { late, runs, gap, problem }: { late?: LateFile; runs?: Run[]; gap?: Gap; problem?: Problem },
 ): Tile {
   return {
     index,
@@ -35,8 +40,7 @@ function toTile(
     kind: n.kind,
     stage: n.stage,
     domain: n.domain ? tidy(n.domain) : 'Other',
-    status:
-      late && !['failed', 'blocked'].includes(n.status) ? (stuck(late) ? 'blocked' : 'stale') : n.status,
+    status: statusOf(n, late, problem),
     guarded:
       !!n.restricted ||
       (labelled && GUARDED.has(n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity)),
@@ -56,6 +60,7 @@ function toTile(
     out: [],
     node: n,
     late,
+    problem,
     gap,
   };
 }
@@ -84,18 +89,29 @@ function historyOf(runs: Traced[]) {
 }
 
 /** graph.json to one tile per table. What will probably come late counts as late already. */
+/** What keeps a table from being as it should. Where it failed itself comes before what it waits for. */
+function problemsOf(problems: Iterable<Problem>) {
+  const open = [...problems].filter((p) => !p.times[0].over);
+  const by = new Map<string, Problem>();
+  for (const at of ['failed', 'held_up'] as const)
+    for (const p of open) for (const node of p[at]) if (!by.has(node)) by.set(node, p);
+  return by;
+}
+
 export function readGraph(
   file: GraphFile,
   late = new Map<string, LateFile>(),
   runs: Traced[] = [],
   gaps = new Map<string, Gap>(),
+  problems = new Map<string, Problem>(),
 ): View {
-  const history = historyOf(runs);
+  const [history, wrong] = [historyOf(runs), problemsOf(problems.values())];
   // where nobody labelled anything, a lock on every table would say nothing
   const labelled = file.nodes.some((n) => n.sensitivity !== 'unclassified');
-  const tiles = file.nodes.map((n, i) =>
-    toTile(n, i, labelled, late.get(n.id), history.get(n.id), gaps.get(n.id)),
-  );
+  const tiles = file.nodes.map((n, i) => {
+    const of = { late: late.get(n.id), runs: history.get(n.id), gap: gaps.get(n.id) };
+    return toTile(n, i, labelled, { ...of, problem: wrong.get(n.id) });
+  });
   const at = new Map(tiles.map((t) => [t.key, t.index]));
   const links: Link[] = [];
   for (const e of file.edges) {

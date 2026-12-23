@@ -393,6 +393,44 @@ test('what comes late says when, and leads to what holds it up', async ({ page }
   await expect(due).toBeVisible();
 });
 
+test('failures with one cause are one problem, which says since when and leads to its last run', async ({
+  page,
+}) => {
+  await page.goto('/#graph=pplk8s');
+  await page.waitForFunction(() => window.lineage);
+  // nothing that builds tables reports on these, but every run that should have loaded them failed
+  await page.locator('.health .blocked').click();
+  const problems = page.getByRole('region', { name: 'What holds them up' });
+  await expect(problems).toContainText(/cloudfront\.net did not answer8 tablessince 22 Dec$/);
+  await problems.getByRole('button').hover();
+  await expect(page.locator('.tip')).toContainText(/Since 22 Dec \d\d:\d\d, in 6 runs/);
+  await problems.getByRole('button').click();
+  await expect(page.getByRole('region', { name: 'Open run' })).toContainText('tlc_monthly');
+  await expect(page.locator('.card')).toContainText('wait_published');
+});
+
+test('what went wrong since the last visit stands out', async ({ page }) => {
+  const last = (made: string) =>
+    page.evaluate((at) => {
+      localStorage.setItem('visit of made-up-130', JSON.stringify({ at: 1, made: Date.parse(at) }));
+      location.reload();
+    }, made);
+  await page.goto('/#graph=made-up-130');
+  const failed = page.locator('.health .failed');
+  await expect(failed).toBeVisible();
+  await expect(failed).not.toHaveClass(/new/);
+  // one of the two went wrong the night before
+  await last('2026-12-22T12:00:00Z');
+  await expect(failed).toHaveClass(/new/);
+  await failed.hover();
+  await expect(page.locator('.tip')).toContainText('1 since you were last here');
+  await failed.click();
+  await expect(page.locator('.holds .why')).toHaveText([/since 21 Dec$/, /new$/]);
+  await last('2026-12-23T00:00:00Z');
+  await expect(failed).toBeVisible();
+  await expect(failed).not.toHaveClass(/new/);
+});
+
 test('the name of a run shows where its time went', async ({ page }) => {
   await page.goto('/#graph=pplk8s&runs=1');
   // its loads had one place between them

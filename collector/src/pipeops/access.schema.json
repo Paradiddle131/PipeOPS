@@ -134,7 +134,9 @@
             "type": "integer",
             "minimum": 1,
             "description": "Queries the warehouse did not allow"
-          }
+          },
+          "seconds": {"type": "number", "exclusiveMinimum": 0},
+          "bytes": {"type": "integer", "minimum": 1, "description": "Billed by BigQuery"}
         },
         "required": [
           "who",
@@ -144,6 +146,24 @@
           "first",
           "last"
         ],
+        "additionalProperties": false
+      }
+    },
+    "queries": {
+      "type": "array",
+      "description": "The heaviest first. The same query with other values in it is one",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sql": {"type": "string", "description": "With ? for every value"},
+          "who": {"type": "array", "items": {"type": "string"}},
+          "tables": {"type": "array", "items": {"type": "string"}},
+          "times": {"type": "integer", "minimum": 1},
+          "seconds": {"type": "number", "minimum": 0},
+          "bytes": {"type": "integer", "minimum": 1, "description": "Billed by BigQuery"},
+          "last": {"type": "string", "format": "date-time"}
+        },
+        "required": ["sql", "who", "tables", "times", "seconds", "last"],
         "additionalProperties": false
       }
     },

@@ -245,6 +245,19 @@
             "minimum": 0,
             "description": "Queries on it by anyone but the pipelines. Only with a week or more of query log"
           },
+          "unused_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the query log starts, if since then nobody read it or anything built from it"
+          },
+          "built": {
+            "$ref": "#/$defs/spent",
+            "description": "What dbt spent on building and testing it, over all run results given"
+          },
+          "asked": {
+            "$ref": "#/$defs/spent",
+            "description": "What people's queries took that read it, some of them other tables too"
+          },
           "last_read_at": {
             "type": "string",
             "format": "date-time"
@@ -475,6 +488,18 @@
         ],
         "additionalProperties": false
       }
+    }
+  },
+  "$defs": {
+    "spent": {
+      "type": "object",
+      "properties": {
+        "runs": {"type": "integer", "minimum": 1},
+        "seconds": {"type": "number", "minimum": 0},
+        "bytes": {"type": "integer", "minimum": 1, "description": "Billed by BigQuery"}
+      },
+      "required": ["runs", "seconds"],
+      "additionalProperties": false
     }
   },
   "required": [

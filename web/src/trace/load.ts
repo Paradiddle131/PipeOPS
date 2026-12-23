@@ -60,6 +60,9 @@ export function readRuns(
   return runs.sort((a, b) => b.start - a.start);
 }
 
+/** What still goes wrong is in front. */
+export const readProblems = (file: ListFile) => new Map((file.problems ?? []).map((p) => [p.id, p]));
+
 /** The late tables of traces.json by their id, the first one due in front. */
 export const readLate = (file: ListFile) =>
   new Map((file.late ?? []).map((l): [string, LateFile] => [l.node, l]));

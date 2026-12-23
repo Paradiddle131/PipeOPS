@@ -141,6 +141,7 @@ main,
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--lines);
+  hyphens: auto;
 }
 .lanes.tall button {
   flex-direction: column;
@@ -1125,17 +1126,27 @@ select.pill {
 .why button:hover {
   color: var(--ink);
 }
-.why.late {
+.why.late,
+.holds .why {
   padding-left: 14px;
 }
-.why.late button {
+.why.late button,
+.holds .why button {
   display: flex;
   align-items: center;
   gap: 7px;
   color: var(--ink);
 }
-.why.late svg {
+.holds .why.broken button {
+  color: var(--failed-text);
+}
+.why.late svg,
+.holds svg {
   flex: none;
+}
+.holds .rest {
+  display: flex;
+  gap: 14px;
 }
 /* what the time of a run went to */
 .spent {
@@ -1404,6 +1415,16 @@ select.pill {
   gap: 4px;
   color: var(--failed);
 }
+.pill.failed.new:not([aria-pressed='true']),
+.pill .red.new {
+  background: var(--failed);
+  color: var(--on-tile);
+}
+.pill .red.new {
+  margin-right: -6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
 .run.hole {
   place-content: center;
   border-style: dashed;
@@ -1514,5 +1535,11 @@ select.pill {
   }
   .holds {
     bottom: calc(84px + var(--safe-bottom));
+  }
+  .holds .rest {
+    display: grid;
+    gap: 0;
+    line-height: 1.2;
+    text-align: end;
   }
 }
