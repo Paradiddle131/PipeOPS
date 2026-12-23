@@ -8,6 +8,7 @@ from conftest import EXAMPLE, make_graph
 from test_actions import BUILD
 
 from pipeops import airflow, status
+from pipeops.answers import add_answers
 from pipeops.cli import build
 from pipeops.config import Config
 
@@ -20,7 +21,7 @@ class Airflow:
     """Answers as Airflow does, and notes what it was asked."""
 
     def __init__(self, monkeypatch):
-        self.runs, self.tasks, self.earlier, self.asked, self.assets = [], [], [], [], []
+        self.runs, self.tasks, self.earlier, self.asked, self.assets, self.events = ([] for _ in range(6))
         monkeypatch.setattr(airflow.Api, "_sign_in", lambda api: None)
         monkeypatch.setattr(airflow.Api, "now", lambda api: NOW)
         monkeypatch.setattr(airflow.Api, "get", self.get)
@@ -35,6 +36,8 @@ class Airflow:
             return {"dag_runs": [] if query["offset"] else self.runs}
         if path.endswith("/tasks"):
             return {"tasks": [{"task_id": "load", "downstream_task_ids": []}]}
+        if path == "eventLogs":
+            return {"event_logs": [] if query["offset"] else self.events}
         if path == "assets":
             return {"assets": [] if query["offset"] else self.assets}
         if path == "dags":
@@ -216,3 +219,97 @@ def test_a_state_that_airflow_never_had_before_is_not_known_once_the_task_is_ove
     task = TASK | {"state": "a new word", "start_date": "2026-12-21T02:00:00Z"}
     assert airflow._state(task) == "QUEUED"
     assert airflow._state(task | {"end_date": "2026-12-21T02:01:00Z"}) == "UNKNOWN"
+
+
+DAY = {"start_date": "2026-12-21T02:01:00Z", "end_date": "2026-12-21T02:02:00Z", "operator_name": "@task"}
+
+
+def noted(what, at, task="load", **about):
+    return {"event": what, "when": at, "dag_id": "sales", "run_id": "r1", "task_id": task, **about}
+
+
+def looked(there, known=None):
+    found = airflow.fetch(airflow.Api("http://airflow"), "2026-12-14", known)
+    return found, {(t["task_id"], t["try_number"]): t.get("marked") for t in found["task_instances"]}
+
+
+def test_success_that_someone_gave_by_hand_is_told_from_the_real_one(monkeypatch):
+    """As Airflow 3.3 writes it down. Of tasks marked in bulk it keeps nothing but that they had failed."""
+    there = Airflow(monkeypatch)
+    own = {"map_index": -1, "try_number": 1}
+    asks = {"extra": '{"new_state": "success", "method": "PATCH"}'}
+    there.runs = [RUN | {"state": "success"}]
+    there.tasks = [
+        TASK | DAY | {"task_id": "begin", "try_number": 0, "operator_name": "EmptyOperator"},
+        *(TASK | DAY | {"task_id": at} for at in ("fine", "refused", "load", "slow")),
+        TASK | DAY | {"task_id": "again", "try_number": 2},
+        TASK | DAY | {"task_id": "after", "try_number": 0},
+    ]
+    there.events = [
+        noted("failed", "2026-12-21T02:02:00Z", **own),
+        noted("failed", "2026-12-21T01:30:00Z", "again", **own),
+        noted("patch_task_instance", "2026-12-21T02:01:30Z", "slow", **asks),
+        noted("patch_task_instance", "2026-12-21T02:40:00Z", "refused", **asks),  # It was done already.
+        noted("patch_task_instance", "2026-12-21T02:01:30Z", "fine", extra='{"note": "slow today"}'),
+    ]
+    found, marked = looked(there)
+    assert {at: how for (at, _), how in marked.items() if how} == {
+        "load": "failed", "slow": "stopped", "after": "never ran",
+    }  # fmt: skip
+    there.events = []
+    assert looked(there, found)[1] == marked  # Something else about them changed.
+
+
+def test_a_failure_marked_later_is_known_without_the_log_of_events(monkeypatch):
+    there = Airflow(monkeypatch)
+    there.runs, there.tasks = (
+        [RUN | {"state": "failed"}],
+        [TASK | DAY | {"task_id": "load", "state": "failed"}],
+    )
+    first, _ = looked(there)
+    there.runs, there.tasks = [RUN | {"state": "success"}], [TASK | DAY | {"task_id": "load"}]
+    second, marked = looked(there, first)
+    assert marked == {("load", 1): "failed"} and second["dag_runs"][0]["marked"]
+    # Deleted, and made again under the same name.
+    there.tasks = [TASK | DAY | {"task_id": "load", "start_date": "2026-12-21T02:01:30Z"}]
+    assert looked(there, first)[1] == {("load", 1): None}
+
+
+def test_what_is_marked_by_hand_and_what_was_built_on_it_is_not_known(tmp_path):
+    def task(run, name, hour, **about):
+        times = {"start_date": f"2026-12-21T0{hour}:00:00Z", "end_date": f"2026-12-21T0{hour}:10:00Z"}
+        return TASK | times | {"dag_run_id": run, "task_id": name, "delivered": f"s3://b/{name}"} | about
+
+    def told(*tasks, run=None):
+        runs = [RUN | {"state": "success", "end_date": "2026-12-21T02:20:00Z"} | (run or {})]
+        (tmp_path / "a.json").write_text(json.dumps({"dag_runs": runs, "task_instances": tasks, "tasks": {}}))
+        graph = make_graph(
+            {"s3://b/raw": {"stage": "raw"}, "s3://b/built": {"stage": "model"}},
+            [("s3://b/raw", "s3://b/built")],
+        )
+        jobs = airflow.collect([tmp_path / "a.json"])
+        status.apply(graph, jobs, Config(), NOW)
+        return [n["status"] for n in graph.nodes.values()], jobs
+
+    marked = task("r1", "raw", 1, marked="failed", error="no answer")
+    states, jobs = told(marked, task("r1", "built", 2))
+    assert states == ["unknown", "unknown"]
+    assert {j.state for j in jobs if j.name == "sales"} == {"UNKNOWN"}
+    # Loaded again, but what was built in between is still the same.
+    good = task("r2", "raw", 2, start_date="2026-12-21T02:30:00Z", end_date="2026-12-21T02:35:00Z")
+    assert told(marked, task("r1", "built", 2), good)[0] == ["ok", "unknown"]
+    later = task("r2", "built", 2, start_date="2026-12-21T02:40:00Z", end_date="2026-12-21T02:45:00Z")
+    assert told(marked, task("r1", "built", 2), good, later)[0] == ["ok", "ok"]
+    # Airflow 3.3 leaves the tasks of a run that is marked as they were.
+    jobs = told(task("r1", "raw", 1, state="failed"), run={"marked": True})[1]
+    assert {j.state for j in jobs} == {"FAIL"}
+
+
+def test_a_problem_stays_when_its_failure_is_marked_as_success(tmp_path):
+    run = RUN | {"state": "success", "end_date": "2026-12-21T02:20:00Z"}
+    task = TASK | DAY | {"task_id": "load", "marked": "failed", "error": "host='crm' Connection refused"}
+    (tmp_path / "a.json").write_text(json.dumps({"dag_runs": [run], "task_instances": [task], "tasks": {}}))
+    graph, ran = build(EXAMPLE / "dbt", [], [], Config(), NOW, [tmp_path / "a.json"])
+    assert [t["summary"]["status"] for t in ran] == ["unknown"]
+    [problem] = add_answers(ran, graph, NOW)["problems"]
+    assert problem["kind"] == "unreachable" and "over" not in problem["times"][0]
