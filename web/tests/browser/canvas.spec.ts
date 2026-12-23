@@ -636,21 +636,25 @@ test.describe('on a phone', () => {
     expect(low).toBeLessThan(card.y);
   });
 
-  test('what feeds a page from another domain is on it too, and a press goes there', async ({ page }) => {
+  test('what a page has to do with in another domain is on it too, and a press goes there', async ({
+    page,
+  }) => {
     await open(page, '#graph=pplk8s');
-    await page.locator('.pages button', { hasText: 'Finance' }).evaluate((e: HTMLElement) => e.click());
+    await page
+      .locator('.pages button', { hasText: 'Partner outreach' })
+      .evaluate((e: HTMLElement) => e.click());
     await settle(page);
     const at = await page.evaluate(() => {
       const { view, picture, camera } = window.lineage!.scene;
       const { of, sheets } = picture.pages!;
-      const { guests } = sheets[of[picture.lanes.findIndex((l) => l.domain === 'Finance')]];
-      const { x, y } = guests.get(view.tiles.find((t) => t.name === 'slv_returns')!.index)!;
+      const { guests } = sheets[of[picture.lanes.findIndex((l) => l.domain === 'Partner outreach')]];
+      const { x, y } = guests.get(view.tiles.find((t) => t.name === 'Metrics agent')!.index)!;
       return { x: x * camera.zoom + camera.x, y: y * camera.zoom + camera.y };
     });
     await page.touchscreen.tap(at.x, at.y);
-    await expect(page.locator('.card h2')).toContainText('returns');
+    await expect(page.locator('.card h2')).toContainText('Metrics agent');
     await settle(page);
-    expect(await here(page)).toBe('Returns');
+    expect(await here(page)).toBe('Metrics');
   });
 
   test('a count can be pressed while one domain is open', async ({ page }) => {

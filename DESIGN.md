@@ -4,7 +4,6 @@ name: Streams (candidate)
 description: Every table on one dark map, joined by thin streams of colour.
 colors:
   ground: "#0C1118"
-  ground-dot: "#1E2836"
   panel: "#151D28"
   line: "#2A3747"
   ink: "#EEF3F8"
@@ -50,7 +49,7 @@ Only "Holds for any look" stays.
 
 ## Shapes
 - Round ends: source. Pointed: delivery. Wider streams carry more rows. Taller tiles show runs as bars. A plain table has no icon.
-- Marks: cross failed, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, lock restricted, open mislabelled, pencil changed, plus new, broken link lost a column.
+- Marks: cross failed without a reason, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, lock closed (or while labels are filtered), open mislabelled, pencil changed, plus new, broken link lost a column.
 - A frayed edge is still being written.
 - A delivery carries the marks of what it is built on.
 

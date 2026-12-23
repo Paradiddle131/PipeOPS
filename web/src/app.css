@@ -203,7 +203,10 @@ main {
 .lanes.slim span {
   margin: 0 7px 0 auto;
 }
-.lanes.slim span:only-child {
+.lanes.slim svg:empty {
+  display: none;
+}
+.lanes.slim :is(span:only-child, svg:empty + span) {
   margin-left: 5px;
 }
 .lanes:not(.tall, .slim) span {
@@ -565,6 +568,20 @@ select.pill {
 .edges .grip::after {
   width: 4px;
   height: 18px;
+}
+@media (hover: none) {
+  .edges {
+    display: none;
+  }
+}
+/* with a pointer they come near the names of the layers, or six of them lie on the map */
+@media (hover: hover) {
+  .edges .grip:not(:hover, :focus-visible, :active)::after {
+    opacity: 0;
+  }
+  .stages:has(> :hover) ~ .edges .grip::after {
+    opacity: 1;
+  }
 }
 .edge {
   top: calc(66px + var(--safe-top));

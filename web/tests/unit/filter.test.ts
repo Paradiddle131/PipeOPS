@@ -1,12 +1,14 @@
 import { expect, test } from 'vitest';
 import { sortsFor } from '../../src/graph/arrange.ts';
 import {
+  asksForLocks,
   asText,
   choices,
   FIELDS,
   fromText,
   narrow,
   passes,
+  PERSONAL,
   valuesOf,
   type Rule,
 } from '../../src/graph/filter.ts';
@@ -133,4 +135,10 @@ test('a table nobody uses says so, and not that its reader is unknown', () => {
   expect(sortsFor(g)).toContain('build');
   expect(sortsFor(g)).not.toContain('scan');
   expect(cost({ seconds: 5, bytes: 4_230_000_000_000 })).toBe('4.2 TB');
+});
+
+test('locks come onto the map for who looks for labels, and for no other rule', () => {
+  expect(asksForLocks([{ field: 'level', value: 'confidential' }])).toBe(true);
+  expect(asksForLocks([{ field: 'known', value: PERSONAL }])).toBe(true);
+  expect(asksForLocks([{ field: 'domain', value: 'Sales' }])).toBe(false);
 });

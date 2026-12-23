@@ -11,7 +11,6 @@ const css = getComputedStyle(document.documentElement);
 const token = (name: string) => css.getPropertyValue(`--${name}`).trim();
 
 export const GROUND = token('ground');
-export const DOT = token('ground-dot');
 export const PANEL = token('panel');
 export const INK = token('ink');
 export const INK_2 = token('ink-2');

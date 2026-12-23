@@ -71,6 +71,7 @@ function toTile(
     guarded:
       !!n.restricted ||
       (labelled && GUARDED.has(n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity)),
+    locked: n.restricted,
     tests: n.tests_run ?? 0,
     failedTests: n.tests_failed ?? 0,
     warnedTests: warnings?.length ?? n.tests_warned,

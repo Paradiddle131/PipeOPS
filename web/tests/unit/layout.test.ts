@@ -302,7 +302,7 @@ test('a layer that is folded away is narrow, keeps its links and gives its room 
   expect(raw.every((t) => t.more?.all && t.in.length && t.out.length)).toBe(true);
   expect(raw.flatMap((t) => t.more!.keys).length).toBe(all.tiles.filter((t) => t.stage === 'raw').length);
   const widths = (view: View) => {
-    const { layers } = layout(view, { width: 900, height: 600 });
+    const { layers } = layout(view, { width: 760, height: 600 });
     const of = (raw: boolean) => layers!.filter((l) => (l.stage === 'raw') === raw).map((l) => l.width);
     return { raw: of(true)[0], others: of(false).reduce((a, b) => a + b) };
   };
