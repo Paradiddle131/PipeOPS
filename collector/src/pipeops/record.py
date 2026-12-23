@@ -8,21 +8,24 @@ import getpass
 import hashlib
 import json
 import os
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 FIRST = "0" * 64
+ONE = threading.Lock()  # `live` writes from more than one thread.
 
 
 def add(log: Path, did: str, **about: Any) -> None:
     who = os.environ.get("PIPEOPS_USER") or os.environ.get("GITHUB_ACTOR") or getpass.getuser()
-    lines = log.read_text().splitlines() if log.exists() else []
     entry = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "who": who, "did": did, **about}
-    entry["after"] = _hash(lines[-1]) if lines else FIRST
     log.parent.mkdir(parents=True, exist_ok=True)
-    with log.open("a") as file:
-        file.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    with ONE:
+        lines = log.read_text().splitlines() if log.exists() else []
+        entry["after"] = _hash(lines[-1]) if lines else FIRST
+        with log.open("a") as file:
+            file.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
 def read(log: Path) -> tuple[list[dict[str, Any]], int | None]:

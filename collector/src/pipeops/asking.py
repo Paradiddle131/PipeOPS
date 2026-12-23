@@ -1,0 +1,103 @@
+"""Questions about single numbers, asked on the canvas while `pipeops live` serves it.
+
+What was collected last is remembered, so that an answer takes only as long as the warehouse does. The value
+that was asked about is written like one of `pipeops value`, and nothing else is.
+"""
+
+import json
+import sys
+import threading
+from argparse import Namespace
+from collections import OrderedDict
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from . import record, warehouse
+from .columns import Project
+from .finding import Hit, find
+from .graph import ConfigError, Graph
+from .origins import CannotFollow
+from .output import LISTED, write_value
+from .values import Trail
+from .warehouse import CannotAsk
+
+TO_FIND = 10  # Seconds for one table.
+REMEMBERED = 1000
+LONGEST = 100
+
+
+class Refused(Exception):
+    """What the page may be told. The reasons can name hidden tables, so they stay on this machine."""
+
+
+class Asking:
+    def __init__(self, args: Namespace):
+        self.args, self.folder = args, args.out.with_suffix("")
+        self.latest: tuple[Graph, Project, list[dict[str, Any]], set[str]] | None = None
+        self.one = threading.Lock()  # One question at a time, however many people ask.
+        self.hits: OrderedDict[str, tuple[Hit, str | None]] = OrderedDict()
+        self.ids: dict[tuple[Hit, str | None], str] = {}
+
+    def learn(self, graph: Graph, project: Project, runs: list[dict[str, Any]], older: set[str]) -> None:
+        """What the next answer goes by. `older` are runs that are only in their files."""
+        self.latest = graph, project, runs, older
+
+    def answer(self, question: dict[str, Any]) -> dict[str, Any]:
+        texts = [question.get(k) for k in ("text", "in", "column", "hit")]
+        if any(not isinstance(t, str | None) or len(t or "") > 10 * LONGEST for t in texts):
+            raise Refused("That is not a question")
+        typed, within, column, hit = texts
+        if self.latest is None:
+            raise Refused("Still reading the platform, try again in a moment")
+        if not self.one.acquire(timeout=warehouse.SECONDS):
+            raise Refused("Somebody else's question is taking long")
+        try:
+            return self._follow(hit) if hit else self._find((typed or "")[:LONGEST], within, column)
+        except (CannotAsk, CannotFollow, ConfigError) as error:
+            print(f"pipeops: {error}", file=sys.stderr)
+            raise Refused(
+                "The warehouse gave no answer" if isinstance(error, CannotAsk) else "That row is gone"
+            ) from None
+        finally:
+            self.one.release()
+
+    def _find(self, typed: str, within: str | None, column: str | None) -> dict[str, Any]:
+        graph, project, *_ = self.latest
+        with warehouse.connect(self.args.warehouse, TO_FIND) as ask:
+            found = find(Trail(project, graph, ask, self.args.audience), typed, within, column)
+        hits = []
+        for hit in found.hits:
+            through = within if within and within != hit.table else None
+            hits.append({"hit": uuid4().hex, "table": hit.table, "column": hit.column, "row": dict(hit.row)})
+            self.hits[hits[-1]["hit"]] = hit, through
+        while len(self.hits) > REMEMBERED:
+            self.hits.popitem(last=False)
+        return {"hits": hits, "more": found.more, "silent": found.silent}
+
+    def _follow(self, token: str) -> dict[str, Any]:
+        if token not in self.hits:
+            raise Refused("Too long ago, search again")
+        hit, through = place = self.hits[token]
+        while True:
+            graph, project, runs, older = latest = self.latest
+            runs = runs + [t for at in older if (t := self._run(at))]
+            with warehouse.connect(self.args.warehouse) as ask:
+                trail = Trail(project, graph, ask, self.args.audience, runs, self.args.repo)
+                found = trail.follow_row(hit.table, hit.column, hit.key, through)
+            found["id"] = self.ids.get(place, found["id"])  # Links to it stay good.
+            now = datetime.now(UTC)
+            with LISTED:
+                if self.latest is not latest:  # Something may have become secret meanwhile.
+                    continue
+                path = write_value(self.folder, found, self.args.platform, now, self.args.audience)
+            self.ids[place] = found["id"]
+            about = {k: found["asked"][k] for k in ("table", "column", "through") if k in found["asked"]}
+            given = {"platform": self.args.platform, "audience": self.args.audience, "file": str(path)}
+            record.add(self.args.log, "value", **given, **about, asked_on="canvas")
+            return {"id": found["id"], "at": now.isoformat(), **found["asked"]}
+
+    def _run(self, at: str) -> dict[str, Any] | None:
+        path: Path = self.folder / "traces" / f"{at}.json"
+        return json.loads(path.read_text()) if path.exists() else None

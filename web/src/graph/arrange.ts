@@ -43,8 +43,12 @@ export type Sort = keyof typeof ORDERS;
 export const SORTS = Object.keys(ORDERS) as Sort[];
 export const isSort = (text: string | null): text is Sort => SORTS.some((s) => s === text);
 
-/** The orders that tell these tables apart. */
-export const sortsFor = (all: View) => SORTS.filter((s) => all.tiles.some((t) => ORDERS[s].value(t)));
+/** The orders that tell these tables apart, and the one that is on. */
+export const sortsFor = (all: View, on: Sort | null = null) => {
+  const known = SORTS.filter((s) => all.tiles.some((t) => ORDERS[s].value(t)));
+  // the last run says little next to what all of them took
+  return known.filter((s) => s !== 'slow' || s === on || !known.includes('build'));
+};
 
 const LEVELS = ['public', 'internal', 'confidential', 'secret'];
 

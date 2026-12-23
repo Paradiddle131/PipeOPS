@@ -263,6 +263,17 @@ export class Painter {
     this.fly({ x, y, zoom: stretch });
   }
 
+  /** Slides the map up as far as it takes to keep tiles out from under what lies over its lower edge. */
+  lift(list: number[], inset: Inset): boolean {
+    this.room = inset;
+    const { camera, height } = this.scene!;
+    const ends = list.map((i) => this.placeOf(this.boxOf(i))).map((at) => at.y + at.height / 2);
+    // what is outside the window was not on show before either
+    const over = Math.max(...ends.filter((y) => y < height)) + 8 - (height - inset.bottom);
+    if (over > 0) this.fly({ ...camera, y: camera.y - over });
+    return over > 0;
+  }
+
   /** Stretches time until this part of the run fills the screen. */
   stretchTo(from: number, to: number) {
     const time = this.scene!.picture as TimePicture;

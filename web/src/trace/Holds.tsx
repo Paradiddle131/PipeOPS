@@ -12,14 +12,15 @@ import type { LateFile, Problem } from './types.ts';
 import { hour, lasting, sinceShort, SURE } from './words.ts';
 
 const NAMED = 5;
+/** Up to this many are all on show. Of more only the first is, because every line lies over the map. */
+const FEW = 2;
 
 const comes = ({ expected, usual }: LateFile) =>
   `${expected ? `${hour(expected)} and not ` : 'usually '}${hour(usual)}`;
 
 interface Props {
   holds: Hold[];
-  /** Lines shown before the rest folds away. */
-  most: number;
+  sized: (el: HTMLElement) => () => void;
   isNew: (problem?: Problem) => boolean;
   plans: Plan[];
   onPlan: (plan: Plan) => void;
@@ -29,13 +30,13 @@ interface Props {
 }
 
 /** What keeps tables from being as they should, over the map while those are picked out. */
-export function Holds({ holds, most, isNew, plans, onPlan, onHold, blame }: Props) {
+export function Holds({ holds, sized, isNew, plans, onPlan, onHold, blame }: Props) {
   const [all, setAll] = useState(false);
-  const rest = holds.length - most;
+  const folded = !all && holds.length > FEW;
   const Failed = STATUS_ICON.failed;
   return (
-    <section className="strip holds" aria-label="What holds them up">
-      {holds.slice(0, all ? undefined : most).map(({ id, problem, late, tiles }) => {
+    <section ref={sized} className="strip holds" aria-label="What holds them up">
+      {holds.slice(0, folded ? 1 : undefined).map(({ id, problem, late, tiles }) => {
         const { sure, text, trace } = problem ?? late;
         const said = SURE[sure] + text;
         const plan = planFor(plans, tiles[0]);
@@ -70,16 +71,21 @@ export function Holds({ holds, most, isNew, plans, onPlan, onHold, blame }: Prop
               <span>{plural(tiles.length, 'table')}</span>
               {problem && <span>{isNew(problem) ? 'new' : `since ${sinceShort(problem)}`}</span>}
             </span>
+            {folded && (
+              <Hint
+                side="top"
+                tip={holds.slice(1, 1 + NAMED).map((h) => (
+                  <span key={h.id}>{(h.problem ?? h.late).text}</span>
+                ))}
+              >
+                <button className="others" onClick={() => setAll(true)}>
+                  +{holds.length - 1} more
+                </button>
+              </Hint>
+            )}
           </div>
         );
       })}
-      {rest > 0 && !all && (
-        <div className="why">
-          <button className="rest" onClick={() => setAll(true)}>
-            See {rest} more
-          </button>
-        </div>
-      )}
     </section>
   );
 }

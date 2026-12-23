@@ -1,6 +1,7 @@
 """Write the files the canvas reads: graph.json, and the runs beside it."""
 
 import json
+import threading
 from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime
@@ -15,6 +16,7 @@ from .values import personal_columns
 
 SCHEMA_VERSION = "1"
 INTERNAL_FIELDS = ("run", "last_success", "address", "source_name", "listed_at")
+LISTED = threading.RLock()  # Held while values.json is read and written again.
 
 
 class ContractError(Exception):
@@ -129,7 +131,9 @@ def write_value(folder: Path, found: dict[str, Any], platform: str, now: datetim
     path = folder / "values" / f"{found['id']}.json"
     replace(path, dump({**head, **found}, "values"))
     listed = {"id": found["id"], "at": head["generated_at"], **found["asked"]}
-    replace(folder / "values.json", dump({**head, "values": [listed, *_values(folder)]}, "values"))
+    with LISTED:
+        others = [v for v in _values(folder) if v["id"] != found["id"]]
+        replace(folder / "values.json", dump({**head, "values": [listed, *others]}, "values"))
     return path
 
 
@@ -138,8 +142,17 @@ def _values(folder: Path) -> list[dict[str, Any]]:
     return json.loads(path.read_text())["values"] if path.exists() else []
 
 
-def keep_values(folder: Path, graph: Graph, platform: str, now: datetime, audience: str) -> None:
+def keep_values(
+    folder: Path, graph: Graph, platform: str, now: datetime, audience: str, always: bool = False
+) -> None:
     """Keep the values followed earlier, except those that show what today's audience may not see."""
+    with LISTED:
+        _keep_values(folder, graph, platform, now, audience, always)
+
+
+def _keep_values(
+    folder: Path, graph: Graph, platform: str, now: datetime, audience: str, always: bool
+) -> None:
     kept, personal = [], personal_columns(graph)
     for listed in _values(folder):
         path = folder / "values" / f"{listed['id']}.json"
@@ -152,7 +165,7 @@ def keep_values(folder: Path, graph: Graph, platform: str, now: datetime, audien
             kept.append(listed)
         else:
             path.unlink()
-    if kept or (folder / "values.json").exists():
+    if always or kept or (folder / "values.json").exists():
         replace(folder / "values.json", dump({**_head(platform, now, audience), "values": kept}, "values"))
 
 

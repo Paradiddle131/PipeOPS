@@ -24,8 +24,8 @@ Folders (`staging/payments`) name layers and domains.
 uv run pipeops value --dbt … ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
 ```
 
-This finds its source rows, loads and, with `--repo`, commits.
-Only this reads data. Personal values stay out.
+Finds source rows, loads and (`--repo`) commits, not personal values.
+`live --warehouse …` asks on the canvas.
 
 ## What it reads
 

@@ -1,6 +1,7 @@
 """Ask the warehouse, reading only. The one place where PipeOPS looks at data and not at metadata."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 from typing import Any
 
 Ask = Callable[[str], list[tuple[Any, ...]]]
@@ -12,7 +13,8 @@ class CannotAsk(Exception):
     """The warehouse refused a query or took too long. Its message can quote data, so keep it out of files."""
 
 
-def connect(url: str) -> Ask:
+@contextmanager
+def connect(url: str, seconds: int = SECONDS) -> Iterator[Ask]:
     """`postgresql://user@host/database`, with the password in PGPASSWORD or ~/.pgpass."""
     if not url.startswith(("postgres://", "postgresql://")):
         raise CannotAsk("only Postgres can be asked so far: postgresql://user@host/database")
@@ -21,7 +23,7 @@ def connect(url: str) -> Ask:
     except ImportError as error:
         raise CannotAsk("this needs psycopg: uv sync --extra postgres") from error
     try:
-        connection = psycopg.connect(url, options=f"-c statement_timeout={SECONDS}s -c timezone=UTC")
+        connection = psycopg.connect(url, options=f"-c statement_timeout={seconds}s -c timezone=UTC")
     except psycopg.Error as error:
         raise CannotAsk(str(error)) from error
     connection.read_only = True
@@ -34,5 +36,6 @@ def connect(url: str) -> Ask:
         except psycopg.Error as error:
             raise CannotAsk(str(error)) from error
 
-    connection.execute("select 1")  # Opens the transaction the steps share.
-    return ask
+    with closing(connection):
+        connection.execute("select 1")  # Opens the transaction the steps share.
+        yield ask
