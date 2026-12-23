@@ -1,8 +1,12 @@
 """Asking Airflow again only for what changed."""
 
+import json
 from datetime import UTC, datetime
 
-from pipeops import airflow
+from conftest import make_graph
+
+from pipeops import airflow, status
+from pipeops.config import Config
 
 NOW = datetime(2026, 12, 21, 3, 0, tzinfo=UTC)
 RUN = {"dag_id": "sales", "dag_run_id": "r1", "run_type": "scheduled", "start_date": "2026-12-21T02:00:00Z"}
@@ -60,3 +64,29 @@ def test_a_new_try_joins_the_ones_before(monkeypatch):
     assert sorted((t["try_number"], t["state"]) for t in second["task_instances"]) == [
         (1, "failed"), (2, "running"),
     ]  # fmt: skip
+
+
+def test_a_failed_try_counts_only_when_airflow_gives_up(tmp_path):
+    ends = {"start_date": "2026-12-21T02:00:00Z", "end_date": "2026-12-21T02:01:00Z", "delivered": "s3://b/f"}
+    done = TASK | ends | {"task_id": "load", "dag_run_id": "r0"}
+    first = done | {"dag_run_id": "r1", "start_date": "2026-12-21T02:30:00Z", "error": "no answer"}
+
+    def told(*tasks):
+        saved = {"dag_runs": [], "task_instances": [done, *tasks], "tasks": {}}
+        (tmp_path / "a.json").write_text(json.dumps(saved))
+        graph = make_graph({"s3://b/f": {"stage": "output"}}, [])
+        status.apply(graph, airflow.collect([tmp_path / "a.json"]), Config(), NOW)
+        return graph.nodes["s3://b/f"]["status"]
+
+    assert told(first | {"state": "up_for_retry"}) == "ok"
+    again = first | {
+        "try_number": 2,
+        "state": "running",
+        "start_date": "2026-12-21T02:40:00Z",
+        "end_date": None,
+    }
+    assert told(first | {"state": "failed"}, again) == "ok"
+    assert (
+        told(first | {"state": "failed"}, again | {"state": "failed", "end_date": ends["end_date"]})
+        == "failed"
+    )

@@ -48,7 +48,9 @@ test('a table that fails turns red and nothing else moves', async ({ page }) => 
   await page.waitForTimeout(500);
   const before = await scene(page);
   // one on the screen, and one that is folded away
-  const shown = platform.file.nodes.find((n) => n.status === 'ok' && before.at[n.id])!;
+  const all = platform.file.nodes.filter((n) => n.status === 'ok' && before.at[n.id] && n.stage === 'mart');
+  // its cross makes the longest name need more room than its layer has
+  const shown = all.sort((a, b) => b.name.length - a.name.length)[0];
   const folded = platform.file.nodes.find((n) => n.status === 'ok' && !before.at[n.id])!;
   shown.status = folded.status = 'failed';
   platform.news();

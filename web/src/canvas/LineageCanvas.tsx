@@ -8,7 +8,7 @@ import { useKept } from '../panels/Grip.tsx';
 import { BlockTip, TileTip } from '../panels/Tips.tsx';
 import type { Group } from '../graph/arrange.ts';
 import { Labels } from './Labels.tsx';
-import { layout, type Block, type Box, type Screen, type Widths } from './layout.ts';
+import { layout, renew, type Block, type Box, type Picture, type Screen, type Widths } from './layout.ts';
 import type { Scene } from './paint.ts';
 import { indexOf, Painter, type Inset } from './Painter.ts';
 
@@ -51,6 +51,7 @@ interface Props {
 }
 
 const LONG_PRESS = 420;
+const scopeOn = (scope: string, { width, height }: Screen) => `${scope}|${width}|${height}`;
 
 /** What the floating controls leave of the screen. */
 export const mapRoom = ({ width, height }: Screen): Screen => ({
@@ -115,13 +116,15 @@ export function LineageCanvas(props: Props) {
 
   const wide = screen && screen.width >= screen.height;
   const [widths, setWidths] = useKept<Widths>(`layers of ${name}`, {});
-  const picture = useMemo(
-    () => screen && (time ?? layout(view, room(screen), widths)),
-    [view, time, screen, widths],
-  );
   const drawn = useRef(widths);
-  const before = useRef({ news, view });
+  const before = useRef<{ news: View; view: View; picture?: Picture | null }>({ news, view });
   const fresh = before.current.news !== news;
+  const picture = useMemo(() => {
+    if (!screen || time) return screen && time;
+    const { view: was, picture: old } = before.current;
+    const same = fresh && old && drawn.current === widths && shown.current === scopeOn(scope, screen);
+    return (same && renew(old, was, view)) || layout(view, room(screen), widths);
+  }, [view, time, screen, widths]);
 
   useEffect(() => {
     if (!picture || !screen || !painter) return;
@@ -129,7 +132,7 @@ export function LineageCanvas(props: Props) {
     setTip((on) =>
       !fresh ? null : typeof on === 'number' ? (indexOf(view, old.tiles[on]?.key) ?? null) : on,
     );
-    const now = `${scope}|${screen.width}|${screen.height}`;
+    const now = scopeOn(scope, screen);
     const same = shown.current === now;
     const dragged = same && drawn.current !== widths;
     drawn.current = widths;
@@ -231,7 +234,7 @@ export function LineageCanvas(props: Props) {
     else painter!.fit(inset, false);
   }, [fitted]);
 
-  useEffect(() => void (before.current = { news, view }));
+  useEffect(() => void (before.current = { news, view, picture }));
 
   const under = (e: React.MouseEvent) =>
     painter!.blockAt(e.clientX, e.clientY) ??

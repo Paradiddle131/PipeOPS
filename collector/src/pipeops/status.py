@@ -9,10 +9,12 @@ from croniter import croniter
 from .config import Config
 from .deliveries import verdict
 from .graph import SENSITIVITY, Graph, parse_time
+from .keys import ATTEMPT
 from .openlineage import Job
 from .text import without_values
 from .traces import airflow_key
 
+GOING = ("up_for_retry", "running", "queued", "scheduled", "restarting", "deferred", "up_for_reschedule")
 WORST = ("failed", "blocked", "stale")
 
 
@@ -45,12 +47,16 @@ def apply(
                 key = airflow_key(job) or job.run_id  # Airflow and OpenLineage may both report one task.
                 if job.end or key not in same:
                     same[key] = job
+    going = _going(jobs)
     parents = graph.parents()
     for at in flow_order(graph):
         node = graph.nodes[at]
         above = [graph.nodes[p] for p in parents[at]]
         writers = list(wrote.get(at, {}).values())
-        _set_status(node, writers[-1] if writers else None, _states(above), config, heard or now)
+        # What still runs or will be tried again says nothing yet, and the table is as it was.
+        settled = [w for w in writers if w.state not in (None, "QUEUED") and _task(w) not in going]
+        last = settled[-1] if settled else writers[-1] if writers else None
+        _set_status(node, last, _states(above), config, heard or now)
         if heard and node["status"] == "ok" and _missed(node, config, now):
             node["status"], node["status_reason"] = "unknown", "due again since Airflow went silent"
         node["history"] = node.get("history") or [_run(job) for job in writers if job.end] or None
@@ -67,6 +73,21 @@ def _states(above: list[dict[str, Any]]) -> set[str | None]:
     """How everything it reads is doing. Nobody checks most sources, so those say nothing beside a table."""
     told = [p.get("status") for p in above if p["stage"] != "source" or p.get("status") != "unknown"]
     return set(told or ["unknown"] * bool(above))
+
+
+def _task(job: Job) -> str:
+    return (airflow_key(job) or job.run_id).split(ATTEMPT)[0]
+
+
+def _going(jobs: list[Job]) -> set[str]:
+    """Tasks that Airflow has not finished with, whatever became of their earlier tries."""
+    last: dict[str, dict[str, Any]] = {}
+    for job in jobs:
+        if job.source == "airflow" and (record := job.facets.get("airflow", {}).get("taskInstance")):
+            before = last.setdefault(_task(job), record)
+            if (record.get("try_number") or 0) > (before.get("try_number") or 0):
+                last[_task(job)] = record
+    return {task for task, record in last.items() if record.get("state") in GOING}
 
 
 def _set_status(
