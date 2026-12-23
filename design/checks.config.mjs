@@ -75,6 +75,7 @@ export default {
     everything: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Fit everything' }).click() },
     'everything-failed': { path: '#graph=pplk8s', act: async (page) => { await page.getByRole('button', { name: 'Fit everything' }).click(); await page.waitForTimeout(500); await page.locator('.health button').first().click() } },
     'next-domain': { path: '#graph=pplk8s', act: async (page) => { if (await page.locator('.pages').count()) await page.locator('.pages button:has(+ [aria-current]), .pages [aria-current] + button').first().click() } },
+    metrics: { path: `#graph=pplk8s&table=${encodeURIComponent('consumer:metrics_agent')}`, act: async (page) => { if (await page.locator('.pull').count()) await page.locator('.pull').click(); await page.locator('.parts button').first().click(); await page.locator('.defined').waitFor() } },
     'layers-folded': { low: true, path: '#graph=made-up-700&fold=raw,intermediate' },
     'layer-wider': { path: '#graph=pplk8s', act: async (page) => { const edge = page.getByRole('separator', { name: 'Width of Bronze' }); if (await edge.count()) await edge.press('ArrowRight') } },
     domain: { path: '#graph=made-up-700&only=domain:Sales', opening: true },

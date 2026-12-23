@@ -69,6 +69,7 @@ const BY_KIND: Record<string, keyof typeof DRAWN> = {
   dataset: 'file',
   seed: 'file',
   dashboard: 'bars',
+  metrics: 'sum',
   snapshot: 'camera',
   step: 'step',
   wait: 'wait',
