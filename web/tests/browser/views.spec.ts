@@ -87,6 +87,7 @@ test('a card says who read a table, and a press shows everything they read', asy
   const key = await page.evaluate(() => window.lineage!.scene.view.tiles[0].key);
   await reload(page, `#graph=made-up-130&table=${key}`);
   await expect(page.locator('.card')).toContainText('Internal, shows');
+  await page.getByRole('button', { name: /^Read by \d/ }).click();
   const reader = page.locator('.readers button').first();
   await reader.hover();
   await expect(page.locator('.tip')).toContainText('@shop.example');
@@ -114,6 +115,7 @@ test('one place says who saw personal data, and who else may', async ({ page }) 
   await expect(page.locator('.tip')).toContainText('Personal:');
   await table.getByRole('rowheader').getByRole('button').click();
   await expect(page.locator('.card h2')).toContainText(name.trim());
+  await page.getByRole('button', { name: /^Read by .*\d more may/ }).click();
   await expect(page.locator('.readers .may').first()).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).click();
   await panel.getByRole('columnheader').nth(0).getByRole('button').click();
