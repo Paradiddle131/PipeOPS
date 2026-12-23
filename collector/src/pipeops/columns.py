@@ -47,12 +47,12 @@ class Project:
         tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in dbt.TABLES}
         for item in parents_first({**manifest["sources"], **tables}):
             at = dbt.address(item)
-            found = described.get(item["unique_id"], {}).get("columns", {})
+            found = dbt.whole(described.get(item["unique_id"], {}).get("columns", {}))
             if at not in self.items or item["resource_type"] != "source":
                 self.items[at] = item
             if found:
-                self.columns[at] = [n.lower() for n in found]
-                self.types[at] = {n.lower(): c["type"] for n, c in found.items() if c.get("type")}
+                self.columns[at] = list(found)
+                self.types[at] = {n: c["type"] for n, c in found.items() if c.get("type")}
             if (item.get("config") or {}).get("materialized") == "ephemeral":
                 self.ephemeral[item["name"]] = at
 

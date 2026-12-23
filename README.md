@@ -1,6 +1,6 @@
 # PipeOPS
 
-One map of an entire data platform: source systems, tables, dbt models, dashboards and files.
+One map of a data platform: source systems, tables, dbt models, dashboards and files.
 
 ## Try it
 
@@ -27,6 +27,7 @@ uv run pipeops value --dbt … ds:marts.daily_sales web --row sale_date=2026-12-
 
 Finds rows, loads, commits (`--repo`), no personal values.
 `live --warehouse …` asks on the canvas.
+`bigquery://project?gib=1` limits what one question bills.
 
 ## What it reads
 
@@ -37,9 +38,9 @@ Finds rows, loads, commits (`--repo`), no personal values.
 | OpenLineage events | loads from sources, file deliveries |
 | Airflow's API (`--airflow`) | tries, waits, schedules: its address |
 | OpenTelemetry (`--otel`) | requests, queries, dbt's steps |
-| Kubernetes (`--pods`) | why pods waited or died: `kubectl get pods -w -o json`, then `events` |
+| Kubernetes (`--pods`) | why pods wait or die: `kubectl get pods -w -o json`, then `events` |
 | Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog, BigQuery's `JOBS` |
-| Lists of files (`--files`) | which deliveries arrived: JSON from `gcloud`, `aws` or `rclone` |
+| Lists of files (`--files`) | arrived deliveries: JSON from `gcloud`, `aws` or `rclone` |
 | [DataHub](https://docs.datahub.com/integrations) (`--datahub`) | Superset, Tableau, Fivetran: `datahub ingest` with a `file` sink |
 | Power BI (`--powerbi`) | pages and measures: `.pbix`, `.pbit`, `.pbip` folders |
 | Git, GitHub | what changed a table: `--repo`, `--github` |
@@ -64,13 +65,13 @@ consumers:
 ## Confidential and secret tables
 
 Label models in dbt: `meta: {sensitivity: secret}`, or `public`, `internal` or `confidential`.
-Without a label, a table takes the strictest level it is built from.
-`collect` names tables showing more than that.
+Without one, a table takes the strictest level it is built from.
+`collect` names tables that show more.
 
-`--audience internal` writes a graph for people without clearance:
+`--audience internal` writes for people without clearance:
 
-- Confidential tables keep their name, owner and state, not their contents.
+- Confidential tables keep name, owner and state, not contents.
 - Secret tables disappear, also from text. Paths through them stay, `restricted`.
 
-Without it, files hold everything: never publish those.
+Without it, files hold everything: don't publish.
 `pipeops log` shows what was made for whom.

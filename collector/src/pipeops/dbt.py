@@ -138,16 +138,26 @@ class Latest:
 def _columns(item: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, Any]]:
     """Names and types from the warehouse, descriptions from the project."""
     columns = {
-        name.lower(): {"name": name.lower(), "type": c["type"]}
-        for name, c in catalog.get("columns", {}).items()
+        name: {"name": name, "type": c["type"]}
+        for name, c in whole(catalog.get("columns", {})).items()
         if not name.startswith("_")
     }
     for name, declared in item.get("columns", {}).items():
+        around = name.lower().partition(".")[0]
+        if around != name.lower() and around in columns:
+            declared = {"meta": {"pii": _meta(declared).get("pii")}}  # A field describes only itself.
+            name = around
         column = columns.setdefault(name.lower(), {"name": name.lower()})
         for key, value in (("description", declared.get("description")), ("pii", _meta(declared).get("pii"))):
             if value:
                 column[key] = value
     return list(columns.values())
+
+
+def whole(columns: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """By name, without the fields inside a column, which dbt lists for BigQuery as `address.city`."""
+    found = {name.lower(): c for name, c in columns.items() if name != "<unknown>"}
+    return {name: c for name, c in found.items() if name.partition(".")[0] not in found.keys() - {name}}
 
 
 def address(item: dict[str, Any]) -> str:

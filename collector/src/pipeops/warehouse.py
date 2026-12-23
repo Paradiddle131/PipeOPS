@@ -1,23 +1,34 @@
 """Ask the warehouse, reading only. The one place where PipeOPS looks at data and not at metadata."""
 
+import os
 from collections.abc import Callable, Iterator
-from contextlib import closing, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 Ask = Callable[[str], list[tuple[Any, ...]]]
 
 SECONDS = 60
+GIB = 2**30
+OURS = "/* pipeops */ "  # Tells our queries from those of readers in the warehouse's own log.
 
 
 class CannotAsk(Exception):
     """The warehouse refused a query or took too long. Its message can quote data, so keep it out of files."""
 
 
+def connect(url: str, seconds: int = SECONDS) -> AbstractContextManager[Ask]:
+    """`postgresql://user@host/database`, or `bigquery://project` with the project that pays."""
+    if url.startswith(("postgres://", "postgresql://")):
+        return _postgres(url, seconds)
+    if url.startswith("bigquery://"):
+        return _bigquery(url, seconds)
+    raise CannotAsk("only these can be asked: postgresql://user@host/database and bigquery://project")
+
+
 @contextmanager
-def connect(url: str, seconds: int = SECONDS) -> Iterator[Ask]:
-    """`postgresql://user@host/database`, with the password in PGPASSWORD or ~/.pgpass."""
-    if not url.startswith(("postgres://", "postgresql://")):
-        raise CannotAsk("only Postgres can be asked so far: postgresql://user@host/database")
+def _postgres(url: str, seconds: int) -> Iterator[Ask]:
+    """The password comes from PGPASSWORD or ~/.pgpass."""
     try:
         import psycopg
     except ImportError as error:
@@ -32,10 +43,53 @@ def connect(url: str, seconds: int = SECONDS) -> Iterator[Ask]:
     def ask(sql: str) -> list[tuple[Any, ...]]:
         try:
             with connection.transaction():
-                return connection.execute(sql).fetchall()
+                return connection.execute(OURS + sql).fetchall()
         except psycopg.Error as error:
             raise CannotAsk(str(error)) from error
 
     with closing(connection):
         connection.execute("select 1")  # Opens the transaction the steps share.
+        yield ask
+
+
+@contextmanager
+def _bigquery(url: str, seconds: int) -> Iterator[Ask]:
+    """Signs in as `gcloud auth application-default login` did, or to the emulator in BIGQUERY_EMULATOR_HOST.
+
+    One connection may bill 1 GiB, or `?gib=` something else. BigQuery itself refuses the query that would go
+    over it, and does not bill that one.
+    """
+    try:
+        from google.api_core.exceptions import GoogleAPIError
+        from google.auth.credentials import AnonymousCredentials
+        from google.auth.exceptions import GoogleAuthError
+        from google.cloud import bigquery
+        from requests import RequestException
+    except ImportError as error:
+        raise CannotAsk("this needs BigQuery's client: uv sync --extra bigquery") from error
+    failures = (GoogleAPIError, GoogleAuthError, RequestException, TimeoutError)
+    parts = urlsplit(url)
+    try:
+        left = int(float(parse_qs(parts.query).get("gib", ["1"])[0]) * GIB)
+    except ValueError as error:
+        raise CannotAsk("give the limit as a number: bigquery://project?gib=5") from error
+    emulated = AnonymousCredentials() if os.environ.get("BIGQUERY_EMULATOR_HOST") else None
+    try:
+        client = bigquery.Client(project=parts.netloc, credentials=emulated)
+    except failures as error:
+        raise CannotAsk(str(error)) from error
+    retry = bigquery.DEFAULT_RETRY.with_timeout(seconds)
+
+    def ask(sql: str) -> list[tuple[Any, ...]]:
+        nonlocal left
+        config = bigquery.QueryJobConfig(maximum_bytes_billed=max(left, 1), job_timeout_ms=seconds * 1000)
+        try:
+            job = client.query(OURS + sql, job_config=config, retry=retry, job_retry=None)
+            rows = [row.values() for row in job.result(retry=retry, job_retry=None, timeout=seconds)]
+        except failures as error:
+            raise CannotAsk(str(error)) from error
+        left -= job.total_bytes_billed or 0
+        return rows
+
+    with closing(client):
         yield ask

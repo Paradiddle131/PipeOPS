@@ -4,6 +4,7 @@ Nothing that comes back holds a value of the warehouse, only which row and colum
 """
 
 import re
+import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal
@@ -11,7 +12,7 @@ from typing import Any
 
 from . import origins
 from .graph import ROWS
-from .values import Trail, display, literal, read
+from .values import Trail, display, read
 from .warehouse import CannotAsk
 
 MOST = 8
@@ -91,7 +92,8 @@ def find(trail: Trail, typed: str, within: str | None = None, column: str | None
                 place = column or ROWS
                 tests[place] = f"{tests[place]} or {named}" if place in tests else named
             hits = list(_look(trail, at, tests, most + 1)) if tests else []
-        except (CannotAsk, origins.CannotFollow):
+        except (CannotAsk, origins.CannotFollow) as error:
+            print(f"pipeops: {at}: {error}", file=sys.stderr)
             found.silent += 1
             continue
         found.more |= len(hits) > most
@@ -164,13 +166,14 @@ def _tests(trail: Trail, at: str, typed: str, column: str | None) -> dict[str, s
 def _named(trail: Trail, at: str, typed: str) -> str | None:
     """The row has these words in the columns that name it."""
     dialect = trail.project.dialect
-    kind = "string" if dialect == "bigquery" else "text"
-    names = [f"lower(cast(t.{origins.quoted(n, dialect)} as {kind}))" for n in trail.about(at).label]
+    label = [f"t.{origins.quoted(n, dialect)}" for n in trail.about(at).label]
+    names = [f"lower({origins.as_text(name, dialect)})" for name in label]
     if not names:
         return None
     if ranges(typed):  # A number has to be all of a name, because 12 is in every day of December.
-        return " or ".join(f"{name} = {literal(typed.strip())}" for name in names)
-    each = (" or ".join(f"strpos({name}, {literal(word)}) > 0" for name in names) for word in words(typed))
+        return " or ".join(f"{name} = {origins.literal(typed.strip(), dialect)}" for name in names)
+    wanted = [origins.literal(word, dialect) for word in words(typed)]
+    each = (" or ".join(f"strpos({name}, {word}) > 0" for name in names) for word in wanted)
     return " and ".join(f"({one})" for one in each) or "true"
 
 
@@ -178,12 +181,12 @@ def _counts(trail: Trail, at: str) -> list[str]:
     """The columns with numbers in them. Without dbt's catalog only the warehouse knows."""
     types: dict[str, Any] = trail.project.types.get(at) or {}
     if not types:
-        item = trail.project.items[at]
-        schema, name = item["schema"], item.get("identifier") or item.get("alias") or item["name"]
-        types = dict(
-            trail.ask(
-                "select lower(column_name), data_type from information_schema.columns "
-                f"where table_schema = {literal(schema)} and table_name = {literal(name)}"
-            )
-        )
+        item, dialect = trail.project.items[at], trail.project.dialect
+        name = item.get("identifier") or item.get("alias") or item["name"]
+        listed, here = "information_schema.columns", {"table_schema": item["schema"], "table_name": name}
+        if dialect == "bigquery":  # Every dataset has its own.
+            within = [origins.quoted(item[part], dialect) for part in ("database", "schema")]
+            listed = ".".join([*within, "INFORMATION_SCHEMA.COLUMNS"])
+        where = " and ".join(f"{k} = {origins.literal(v, dialect)}" for k, v in here.items())
+        types = dict(trail.ask(f"select lower(column_name), data_type from {listed} where {where}"))
     return [n for n in trail.project.columns[at] if COUNTS.fullmatch(types.get(n, ""))]

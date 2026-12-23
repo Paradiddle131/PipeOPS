@@ -145,7 +145,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     follow.add_argument(
         "--warehouse",
-        help="let who opens the served canvas ask for numbers: postgresql://user@host/database",
+        help="let who opens the served canvas ask for numbers: postgresql://user@host/database, "
+        "or bigquery://project?gib=1 with the most one question may bill",
     )
     follow.add_argument(
         "--tell",
@@ -163,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     value.add_argument("table", help="where the value is: a table, or a dashboard or file made from one")
     value.add_argument("column", nargs="?", default=ROWS, help="(default: follow the row itself)")
     value.add_argument("--row", nargs="+", type=_pair, required=True, help="column=value, enough for one row")
-    value.add_argument("--warehouse", help="postgresql://user@host/database (default: $PIPEOPS_WAREHOUSE)")
+    value.add_argument("--warehouse", help="like that of live (default: $PIPEOPS_WAREHOUSE)")
     save = commands.add_parser("airflow", help="save Airflow's records of its runs, for collect --airflow")
     save.add_argument("url", help="signs in with AIRFLOW_TOKEN, or AIRFLOW_USERNAME and AIRFLOW_PASSWORD")
     save.add_argument("--days", type=int, default=7)
