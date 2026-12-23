@@ -343,3 +343,13 @@ test('a metric is found by its name, and its card says what it is and lights wha
   // those that lack days come first
   await expect(card.locator('.parts button').first()).toHaveText('Damaged-return share');
 });
+
+test('an agent says which of its answers used figures that were wrong right then', async ({ page }) => {
+  await open(page, '&table=consumer:metrics_agent');
+  const answers = page.getByRole('group', { name: 'Answers with wrong figures' });
+  await expect(answers).toHaveText('4 of 7 answers used wrong figures');
+  await answers.getByRole('button').click();
+  await expect(answers.getByRole('button')).toHaveCount(5);
+  await answers.getByRole('button', { name: 'Return rate' }).click();
+  await expect(page.locator('.defined')).toBeInViewport();
+});

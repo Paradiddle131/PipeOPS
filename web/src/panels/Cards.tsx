@@ -1,5 +1,6 @@
 import { CalendarX2, ChartGantt, Clock, Code, FlaskConical, History, Route, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
+import { Answers } from '../access/Answers.tsx';
 import { Guard, Readers, Saw } from '../access/Guard.tsx';
 import { ToPlan } from '../again/Again.tsx';
 import type { Plan } from '../again/types.ts';
@@ -448,6 +449,9 @@ export function TableCard(props: TableProps) {
             <TileIcon tile={tile} size={22} />
             <Neighbours tiles={tile.out.map((i) => all.tiles[i])} onStep={onStep} />
           </div>
+        )}
+        {!run && tile.access?.answered && (
+          <Answers {...tile.access.answered} nameOf={props.nameOf} onMetric={props.onPart} />
         )}
         <Parts now={!run} tile={tile} open={props.part} nameOf={props.nameOf} onPart={props.onPart} />
         {!run && tile.access && (

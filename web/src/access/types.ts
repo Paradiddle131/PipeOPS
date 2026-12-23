@@ -7,9 +7,18 @@ export interface AccessFile {
   /** Reports and files that can show personal data. */
   given: { node: string; personal: [table: string, column: string][]; to: string[] }[];
   reads: Read[];
+  answered?: ({ node: string } & Answered)[];
   /** The personal columns of each table that has some. */
   personal: Record<string, string[]>;
   rights?: Rights;
+}
+
+/** What an agent answered with dbt's metrics, and with which figures that were wrong right then. */
+export interface Answered {
+  given: number;
+  wrong: number;
+  /** Of the wrong ones the newest, newest first. `from` are the tables where it began. */
+  last: { at: string; metrics: string[]; from: string[]; who?: string }[];
 }
 
 /** Who may read what, by the warehouse's own rights. */
@@ -67,6 +76,7 @@ export interface Access {
   reads: Read[];
   /** Personal columns that a report or file can show. */
   gives: [table: string, column: string][];
+  answered?: Answered;
   personal: string[];
   /** Missing when nobody asked the warehouse. */
   may?: May[];

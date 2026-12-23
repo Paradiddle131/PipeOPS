@@ -196,7 +196,7 @@ def _told(who: str, at: str, read: Read, personal: set[tuple[str, str]]) -> dict
     }  # fmt: skip
 
 
-def _records(files: list[Path]) -> Iterator[list[dict[str, Any]]]:
+def all_records(files: list[Path]) -> Iterator[list[dict[str, Any]]]:
     for path in files:
         with gzip.open(path, "rt") if path.suffix == ".gz" else path.open() as lines:
             records: list[dict[str, Any]] = []
@@ -212,7 +212,7 @@ def _records(files: list[Path]) -> Iterator[list[dict[str, Any]]]:
 
 
 def _asked(files: list[Path]) -> Iterator[Asked]:
-    for records in _records(files):
+    for records in all_records(files):
         if any("error_severity" in r for r in records):
             yield from _postgres(records)
         else:
@@ -283,7 +283,7 @@ class Write:
 
 def writes(files: list[Path]) -> Iterator[Write]:
     """Every statement that put rows into a table."""
-    for records in _records(files):
+    for records in all_records(files):
         for r in records:
             if "error_severity" in r:
                 if logged := LOGGED.match(r["message"]):
