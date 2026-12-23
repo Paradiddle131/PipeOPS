@@ -377,10 +377,11 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const text = !t.more ? t.label : count ? `+${count} ${t.more.word ?? 'more'}` : 'Show fewer';
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
   const { gap, odd } = mark ? { odd: mark.odd } : marked(t);
+  const clock = status === 'stale' || !!late || (!mark && !!t.late?.ahead);
   /** It shows more than its label says. */
   const loose = !!t.node?.carries;
   const marks =
-    Number(failed || status === 'stale' || broken || late) +
+    Number(failed || broken || clock) +
     Number(!!gap) +
     Number(!!odd) +
     Number(!!t.warnedTests && !mark) +
@@ -426,7 +427,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   }
   if (t.turned) sign(t.turned.added ? PLUS : t.turned.breaks ? UNLINKED : PENCIL, ink);
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
-  else if (status === 'stale' || late) sign(CLOCK, ink);
+  else if (clock) sign(CLOCK, ink);
   if (gap) sign(LEFT_OUT, ink);
   if (t.warnedTests && !mark) sign(WARNS, ink);
   if (odd) sign(!odd.rows ? NONE : odd.rows < odd.usual! ? FEWER : MORE, ink);

@@ -30,6 +30,7 @@ from . import (
     record,
     status,
     tell,
+    timetable,
     traces,
     undeclared,
     values,
@@ -100,7 +101,7 @@ def build(
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
     readers.add(graph, graph.access, config)
     deliveries.add(graph, listings)
-    status.apply(graph, ran, config, now, heard)
+    status.apply(graph, ran, config, now, heard, timetable.plans(records)[0])
     labels.check(graph)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
     return graph, traces.collect(ran, target, runs, set(graph.nodes), reported, started)
@@ -316,6 +317,9 @@ def _write(
 ) -> list[dict[str, Any]]:
     """Every file, for each audience. The runs come back with nothing cut, so not to be shown."""
     now = args.now or datetime.now(UTC)
+    planned, asked = timetable.plans(args.airflow)
+    if not past and asked and asked < now:  # What happened after that is not in the file.
+        heard = asked
     full, runs_seen, project = _build(args, now, heard)
     runs, older = past.join(runs_seen) if past else (runs_seen, set())
     changed, codes = _changes(args, full, runs_seen, past) if args.repo else (None, {})
@@ -328,7 +332,8 @@ def _write(
         graph, shown = for_audience(full, audience), traces_for_audience(runs, full, audience)
         domains.infer(graph)
         its = None if changed is None else changes_for_audience(changed, full, audience, unlabelled)
-        return graph, shown, its, add_answers(shown, graph, heard or now, Suspects(its or [], codes, graph))
+        suspects = Suspects(its or [], codes, graph)
+        return graph, shown, its, add_answers(shown, graph, heard or now, suspects, planned)
 
     for shelf in shelves:
         hidden = above_clearance(full, shelf.audience)

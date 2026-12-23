@@ -19,13 +19,13 @@ export const tidy = (domain: string) => {
 };
 
 /** It will not come until someone does something. */
-const stuck = (late: LateFile) => !late.expected && !late.earliest;
+const stuck = (late: LateFile) => !late.ahead && !late.expected && !late.earliest;
 
 /** Only tools that build tables report on them. A load that failed, and what waits for it, is known from the runs. */
 function statusOf({ id, status }: GraphNode, late?: LateFile, problem?: Problem): Status {
   if (status === 'failed' || problem?.failed.includes(id)) return 'failed';
   if (status === 'blocked' || problem || (late && stuck(late))) return 'blocked';
-  return late ? 'stale' : status;
+  return late && !late.ahead ? 'stale' : status;
 }
 
 function toTile(

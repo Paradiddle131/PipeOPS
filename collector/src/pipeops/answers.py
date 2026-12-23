@@ -8,6 +8,7 @@ from collections import defaultdict
 from dataclasses import replace
 from datetime import datetime
 from itertools import takewhile
+from operator import itemgetter
 from statistics import median
 from typing import Any
 
@@ -21,6 +22,7 @@ from .late import Late, find_late
 from .problems import Failure, Problem, Spell, about, find_problems
 from .replay import NEVER, Part, Step
 from .suspects import Suspects
+from .timetable import Plan, not_coming
 
 SMALL = 0.03  # Parts of the slow path below this share of the run are folded together.
 MOST_PARTS = 12
@@ -54,7 +56,11 @@ TESTS = {  # What a table has when dbt's own tests complain, by the start of the
 
 
 def add_answers(
-    traces: list[dict[str, Any]], graph: Graph, now: datetime, suspects: Suspects | None = None
+    traces: list[dict[str, Any]],
+    graph: Graph,
+    now: datetime,
+    suspects: Suspects | None = None,
+    timetable: dict[str, Plan] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Put `analysis` in every run and its first cause in the summary.
 
@@ -71,10 +77,15 @@ def add_answers(
             if causes := answers.get("causes"):
                 trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure", "problem")}
     problems, gaps = find_problems(analysis, failures), find_gaps(traces, graph)
+    timetable = timetable or {}
+    planned = {name: plan.next.timestamp() for name, plan in timetable.items()}
+    found = find_late(analysis, now.timestamp(), planned)
+    late = {x.node: _late(graph, x, now.timestamp()) for x in found}
+    late |= {x["node"]: x for x in not_coming(analysis, timetable, now)}
     counts, warnings = _counts(analysis), _warnings(analysis)
     return {
         "problems": [_problem(analysis, p) for p in problems],
-        "late": [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())],
+        "late": sorted(late.values(), key=itemgetter("usual")),
         "counts": counts,
         "warnings": [w for w, _ in warnings],
         "gaps": gaps,
