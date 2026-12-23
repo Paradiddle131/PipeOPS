@@ -2095,3 +2095,60 @@ button.reason[aria-expanded='true'] svg {
     display: none;
   }
 }
+
+/* The names of all pages on a phone, above the map. */
+.pages {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  padding: 0 8px;
+  touch-action: none;
+}
+.pages button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 36px;
+  padding: 0 11px;
+  color: var(--ink-2);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.pages svg {
+  width: 17px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pages [aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.pages [data-off] {
+  opacity: 0.4;
+}
+.pages .failed::after {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--failed);
+  content: '';
+}
+.lanes.grid button {
+  gap: 5px;
+  font-size: 13px;
+}
+.lanes.grid svg {
+  width: 17px;
+}
+.stages.grid svg {
+  display: none;
+}
+.stages.grid > div {
+  justify-content: center;
+  font-size: 11px !important;
+  pointer-events: none;
+}

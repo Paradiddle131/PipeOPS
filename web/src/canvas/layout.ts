@@ -2,6 +2,7 @@ import { STAGES, type Link, type Stage, type Tile, type View } from '../graph/ty
 import { briefOf } from '../graph/names.ts';
 import { ranks } from '../graph/views.ts';
 import { marked } from '../trace/carried.ts';
+import { pages, whole, type Pages, type Way } from './phone.ts';
 
 /**
  * Where everything sits. Pure functions: a view and a screen in, a picture out. A table is a plate with its name on
@@ -46,6 +47,7 @@ export interface Picture {
   layers?: Layer[];
   /** Stages without the room for what most of their names start with. */
   brief?: Set<Stage>;
+  pages?: Pages;
 }
 interface Layer {
   stage: Stage;
@@ -95,8 +97,12 @@ const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(h
 const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
-export function layout(view: View, screen: Screen, chosen: Widths = {}): Picture {
-  return view.kind === 'lanes' ? lanes(view, screen, chosen) : columns(view, screen);
+export function layout(view: View, screen: Screen, chosen: Widths = {}, way?: Way): Picture {
+  if (view.kind !== 'lanes') return columns(view, screen);
+  if (way === 'whole') return whole(view, screen);
+  const picture = lanes(view, screen, chosen);
+  // what fits on one screen needs no pages
+  return way && spread(picture, screen).zoom < READABLE / NAME ? pages(view, screen) : picture;
 }
 
 /** About how wide a text gets, a little too wide rather than too narrow. */
@@ -104,7 +110,7 @@ const long = (text: string) =>
   [...text].reduce((sum, c) => sum + ('mwMW'.includes(c) ? 18.5 : 'fijlrt1. -'.includes(c) ? 7.5 : 12.4), 0);
 
 /** About how wide a plate has to be for the whole name, with its icon, its marks and when it is due. */
-function fitting(t: Tile, label = t.label): number {
+export function fitting(t: Tile, label = t.label): number {
   if (t.more) return 0;
   const { gap, odd } = marked(t);
   const marks = [
@@ -167,7 +173,7 @@ function tracks(sizes: number[], gap: number): number[] {
 }
 
 /** Domains that exchange many links go next to each other, starting from the largest. */
-function domainOrder(tiles: Tile[], links: Link[]): string[] {
+export function domainOrder(tiles: Tile[], links: Link[]): string[] {
   const size = new Map<string, number>();
   for (const t of tiles) size.set(t.domain, (size.get(t.domain) ?? 0) + (t.more ? t.more.keys.length : 1));
   const shared = new Map<string, number>();
@@ -392,7 +398,7 @@ function steps(view: View, group: number[]): (tile: number) => number {
 }
 
 /** What feeds others in the same group comes before them. */
-function feedersFirst(view: View, group: number[]): number[] {
+export function feedersFirst(view: View, group: number[]): number[] {
   if (view.sorted) return group;
   const step = steps(view, group);
   const more = (tile: number) => Number(!!view.tiles[tile].more);
@@ -571,7 +577,7 @@ export function renew(before: Picture, was: View, view: View): Picture | null {
 }
 
 /** Ribbons share a plate's edge side by side, so none hides another. */
-function ports(links: Link[], boxes: Box[], vertical: boolean): Port[] {
+export function ports(links: Link[], boxes: Box[], vertical: boolean): Port[] {
   const result = links.map((l): Port => ({ width: l.width, from: 0, to: 0 }));
   const squeeze = links.map(() => 1);
   const across = (i: number) => (vertical ? boxes[i].x : boxes[i].y);

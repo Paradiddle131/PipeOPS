@@ -5,6 +5,7 @@ import { STAGE_LABEL, STAGES, type Stage, type View } from '../graph/types.ts';
 import { Grip } from '../panels/Grip.tsx';
 import { Hint } from '../panels/Hint.tsx';
 import { Counts } from '../panels/Tips.tsx';
+import { PageNames } from './PageNames.tsx';
 import { BUTTONS, THIN, type Picture } from './layout.ts';
 import { domainIcon, HUE } from './look.ts';
 import { asBlocks } from './paint.ts';
@@ -30,7 +31,7 @@ interface Props {
 /** So many names are still quicker to read than a number. */
 const FEW = 3;
 const LIST = new Intl.ListFormat('en');
-const LANE = { x: 8, width: 116, line: 16, slim: 24 };
+const LANE = { x: 8, width: 116, line: 16, slim: 24, grid: 98 };
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
 export function Labels({
@@ -53,6 +54,9 @@ export function Labels({
   const shade = useRef<HTMLDivElement>(null);
   const { vertical } = picture;
   const [near, setNear] = useState<Stage | null>(null);
+  const paged = !!picture.pages?.stops.length;
+  /** The whole platform on a phone. */
+  const grid = !!picture.pages && !paged;
   const row = picture.lanes.length && vertical ? 40 : 0;
   const plates = useMemo(
     () =>
@@ -83,7 +87,7 @@ export function Labels({
       shade.current!.style.height = `${edge}px`;
       shade.current!.style.opacity = `${under}`;
       // over tables a name is one line, in the gap above its own
-      const slim = !vertical && plates.some((tiles) => tiles.some(overTables));
+      const slim = !vertical && !grid && plates.some((tiles) => tiles.some(overTables));
       lanes.current!.classList.toggle('slim', slim);
       let last = -Infinity;
       picture.lanes.forEach(({ at, size }, i) => {
@@ -93,7 +97,7 @@ export function Labels({
         const all = size * zoom;
         const room = Math.min(vertical ? 110 : 60, all);
         const high = vertical ? row : slim ? LANE.slim : Math.max(24, room);
-        el.style.width = slim ? '' : `${vertical ? room : LANE.width}px`;
+        el.style.width = slim ? '' : `${vertical ? room : grid ? LANE.grid : LANE.width}px`;
         el.style.height = `${high}px`;
         if (vertical) return place(el, middle - room / 2, top - row - 24, middle > 0 && middle < width);
         // a narrow screen has the strip of a run below them from edge to edge, but buttons leave the side free
@@ -123,8 +127,13 @@ export function Labels({
         el.style.fontSize = `${size}px`;
         const [x, y] = [r.x * zoom + cx, r.y * zoom + cy];
         const [right, bottom] = [x + r.width * zoom, y + r.height * zoom];
+        if (grid) {
+          // the longest name is a little wider than its numbers
+          el.style.width = `${r.width * zoom + 12}px`;
+          return place(el, x - 6, top - 24, true);
+        }
         // the name of the first domain goes between it and the tables
-        const above = far ? y + r.height * zoom * 0.4 - 25 : y - (slim ? 42 : 32);
+        const above = far ? y + r.height * zoom * 0.4 - 25 : y - (slim ? 42 : paged ? 27 : 32);
         const high = Math.max(above, top - 24);
         el.classList.toggle('stuck', high > above + 14);
         const free = Math.min(bottom - (far ? 10 : 40), low ? height - low - 26 : height);
@@ -142,8 +151,9 @@ export function Labels({
   return (
     <>
       <div className="shade" ref={shade} />
-      <div className={vertical ? 'lanes tall' : 'lanes'} ref={lanes}>
-        {picture.lanes.map(({ domain }) => (
+      {paged && <PageNames {...{ all, view, picture, painter, top, by, onDomain }} />}
+      <div className={`lanes ${grid ? 'grid' : vertical ? 'tall' : ''}`} ref={lanes}>
+        {(paged ? [] : picture.lanes).map(({ domain }) => (
           <Hint
             key={domain}
             side={vertical ? 'bottom' : 'right'}
@@ -151,11 +161,11 @@ export function Labels({
               <>
                 <b>{domain}</b>
                 <Counts tiles={all.tiles.filter((t) => t.domain === domain)} />
-                <small>Press to show only these</small>
+                <small>{grid ? 'Press to go there' : 'Press to show only these'}</small>
               </>
             }
           >
-            <button onClick={() => onDomain(domain)}>
+            <button onClick={() => (grid ? painter.onWhole!(domain) : onDomain(domain))}>
               {by === 'domain' && (
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={domainIcon(domain)} />
@@ -166,7 +176,7 @@ export function Labels({
           </Hint>
         ))}
       </div>
-      <div className="stages" ref={stages}>
+      <div className={grid ? 'stages grid' : 'stages'} ref={stages}>
         {picture.regions.map(({ stage }) => {
           const tiles = view.tiles.filter((t) => t.stage === stage);
           const folded = tiles.filter((t) => t.more);
@@ -210,7 +220,7 @@ export function Labels({
                   )}
                 </button>
               </Hint>
-              {onFold && !shut && (
+              {onFold && !shut && !grid && (
                 <Hint
                   side="bottom"
                   tip={

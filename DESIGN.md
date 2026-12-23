@@ -31,7 +31,7 @@ Only "Holds for any look" stays.
 `npm run tokens` in `design/` writes the CSS.
 
 ## Holds for any look
-- The graph fills the screen, a phone too: no header, list or text panel before a tap.
+- The graph fills the screen, a phone too: no header, list or text panel before a tap. On a phone each domain is a page.
 - Nothing glows. Motion only answers people.
 - Hover says more, a tap on phones.
 - Show state with shape, fill or width, never colour alone.

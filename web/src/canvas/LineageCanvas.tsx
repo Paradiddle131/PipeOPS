@@ -1,14 +1,24 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PartTip } from '../columns/Panels.tsx';
-import type { Stage, View } from '../graph/types.ts';
+import type { Stage, Tile, View } from '../graph/types.ts';
 import { markOf, type OnMap } from '../trace/paint.ts';
 import type { Frame, TimePicture } from '../trace/timeline.ts';
 import { TaskTip, WorkTip } from '../trace/Work.tsx';
 import { useKept } from '../panels/Grip.tsx';
 import { BlockTip, TileTip } from '../panels/Tips.tsx';
 import type { Group } from '../graph/arrange.ts';
+import type { Way } from './phone.ts';
 import { Labels } from './Labels.tsx';
-import { layout, renew, type Block, type Box, type Picture, type Screen, type Widths } from './layout.ts';
+import {
+  BUTTONS,
+  layout,
+  renew,
+  type Block,
+  type Box,
+  type Picture,
+  type Screen,
+  type Widths,
+} from './layout.ts';
 import type { Scene } from './paint.ts';
 import { indexOf, Painter, type Inset } from './Painter.ts';
 
@@ -49,10 +59,14 @@ interface Props {
   by?: Group;
   onStage: (column: number) => void;
   onFold?: (stage: Stage) => void;
+  /** A thumb goes from domain to domain. */
+  paged?: boolean;
 }
 
 const LONG_PRESS = 420;
-const scopeOn = (scope: string, { width, height }: Screen) => `${scope}|${width}|${height}`;
+/** The names of domains beside their numbers, on a phone. */
+const GUTTER = 106;
+const scopeOn = (scope: string, { width, height }: Screen, way?: Way) => `${scope}|${width}|${height}|${way}`;
 
 /** What the floating controls leave of the screen. */
 export const mapRoom = ({ width, height }: Screen): Screen => ({
@@ -62,23 +76,27 @@ export const mapRoom = ({ width, height }: Screen): Screen => ({
 
 /** Pan, pinch and zoom come from d3-zoom, and the picture is painted. */
 export function LineageCanvas(props: Props) {
-  const {
-    view,
-    time,
-    run,
-    all,
-    news,
-    scope,
-    name,
-    selected,
-    lit,
-    hits,
-    turned,
-    inset,
-    fitted,
-    onPick,
-    onOpen,
-  } = props;
+  const { view, time, run, all, news, scope, name, selected, lit, hits, turned, fitted, onPick, onOpen } =
+    props;
+  /** On a phone the whole platform is on one screen as numbers, until a table is chosen. */
+  const [whole, setWhole] = useState(false);
+  const way =
+    !props.paged || view.kind !== 'lanes'
+      ? undefined
+      : whole && !run && selected === null
+        ? 'whole'
+        : 'pages';
+  const inset = useMemo(
+    () =>
+      way === 'whole' ? { ...props.inset, left: GUTTER, right: 10, top: props.inset.top - 20 } : props.inset,
+    [props.inset, way],
+  );
+  /** The domain to open when the numbers go away. */
+  const goal = useRef<string | null>(null);
+  const goTo = (domain: string | null) => {
+    goal.current = domain;
+    setWhole(domain === null);
+  };
   const { room = mapRoom, pointed: other = null, onPoint, onPainter } = props;
   /** Everything that moves the map when dragged: the stage, and the names over it. */
   const map = useRef<HTMLDivElement>(null);
@@ -122,12 +140,18 @@ export function LineageCanvas(props: Props) {
   const drawn = useRef(widths);
   const before = useRef<{ news: View; view: View; picture?: Picture | null }>({ news, view });
   const fresh = before.current.news !== news;
+  /** All rows of numbers stay above whatever lies over the lower edge. */
+  const low = way === 'whole' ? inset.bottom : BUTTONS;
+  const free = ({ width, height }: Screen) =>
+    way
+      ? { width: width - inset.left - inset.right, height: height - inset.top - low }
+      : room({ width, height });
   const picture = useMemo(() => {
     if (!screen || time) return screen && time;
     const { view: was, picture: old } = before.current;
-    const same = fresh && old && drawn.current === widths && shown.current === scopeOn(scope, screen);
-    return (same && renew(old, was, view)) || layout(view, room(screen), widths);
-  }, [view, time, screen, widths]);
+    const same = fresh && old && drawn.current === widths && shown.current === scopeOn(scope, screen, way);
+    return (same && renew(old, was, view)) || layout(view, free(screen), widths, way);
+  }, [view, time, screen, widths, way, low]);
 
   useEffect(() => {
     if (!picture || !screen || !painter) return;
@@ -135,7 +159,7 @@ export function LineageCanvas(props: Props) {
     setTip((on) =>
       !fresh ? null : typeof on === 'number' ? (indexOf(view, old.tiles[on]?.key) ?? null) : on,
     );
-    const now = scopeOn(scope, screen);
+    const now = scopeOn(scope, screen, way);
     const same = shown.current === now;
     const dragged = same && drawn.current !== widths;
     drawn.current = widths;
@@ -154,9 +178,16 @@ export function LineageCanvas(props: Props) {
       const before = cameras.current.get(now);
       if (before) painter.fly(before, 0);
       else {
-        const began = view.tiles.filter((t) => t.why || t.status === 'failed').map((t) => t.index);
+        const waits = (t: Tile) => t.why?.waits ?? 0;
+        const began = view.tiles
+          .filter((t) => t.why || t.status === 'failed')
+          .sort((a, b) => waits(b) - waits(a))
+          .map((t) => t.index);
         painter.fit(inset, true, view.centre === undefined ? began : [view.centre]);
       }
+      const page = picture.lanes.findIndex((lane) => lane.domain === goal.current);
+      goal.current = null;
+      if (page >= 0 && picture.pages?.stops.length) painter.turnTo(page, inset);
     } else if (!fresh) {
       const cell = view.tiles.filter((t) => t.cell === turned).map((t) => t.index);
       if (cell.length) painter.frame(cell, inset);
@@ -239,7 +270,7 @@ export function LineageCanvas(props: Props) {
     }
     const list = [...hits];
     if (!list.some((i) => painter.sees(i, inset))) return painter.frame(list, inset, list[0]);
-    const from = painter.camera;
+    const from = painter.bound;
     if (painter.lift(list, inset)) lifted.current ??= from;
   }, [hits && [...hits].map((i) => view.tiles[i].key).join(), inset.bottom, !picture, painter]);
   useEffect(() => {
@@ -248,10 +279,12 @@ export function LineageCanvas(props: Props) {
     // two presses also give every layer its usual width
     const twice = performance.now() - lastFit.current < 1000 && Object.keys(widths).length > 0;
     lastFit.current = performance.now();
-    if (twice) setWidths({});
+    if (picture?.pages) setWhole(!whole);
+    else if (twice) setWidths({});
     else painter!.fit(inset, false);
   }, [fitted]);
 
+  useEffect(() => void (painter && (painter.onWhole = goTo)));
   useEffect(() => void (before.current = { news, view, picture }));
 
   const under = (e: React.MouseEvent) =>
@@ -263,7 +296,7 @@ export function LineageCanvas(props: Props) {
     const block = painter!.blockAt(e.clientX, e.clientY);
     if (block) {
       setTip(null);
-      return painter!.enter(block, inset);
+      return picture!.pages ? goTo(block.domain) : painter!.enter(block, inset);
     }
     const now = performance.now();
     const { key, x, y, at } = lastTap.current;

@@ -49,6 +49,55 @@ describe.each(Object.entries(SCREENS))('on a %s', (_, screen) => {
   });
 });
 
+describe('page by page on a phone', () => {
+  const paged = Object.entries(VIEWS).filter(([, view]) => layout(view, SCREENS.phone, {}, 'pages').pages);
+
+  test('only what does not fit on one screen gets pages', () => {
+    expect(paged.map(([name]) => name)).toEqual(['platform', 'opened group', 'with reasons']);
+  });
+
+  test.each(paged)('%s: every table has its own place on the page of its domain', (_, view) => {
+    const { boxes, lanes, pages } = layout(view, SCREENS.phone, {}, 'pages');
+    expect(closest({ boxes } as Picture)).toBeGreaterThan(0);
+    expect(pages!.zoom * NAME).toBeGreaterThanOrEqual(READABLE);
+    for (const t of view.tiles) {
+      const { at } = lanes.find((lane) => lane.domain === t.domain)!;
+      const { x, width } = boxes[t.index];
+      expect(Math.abs(x - at) + width / 2).toBeLessThan(SCREENS.phone.width / pages!.zoom / 2);
+    }
+  });
+
+  test.each(paged)('%s: all of it is on one screen as numbers', (_, view) => {
+    const picture = layout(view, SCREENS.phone, {}, 'whole');
+    const { all, zoom } = spread(picture, SCREENS.phone);
+    expect(zoom).toBeGreaterThanOrEqual(READABLE / NAME - 0.001);
+    expect(all.width).toBeGreaterThan(all.height / 3);
+    expect(new Set(picture.blocks.map((b) => b.cell)).size).toBe(new Set(view.tiles.map((t) => t.cell)).size);
+    for (const { cell, box } of picture.blocks)
+      for (const t of view.tiles.filter((t) => t.cell === cell))
+        expect(Math.abs(picture.boxes[t.index].y - box.y)).toBeLessThan(box.height / 2);
+  });
+
+  test('a long name gets a row of its own when there is room below', () => {
+    const name = 'a_table_with_quite_a_long_name';
+    const many = Array.from({ length: 14 }, (_, i) => ({
+      id: `some_table_of_its_own_${i}`,
+      stage: 'raw' as const,
+      domain: `d${i}`,
+    }));
+    const g = graph(
+      [...many, { id: name, stage: 'mart', domain: 'd0' }, { id: 'b', stage: 'mart', domain: 'd0' }],
+      [],
+    );
+    const view = platformView(g, room(6), true);
+    const { boxes, pages } = layout(view, SCREENS.phone, {}, 'pages');
+    expect(pages).toBeDefined();
+    const [long, short] = [name, 'b'].map((id) => boxes[view.tiles.find((t) => t.name === id)!.index]);
+    expect(long.x).toBe(short.x);
+    expect(long.y).not.toBe(short.y);
+  });
+});
+
 test('data flows right on a wide screen and down on a tall one', () => {
   const g = graph(
     [

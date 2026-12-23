@@ -156,6 +156,7 @@ const share = (n: number, from: number, to: number) => Math.max(0, Math.min(1, (
  * is, 0 to 1. It follows the zoom and not the clock.
  */
 export function asBlocks({ camera, picture }: Scene): number {
+  if (picture.pages) return picture.blocks.length ? 1 : 0;
   return picture.blocks.length ? 1 - share(NAME * camera.zoom, 9.8, 10.9) : 0;
 }
 
