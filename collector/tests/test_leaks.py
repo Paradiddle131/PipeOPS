@@ -81,7 +81,17 @@ def _write(folder: Path, loud: bool) -> None:
             if loud and isinstance(item, dict) and about_closed(item.get("unique_id", "")):
                 item |= louder(item)
         if name == "manifest":
-            _more_tests(doc["nodes"], loud)
+            more = _more_tests(doc["nodes"], loud)
+        if name == "run_results":
+            like = next(r for r in doc["results"] if r["unique_id"].startswith("test."))
+            for key in more:
+                shout = loud and not key.endswith("accepted_values_stg_products")
+                went = {
+                    "status": "fail",
+                    "failures": 7 if shout else 3,
+                    "message": "zz_loud" if shout else "",
+                }
+                doc["results"].append({**like, **went, "unique_id": key})
         text = json.dumps(doc)
         path.write_text(text.replace(" as margin ", " as zz_margin ") if loud else text)
 
@@ -134,8 +144,9 @@ def _write(folder: Path, loud: bool) -> None:
     _repository(folder, loud)
 
 
-def _more_tests(nodes: dict[str, Any], loud: bool) -> None:
-    """One that asks a secret table, and some that only say more about closed ones."""
+def _more_tests(nodes: dict[str, Any], loud: bool) -> list[str]:
+    """One that asks a secret table, and some that only say more about closed ones. None of them holds."""
+    before = set(nodes)
     shop = {at.rsplit(".")[-1]: at for at in nodes if at.startswith("model.")}
     margin, orders, value = (shop[n] for n in ("daily_margin", "stg_orders", "customer_value"))
     nodes[orders]["raw_code"] = ORDERS
@@ -144,17 +155,25 @@ def _more_tests(nodes: dict[str, Any], loud: bool) -> None:
         (orders, margin, "order_id", {"name": "relationships", "kwargs": {"field": said}}),
         (margin, margin, "margin_date", {"name": "accepted_values", "kwargs": {"values": [said]}}),
         (value, value, "customer_id", {"name": "accepted_values", "kwargs": {"values": [said]}}),
+        (shop["stg_products"], value, "product_id", {"name": "relationships", "kwargs": {"field": said}}),
+        (shop["stg_products"], None, "product_id", {"name": "accepted_values", "kwargs": {"values": ["a"]}}),
     ):
         key = f"test.corner_shop.{about['name']}_{table.rsplit('.')[-1]}"
         like = next(n for n in nodes.values() if n["resource_type"] == "test")
         own = {"unique_id": key, "name": f"{about['name']}_{column}_daily_margin", "attached_node": table}
-        own |= {"column_name": column, "test_metadata": about, "depends_on": {"nodes": [asks, table]}}
+        own |= {
+            "column_name": column,
+            "test_metadata": about,
+            "depends_on": {"nodes": [n for n in (asks, table) if n]},
+        }
         nodes[key] = {**like, **own}
     if loud:  # Written by hand, so only what it reads tells that it is about a secret table.
         key = "test.corner_shop.zz_totals"
         own = {"unique_id": key, "name": "zz_totals", "attached_node": None, "column_name": None}
         own |= {"test_metadata": None, "depends_on": {"nodes": [margin, orders]}}
         nodes[key] = {**like, **own}
+    # What a test took is in the cost of its table, so the one that is only here when loud has no result.
+    return sorted(key for key in set(nodes) - before if not key.endswith("zz_totals"))
 
 
 def _workflows(folder: Path, loud: bool) -> None:
@@ -239,3 +258,15 @@ def test_the_test_above_would_notice(collect):
     same = [name for name in loud if calm[name] == loud[name]]
     assert not same
     assert not [name for name in loud if "zz_" not in loud[name]]
+
+
+def test_only_the_rows_of_open_tests_can_be_asked_for(collect):
+    """Which rows of an open table have no match in a closed one says what is in the closed one."""
+
+    def named(audience: str) -> list[tuple[str, str]]:
+        nodes = json.loads(collect(True, audience)["shop.json"])["nodes"]
+        tests = [(n["name"], t) for n in nodes for c in n["columns"] for t in c.get("tests", [])]
+        return sorted((name, t["is"]) for name, t in tests if "test" in t)
+
+    assert named("internal") == [("stg_products", "accepted_values")]
+    assert len(named("secret")) == 5
