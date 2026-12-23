@@ -275,6 +275,12 @@ def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to(tmp_path):
     said.start = "2026-12-22T14:00:00Z"  # Something else that happened to run all along is not it.
     said.name, said.facets["airflow"]["task"]["task_id"] = "shop.move", "move"
     assert roots(said) == ["dbt build", "move"]
+    # A try is named after its number, so what counts is that its task is named after dbt.
+    slow = [task("around", 20 + n, 40, try_number=n) for n in (1, 2)]
+    for n, one in enumerate(slow, 1):
+        one.run_id, one.outputs, one.start = f"{one.run_id}#{n}", set(), f"2026-12-22T1{n + 2}:00:00Z"
+    slow[0].end = "2026-12-22T13:30:00Z"
+    assert roots(*slow) == ["dbt"]
     script = openlineage.Job(
         "x1", "load", "load", None, None, later.end, later.end, "COMPLETE", outputs=later.outputs
     )
@@ -290,6 +296,27 @@ def test_a_dbt_command_goes_under_the_one_task_it_can_belong_to(tmp_path):
     (run,) = traces.collect([first, last], EXAMPLE / "dbt", [named], set())
     names = {s["id"]: s["name"] for s in run["spans"]}
     assert next(names[s["parent"]] for s in run["spans"] if s["name"] == "dbt build") == "try 2"
+
+
+@pytest.mark.parametrize(
+    ("then", "expected"),
+    [
+        ([], "failed"),
+        ([("test", "14:06", "ok")], "ok"),
+        ([("model", "14:06", "ok")], "ok"),
+        ([("model", "14:06", "ok"), ("test", "14:07", "failed")], "failed"),
+    ],
+)
+def test_a_table_is_as_the_last_try_left_it(then, expected):
+    def step(n, kind, at, status):
+        about = {"writes": ["shop.orders"]} if kind == "model" else {"checks": ["shop.orders"]}
+        times = dict.fromkeys(("start", "end"), f"2026-12-22T{at}:00Z")
+        return {"id": f"{n}", "parent": "0", "name": kind, "kind": kind, "status": status, **times, **about}
+
+    ran = [("model", "14:00", "ok"), ("test", "14:01", "failed"), *then]
+    root = {"id": "0", "name": "shop", "kind": "pipeline", "status": "ok"}
+    run = traces.summarise({"id": "x"}, [root, *(step(n, *one) for n, one in enumerate(ran, 1))])
+    assert [t["status"] for t in run["summary"]["tables"]] == [expected]
 
 
 def test_many_quick_queries_show_as_one():

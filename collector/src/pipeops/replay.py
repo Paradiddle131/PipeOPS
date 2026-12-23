@@ -144,12 +144,15 @@ class Night:
                 step.noticed = max(0.0, (step.end if step.waits else step.start) - known)
         self.released: dict[Step, list[Step]] = defaultdict(list)  # what waited for a step
         self.writers: dict[str, list[Step]] = defaultdict(list)  # of a table, in the order they started
+        self.checked: dict[tuple[str, ...], list[Step]] = defaultdict(list)  # the same test, whatever ran it
         for step in self.steps.values():
             for other in (*step.before, *step.elsewhere):
                 self.released[other].append(step)
             if step.start is not None:
                 for at in step.span.get("writes", []):
                     self.writers[at].append(step)
+                if tested := step.span.get("checks"):
+                    self.checked[step.span["name"], *tested].append(step)
         for steps in self.writers.values():
             steps.sort(key=lambda s: s.start)
         for step in self.steps.values():
