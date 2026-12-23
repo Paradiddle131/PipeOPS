@@ -224,6 +224,15 @@ test.describe('map and time together', () => {
     await expect.poll(() => halves(page)).toMatchObject([{ selected: key }, { selected: key }]);
   });
 
+  test('both halves open after someone asked to see everything', async ({ page }) => {
+    await open(page, '#graph=made-up-130');
+    await page.getByRole('button', { name: 'Fit everything' }).click();
+    await page.getByRole('button', { name: /^Runs/ }).click();
+    await page.locator('.pipeline button.run').first().click();
+    await page.getByRole('button', { name: 'Both', exact: true }).click();
+    await expect.poll(async () => (await halves(page)).length).toBe(2);
+  });
+
   test('a map that cannot fill its half leaves the room to the time below it', async ({ page }) => {
     const { traces } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
     const heights = [];

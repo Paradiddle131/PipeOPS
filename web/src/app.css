@@ -69,6 +69,9 @@ i {
   text-align: center;
   color: var(--ink-2);
 }
+.notice .pill {
+  margin: 14px auto 0;
+}
 
 main,
 .map,
