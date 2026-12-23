@@ -32,6 +32,11 @@
           "items": { "$ref": "#/$defs/late" },
           "description": "What will probably not be there at its usual time, the first one due in front. Only pipelines with three good runs at regular times are watched: a table that is not listed may still be late"
         },
+        "counts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/odd_count" },
+          "description": "Tables whose last write left an odd number of rows, or none, the furthest off in front. It takes seven counts to judge a table, and views have none: one that is not listed may still be wrong"
+        },
         "gaps": {
           "type": "array",
           "items": { "$ref": "#/$defs/gap" },
@@ -243,6 +248,20 @@
       "required": ["node", "usual", "sure", "text"],
       "additionalProperties": false
     },
+    "odd_count": {
+      "type": "object",
+      "properties": {
+        "node": { "$ref": "#/$defs/node" },
+        "trace": { "$ref": "#/$defs/trace_id" },
+        "span": { "$ref": "#/$defs/span_id" },
+        "rows": { "$ref": "#/$defs/count" },
+        "usual": { "$ref": "#/$defs/count", "description": "What it should have been, or was before it became empty. Missing when it was never anything but empty" },
+        "follows": { "$ref": "#/$defs/follows" },
+        "since": { "$ref": "#/$defs/time", "description": "The first write that was odd, with no good one after it" }
+      },
+      "required": ["node", "trace", "span", "rows", "since"],
+      "additionalProperties": false
+    },
     "gap": {
       "type": "object",
       "properties": {
@@ -313,6 +332,7 @@
     },
     "periods": { "type": "array", "items": { "$ref": "#/$defs/time" }, "description": "Their starts, oldest first" },
     "seconds": { "type": "number", "minimum": 0 },
+    "follows": { "$ref": "#/$defs/node", "description": "The table it is made of whose count says what is usual. Missing when its own past does" },
     "kind": {
       "enum": ["unreachable", "permission", "schema", "data", "code", "contract", "image", "killed", "lost", "missing", "stopped", "unknown"]
     },
@@ -371,11 +391,12 @@
         "trace": { "$ref": "#/$defs/trace_id" },
         "what": {
           "enum": ["slower", "growing", "queue", "event", "everything", "retry", "rows", "code"],
-          "description": "growing: no slower than last time, but it takes longer from run to run; usual is what the oldest of the last runs took. queue and event: it waited longer. everything: all steps were slower by the same factor. rows: far more or fewer than usual. code: the SQL is not the one of the runs before"
+          "description": "growing: no slower than last time, but it takes longer from run to run; usual is what the oldest of the last runs took. queue and event: it waited longer. everything: all steps were slower by the same factor. rows: more or fewer than its own past or a table it is made of would give. code: the SQL is not the one of the runs before"
         },
         "usual": { "type": "number", "description": "In seconds. For rows and retry a count, for everything 1" },
         "now": { "type": "number" },
         "added_s": { "$ref": "#/$defs/seconds", "description": "How much sooner the run would have ended without it. Of two retried tasks side by side only one may count, but two slow steps each cost what they cost together" },
+        "follows": { "$ref": "#/$defs/follows" },
         "text": { "type": "string", "description": "For retry: why the first tries failed" },
         "sure": { "$ref": "#/$defs/sure" },
         "node": { "$ref": "#/$defs/node", "description": "Where that began" },

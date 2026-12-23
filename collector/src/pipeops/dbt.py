@@ -64,6 +64,14 @@ def _from_log(file: Path, written: int) -> list[dict[str, Any]]:
         return dbtlog.documents(lines)
 
 
+def rows_written(result: dict[str, Any]) -> int | None:
+    """If it is known. Some warehouses say 0 for all they build, or 1 as Snowflake does with SUCCESS."""
+    said = result.get("adapter_response") or {}
+    rows, what = said.get("rows_affected"), said.get("code") or "SUCCESS"
+    counts = what != "SUCCESS" and "VIEW" not in what
+    return rows if isinstance(rows, int) and rows >= (0 if counts else 2) else None
+
+
 def did_build(document: dict[str, Any]) -> bool:
     return (document.get("args") or {}).get("which") not in NOT_BUILT
 
@@ -86,7 +94,7 @@ class Runs:
             "state": result["status"],
             "at": next(finished, generated_at),
             "duration_s": round(result["execution_time"], 2),
-            "rows": (result.get("adapter_response") or {}).get("rows_affected"),
+            "rows": rows_written(result),
             "message": result.get("message"),
         }
         node = result["unique_id"]
