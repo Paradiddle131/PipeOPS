@@ -87,7 +87,9 @@ def day_in(name: str) -> str | None:
 
 
 def parse_time(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    """One without a zone is in UTC, as scripts write that ask Python for it."""
+    time = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return time if time.tzinfo else time.replace(tzinfo=UTC)
 
 
 def find(reference: str, known: set[str], wanted_by: str) -> str:

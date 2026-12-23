@@ -12,6 +12,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,8 @@ from sqlglot.errors import SqlglotError
 from sqlglot.tokens import TokenType
 
 from .columns import Project, Query, table_of
-from .graph import CARRIES, NUMBER, ROWS, Graph, parse_time, table_address, uri_address
+from .files import damaged
+from .graph import CARRIES, NUMBER, ROWS, ConfigError, Graph, parse_time, table_address, uri_address
 from .sql import COMMENTS, describe
 from .values import personal_columns
 from .warehouse import OURS
@@ -53,7 +55,8 @@ where creation_time >= timestamp_sub(current_timestamp(), interval {days} day)
 order by creation_time"""
 FILLS = re.compile(r"\b(?:insert|merge|copy|update|create)\b", re.IGNORECASE)
 ROWLESS = re.compile(r"\s*(?:truncate|delete)\b", re.IGNORECASE)
-ZONE = re.compile(r"[+-]\d\d:\d\d$|Z$")
+ZONE = re.compile(r" ([A-Z]{3,5})$")
+HOURS = {"UTC": 0, "GMT": 0, "WET": 0, "WEST": 1, "BST": 1, "CET": 1, "CEST": 2, "EET": 2, "EEST": 3}
 REFUSED = re.compile(r"permission denied for (?:table|view|materialized view|relation) \"?([^\s\"]+)")
 
 
@@ -208,7 +211,11 @@ def _records(files: list[Path]) -> Iterator[list[dict[str, Any]]]:
             records: list[dict[str, Any]] = []
             for line in lines:
                 if line.strip():
-                    record = json.loads(line)  # One per line, or all in one list, as `bq` prints them.
+                    try:  # One per line, or all in one list, as `bq` prints them.
+                        record = json.loads(line)
+                    except json.JSONDecodeError:
+                        damaged.add(path)
+                        continue
                     records += record if isinstance(record, list) else [record]
         yield records
 
@@ -248,7 +255,7 @@ def _postgres(records: list[dict[str, Any]]) -> Iterator[Asked]:
 
 
 def _from_postgres(r: dict[str, Any], sql: str) -> Asked:
-    at = parse_time(r["timestamp"].replace(" UTC", "+00:00")).isoformat(timespec="seconds")
+    at = datetime.fromtimestamp(_moment(r["timestamp"]), UTC).isoformat(timespec="seconds")
     return Asked(r["user"], at, sql, r.get("dbname", ""), r.get("application_name", ""))
 
 
@@ -313,8 +320,12 @@ def _written(statement: str, database: str) -> list[str]:
 
 
 def _moment(time: str) -> float:
-    time = time.replace(" UTC", "+00:00")
-    return parse_time(time if ZONE.search(time) else f"{time}+00:00").timestamp()
+    """Postgres names the zone of its `log_timezone`: 2026-12-22 16:45:26.123 CET."""
+    if zone := ZONE.search(time):
+        if zone[1] not in HOURS:
+            raise ConfigError(f"PipeOPS does not know the time zone {zone[1]}. Set log_timezone to UTC")
+        return parse_time(time[: zone.start()]).timestamp() - HOURS[zone[1]] * 3600
+    return parse_time(time.replace(" ", "T", 1).replace(" ", "")).timestamp()
 
 
 class _Reader:

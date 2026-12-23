@@ -32,16 +32,17 @@ TABLES = ("model", "seed", "snapshot")
 KEPT = ("http.status_code", "http.response.status_code", "source", "entity", "pages")
 ROWS = ("rows_affected", "db.response.returned_rows", "rows")
 SHORT_SQL = 300
-SERVER, CLIENT, FAILED = 2, 3, 2
+# OTLP asks for numbers, and some exporters write the names.
+SERVER, CLIENT, FAILED = (2, "SPAN_KIND_SERVER"), (3, "SPAN_KIND_CLIENT"), (2, "STATUS_CODE_ERROR")
 
 
 @dataclass
 class Raw:
     trace: str
-    id: str
+    id: str | None
     above_id: str | None
     name: str
-    side: int
+    side: int | str
     start: int
     end: int
     failed: bool
@@ -61,12 +62,18 @@ class Raw:
 
 
 def collect(files: list[Path]) -> Spans:
-    raw = {(span.trace, span.id): span for span in _read(files)}
-    traces = defaultdict(list)
-    for span in sorted(raw.values(), key=lambda s: s.start):
+    told = {(span.trace, span.id, span.start): span for span in _read(files)}
+    raw, traces = defaultdict(list), defaultdict(list)
+    for span in sorted(told.values(), key=lambda s: (s.start, s.end, s.id)):
         span.key = _key(span)
         traces[span.trace].append(span)
-        if span.above_id and (above := raw.get((span.trace, span.above_id))):
+        raw[span.trace, span.id].append(span)
+    for same in raw.values():  # Airflow gives every try of a task the same id. Only the last one keeps it.
+        for span in same[:-1]:
+            span.id = None
+    for span in (s for members in traces.values() for s in members):
+        if span.above_id and (same := raw.get((span.trace, span.above_id))):
+            above = next((s for s in reversed(same) if s.start <= span.start), same[0])
             span.above = above
             above.below.append(span)
     spans: Spans = {}
@@ -90,7 +97,7 @@ def collect(files: list[Path]) -> Spans:
             if _is_deferral(span) and (task := spans[span.key]["parent"]) not in spans:
                 spans[task] = _never_sent(span, task, "airflow.task_id", "task") | {"parent": run}
             if span.links and span.key in spans:
-                before = [raw[at].key for at in span.links if at in raw]
+                before = [raw[at][-1].key for at in span.links if at in raw]
                 spans[span.key]["after"] = [{"key": key, "why": "order"} for key in before]
             if span.left_out and span.failed and span.reason and (above := spans.get(_parent(span, run))):
                 above["status_reason"] = above.get("status_reason") or _first_line(span.reason)
@@ -102,15 +109,15 @@ def _read(files: list[Path]) -> Iterator[Raw]:
     for document in documents(files):
         for resource in document.get("resourceSpans", []):
             about = _attributes(resource.get("resource", {}))
-            for scope in resource["scopeSpans"]:
-                for s in scope["spans"]:
+            for scope in resource.get("scopeSpans", []):
+                for s in scope.get("spans", []):
                     failure = next((e for e in s.get("events", []) if e["name"] == "exception"), {})
                     status = s.get("status", {})
                     yield Raw(
                         trace=s["traceId"], id=s["spanId"], above_id=s.get("parentSpanId") or None,
                         name=s["name"], side=s.get("kind", 0),
                         start=int(s["startTimeUnixNano"]), end=int(s["endTimeUnixNano"]),
-                        failed=status.get("code") == FAILED,
+                        failed=status.get("code") in FAILED,
                         reason=_attributes(failure).get("exception.message") or status.get("message"),
                         scope=scope.get("scope", {}).get("name", ""),
                         about=_attributes(s), resource=about,
@@ -155,7 +162,7 @@ def _is_detail(span: Raw) -> bool:
         return not span.is_airflow
     # Both ends of one call report it, and the far end knows more. Keep both when they disagree.
     far = span.below[0] if len(span.below) == 1 else None
-    return span.side == CLIENT and far is not None and far.side == SERVER and far.failed == span.failed
+    return span.side in CLIENT and far is not None and far.side in SERVER and far.failed == span.failed
 
 
 def _name_dbt(command: Raw, spans: Spans) -> None:
