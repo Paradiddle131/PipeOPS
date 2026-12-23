@@ -63,6 +63,16 @@ def test_spans_that_are_old_go(tmp_path):
     assert runs(path, None) == [3]
 
 
+def test_pods_that_are_old_go(tmp_path):
+    path = tmp_path / "pods.jsonl"
+    pods = (
+        {"metadata": {"creationTimestamp": f"{NOW - timedelta(days=d):%Y-%m-%dT%H:%M:%SZ}"}, "run": d}
+        for d in (20, 3)
+    )
+    write(path, *pods)
+    assert runs(path, None) == [3]
+
+
 def test_another_file_under_the_same_name_is_read_from_its_start(tmp_path):
     path = tmp_path / "events.ndjson"
     write(path, event(50, "daily", 1), event(49, "daily", 2))

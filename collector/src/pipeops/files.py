@@ -15,7 +15,10 @@ Document = dict[str, Any]
 About = Callable[[Document], tuple[Hashable, Hashable]]  # Which job it is about, and which run of it.
 
 KEPT = 2  # Runs of a job. Two, because the events of one that starts late mix with those of the one before.
-_TIME = re.compile(rb'"eventTime": ?"([^"]+)"|TimeUnixNano": ?"?(\d{19})')
+_TIME = re.compile(  # As OpenLineage, Kubernetes and OpenTelemetry write it.
+    rb'"(?:eventTime|(?:creation|deletion|last)Timestamp|lastTransitionTime|finishedAt)": ?"([^"]+)"'
+    rb'|TimeUnixNano": ?"?(\d{19})'
+)
 
 
 @dataclass
