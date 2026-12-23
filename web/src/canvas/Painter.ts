@@ -95,6 +95,11 @@ export class Painter {
     return this.scene!.camera;
   }
 
+  /** Where the camera is, or will be in a moment. */
+  get bound() {
+    return this.goal ?? this.camera;
+  }
+
   stop() {
     cancelAnimationFrame(this.frameId);
     document.fonts?.removeEventListener('loadingdone', this.letters);

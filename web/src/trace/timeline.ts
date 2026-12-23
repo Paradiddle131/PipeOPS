@@ -176,7 +176,7 @@ export function timeline(
   all: View,
   screen: Screen,
   opened: ReadonlyMap<string, number>,
-  /** Tables that never fold away. */
+  /** Tables that stay out of folds, the last one first of all. */
   pinned: string[] = [],
 ): { view: View; picture: TimePicture } {
   const { run, byId } = trace;
@@ -254,7 +254,7 @@ export function timeline(
       before: false,
       shift: 0,
       urgency: pinned.includes(key)
-        ? 4
+        ? 4 + pinned.lastIndexOf(key)
         : span.status === 'failed' || visit?.status === 'failed'
           ? 3
           : trace.slow.has(span.id)
