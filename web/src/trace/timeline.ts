@@ -2,6 +2,7 @@ import { lengthOf, NAME, READABLE, SLIM, type Box, type Picture, type Screen } f
 import { connect } from '../graph/load.ts';
 import type { Link, Status, Tile, View } from '../graph/types.ts';
 import type { Period, Run, Span, State, Trace } from './types.ts';
+import { scale } from '../size.ts';
 
 /** One run laid along time: every table is a bar, as long as it took, and each task a frame around its tables. */
 export interface Bar {
@@ -424,7 +425,7 @@ export function timeline(
     };
   };
   // tasks go down like stairs, and where that is too high they go up again as soon as there is room beside the others
-  const large = [ROOMY, 0.6, 0.52];
+  const large = [ROOMY, 0.6, 0.52].slice(scale() < 1 ? 1 : 0);
   const ways: [number, Way][] = [
     ...large.map((zoom): [number, Way] => [zoom, 'stairs']),
     ...large.flatMap((zoom): [number, Way][] => [

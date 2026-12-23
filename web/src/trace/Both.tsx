@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { Painter } from '../canvas/Painter.ts';
 import type { As } from '../address.ts';
 import { Grip } from '../panels/Grip.tsx';
+import { windowSize } from '../size.ts';
 
 /** How much of the height the map gets at first when it can fill that, and how far that can go. */
 export const EVEN = 0.46;
@@ -28,8 +29,9 @@ interface Props {
 
 /** Between the map of a run and its time. At either end one of them has all of the screen. */
 export function Divider({ as, share, end, right, onShare }: Props) {
-  const most = mostIn(end, innerHeight);
-  const at = as === 'map' ? end : as === 'time' ? START : share * innerHeight;
+  const { height } = windowSize();
+  const most = mostIn(end, height);
+  const at = as === 'map' ? end : as === 'time' ? START : share * height;
   return (
     <Grip
       name="Room for the map"
@@ -47,14 +49,14 @@ export function Divider({ as, share, end, right, onShare }: Props) {
       style={as === 'both' ? { top: at, right } : { top: at }}
       onTo={(px, byKey) => {
         if (px === at) return;
-        const next = px / innerHeight;
+        const next = px / height;
         // a key goes on from the last size there is, and a pointer has to go nearly all the way
         const [low, high] = byKey
           ? as === 'both'
             ? [share > LEAST ? 0 : LEAST, share < most ? 1 : most]
             : [0, 1]
-          : [LEAST / 2, Math.max(most, (end - 48) / innerHeight)];
-        onShare(next < low ? 'time' : next > high ? 'map' : 'both', shareIn(next, end, innerHeight));
+          : [LEAST / 2, Math.max(most, (end - 48) / height)];
+        onShare(next < low ? 'time' : next > high ? 'map' : 'both', shareIn(next, end, height));
       }}
       onReset={() => onShare('both', null)}
     />

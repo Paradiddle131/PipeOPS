@@ -13,6 +13,7 @@ import type { View } from '../graph/types.ts';
 import { extent, NAME, READABLE, spread, type Block, type Box, type Picture } from './layout.ts';
 import type { Frame, TimePicture } from '../trace/timeline.ts';
 import { asBlocks, measureAgain, paint, type Scene } from './paint.ts';
+import { density, scale } from '../size.ts';
 
 export interface Inset {
   top: number;
@@ -98,6 +99,14 @@ export class Painter {
           this.swipe = { ...this.camera, page: this.page, axis: null };
       })
       .on('end.page', (e: D3ZoomEvent<HTMLElement, unknown>) => e.sourceEvent && this.letGo());
+    // d3 asks an element for this to find out where a pointer is on one that is drawn at another size
+    Object.assign(stage, {
+      createSVGPoint: () => new DOMPoint(),
+      getScreenCTM: () => {
+        const { left, top } = stage.getBoundingClientRect();
+        return new DOMMatrix([scale(), 0, 0, scale(), left, top]);
+      },
+    });
     select(stage).call(this.zoom).on('dblclick.zoom', null);
     document.fonts?.addEventListener('loadingdone', this.letters);
     this.frameId = requestAnimationFrame(this.tick);
@@ -219,7 +228,7 @@ export class Painter {
       boxes: picture.boxes,
       camera,
       ...screen,
-      density: Math.min(2, devicePixelRatio || 1),
+      density: density(),
       selected: null,
       hovered: null,
       lit: null,
@@ -601,10 +610,9 @@ export class Painter {
   tileAt(clientX: number, clientY: number): number | null {
     if (!this.scene) return null;
     const { camera, boxes } = this.scene;
-    const area = this.stage.getBoundingClientRect();
-    const x = (clientX - area.left - camera.x) / camera.zoom;
-    const y = (clientY - area.top - camera.y) / camera.zoom;
-    if (asBlocks(this.scene) > 0.5 || clientY - area.top < this.header) return null;
+    const { left, top } = this.inStage(clientX, clientY);
+    const [x, y] = [(left - camera.x) / camera.zoom, (top - camera.y) / camera.zoom];
+    if (asBlocks(this.scene) > 0.5 || top < this.header) return null;
     let best: number | null = null;
     // along time the rows are close together, and the name of a task is right above its first bar
     let nearest = (this.scene.view.kind === 'time' ? 2 : 8) / camera.zoom;
@@ -620,11 +628,10 @@ export class Painter {
   /** From far away the map shows whole groups, and this finds the one under the pointer. */
   blockAt(clientX: number, clientY: number): Block | null {
     if (!this.scene || asBlocks(this.scene) <= 0.5) return null;
-    const area = this.stage.getBoundingClientRect();
-    if (clientY - area.top < this.header) return null;
+    const { left, top } = this.inStage(clientX, clientY);
+    if (top < this.header) return null;
     const { camera, picture } = this.scene;
-    const x = (clientX - area.left - camera.x) / camera.zoom;
-    const y = (clientY - area.top - camera.y) / camera.zoom;
+    const [x, y] = [(left - camera.x) / camera.zoom, (top - camera.y) / camera.zoom];
     const reach = 6 / camera.zoom;
     const inside = ({ box: b }: Block) =>
       Math.abs(x - b.x) < b.width / 2 + reach && Math.abs(y - b.y) < b.height / 2 + reach;
@@ -648,20 +655,27 @@ export class Painter {
     if (this.scene?.view.kind !== 'time') return null;
     const { camera, picture, stretch } = this.scene;
     const { frames, x: at } = picture as TimePicture;
-    const area = this.stage.getBoundingClientRect();
-    const x = (clientX - area.left - camera.x) / camera.zoom;
-    const y = (clientY - area.top - camera.y) / camera.zoom;
-    const inside = ({ span, y: top, height }: Frame) =>
+    const { left, top } = this.inStage(clientX, clientY);
+    const [x, y] = [(left - camera.x) / camera.zoom, (top - camera.y) / camera.zoom];
+    const inside = ({ span, y: start, height }: Frame) =>
       span?.start !== undefined &&
-      y > top &&
-      y < top + height &&
+      y > start &&
+      y < start + height &&
       x > at(span.start, stretch) &&
       x < at(span.end!, stretch);
     return frames.find(inside) ?? null;
   }
 
+  /** Where the stage is in the window, in pixels of the app. */
   get area() {
-    return this.stage.getBoundingClientRect();
+    const { left, top, width, height } = this.stage.getBoundingClientRect();
+    const by = scale();
+    return { left: left / by, top: top / by, width: width / by, height: height / by };
+  }
+
+  private inStage(clientX: number, clientY: number) {
+    const { left, top } = this.area;
+    return { left: clientX / scale() - left, top: clientY / scale() - top };
   }
 
   /** Where a table is in this stage, or the tile it is folded into. */
@@ -691,7 +705,7 @@ export class Painter {
     const { scene, canvas } = this;
     if (!scene) return;
     if (this.morph) this.step(scene, now);
-    const [w, h] = [scene.width * scene.density, scene.height * scene.density];
+    const [w, h] = [scene.width, scene.height].map((side) => Math.round(side * scene.density));
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;

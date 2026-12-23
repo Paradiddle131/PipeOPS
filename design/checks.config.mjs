@@ -87,6 +87,7 @@ export default {
     find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('orders') } },
     'find-by': { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('button', { name: 'Owner' }).click() } },
     arrange: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'This view' }).click() },
+    settings: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Settings' }).click() },
     unused: { path: '#graph=made-up-700&only=known:nobody+uses+it' },
     'most-built': { path: '#graph=pplk8s&sort=build' },
     'by-owner': { path: '#graph=made-up-700&by=owner&sort=slow' },

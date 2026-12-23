@@ -29,6 +29,7 @@ import { capital, closedLine, labelOf } from '../graph/filter.ts';
 import { givenOf } from '../graph/names.ts';
 import { ago } from './ago.ts';
 import { instead, STATUS_ICON } from './icons.ts';
+import { windowSize } from '../size.ts';
 
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
@@ -225,13 +226,14 @@ export function Beside({ at, children }: { at: Box; children: React.ReactNode })
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const { offsetWidth: w, offsetHeight: h, style } = box.current!;
+    const { width, height } = windowSize();
     const inside = (n: number, most: number) => Math.max(8, Math.min(most - 8, n));
     const [side, edge] = [at.width / 2 + 12, at.height / 2 + 12];
-    const right = at.x + side + w < innerWidth - 8;
+    const right = at.x + side + w < width - 8;
     const left = at.x - side - w > 8;
-    const x = right ? at.x + side : left ? at.x - side - w : inside(at.x - w / 2, innerWidth - w);
+    const x = right ? at.x + side : left ? at.x - side - w : inside(at.x - w / 2, width - w);
     const y = right || left ? at.y - h / 2 : at.y - edge - h > 8 ? at.y - edge - h : at.y + edge;
-    style.translate = `${x}px ${inside(y, innerHeight - h)}px`;
+    style.translate = `${x}px ${inside(y, height - h)}px`;
   }, [at.x, at.y]);
   return (
     <div className="tip beside-tile" ref={box} role="status">

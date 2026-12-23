@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Hint } from './Hint.tsx';
+import { scale as shownAt } from '../size.ts';
 
 interface Props {
   name: string;
@@ -24,7 +25,7 @@ export function Grip(props: Props) {
   const held = useRef({ px: 0, at, scale: 1 });
   const [least, most] = range;
   const to = (size: number, byKey = false) => onTo(Math.max(least, Math.min(most, size)), byKey);
-  const of = (e: React.PointerEvent) => (axis === 'x' ? e.clientX : e.clientY);
+  const of = (e: React.PointerEvent) => (axis === 'x' ? e.clientX : e.clientY) / shownAt();
   const keys: Record<string, number> =
     axis === 'x' ? { ArrowLeft: -1, ArrowRight: 1 } : { ArrowUp: -1, ArrowDown: 1 };
   return (

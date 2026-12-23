@@ -55,6 +55,7 @@ import { Hint } from './panels/Hint.tsx';
 import { STATUS_ICON } from './panels/icons.ts';
 import { Pull, usePull } from './panels/Pull.tsx';
 import { Rules } from './panels/Rules.tsx';
+import { Settings, useSize } from './panels/Settings.tsx';
 import { Steps } from './panels/Steps.tsx';
 import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, shareIn, Tie } from './trace/Both.tsx';
@@ -75,6 +76,7 @@ import { StepCard } from './trace/Work.tsx';
 import { Following } from './live/Following.tsx';
 import { load, said, useLive } from './live/useLive.ts';
 import { useRuns } from './trace/useRuns.ts';
+import { windowSize } from './size.ts';
 
 interface Source extends Reader {
   id: string;
@@ -113,7 +115,6 @@ const NAMED = 3;
 const NO_RULES: Rule[] = [];
 const NO_IDS: string[] = [];
 const isState = (r: Rule) => r.field === 'status' && !r.not;
-const windowSize = () => ({ width: innerWidth, height: innerHeight });
 /** From this width on it is a tablet, where a map from left to right has room for its names. */
 const BROAD = 760;
 /** The card is below the map on a phone and on a tablet that is held upright, as `app.css` also has it. */
@@ -157,6 +158,7 @@ export function App() {
   const [fitted, setFitted] = useState(0);
   /** How the list of runs was left, for when someone comes back to it. */
   const left = useRef(new Map<string, Left>()).current;
+  const [sized, resize] = useSize();
   const [size, setSize] = useState(windowSize);
   const high = size.height;
   const wide = !isNarrow(size);
@@ -761,6 +763,15 @@ export function App() {
       )}
     </Views>
   );
+  const settings = (
+    <Settings
+      size={sized}
+      onSize={(next) => {
+        resize(next);
+        setSize(windowSize());
+      }}
+    />
+  );
   if (problem) return <p className="notice">{problem}</p>;
   return (
     <main>
@@ -929,6 +940,7 @@ export function App() {
             <Search size={19} />
           </button>
         </Hint>
+        {wide && settings}
       </div>
       {card && all && (
         <aside
@@ -1172,6 +1184,7 @@ export function App() {
           )}
           {!wide && views}
           {!wide && fit}
+          {!wide && settings}
         </div>
       )}
       {all && (

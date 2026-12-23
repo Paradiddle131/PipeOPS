@@ -20,6 +20,7 @@ import {
   whenShort,
 } from './words.ts';
 import { Wall } from './Wall.tsx';
+import { scale, windowSize } from '../size.ts';
 
 /** What was open and how far down it was. */
 export interface Left {
@@ -93,7 +94,7 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
   // it stays under the pointer, also when a long row folds from far down
   useLayoutEffect(() => {
     const { button, y } = pressed.current ?? {};
-    if (button) list.current!.scrollTop += button.getBoundingClientRect().y - y!;
+    if (button) list.current!.scrollTop += (button.getBoundingClientRect().y - y!) / scale();
     pressed.current = null;
   }, [open]);
   const show = (name: string, count: number) => {
@@ -106,7 +107,10 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
   // with few pipelines there is room for larger pictures
   const most = pipelines.length < 3 ? 3 : Math.max(3, ...pipelines.map(({ items }) => items.length));
   const across = Math.min(slots, most);
-  const high = Math.max(26, Math.min(most > 3 ? 64 : 140, (innerHeight - 150) / pipelines.length - 62));
+  const high = Math.max(
+    26,
+    Math.min(most > 3 ? 64 : 140, (windowSize().height - 150) / pipelines.length - 62),
+  );
   return (
     <div className="runs-map" role="region" aria-label="Runs" ref={list}>
       {pipelines.map(({ name, list, items }) => {

@@ -21,6 +21,7 @@ import {
 } from './layout.ts';
 import type { Scene } from './paint.ts';
 import { indexOf, Painter, type Inset } from './Painter.ts';
+import { scale } from '../size.ts';
 
 interface Props {
   view: View;
@@ -323,7 +324,7 @@ export function LineageCanvas(props: Props) {
     if (e.pointerType === 'mouse' || !e.isPrimary) return;
     const index = under(e);
     if (index === null) return;
-    pointer.current = { x: e.clientX, y: e.clientY };
+    pointer.current = { x: e.clientX / scale(), y: e.clientY / scale() };
     press.current.timer = window.setTimeout(() => {
       press.current.held = true;
       setTip(index);
@@ -338,7 +339,7 @@ export function LineageCanvas(props: Props) {
       return;
     }
     const index = e.buttons ? null : under(e);
-    if (index !== tip) pointer.current = { x: e.clientX, y: e.clientY };
+    if (index !== tip) pointer.current = { x: e.clientX / scale(), y: e.clientY / scale() };
     stage.current!.style.cursor = index === null ? '' : 'pointer';
     setTip(index);
   }

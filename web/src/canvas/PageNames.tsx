@@ -7,6 +7,7 @@ import type { Picture } from './layout.ts';
 import { ownIcon } from './look.ts';
 import type { Painter } from './Painter.ts';
 import { markOf, type OnMap } from '../trace/paint.ts';
+import { scale } from '../size.ts';
 
 interface Props {
   all: View;
@@ -33,7 +34,7 @@ export function PageNames({ all, view, picture, painter, top, by, onDomain }: Pr
     if (!drag.moved) return;
     strip.current!.setPointerCapture(e.pointerId);
     const { length } = picture.pages!.stops;
-    const at = drag.page - ((e.clientX - drag.x) * length) / strip.current!.scrollWidth;
+    const at = drag.page - ((e.clientX - drag.x) * length) / (strip.current!.scrollWidth * scale());
     painter.slide(Math.max(0, Math.min(length - 1, at)));
   };
   const drop = () => {
