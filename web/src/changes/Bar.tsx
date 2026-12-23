@@ -62,6 +62,8 @@ export function Bar({
   const Icon = iconOf(change);
   const { checks, columns = [], adds = [] } = change;
   const wrong = harms(change, nameOf);
+  /** Metrics have no readers of their own. */
+  const counts = new Set(change.touches?.flatMap((t) => (t.how === 'metric' ? [t.node] : [])));
   const count = (is: Turn['is']) => columns.filter((c) => c.is === is).length;
   const [goes, comes] = [count('gone') + count('renamed'), count('new') + count('renamed')];
   const step = (to: Change | undefined, name: string, Arrow: typeof ChevronLeft) => (
@@ -178,7 +180,7 @@ export function Bar({
                 {columns.slice(0, FEW).map((c) => (
                   <span key={`${c.node}|${c.column}`}>
                     <b>{turned(c)}</b> in {nameOf(c.node)}
-                    {c.is !== 'new' && !c.readers && !c.unsure && ', no known reader'}
+                    {c.is !== 'new' && !c.readers && !c.unsure && !counts.has(c.node) && ', no known reader'}
                   </span>
                 ))}
                 {columns.length > FEW && <span>and {columns.length - FEW} more</span>}

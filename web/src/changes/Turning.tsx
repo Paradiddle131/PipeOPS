@@ -1,6 +1,7 @@
 import { Minus, Plus, Unlink } from 'lucide-react';
 import type { Tile, View } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
+import { fewOf } from '../trace/words.ts';
 import { TileIcon } from '../panels/TileIcon.tsx';
 import { plural } from '../panels/Tips.tsx';
 import type { Change, Turn } from './types.ts';
@@ -22,7 +23,7 @@ export function Turning({
   turn: Turn;
   onChange: (id: string) => void;
 }) {
-  const { is, column, to, readers = [], unsure = [], grows } = turn;
+  const { is, column, to, readers = [], unsure = [], metrics = [], grows } = turn;
   const broken = new Set(
     change.breaks?.flatMap((b) => (b.from === tile.key && b.column === column ? b.node : [])),
   );
@@ -60,6 +61,11 @@ export function Turning({
               {read.length > 0 && <span>Read by</span>}
               {read.slice(0, FEW).map(line)}
               {read.length > FEW && <span>and {read.length - FEW} more</span>}
+              {metrics.length > 0 && (
+                <span>
+                  Part of the {metrics.length === 1 ? 'metric' : 'metrics'} {fewOf(metrics, FEW)}
+                </span>
+              )}
               {unsure.length > 0 && <span>Maybe read by, nobody knows their columns</span>}
               {unsure.slice(0, FEW).map(line)}
               {unsure.length > FEW && <span>and {unsure.length - FEW} more</span>}
