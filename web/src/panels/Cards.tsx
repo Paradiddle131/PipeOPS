@@ -17,6 +17,7 @@ import type { Plan } from '../again/types.ts';
 import { HUE } from '../canvas/look.ts';
 import { Last, ownOf } from '../changes/Last.tsx';
 import { capital } from '../graph/filter.ts';
+import type { Changed } from '../changes/types.ts';
 import { firstWith } from '../changes/words.ts';
 import { Columns } from '../columns/Panels.tsx';
 import { Sheet } from '../columns/Sheet.tsx';
@@ -28,7 +29,7 @@ import { Days } from '../trace/Days.tsx';
 import { Rows } from '../trace/Rows.tsx';
 import { pastOf } from '../trace/past.ts';
 import { oddIn } from '../trace/paint.ts';
-import type { Gap, LateFile, Problem, Run, Trace } from '../trace/types.ts';
+import type { Gap, LateFile, Past, Problem, Run, Trace } from '../trace/types.ts';
 import {
   amount,
   day,
@@ -168,6 +169,8 @@ export function TableCard(props: TableProps) {
   const failedRuns = tile.runs.filter((r) => r.state === 'failed').length;
   const worked = trace?.byId.get(visit?.span ?? '');
   const came = run?.past?.node === tile.key ? null : past;
+  /** Newer data that waits, or old data in what failed, is news. Else the date is beside the state. */
+  const chip = came && (!!came.behind || status === 'failed');
   /** Why the open run failed, when that was here or began here. */
   const cause = run?.status === 'failed' && trace?.causes.find((c) => c.node === tile.key);
   const began = cause && status !== 'failed';
@@ -198,6 +201,14 @@ export function TableCard(props: TableProps) {
     [run, tile, blamed],
   );
   const first = useMemo(() => firstWith(tile.key, tile.changes, runs, blamed), [tile, runs, blamed]);
+  /** The bars on show began with these, so they are news. The others are where the table is told about. */
+  const [news, older] = useMemo(() => {
+    const seen = runs.filter((r) => r.visits.has(tile.key)).slice(0, bars);
+    const recent = new Set(seen.flatMap((r) => first.get(r.id) ?? []));
+    const isNews = ({ change, breaks }: Changed) =>
+      !!breaks || change.state === 'open' || !!change.not_yet || recent.has(change);
+    return [own.filter(isNews), own.filter((c) => !isNews(c))];
+  }, [own, first, runs, tile, bars]);
   return (
     <>
       <div className="head">
@@ -219,20 +230,23 @@ export function TableCard(props: TableProps) {
           <h2>
             <TableName of={tile} />
           </h2>
-          <p className={began ? 'failed' : status}>
-            {began ? <Failed size={15} /> : <Icon size={15} />}
-            {began
-              ? 'Began here'
-              : visit?.status === 'skipped'
-                ? 'Not needed'
-                : (wrong?.text ?? STATUS_LABEL[status])}
-            {!run && tile.failedTests > 0 && (
-              <>
-                , <Name>{brokenTests(tile)!}</Name>
-              </>
-            )}
-            {over ? `, ${over}` : worked?.start !== undefined && `, ${took(worked.end! - worked.start)}`}
-          </p>
+          <div className="now">
+            <p className={began ? 'failed' : status}>
+              {began ? <Failed size={15} /> : <Icon size={15} />}
+              {began
+                ? 'Began here'
+                : visit?.status === 'skipped'
+                  ? 'Not needed'
+                  : (wrong?.text ?? STATUS_LABEL[status])}
+              {!run && tile.failedTests > 0 && (
+                <>
+                  , <Name>{brokenTests(tile)!}</Name>
+                </>
+              )}
+              {over ? `, ${over}` : worked?.start !== undefined && `, ${took(worked.end! - worked.start)}`}
+            </p>
+            {came && !chip && !run && <Came {...{ came, onPast }} />}
+          </div>
           <Guard
             tile={tile}
             nameOf={(key) => all.tiles[all.byKey.get(key)!]?.name ?? key}
@@ -347,13 +361,13 @@ export function TableCard(props: TableProps) {
           />
         )}
         {(broke.length > 0 ||
-          came ||
+          chip ||
           late ||
           !!blamed?.length ||
           plan ||
           touched ||
           loader ||
-          own.length > 0 ||
+          news.length > 0 ||
           props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (
@@ -436,34 +450,18 @@ export function TableCard(props: TableProps) {
               </Hint>
             )}
             {where && <p className="via">{where}</p>}
-            {came && (
-              <Hint
-                side="top"
-                tip={
-                  <>
-                    <b>{origin(came)}</b>
-                    {came.behind && <span>{missing(came)}</span>}
-                    <small>Press to see how its data got here</small>
-                  </>
-                }
-              >
-                <button className="past" onClick={onPast}>
-                  <span className="unseen">{origin(came)}</span>
-                  <History size={16} />
-                  {status === 'failed' && 'Data from '}
-                  {day(came.asOf)}
-                  {came.behind && <Clock size={16} />}
-                </button>
-              </Hint>
-            )}
+            {came && chip && <Came {...{ came, onPast }} failed={status === 'failed'} />}
             {loader && <Loader key={`loader ${tile.key}`} {...{ tile, all }} />}
-            {own.length > 0 && <Last key={tile.key} {...{ own }} onChange={props.onChange} />}
+            {news.length > 0 && <Last key={tile.key} own={news} onChange={props.onChange} />}
           </div>
         )}
         {!run && (
           <Sheet
             key={`sheet ${tile.key}`}
-            {...{ tile, all, onStep, nameOf: props.nameOf, onColumn: props.onColumn }}
+            {...{ tile, all, older, onStep }}
+            nameOf={props.nameOf}
+            onColumn={props.onColumn}
+            onChange={props.onChange}
           />
         )}
         {trace && (visit || alone) && <Work {...{ trace, why }} node={tile.key} hue={HUE[tile.stage]} />}
@@ -534,6 +532,28 @@ export function TableCard(props: TableProps) {
     </>
   );
 }
+
+/** How new its data is. A press shows the runs it came through. */
+const Came = ({ came, failed, onPast }: { came: Past; failed?: boolean; onPast: () => void }) => (
+  <Hint
+    side="top"
+    tip={
+      <>
+        <b>{origin(came)}</b>
+        {came.behind && <span>{missing(came)}</span>}
+        <small>Press to see how its data got here</small>
+      </>
+    }
+  >
+    <button className="past" onClick={onPast}>
+      <span className="unseen">{origin(came)}</span>
+      {(came.behind || failed) && <History size={16} />}
+      {failed && 'Data from '}
+      {day(came.asOf)}
+      {came.behind && <Clock size={16} />}
+    </button>
+  </Hint>
+);
 
 const RAN = { ok: 'passed', failed: 'failed', skipped: 'did not run' };
 const runLine = ({ at, size, state }: PastRun) =>
