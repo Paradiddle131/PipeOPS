@@ -66,7 +66,7 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
     if (Math.min(r.width, r.height) < 23.5) add('target-too-small', el, `${Math.round(r.width)}x${Math.round(r.height)}px, at least 24x24`)
   }
   const { el: pressed, x: wasX, y: wasY } = window.pressed ?? {}
-  if (innerWidth >= (innerHeight >= innerWidth ? 1100 : 760) && pressed?.isConnected && seen(pressed)) { // on a phone and an upright tablet a sheet grows up from the bottom, and its handle with it
+  if (innerWidth >= (innerHeight >= innerWidth ? 1100 : innerHeight < 600 ? 600 : 760) && pressed?.isConnected && seen(pressed)) { // on a phone and an upright tablet a sheet grows up from the bottom, and its handle with it
     const r = pressed.getBoundingClientRect()
     if (Math.hypot(r.x - wasX, r.y - wasY) > 8) add('pressed-control-moved', pressed, `jumped ${Math.round(r.x - wasX)}px across and ${Math.round(r.y - wasY)}px down when pressed`)
   }
@@ -96,7 +96,7 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
   tiles.forEach((a, i) => { for (const b of tiles.slice(i + 1)) if (over(a, b, 1)) found.push({ rule: 'tiles-overlap', where: `tile "${a.name}"`, why: `covers "${b.name}"` }) })
   names.forEach((a, i) => { for (const b of names.slice(i + 1)) if (over(a, b, 2)) found.push({ rule: 'names-overlap', where: paintedName(a), why: `runs into "${b.text}"` }) })
   const main = document.querySelector('main')
-  if (main && main.innerText.trim().length < 20) add('empty-state-missing', main, 'say what is missing and what to do next')
+  if (main && !tiles.length && main.innerText.trim().length < 20) add('empty-state-missing', main, 'say what is missing and what to do next')
 
   for (const c of document.querySelectorAll(`${parts.canvas} canvas`)) if (c.clientHeight && Math.abs(c.width / c.clientWidth - c.height / c.clientHeight) > 0.02) add('picture-stretched', c, `${c.width}x${c.height} pixels shown at ${c.clientWidth}x${c.clientHeight}, so presses land elsewhere`)
   if (dimmed && ![...document.querySelectorAll(parts.filter)].some(seen)) add('dimmed-without-reason', document.querySelector(parts.canvas), 'a filter dims tiles and no pressed control says so')
@@ -128,7 +128,7 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
     for (const r of names.filter((t) => !tiles.some((tile) => holds(tile, t)))) for (let y = Math.max(0, r.top) >> 2; y < Math.min(H, r.bottom) >> 2; y++) for (let x = Math.max(0, r.left) >> 2; x < Math.min(W, r.right) >> 2; x++) inked[y * across + x] = 1
     const text = inked.reduce((a, x) => a + x, 0) / inked.length, limit = W < 600 ? 0.1 : 0.05
     if (share < graphFirst) add('graph-not-first', page, `the canvas fills ${Math.round(share * 100)}% of the window, at least ${graphFirst * 100}%`)
-    for (const tile of tiles) if (tile.left >= 0 && tile.right <= innerWidth && !names.some((t) => holds(tile, t))) found.push({ rule: 'tile-without-name', where: `tile "${tile.name}"`, why: 'nobody should have to hover to learn what it is' })
+    for (const tile of tiles) if (tile.left >= 0 && tile.right <= innerWidth && (tile.top + tile.bottom) / 2 < innerHeight && !names.some((t) => holds(tile, t))) found.push({ rule: 'tile-without-name', where: `tile "${tile.name}"`, why: 'nobody should have to hover to learn what it is' })
     if (text > limit) add('text-heavy', page, `text covers ${(text * 100).toFixed(1)}% of the window, at most ${limit * 100}%`)
   }
 
