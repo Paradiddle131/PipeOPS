@@ -297,11 +297,8 @@ export function timeline(
         ? 4 + pinned.lastIndexOf(key)
         : span.status === 'failed' || visit?.status === 'failed'
           ? 3
-          : trace.slow.has(span.id)
-            ? 2
-            : span.start
-              ? 1
-              : 0,
+          : // where there is no room for all, a table says more than a pod that starts
+            Number(span.writes.length > 0) + Number(trace.slow.has(span.id)) / 2,
       tile: {
         ...(known ?? step(span)),
         key,
