@@ -4,6 +4,8 @@ import type { Asked, ValueFile } from './types.ts';
 import { doubt, neat, rowOf } from './words.ts';
 
 interface Props {
+  /** Follows how high it is, because the map makes room for it. */
+  sized: (el: HTMLElement) => () => void;
   column: string;
   table: string;
   /** How far it goes, such as `5 tables`. */
@@ -51,7 +53,7 @@ export function Way(props: Props) {
     </>
   );
   return (
-    <section className="strip way" aria-label={number ? 'Open number' : 'Open column'}>
+    <section ref={props.sized} className="strip way" aria-label={number ? 'Open number' : 'Open column'}>
       {wrong && (
         <div className="why late">
           <Hint side="top" tip="Press to go there">

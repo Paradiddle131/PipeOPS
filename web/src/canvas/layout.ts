@@ -381,9 +381,9 @@ function columns(view: View, screen: Screen): Picture {
     );
     const largest = (list: typeof options) => list.reduce((a, b) => (b.zoom > a.zoom * 1.04 ? b : a));
     const full = largest(options.filter((o) => o.high !== SLIM));
-    // one column may run on past the edge of the screen, because it is read from one end to the other
+    // on a wide screen one column may run on past the edge, because it is read from one end to the other
     const best =
-      full.zoom * NAME >= (path ? 0.7 * READABLE : READABLE + 1)
+      full.zoom * NAME >= (!path ? READABLE + 1 : vertical ? READABLE : 0.7 * READABLE)
         ? full
         : largest(options.filter((o) => o.high === SLIM));
     return { ...best, between };
