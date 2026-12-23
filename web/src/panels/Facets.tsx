@@ -38,10 +38,20 @@ export function Facets({ all, rules, words, onRules }: Props) {
     const same = fields.flatMap(({ list }) =>
       list.filter(({ rule }) => sayRule(rule, all).toLowerCase().includes(text)),
     );
-    return named ? [...same, { rule: { field: 'text', value: words }, count: named }] : same;
+    const [changes, others] = [true, false].map((on) =>
+      same.filter((c) => (c.rule.field === 'change') === on),
+    );
+    return [
+      ...others,
+      ...(named ? [{ rule: { field: 'text' as const, value: words }, count: named }] : []),
+      ...changes,
+    ];
   }, [fields, all, text]);
   const list = text ? fits : (fields.find((f) => f.field === open)?.list ?? []);
-  const shown = more ? list : list.slice(0, FEW);
+  // the title of a change takes a line of its own
+  const changes = text ? list.filter((c) => c.rule.field === 'change').length : 0;
+  const few = changes ? Math.max(2, list.length - changes + 1) : FEW;
+  const shown = more ? list : list.slice(0, Math.min(FEW, few));
 
   const press = (rule: Rule) => {
     const same = (r: Rule) => r.field === rule.field && r.value === rule.value;
