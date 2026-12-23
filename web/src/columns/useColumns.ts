@@ -47,7 +47,7 @@ export function useColumns(
   }, [list, own, source?.id]);
   const number = useFile<ValueFile>(
     source?.values && value ? `${folder}/values/${encodeURIComponent(value)}.json` : null,
-    live ? asked.find((a) => a.id === value)?.at : undefined,
+    live || source?.ask ? asked.find((a) => a.id === value)?.at : undefined,
   );
   const ask = useMemo(() => (source?.ask ? askAt(source.id) : null), [source]);
   const add = (asked: Asked) =>

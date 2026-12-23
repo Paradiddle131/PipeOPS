@@ -392,7 +392,7 @@ export function LineageCanvas(props: Props) {
         <PartTip
           key={pointed.key}
           tile={pointed}
-          table={all.tiles[all.byKey.get(pointed.part.table)!].name}
+          nameOf={(table) => all.tiles[all.byKey.get(table)!].name}
           at={place(pointed.index)}
         />
       )}

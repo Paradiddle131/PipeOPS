@@ -95,7 +95,7 @@ test('a number with personal data shows its way and none of its values', async (
 
 /** PipeOPS with a warehouse behind the page. It knows one number, and the rows it was asked for last. */
 async function answer(page: Page) {
-  const asked: { text?: string; in?: string; column?: string; hit?: string }[] = [];
+  const asked: { text?: string; in?: string; column?: string; hit?: string; beside?: string }[] = [];
   const place = { table: 'warehouse.exposed.net_sales_daily', column: 'net_revenue_eur' };
   const row = { order_date: '2026-12-20' };
   await page.route('**/graphs/index.json', async (r) => {
@@ -105,6 +105,16 @@ async function answer(page: Page) {
   await page.route('**/graphs/pplk8s/ask', async (r) => {
     const question = r.request().postDataJSON();
     asked.push(question);
+    if (question.beside)
+      return r.fulfill({
+        json: {
+          ...place,
+          id: question.beside,
+          at: '2028',
+          row: { order_date: '2026-12-21' },
+          value: '4970.02',
+        },
+      });
     if (question.hit === 'its-row')
       return r.fulfill({ json: { ...place, id: 'eaf065a98c924341', at: '2027', row, value: '10599.03' } });
     const hits = question.text === '1,234' ? [] : [{ ...place, hit: 'its-row', row }];
@@ -129,6 +139,33 @@ test('a number someone saw leads to its rows, also when Enter comes before the a
   await expect(page.locator('.finder')).toHaveCount(0);
   const column = { in: 'warehouse.exposed.net_sales_daily', column: 'net_revenue_eur' };
   expect(asked.slice(2)).toEqual([{ text: '', ...column }, { hit: 'its-row' }]);
+});
+
+test('a number goes next to that of the day before, and one press shows where they part', async ({
+  page,
+}) => {
+  const asked = await answer(page);
+  let compared = false;
+  await page.route(/values\/8de08872ab294e00\.json/, async (r) => {
+    const { against, ...alone } = await (await r.fetch()).json();
+    await r.fulfill({ json: compared ? { ...alone, against } : alone });
+  });
+  await open(page, '&value=8de08872ab294e00');
+  const strip = page.getByRole('region', { name: 'Open number' });
+  await expect(strip).toContainText('4,970.02');
+  await expect(strip).not.toContainText('10,599.03');
+  compared = true;
+  const before = strip.getByRole('button', { name: 'Day before' });
+  await before.click();
+  await expect(strip).toContainText('15 fewer rows came in from synthetic_orders');
+  expect(asked).toEqual([{ beside: '8de08872ab294e00', days: null }]);
+  await expect(before).toHaveAttribute('aria-pressed', 'true');
+
+  await strip.getByRole('button', { name: 'synthetic_orders' }).click();
+  await expect(page.locator('.card')).toContainText('28 rows, and 42 on 20 Dec');
+
+  await before.click();
+  await expect(strip).not.toContainText('10,599.03');
 });
 
 test('a number that is not on a dashboard says so', async ({ page }) => {

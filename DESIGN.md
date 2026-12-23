@@ -59,4 +59,4 @@ Only "Holds for any look" stays.
 - In a run a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.
 - A failed tile says why. A light line joins what waits for it.
 - Thick streams decided how long it took.
-- Following a number: an outlined tile only picks rows, a struck number is outdated.
+- Following a number: an outlined tile only picks rows, a struck number is outdated. Beside another day the faint bar is that day, an open end stayed behind.

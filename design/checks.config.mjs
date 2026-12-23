@@ -156,6 +156,7 @@ export default {
     'number-found': { low: true, path: '#graph=pplk8s', act: async (page) => { await withWarehouse(page); await page.keyboard.press('/'); await page.getByRole('textbox').fill('10,599.03'); await page.locator('.finder .none').waitFor() } },
     'number-rows': { path: '#graph=pplk8s&value=eaf065a98c924341', act: async (page) => { await withWarehouse(page); await page.locator('button.which').click() } },
     'number-in-card': { low: true, path: '#graph=pplk8s&table=exposure.pplk8s.finance_dashboard', act: withWarehouse },
+    'number-beside': { low: true, path: '#graph=pplk8s&value=8de08872ab294e00', act: withWarehouse },
     'number-late': { path: '#graph=pplk8s&value=eaf065a98c924341', act: (page) => page.locator('.why button').click() },
     'run-both-ways': { path: '#graph=made-up-700', act: (page) => failedRun(page, '&both=1') },
     'both-then-time': { path: '#graph=made-up-700', act: async (page) => { await failedRun(page, '&both=1'); await page.waitForTimeout(500); await page.getByRole('button', { name: 'Time', exact: true }).click() } },

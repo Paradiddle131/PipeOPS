@@ -22,6 +22,8 @@ export interface Within {
 export interface Ask {
   find: (text: string, within: Within | null, signal: AbortSignal) => Promise<Hits>;
   follow: (hit: string) => Promise<Asked>;
+  /** Follows a number once more, next to that of the last day before it or of a week before. */
+  compare: (id: string, week: boolean) => Promise<Asked>;
 }
 
 /** Questions to a running PipeOPS that can reach the warehouse. */
@@ -42,6 +44,7 @@ export function askAt(graph: string): Ask {
   return {
     find: (text, within, signal) => post({ text, in: within?.table, column: within?.column }, signal),
     follow: (hit) => post({ hit }),
+    compare: (beside, week) => post({ beside, days: week ? 7 : null }),
   };
 }
 

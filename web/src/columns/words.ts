@@ -1,6 +1,6 @@
 import type { Tile } from '../graph/types.ts';
 import { plural } from '../panels/Tips.tsx';
-import type { Asked, Cell, How, Part, ValueFile } from './types.ts';
+import type { Against, Asked, Beside, Cell, How, Part, Parting, ValueFile } from './types.ts';
 
 const HOW: Record<How, string> = {
   identity: 'Copied as it is',
@@ -28,7 +28,8 @@ export const howOf = ({ how, step, steers, unknown }: Part): string =>
 export function neat(value?: string | null): string {
   if (value === undefined || value === null) return value === null ? 'empty' : 'not shown';
   if (!/^-?\d+(\.\d+)?$/.test(value)) return value;
-  const [whole, rest] = value.split('.');
+  const exact = value.split('.')[1]?.length ?? 0;
+  const [whole, rest] = (exact > 6 ? String(Number(Number(value).toFixed(4))) : value).split('.');
   const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ',');
   return rest ? `${grouped}.${rest}` : grouped;
 }
@@ -70,4 +71,110 @@ export function amountOf({ step }: Part): { text: string; old: boolean } | null 
   if (!areNumbers(cells)) return { text: `${cells.length} rows`, old: false };
   const total = cells.reduce((sum, c) => sum + Number(c.value), 0);
   return { text: neat(total.toFixed(decimals(first.value!))), old: false };
+}
+
+/** The day in what names a row, if there is one. */
+export const dayOf = (row: Asked['row']) =>
+  Object.values(row)
+    .find((v) => v && /^\d{4}-\d\d-\d\d/.test(v))
+    ?.slice(0, 10) ?? null;
+export const daysBetween = (one: Asked['row'], other: Asked['row']) =>
+  (Date.parse(dayOf(one)!) - Date.parse(dayOf(other)!)) / 86_400_000;
+
+export type Lengths = { size: number; stayed: number; text: string }[];
+/** How long the bars of both days are: by what the rows hold, or else by how many there are. */
+export function lengthsOf({ rows, totals, stayed }: Beside): Lengths | null {
+  const own = stayed.filter((p) => !p.wider);
+  const known = totals?.filter((t) => t !== undefined) ?? [];
+  if (totals && known.every((t) => Number.isFinite(Number(t))))
+    return totals.map((t, i) => ({
+      size: Math.abs(Number(t ?? 0)),
+      stayed: own.reduce((sum, p) => sum + Math.abs(Number(p.holds?.[i] ?? 0)), 0),
+      text: t === undefined ? 'empty' : neat(cents(Number(t), known)),
+    }));
+  if (!rows) return null;
+  return rows.map((n, i) => ({
+    size: n,
+    stayed: own.reduce((sum, p) => sum + (p.rows?.[i] ?? 0), 0),
+    text: plural(n, 'row'),
+  }));
+}
+/** How many rows there were on both days, short enough for a tile. A single one says nothing. */
+export const rowsOf = ({ beside, step }: Part) => {
+  const [now, then] = beside?.rows ?? [1, 1];
+  if (step?.personal || (now === 1 && then === 1)) return '';
+  return now === then ? plural(now, 'row') : `${now} and ${then} rows`;
+};
+
+/** Written as exactly as what it was worked out from. */
+const cents = (number: number, from: string[]) =>
+  number.toFixed(Math.min(2, Math.max(...from.map(decimals))));
+
+/** Less of the difference than this is not worth a line. */
+const WORTH = 0.2;
+const BROKEN = new Set<Parting['how']>(['lost', 'repeated', 'not_built']);
+export interface Told {
+  part: Parting;
+  text: string;
+  /** How much of the difference it makes, such as `−4,414.44`. */
+  adds: string | null;
+  /** Something went wrong here, and not only other data came in. */
+  broken: boolean;
+}
+
+/** What happened there, on both days. */
+export function told(
+  { how, table, rows = [0, 0], adds }: Parting,
+  day: string,
+  nameOf: (table: string) => string,
+) {
+  const [now, then] = rows;
+  const name = nameOf(table);
+  const off = Math.abs(now - then);
+  /** `10 rows`, `10 rows, and 2 on 20 Dec` or, when it was only the other day, `2 rows on 20 Dec`. */
+  const both = now
+    ? plural(now, 'row') + (then ? `, and ${then} on ${day}` : '')
+    : `${plural(then, 'row')} on ${day}`;
+  switch (how) {
+    case 'came_in':
+      return off
+        ? `${off} ${now < then ? 'fewer' : 'more'} ${off === 1 ? 'row' : 'rows'} came in from ${name}`
+        : `${plural(now, 'row')} on both days came in from ${name}, with other amounts`;
+    case 'lost':
+      return `Never reached ${name}: ${both}`;
+    case 'left_out':
+      return `Left out by ${name}: ${both}`;
+    case 'repeated':
+      return `More than once in ${name}: ${both}`;
+    case 'not_built':
+      return Number(adds?.[0]) === 0
+        ? `${name} of ${day} was not built again since`
+        : `${name} was not built again since`;
+  }
+}
+
+/** Where the two numbers part, in the order of the flow, as few lines as say it. */
+export function partings(against: Against, nameOf: (table: string) => string): Told[] {
+  const day = rowOf(against.row);
+  const apart = (p: Parting) => (p.adds ? Number(p.adds[0]) - Number(p.adds[1]) : NaN);
+  const all = against.parted.reduce((sum, p) => sum + Math.abs(apart(p) || 0), 0);
+  return against.parted.flatMap((part) => {
+    const much = apart(part);
+    const broken = BROKEN.has(part.how);
+    const same = part.rows?.[0] === part.rows?.[1] && !much;
+    if (!broken && (same || Math.abs(much) < all * WORTH)) return [];
+    const adds = much ? `${much < 0 ? '−' : '+'}${neat(cents(Math.abs(much), part.adds!))}` : null;
+    return [{ part, text: told(part, day, nameOf), adds, broken }];
+  });
+}
+
+/** Whether it is known that no row was lost, on any step. */
+export function nothingLost(
+  { parted, not_known }: Against,
+  nameOf: (table: string) => string,
+): string | null {
+  if (parted.some((p) => BROKEN.has(p.how))) return null;
+  if (!not_known.length) return 'Nothing lost';
+  const [{ table, from }] = not_known;
+  return `Not known whether rows got lost between ${nameOf(from)} and ${nameOf(table)}`;
 }

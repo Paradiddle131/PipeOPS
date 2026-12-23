@@ -1,5 +1,5 @@
 import { paintPart } from '../columns/paint.ts';
-import { amountOf } from '../columns/words.ts';
+import { amountOf, rowsOf } from '../columns/words.ts';
 import { briefOf } from '../graph/names.ts';
 import type { Link, Stage, Tile, View } from '../graph/types.ts';
 import {
@@ -468,7 +468,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   /** The number that is followed, where there is only one line for it. */
   const amount = t.part && !full && free > 110 ? amountOf(t.part) : null;
   const expected = !mark && t.late?.expected ? hour(t.late.expected) : '';
-  let due = amount?.text ?? (free > 160 && !t.more ? (t.say ?? expected) : '');
+  const both = amount && rowsOf(t.part!);
+  let due = (both || amount?.text) ?? (free > 160 && !t.more ? (t.say ?? expected) : '');
   let wide = due ? Math.max(48, pen.measureText(due).width) + 6 : 0;
   // the clock says that it is late, so the hour gives way to the name
   const fits = (full ? wrap(pen, text, free - wide) : [cut(pen, text, free - wide)]).join('') === text;
@@ -499,7 +500,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.textAlign = 'right';
     pen.textBaseline = 'middle';
     pen.fillText(due, to, top + 1.5);
-    if (amount?.old) pen.fillRect(to - wide + 6, top, wide - 6, 2);
+    if (amount?.old && !both) pen.fillRect(to - wide + 6, top, wide - 6, 2);
     pen.globalAlpha = words;
     to -= wide;
   }

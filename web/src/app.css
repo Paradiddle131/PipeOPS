@@ -1595,6 +1595,59 @@ button.redo:hover {
 .which svg {
   color: var(--ink-2);
 }
+/* the same number of another day, and where the two part */
+.pair {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+  padding: 0 4px 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.pair > button,
+.pair > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  text-align: start;
+}
+.pair > button {
+  border-radius: 12px;
+}
+.pair > button:hover {
+  background: var(--line);
+}
+.pair svg {
+  flex: none;
+  color: var(--ink-2);
+}
+.pair .broken svg {
+  color: var(--failed-text);
+}
+.pair .parting span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pair b {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pair small,
+.pair .other span,
+.pair .fine {
+  color: var(--ink-2);
+  font-size: inherit;
+}
+.pair .ways button {
+  height: 34px;
+  white-space: nowrap;
+}
 /* the numbers of a change */
 .change .which {
   flex: 1;
@@ -2026,6 +2079,7 @@ button.reason[aria-expanded='true'] svg {
   .which {
     flex: 1;
     min-width: 0;
+    max-width: none;
     padding-right: 0;
   }
   .which span {
@@ -2039,6 +2093,18 @@ button.reason[aria-expanded='true'] svg {
   }
   .way .gap {
     display: none;
+  }
+  /* both buttons and the other number on one line */
+  .pair {
+    padding: 0 0 6px;
+  }
+  .pair .ways button {
+    padding-inline: 9px;
+  }
+  .pair > button,
+  .pair > span {
+    gap: 5px;
+    padding-inline: 4px;
   }
   /* two by two, or nothing is left of the title */
   .change .counts:has(:nth-child(4)) {

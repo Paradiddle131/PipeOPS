@@ -8,8 +8,8 @@ import { Prose } from '../panels/Prose.tsx';
 import { TileIcon } from '../panels/TileIcon.tsx';
 import { UNWATCHED } from '../panels/Wrong.tsx';
 import { Beside, Name, plural } from '../panels/Tips.tsx';
-import type { Asked, Cell } from './types.ts';
-import { howOf, neat, rowOf } from './words.ts';
+import type { Asked, Cell, Part } from './types.ts';
+import { howOf, neat, rowOf, told } from './words.ts';
 
 const FEW = 6;
 /** Numbers in front, the last ones asked for. */
@@ -69,8 +69,9 @@ export function Columns({
 }
 
 /** What a hover on a column shows. */
-export function PartTip({ tile, table, at }: { tile: Tile; table: string; at: Box }) {
+export function PartTip({ tile, at, nameOf }: { tile: Tile; at: Box; nameOf: (table: string) => string }) {
   const part = tile.part!;
+  const table = nameOf(part.table);
   const about = tile.node?.columns?.find((c) => c.name === part.column);
   const [first] = part.step?.cells ?? [];
   return (
@@ -89,13 +90,23 @@ export function PartTip({ tile, table, at }: { tile: Tile; table: string; at: Bo
           Built as {neat(first.value)}, now it would be {neat(first.now)}
         </span>
       )}
+      {rowsThen(part) && <span>{rowsThen(part)}</span>}
+      {part.beside?.stayed.map((p) => (
+        <span key={p.how}>{told(p, part.beside!.day, nameOf)}</span>
+      ))}
     </Beside>
   );
 }
 
+/** How many rows were here on both days. */
+const rowsThen = ({ beside, step }: Part) =>
+  beside?.rows && !step?.personal
+    ? `${plural(beside.rows[0], 'row')}, and ${beside.rows[1]} on ${beside.day}`
+    : null;
+
 interface CardProps {
   tile: Tile;
-  table: string;
+  nameOf: (table: string) => string;
   /** What is being followed right now. */
   open: boolean;
   onColumn: () => void;
@@ -106,9 +117,10 @@ interface CardProps {
 }
 
 /** One column on the way: how it is made, and the rows that are in the number. */
-export function PartCard({ tile, table, open, onColumn, onTable, onRun, onClose }: CardProps) {
+export function PartCard({ tile, nameOf, open, onColumn, onTable, onRun, onClose }: CardProps) {
   const { part, node } = tile;
   const { step, column } = part!;
+  const table = nameOf(part!.table);
   const [shown, setShown] = useState(FEW);
   const about = node?.columns?.find((c) => c.name === column);
   const cells = step?.cells ?? [];
@@ -142,6 +154,7 @@ export function PartCard({ tile, table, open, onColumn, onTable, onRun, onClose 
           {UNWATCHED}
         </p>
       )}
+      {rowsThen(part!) && <p className="facts">{rowsThen(part!)}</p>}
       {cells.length > 0 && !step!.personal && (
         <ul className="cells">
           {sorted.slice(0, shown).map((c) => (
@@ -156,6 +169,16 @@ export function PartCard({ tile, table, open, onColumn, onTable, onRun, onClose 
           )}
         </ul>
       )}
+      {part!.beside?.stayed.map((p) => (
+        <div key={p.how}>
+          <p className="facts">{told(p, part!.beside!.day, nameOf)}</p>
+          <ul className="cells">
+            {p.cells?.slice(0, FEW).map((c, i) => (
+              <Row key={i} cell={c} />
+            ))}
+          </ul>
+        </div>
+      ))}
       {step?.personal && (
         <p className="facts">{plural(cells.length, 'row')}, left out because it is personal</p>
       )}
@@ -205,7 +228,7 @@ export function PartCard({ tile, table, open, onColumn, onTable, onRun, onClose 
   );
 }
 
-function Row({ cell }: { cell: Cell }) {
+function Row({ cell }: { cell: Pick<Cell, 'row' | 'value' | 'again' | 'late'> }) {
   return (
     <li className={cell.late === true ? 'late' : undefined}>
       <span>

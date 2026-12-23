@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { columnPath, keyOf, valuePath } from '../../src/columns/path.ts';
-import type { Cell, ColumnsFile, ValueFile } from '../../src/columns/types.ts';
+import type { Against, Cell, ColumnsFile, ValueFile } from '../../src/columns/types.ts';
 import { isNumber } from '../../src/columns/useNumbers.ts';
-import { amountOf, doubt, neat } from '../../src/columns/words.ts';
+import { amountOf, doubt, lengthsOf, neat, nothingLost, partings } from '../../src/columns/words.ts';
 import type { View } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
 
@@ -144,4 +144,54 @@ test('what looks like a number that somebody saw is looked for, and part of a na
     expect(isNumber(text), text).toBe(true);
   for (const text of ['', '7', '42', 'orders 2026', '20 Dec', '2026-12-20'])
     expect(isNumber(text), text).toBe(false);
+});
+
+const against: Against = {
+  id: 'other',
+  row: { day: '2026-12-20' },
+  value: '60.5',
+  steps: [
+    { table: 'orders', column: 'amount', rows: [1, 3], totals: ['30', '60.5'], into: [['sales', 'total']] },
+    { table: 'old', column: 'extra', rows: [0, 1], totals: ['0', '2'], into: [['sales', 'total']] },
+  ],
+  parted: [
+    { how: 'came_in', table: 'raw', rows: [2, 3], adds: ['50', '60.5'] },
+    { how: 'lost', table: 'orders', from: 'raw', rows: [1, 0], adds: ['-20', '0'], holds: ['20', '0'] },
+    { how: 'left_out', table: 'sales', from: 'orders', rows: [1, 1], adds: ['0', '-1'] },
+  ],
+  not_known: [],
+};
+const number: ValueFile = {
+  id: 'open',
+  asked: { table: 'sales', column: 'total', row: { day: '2026-12-21' }, value: '30' },
+  steps: [
+    { table: 'sales', column: 'total', cells: [{ id: 1, row: { day: '2026-12-21' }, value: '30' }] },
+    { table: 'orders', column: 'amount', cells: [{ id: 2, row: { id: '7' }, value: '30' }] },
+    { table: 'raw', column: 'price', cells: [{ id: 3, row: { id: '7' }, value: '30' }] },
+  ],
+  against,
+};
+const same = (table: string) => table;
+
+test('next to another day the way says where the two part, and leaves out what hardly matters', () => {
+  expect(partings(against, same).map((p) => [p.text, p.adds, p.broken])).toEqual([
+    ['1 fewer row came in from raw', '−10.5', false],
+    ['Never reached orders: 1 row', '−20', true],
+  ]);
+  expect(nothingLost(against, same)).toBeNull();
+  const fine = { ...against, parted: against.parted.slice(0, 1) };
+  expect(nothingLost(fine, same)).toBe('Nothing lost');
+  expect(nothingLost({ ...fine, not_known: [{ table: 'orders', from: 'raw' }] }, same)).toBe(
+    'Not known whether rows got lost between raw and orders',
+  );
+});
+
+test('a column that only the other day came through is on the way too', () => {
+  const view = valuePath(shop, number, room(10));
+  expect(hops(view)).toContain('old|extra > sales|total');
+  const beside = (key: string) => view.tiles[view.byKey.get(key)!].part!.beside!;
+  expect(lengthsOf(beside('sales|total'))!.map((b) => b.text)).toEqual(['30.0', '60.5']);
+  expect(lengthsOf(beside('raw|price'))).toBeNull();
+  expect(beside('raw|price').stayed.map((p) => p.how)).toEqual(['lost']);
+  expect(beside('orders|amount').rows).toEqual([1, 3]);
 });
