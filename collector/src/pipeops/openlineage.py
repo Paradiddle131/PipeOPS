@@ -81,7 +81,7 @@ def collect(files: list[Path], known_tables: set[str]) -> Events:
             return table
         if item["namespace"] in home:
             return table_address(*item["name"].split("."))
-        return uri_address(f"{item['namespace']}/{item['name']}")
+        return uri_address(f"{item['namespace']}/{item['name'].lstrip('/')}")
 
     def dataset(item: dict[str, Any]) -> str:
         at = address(item)

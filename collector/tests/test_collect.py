@@ -62,6 +62,15 @@ def test_a_landed_file_is_the_table_dbt_reads_it_as(tmp_path):
     assert [j.outputs for j in found.jobs] == [{"dwh.landed.leads"}]
 
 
+def test_a_source_is_known_by_its_address_also_when_its_path_starts_with_a_slash(tmp_path):
+    read = {"namespace": "https://data.city.org", "name": "/resource/leads.csv"}
+    about = {"run": {"runId": "1"}, "job": {"name": "fetch"}, "inputs": [read], "outputs": []}
+    file = tmp_path / "events.ndjson"
+    file.write_text(json.dumps({"eventType": "COMPLETE", "eventTime": "2026-12-22T00:00:00Z", **about}))
+    (job,) = openlineage.collect([file], set()).jobs
+    assert job.inputs == {"https://data.city.org/resource/leads.csv"}
+
+
 def test_a_file_written_every_day_is_one_node():
     for path, address, name in (
         ("out/net_sales/2026-12-10.csv", "out/net_sales/<date>.csv", "net_sales.csv"),
