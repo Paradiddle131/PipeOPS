@@ -35,7 +35,7 @@
         "counts": {
           "type": "array",
           "items": { "$ref": "#/$defs/odd_count" },
-          "description": "Tables whose last write left an odd number of rows, or none, the furthest off in front. It takes seven counts to judge a table, and views have none: one that is not listed may still be wrong"
+          "description": "Tables whose last write left fewer or more rows than usual, or none, the furthest off in front. It takes seven counts to judge a table, and views have none: one that is not listed may still be wrong"
         },
         "gaps": {
           "type": "array",
@@ -257,7 +257,7 @@
         "rows": { "$ref": "#/$defs/count" },
         "usual": { "$ref": "#/$defs/count", "description": "What it should have been, or was before it became empty. Missing when it was never anything but empty" },
         "follows": { "$ref": "#/$defs/follows" },
-        "since": { "$ref": "#/$defs/time", "description": "The first write that was odd, with no good one after it" }
+        "since": { "$ref": "#/$defs/time", "description": "The first write that did so, with no good one after it" }
       },
       "required": ["node", "trace", "span", "rows", "since"],
       "additionalProperties": false

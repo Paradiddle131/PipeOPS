@@ -1,8 +1,11 @@
 import {
+  ArrowDown,
+  ArrowUp,
   Box,
   CircleCheck,
   CircleDashed,
   CircleQuestionMark,
+  CircleSlash2,
   Clock,
   Eye,
   EyeOff,
@@ -19,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { Field } from '../graph/filter.ts';
 import type { Status } from '../graph/types.ts';
+import type { OddRows } from '../trace/types.ts';
 
 export const STATUS_ICON: Record<Status, LucideIcon> = {
   failed: OctagonX,
@@ -27,6 +31,10 @@ export const STATUS_ICON: Record<Status, LucideIcon> = {
   ok: CircleCheck,
   unknown: CircleDashed,
 };
+
+/** Fewer rows than usual, more, or none. */
+export const oddIcon = ({ rows, usual = 0 }: OddRows): LucideIcon =>
+  !rows ? CircleSlash2 : rows < usual ? ArrowDown : ArrowUp;
 
 export const FIELD_ICON: Record<Field, LucideIcon> = {
   status: CircleCheck,

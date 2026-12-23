@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Plan } from '../again/types.ts';
 import { load, type Live } from '../live/useLive.ts';
-import { readGaps, readLate, readProblems, readRuns, readTrace } from './load.ts';
-import type { LateFile, ListFile, Problem, Run, TraceFile } from './types.ts';
+import { readGaps, readLate, readOdd, readProblems, readRuns, readTrace } from './load.ts';
+import type { LateFile, ListFile, OddRows, Problem, Run, TraceFile } from './types.ts';
 
 const NO_RUNS: Run[] = [];
 const NO_PROBLEMS = new Map<string, Problem>();
 const NOTHING_LATE = new Map<string, LateFile>();
+const NOTHING_ODD = new Map<string, OddRows>();
 const NO_PLANS: Plan[] = [];
 const NO_GAPS = readGaps({ generated_at: '', traces: [] });
 
@@ -31,6 +32,7 @@ export function useRuns(graph: string | undefined, open: string | null, live: Li
   const problems = useMemo(() => (file ? readProblems(file) : NO_PROBLEMS), [file]);
   const late = useMemo(() => (file ? readLate(file) : NOTHING_LATE), [file]);
   const gaps = useMemo(() => (file ? readGaps(file) : NO_GAPS), [file]);
+  const odd = useMemo(() => (file ? readOdd(file) : NOTHING_ODD), [file]);
   const run = runs.find((r) => r.id === open) ?? null;
   const said = useMemo(() => JSON.stringify(file?.traces.find((t) => t.id === open)), [file, open]);
   useEffect(() => {
@@ -48,6 +50,7 @@ export function useRuns(graph: string | undefined, open: string | null, live: Li
     problems,
     late,
     gaps,
+    odd,
     plans: file?.again ?? NO_PLANS,
     ready: !graph || list?.graph === graph,
     run,

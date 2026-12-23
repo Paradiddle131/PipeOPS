@@ -444,11 +444,32 @@ test('the name of a run shows where its time went', async ({ page }) => {
   await expect(page.locator('.spent')).toContainText('Waiting for a free place');
 });
 
+test('a table with an unusual number of rows says so on the map, and leads to the run that wrote it', async ({
+  page,
+}) => {
+  await page.goto('/#graph=made-up-130');
+  await page.waitForFunction(() => window.lineage);
+  const pill = page.getByRole('button', { name: '3 to look at' });
+  await pill.hover();
+  await expect(page.locator('.tip')).toContainText('no rows, usually');
+  await pill.click();
+  const card = page.getByRole('complementary');
+  await expect(card.locator('.head')).toContainText('Empty');
+  await card.getByRole('button', { name: 'No rows, usually' }).click();
+  await expect(page.getByRole('region', { name: 'Open run' })).toBeVisible();
+  // a past run says it too, though the table has been fine since
+  await page.goto('/#graph=pplk8s&run=a0553d2645e8479ecafe6e3cf11724b9&table=warehouse.silver.orders');
+  await expect(card).toContainText('1,500,988 rows, usually 991');
+  await expect(page.getByRole('button', { name: '1 to look at' })).toBeVisible();
+});
+
 test('a table that lacks days says so on the map, and leads to where its runs stopped', async ({ page }) => {
   await page.goto('/#graph=pplk8s');
   await page.waitForFunction(() => window.lineage);
-  await page.getByRole('button', { name: '2 with missing days' }).click();
   const card = page.getByRole('complementary');
+  const next = page.getByRole('button', { name: 'to look at, go to' });
+  while (!(await next.getAttribute('aria-label'))!.endsWith('partner_returns')) await next.click();
+  await next.click();
   await expect(card).toContainText('partner_returns');
   await expect(card.getByRole('img', { name: '8 of 32 days missing: 21–24, 26–29 Nov' })).toBeVisible();
   // what is built from it says so too, and leads back

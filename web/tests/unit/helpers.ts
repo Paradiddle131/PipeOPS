@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { readGraph } from '../../src/graph/load.ts';
+import { readGraph, type Said } from '../../src/graph/load.ts';
 import type { GraphFile, GraphNode } from '../../src/graph/types.ts';
 import type { Room } from '../../src/graph/views.ts';
 
@@ -16,6 +16,7 @@ export const example = (id: string) =>
 export function graph(
   nodes: (Partial<GraphNode> & { id: string; stage: GraphNode['stage'] })[],
   links: string[],
+  said?: Said,
 ) {
   const file: GraphFile = {
     schema_version: '1',
@@ -31,5 +32,5 @@ export function graph(
     })),
     edges: links.map((l) => ({ from: l.split('>')[0], to: l.split('>')[1] })),
   };
-  return readGraph(file);
+  return readGraph(file, said);
 }

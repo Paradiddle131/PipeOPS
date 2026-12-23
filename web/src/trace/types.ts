@@ -26,7 +26,19 @@ export interface ListFile {
   problems?: Problem[];
   late?: LateFile[];
   gaps?: GapFile[];
+  counts?: OddRows[];
   again?: Plan[];
+}
+/** A table that its last write left with fewer or more rows than usual, or with none. */
+export interface OddRows {
+  node: string;
+  trace: string;
+  rows: number;
+  /** Missing when it was never anything but empty. */
+  usual?: number;
+  /** The table it is made of whose rows say what is usual, else its own past does. */
+  follows?: string;
+  since: string;
 }
 /** What a pipeline left out, though it handles one period after the other. */
 export interface GapFile {
@@ -120,6 +132,8 @@ export interface Change {
   what: 'slower' | 'growing' | 'queue' | 'event' | 'everything' | 'retry' | 'rows' | 'code';
   usual?: number;
   now?: number;
+  /** The table whose rows say what is usual. */
+  follows?: string;
   /** For retries: why the first tries failed. */
   text?: string;
   sure?: Cause['sure'];

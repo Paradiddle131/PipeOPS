@@ -3,7 +3,7 @@ import * as look from '../canvas/look.ts';
 import { ASIDE, cut, isLive, line, onScreen, type Pen, type Scene } from '../canvas/paint.ts';
 import type { Status, Tile } from '../graph/types.ts';
 import { fits, LEAST, PAD, triesOf, type Bar, type Frame, type Piece, type TimePicture } from './timeline.ts';
-import type { Run, State, Visit } from './types.ts';
+import type { Change, OddRows, Run, State, Visit } from './types.ts';
 import { took } from './words.ts';
 import { lost, paintWall } from './wall.ts';
 
@@ -17,6 +17,8 @@ export interface OnMap {
   held: ReadonlySet<string>;
   /** Tables that have not read the newest data yet, with the table that has it. */
   behind: ReadonlyMap<string, string>;
+  /** What was not as usual, by span. */
+  changes?: ReadonlyMap<string, Change[]>;
   head: number | null;
 }
 
@@ -38,6 +40,8 @@ export interface Mark {
   origin?: boolean;
   /** Newer data is waiting before it. */
   behind?: boolean;
+  /** It got another number of rows than usual. */
+  odd?: OddRows;
 }
 
 /** A table that was skipped on purpose has no part in the run. */
@@ -46,7 +50,17 @@ const visitOf = (run: Run, key: string) => {
   return visit?.status === 'skipped' ? undefined : visit;
 };
 
-export function markOf({ run, head, origin, held, behind }: OnMap, t: Tile): Mark {
+/** What a run left in a table, when that is not the usual number of rows. */
+export function oddIn(
+  { id }: Run,
+  changes: OnMap['changes'],
+  { node, span, start }: Visit,
+): OddRows | undefined {
+  const found = changes?.get(span)?.find((c) => c.what === 'rows');
+  return found && { ...found, node, trace: id, rows: found.now!, since: new Date(start!).toISOString() };
+}
+
+export function markOf({ run, head, origin, held, behind, changes }: OnMap, t: Tile): Mark {
   if (t.more) {
     const visits = t.more.keys.map((k) => visitOf(run, k)).filter((v) => !!v);
     const failed = visits.some((v) => v.status === 'failed' && (head === null || v.end! <= head));
@@ -71,6 +85,7 @@ export function markOf({ run, head, origin, held, behind }: OnMap, t: Tile): Mar
     visit,
     origin: began,
     behind: head === null && behind.has(t.key),
+    odd: head === null ? oddIn(run, changes, visit) : undefined,
   };
 }
 
