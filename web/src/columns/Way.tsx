@@ -11,7 +11,6 @@ import {
   ListX,
   Repeat2,
   Scissors,
-  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
@@ -40,25 +39,12 @@ interface Props {
   /** Leaves the open number alone again. */
   onAlone: () => void;
   onTable: (table: string) => void;
-  onClose: () => void;
 }
 
 /** What is being followed: a column, or one number in it. */
 export function Way(props: Props) {
-  const {
-    column,
-    table,
-    about,
-    number,
-    others,
-    nameOf,
-    onColumn,
-    onNumber,
-    onAsk,
-    onDoubt,
-    onCompare,
-    onClose,
-  } = props;
+  const { column, table, about, number, others, nameOf, onColumn, onNumber, onAsk, onDoubt, onCompare } =
+    props;
   const value = number?.asked.value;
   const wrong = number && doubt(number, nameOf);
   const at = others.findIndex((o) => o.id === number?.id);
@@ -133,11 +119,6 @@ export function Way(props: Props) {
           </Hint>
         </div>
       )}
-      <Hint side="top" tip="Back to the map (Esc)">
-        <button className="step" aria-label="Close" onClick={onClose}>
-          <X size={20} />
-        </button>
-      </Hint>
     </section>
   );
 }

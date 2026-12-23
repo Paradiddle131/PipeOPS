@@ -8,7 +8,6 @@ import {
   ListRestart,
   RotateCcw,
   Timer,
-  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
@@ -36,11 +35,10 @@ interface Props {
   /** How much of the screen it takes, which changes with its rows. */
   onHigh: (pixels: number) => void;
   onProblem: (problem: Problem) => void;
-  onClose: () => void;
 }
 
 /** What to run again and in which order, at the lower edge of the screen. Somebody else runs it. */
-export function Again({ plan, problems, runs, nameOf, most, onHigh, onProblem, onClose }: Props) {
+export function Again({ plan, problems, runs, nameOf, most, onHigh, onProblem }: Props) {
   const { steps, first } = plan;
   const [all, setAll] = useState(false);
   /** What was copied last, and whether that worked. */
@@ -108,11 +106,6 @@ export function Again({ plan, problems, runs, nameOf, most, onHigh, onProblem, o
             </p>
           )}
         </div>
-        <Hint side="top" tip="Back to the whole map (Esc)">
-          <button className="step" aria-label="Close these steps" onClick={onClose}>
-            <X size={20} />
-          </button>
-        </Hint>
       </header>
       <ol>
         {shown.map((step, i) => (
