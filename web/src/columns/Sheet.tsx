@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ChevronDown,
   Columns3,
+  Combine,
   Fingerprint,
   KeyRound,
   Link2,
@@ -13,13 +14,15 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { Column, Promised, Tile } from '../graph/types.ts';
+import type { Column, Promised, Tile, View } from '../graph/types.ts';
+import { capital } from '../graph/filter.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import { Prose } from '../panels/Prose.tsx';
 import { Name, plural } from '../panels/Tips.tsx';
 import { UNWATCHED, Wrong } from '../panels/Wrong.tsx';
 import { fewOf } from '../trace/words.ts';
+import { Joins } from './Joins.tsx';
 
 const FEW = 12;
 const VALUES = 6;
@@ -45,19 +48,23 @@ const KINDS: Record<string, [LucideIcon, string]> = {
 
 interface Props {
   tile: Tile;
+  all: View;
+  onStep: (key: string) => void;
   nameOf: (table: string) => string;
   onColumn: ((column: string) => void) | null;
 }
 
-/** What a table is, in one line. A press unfolds the rest of it and draws the table: what is in each column and what always holds. */
-export function Sheet({ tile, nameOf, onColumn }: Props) {
+/** What a table is, in one line. A press unfolds the rest of it and draws the table: what is in each column, what always holds and what it joins. */
+export function Sheet({ tile, all: map, nameOf, onColumn, onStep }: Props) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
-  const { description, columns = [], tests = [] } = tile.node!;
-  if (!description && !columns.length) return null;
+  const { description, columns = [], tests = [], joins = [] } = tile.node!;
+  if (!description && !columns.length && !joins.length) return null;
   // a question mark in every row says less than none
   const typed = columns.some((c) => c.type);
-  const size = plural(columns.length, 'column');
+  const tables = `joins ${plural(new Set(joins.map((j) => j.to)).size, 'table')}`;
+  const holds = [columns.length && plural(columns.length, 'column'), joins.length && tables].filter(Boolean);
+  const line = description ? <Prose text={description} /> : capital(holds.join(', '));
   const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
   return (
     <div className="sheet">
@@ -73,23 +80,29 @@ export function Sheet({ tile, nameOf, onColumn }: Props) {
                   <Prose text={description} />
                 </span>
               )}
-              <small>{columns.length ? `Press for its ${size}` : 'Press to unfold it'}</small>
+              <small>{['Press to unfold it', ...holds].join(', ')}</small>
             </>
           )
         }
       >
         <button className="opens about" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span>{description ? <Prose text={description} /> : size}</span>
-          {description && columns.length > 0 && (
+          <span>{line}</span>
+          {!open && description && columns.length > 0 && (
             <small>
               <Columns3 size={15} role="img" aria-label="Columns" />
               {columns.length}
             </small>
           )}
+          {!open && description && joins.length > 0 && (
+            <small>
+              <Combine size={15} role="img" aria-label="Joins" />
+              {joins.length}
+            </small>
+          )}
           <ChevronDown size={16} />
         </button>
       </Hint>
-      {open && (
+      {open && columns.length + tests.length > 0 && (
         <ul className="entries">
           {shown.map((c) => (
             <li key={c.name}>
@@ -120,6 +133,7 @@ export function Sheet({ tile, nameOf, onColumn }: Props) {
           )}
         </ul>
       )}
+      {open && joins.length > 0 && <Joins {...{ tile, all: map, onStep }} />}
     </div>
   );
 }

@@ -1157,6 +1157,13 @@ select.pill {
 .entries li button:not(:has(i)) {
   padding-left: 9px;
 }
+.joins > p {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
 .joins li button {
   padding-block: 5px;
 }

@@ -4,7 +4,7 @@ test('a card says which tables join this one, on what, and which of them dbt dec
   await page.goto('/#graph=pplk8s&table=warehouse.silver.orders');
   const joins = page.locator('.joins');
   await expect(joins.locator('li')).toHaveCount(0);
-  await joins.getByRole('button', { name: /^Joins slv_customers/ }).click();
+  await page.getByRole('button', { name: /^One row per order.*Joins 3/ }).click();
   await expect(joins.locator('li')).toHaveText([/slv_customers\s*customer_id/, /order_id/, /order_id/]);
 
   const declared = joins.getByRole('img', { name: 'Declared in dbt' });
