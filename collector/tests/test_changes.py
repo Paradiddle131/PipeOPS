@@ -176,7 +176,8 @@ def test_an_open_pull_request_shows_what_it_reaches_adds_and_breaks(repo: Shop):
     base = repo.git("rev-parse", "HEAD")
     repo.git("checkout", "-q", "-b", "feature")
     head = repo.commit("Rename", **{"dbt/models/orders.sql": ORDERS.replace("amount", "amount as euros"),
-                                    "dbt/models/late.sql": "select 1 from {{ ref('orders') }}"})  # fmt: skip
+                                    "dbt/models/staging/late.sql": "select 1 from {{ ref('orders') }}",
+                                    "dbt/models/fines.sql": "select 1 from {{ ref('late') }}"})  # fmt: skip
     repo.git("checkout", "-q", "main")
     repo.compile(
         base, orders="select id, amount from w.raw.orders", sales="select sum(amount) as t from w.s.orders"
@@ -190,7 +191,10 @@ def test_an_open_pull_request_shows_what_it_reaches_adds_and_breaks(repo: Shop):
     [change] = repo.reader().collect()
     assert (change["id"], change["state"], change["checks"]["state"]) == ("pull-7", "open", "failed")
     assert change["reaches"] == ["w.s.sales", "w.s.top"]
-    assert change["adds"] == [{"name": "late", "reads": ["w.s.orders"]}]
+    assert change["adds"] == [
+        {"name": "fines", "stage": "mart", "reads": [], "after": ["late"]},
+        {"name": "late", "stage": "staging", "reads": ["w.s.orders"]},
+    ]
     assert change["breaks"] == [{"node": "w.s.sales", "from": "w.s.orders", "column": "amount"}]
 
 

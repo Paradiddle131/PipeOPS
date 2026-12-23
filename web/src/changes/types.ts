@@ -1,3 +1,5 @@
+import type { Stage } from '../graph/types.ts';
+
 /** changes.json: what changed the tables. The contract is collector/src/pipeops/changes.schema.json. */
 export interface ChangesFile {
   changes: Change[];
@@ -18,7 +20,8 @@ export interface Change {
   touches?: Touch[];
   /** Pipelines whose own code it changes. */
   runs?: string[];
-  adds?: { name: string; reads: string[] }[];
+  /** Tables that are not there yet. `after` names other new ones that it reads. */
+  adds?: { name: string; stage: Stage; domain?: string; reads: string[]; after?: string[] }[];
   /** `node` still reads a column that is gone from the other table. */
   breaks?: { node: string; from: string; column: string }[];
   /** What comes after it and gets other data. */
@@ -46,4 +49,8 @@ export interface Changed {
   touch?: Touch;
   /** It reads a column that the change takes away. */
   breaks?: string;
+  /** Only a new table reads it. */
+  read?: true;
+  /** It is a new table itself. */
+  added?: true;
 }

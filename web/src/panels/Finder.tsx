@@ -142,7 +142,7 @@ export function Finder({ open, from, onOpenChange, all, rules, onRules, onFind, 
                 </button>
               </li>
             )}
-            {!found.length && <li className="none">Nothing matches. Try part of a name, or a domain.</li>}
+            {!found.length && <li className="none">No table or column is called that.</li>}
           </ul>
         </Dialog.Popup>
       </Dialog.Portal>

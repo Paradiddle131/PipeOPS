@@ -1,9 +1,8 @@
 import { Clock, OctagonX, Unlink } from 'lucide-react';
 import { useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
-import { iconOf, stateOf } from './Bar.tsx';
 import type { Changed } from './types.ts';
-import { doing, short, titleOf } from './words.ts';
+import { doing, iconOf, short, stateOf, titleOf } from './words.ts';
 
 const FEW = 6;
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });

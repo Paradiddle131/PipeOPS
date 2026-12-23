@@ -44,8 +44,8 @@
           "type": "array",
           "items": {
             "type": "object",
-            "properties": { "name": { "type": "string" }, "reads": { "type": "array", "items": { "$ref": "#/$defs/node" } } },
-            "required": ["name", "reads"],
+            "properties": { "name": { "type": "string" }, "reads": { "type": "array", "items": { "$ref": "#/$defs/node" } }, "after": { "type": "array", "items": { "type": "string" }, "description": "Names of other new tables that it reads" }, "stage": { "enum": ["raw", "staging", "intermediate", "mart"] }, "domain": { "type": "string" } },
+            "required": ["name", "stage", "reads"],
             "additionalProperties": false
           },
           "description": "New tables that are not on the map"

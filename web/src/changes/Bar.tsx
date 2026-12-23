@@ -5,9 +5,6 @@ import {
   CircleCheck,
   Clock,
   ExternalLink,
-  GitCommitHorizontal,
-  GitPullRequest,
-  GitPullRequestDraft,
   OctagonX,
   Pencil,
   Plus,
@@ -16,21 +13,14 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import type { Tile } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
+import { TileIcon } from '../panels/TileIcon.tsx';
 import { plural } from '../panels/Tips.tsx';
 import type { Run } from '../trace/types.ts';
 import { about, day } from '../trace/words.ts';
 import type { Change } from './types.ts';
-import { short, titleOf } from './words.ts';
-
-export const iconOf = ({ state, draft }: Change) =>
-  state === 'merged' ? GitCommitHorizontal : draft ? GitPullRequestDraft : GitPullRequest;
-
-/** When it landed, or that it has not. */
-export const stateOf = ({ state, draft, at }: Change) =>
-  state === 'merged'
-    ? `Merged ${day(Date.parse(at))}`
-    : `${draft ? 'Draft' : 'Open'}, last changed ${day(Date.parse(at))}`;
+import { iconOf, short, stateOf, titleOf } from './words.ts';
 
 const CHECKS = { ok: 'passed', failed: 'failed', running: 'still running' };
 const FEW = 6;
@@ -42,6 +32,8 @@ interface Props {
   /** Tables on the map that it changes, and those that only get other data. */
   touched: number;
   reached: number;
+  /** Dashboards, files and others at the end that get other data. */
+  ends: Tile[];
   /** The first run with it, when that is known. */
   first?: Run;
   onRun: (id: string) => void;
@@ -57,6 +49,7 @@ export function Bar({
   others,
   touched,
   reached,
+  ends,
   first,
   onRun,
   nameOf,
@@ -153,7 +146,21 @@ export function Bar({
             {touched}
           </span>
         </Hint>
-        <Hint side="top" tip={`${plural(reached, 'more table gets', 'more tables get')} other data`}>
+        <Hint
+          side="top"
+          tip={
+            <>
+              <b>{plural(reached, 'more table gets', 'more tables get')} other data</b>
+              {ends.slice(0, FEW).map((t) => (
+                <span className="state" key={t.key}>
+                  <TileIcon tile={t} size={20} />
+                  {t.name}
+                </span>
+              ))}
+              {ends.length > FEW && <span>and {ends.length - FEW} more that are delivered</span>}
+            </>
+          }
+        >
           <span tabIndex={0} aria-label={`Reaches ${reached}`}>
             <Waypoints size={15} />
             {reached}
@@ -164,7 +171,7 @@ export function Bar({
             side="top"
             tip={
               <>
-                <b>{plural(adds.length, 'new table')}, not on the map yet</b>
+                <b>{plural(adds.length, 'new table')}</b>
                 {adds.slice(0, FEW).map((a) => (
                   <span key={a.name}>{a.name}</span>
                 ))}
