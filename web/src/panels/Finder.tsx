@@ -40,9 +40,11 @@ interface Found {
   tile: Tile;
   column?: string;
   hit?: Hit;
+  /** What is said about it, when only that has the words. */
+  said?: string;
 }
 
-/** Finds numbers by what they are, tables by name, domain, layer or state, failures first, and columns by name. */
+/** Finds numbers by what they are, tables by name, domain, layer or state, failures first, columns by name, and then either by what is said about it. */
 export function Finder(props: Props) {
   const { open, from, onOpenChange, all, cut, rules, onRules, onFind, onColumn, ask, within, onNumber } =
     props;
@@ -87,17 +89,28 @@ export function Finder(props: Props) {
           named(b) - named(a) || STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || b.feeds - a.feeds,
       )
       .map((tile) => ({ tile }));
-    if (!onColumn || !parts.length) return tables;
+    if (!parts.length) return tables;
+    const about = (said = '') => {
+      const text = said.toLowerCase();
+      return parts.every((p) => text.includes(p)) ? around(said, text.indexOf(parts[0])) : undefined;
+    };
+    const there = new Set(tables.map((t) => t.tile));
+    const told = all.tiles.flatMap((tile): Found[] => {
+      const said = there.has(tile) ? undefined : about(tile.node!.description);
+      return said ? [{ tile, said }] : [];
+    });
+    if (!onColumn) return [...tables, ...told];
     const columns = all.tiles.flatMap((tile) =>
       tile.node!.columns_unknown
         ? []
-        : (tile.node!.columns ?? []).flatMap(({ name }) => {
+        : (tile.node!.columns ?? []).flatMap(({ name, description }): Found[] => {
             const [own, text] = [name.toLowerCase(), `${name} ${tile.name}`.toLowerCase()];
             const fits = parts.every((p) => text.includes(p)) && parts.some((p) => own.includes(p));
-            return fits ? { tile, column: name } : [];
+            const said = fits ? undefined : about(description);
+            return fits || said ? [{ tile, column: name, said }] : [];
           }),
     );
-    return [...tables, ...columns];
+    return [...tables, ...columns.filter((c) => !c.said), ...told, ...columns.filter((c) => c.said)];
   }, [open, words, all, !onColumn, within]);
   const found = useMemo((): Found[] => {
     const hits = (numbers.found?.hits ?? []).filter((h) => all.byKey.has(h.table));
@@ -185,7 +198,7 @@ export function Finder(props: Props) {
             />
           )}
           <ul>
-            {found.slice(0, shown).map(({ tile, column, hit }, i) => (
+            {found.slice(0, shown).map(({ tile, column, hit, said }, i) => (
               <li key={hit?.hit ?? `${tile.key}|${column}`}>
                 <button
                   aria-current={i === at}
@@ -205,6 +218,11 @@ export function Finder(props: Props) {
                     {column && (
                       <small>
                         <TableName of={tile} />
+                      </small>
+                    )}
+                    {said && (
+                      <small className="said" title={said}>
+                        {said}
                       </small>
                     )}
                   </span>
@@ -238,6 +256,12 @@ export function Finder(props: Props) {
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+/** The words that were looked for, and a few around them. */
+function around(said: string, at: number) {
+  const from = at < 24 ? 0 : said.lastIndexOf(' ', at - 12) + 1;
+  return (from ? '… ' : '') + said.slice(from);
 }
 
 const whereOf = ({ column }: Hit, tile: Tile, within: Within | null) =>

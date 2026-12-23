@@ -1,4 +1,4 @@
-import { CalendarX2, ChartGantt, Clock, FlaskConical, History, Route, X } from 'lucide-react';
+import { CalendarX2, ChartGantt, Clock, Code, FlaskConical, History, Route, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Queries } from '../access/Queries.tsx';
 import { Guard, Readers } from '../access/Guard.tsx';
@@ -9,6 +9,7 @@ import { Last, ownOf } from '../changes/Last.tsx';
 import { capital } from '../graph/filter.ts';
 import { firstWith } from '../changes/words.ts';
 import { Columns } from '../columns/Panels.tsx';
+import { Sheet } from '../columns/Sheet.tsx';
 import type { Asked } from '../columns/types.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
@@ -162,6 +163,7 @@ export function TableCard(props: TableProps) {
     [run, tile, blamed],
   );
   const first = useMemo(() => firstWith(tile.key, tile.changes, runs, blamed), [tile, runs, blamed]);
+  const [looking, setLooking] = useState(false);
   return (
     <>
       <div className="head">
@@ -210,6 +212,14 @@ export function TableCard(props: TableProps) {
         <Close onClick={onClose} />
       </div>
       <div className="body">
+        {!run && (
+          <Sheet
+            key={tile.key}
+            {...{ tile, nameOf: props.nameOf, onColumn: props.onColumn }}
+            open={looking}
+            onOpen={setLooking}
+          />
+        )}
         {visited ? (
           <Visits
             node={tile.key}
@@ -391,32 +401,50 @@ export function TableCard(props: TableProps) {
         {!run && tile.access && <Queries key={tile.key} queries={tile.access.queries} />}
         {!run && (
           <Columns
+            drawn={looking}
             {...{ tile, all, asked: props.asked, onColumn: props.onColumn, onChange: props.onChange }}
             onNumber={props.onNumber}
             onAsk={props.onAsk}
           />
         )}
       </div>
-      {!following && (
-        <Hint
-          side="top"
-          tip={
-            <>
-              <b>Show only what is connected to it</b>
-              <span>
-                {plural(before, 'table')} before it, {after.toLocaleString('en')} after it
-                {delivered > 0 && `, ${delivered} of them delivered`}
-              </span>
-            </>
-          }
-        >
-          <button className="main" onClick={onFollow}>
-            <b>{before}</b>
-            <Route size={18} />
-            Follow
-            <b>{after}</b>
-          </button>
-        </Hint>
+      {(!following || node.sql) && (
+        <div className="act">
+          {!following && (
+            <Hint
+              side="top"
+              tip={
+                <>
+                  <b>Show only what is connected to it</b>
+                  <span>
+                    {plural(before, 'table')} before it, {after.toLocaleString('en')} after it
+                    {delivered > 0 && `, ${delivered} of them delivered`}
+                  </span>
+                </>
+              }
+            >
+              <button className="main" onClick={onFollow}>
+                <b>{before}</b>
+                <Route size={18} />
+                Follow
+                <b>{after}</b>
+              </button>
+            </Hint>
+          )}
+          {node.sql && (
+            <Hint side="top" tip="Open its SQL">
+              <a
+                className="pill square"
+                aria-label="Open its SQL"
+                href={node.sql}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Code size={18} />
+              </a>
+            </Hint>
+          )}
+        </div>
       )}
     </>
   );

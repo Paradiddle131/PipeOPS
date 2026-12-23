@@ -128,6 +128,8 @@ export default {
     'change-blamed': { path: '#graph=made-up-130', act: (page) => page.locator('.health .failed').click() },
     log: { low: true, path: '#graph=made-up-130', act: async (page) => { await page.locator('.health .failed').click(); await page.locator('.holds .broken button').first().click(); if (await page.locator('.pull').count()) await page.locator('.pull').click(); await page.locator('.log').waitFor() } },
     'column-goes': { low: true, path: '#graph=pplk8s&table=warehouse.gold.customer_lifetime', act: async (page) => { if (await page.locator('.pull').count()) await page.locator('.pull').click(); await page.locator('.goes').hover(); await page.waitForTimeout(500) } },
+    'look-up': { low: true, path: '#graph=pplk8s&table=warehouse.silver.orders', act: async (page) => { await page.locator('.about').click(); if (page.viewportSize().height > 500) await page.locator('.sheet li button').nth(1).hover(); await page.waitForTimeout(500) } },
+    'search-described': { path: '#graph=pplk8s', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('cancelled'); await page.waitForTimeout(300) } },
     'columns-turn': { path: '#graph=made-up-130&only=change:pull-216' },
     'change-real': { path: '#graph=pplk8s&only=change:pull-310' },
     'run-going': { path: '#graph=made-up-130&table=supply.output.suppliers', act: async (page) => { await page.locator('.card .due').click(); await page.waitForTimeout(500) } },

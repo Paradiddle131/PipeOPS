@@ -1,0 +1,36 @@
+import { expect, test } from './test.ts';
+
+const ORDERS = '/#graph=pplk8s&table=warehouse.silver.orders';
+
+test('a press on what a table is draws its columns, with their tests on hover', async ({ page }) => {
+  await page.goto(ORDERS);
+  const card = page.locator('.card');
+  const line = card.getByRole('button', { name: /^One row per order/ });
+  await expect(card.locator('.sheet li')).toHaveCount(0);
+  await line.click();
+  await expect(line).toHaveAttribute('aria-expanded', 'true');
+  const customer = card.locator('.sheet').getByRole('button', { name: /customer_id/ });
+  await expect(customer.getByRole('img')).toHaveCount(2);
+  await customer.hover();
+  const tip = page.locator('.tip');
+  await expect(tip).toContainText('integer');
+  await expect(tip).toContainText('Always one of slv_customers');
+  await expect(card.getByRole('link', { name: 'Open its SQL' })).toHaveAttribute(
+    'href',
+    /github\.com\/.+\/blob\/[0-9a-f]{40}\/.+slv_orders\.sql$/,
+  );
+  await customer.click();
+  await expect(page).toHaveURL(/column=/);
+});
+
+test('the search also finds a table and a column by what is said about them, last', async ({ page }) => {
+  await page.goto('/#graph=pplk8s');
+  await page.waitForFunction(() => window.lineage);
+  await page.keyboard.press('/');
+  await page.getByRole('textbox').fill('latest load');
+  const found = page.locator('.finder li');
+  await expect(found.filter({ hasText: 'One row per order, latest load wins' })).toHaveCount(1);
+  await page.getByRole('textbox').fill('cancelled');
+  await expect(found.first()).toContainText('orders_cancelled');
+  await expect(found.filter({ hasText: 'placed, shipped or cancelled' }).first()).toContainText('status');
+});
