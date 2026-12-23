@@ -1,5 +1,6 @@
 import { Radio, Unplug } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
+import { ago } from '../panels/ago.ts';
 import { Hint } from '../panels/Hint.tsx';
 import type { Live, LiveFile } from './useLive.ts';
 
@@ -9,7 +10,7 @@ const since = (ms: number) => {
     ? `${s} s ago`
     : s < 6000
       ? `${Math.round(s / 60)} min ago`
-      : `${Math.round(s / 3600)} h ago`;
+      : ago(new Date(Date.now() - ms).toISOString(), Date.now());
 };
 const clock = (at: string) => {
   const then = new Date(at);

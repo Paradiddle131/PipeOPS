@@ -112,7 +112,7 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
   for (const el of panels) {
     const r = el.getBoundingClientRect()
     if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) add('panel-cut-off', el, `reaches from ${Math.round(r.top)} to ${Math.round(r.bottom)} in a window ${innerHeight}px high`)
-    for (const t of tiles.filter((t) => t.chosen)) if (over(t, r, 8)) found.push({ rule: 'chosen-tile-covered', where: `tile "${t.name}"`, why: `under ${name(el)}` })
+    for (const t of tiles.filter((t) => t.chosen || t.picked)) if (over(t, r, 8)) found.push({ rule: 'chosen-tile-covered', where: `tile "${t.name}"`, why: `under ${name(el)}` })
   }
 
   // The opening view is a graph, not a page of text. The names on tiles don't count. Limits were set by measuring looks the owner rejected and kept.

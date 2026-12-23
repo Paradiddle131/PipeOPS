@@ -1,4 +1,4 @@
-import { Download, Eye, EyeOff, Lock, LockOpen, OctagonX, UserRound } from 'lucide-react';
+import { Download, EyeOff, Glasses, Lock, LockOpen, OctagonX, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { labelOf, wordFor } from '../graph/filter.ts';
 import type { Tile } from '../graph/types.ts';
@@ -80,7 +80,7 @@ export function Readers({ reads, onReader }: { reads: Read[]; onReader: (who: st
   const shown = all || reads.length <= FEW + 1 ? reads : reads.slice(0, FEW);
   return (
     <div className="readers" role="group" aria-label="Read by">
-      <Eye size={18} />
+      <Glasses size={18} />
       {shown.map((r) => (
         <Hint key={r.who} side="top" tip={<Reading {...r} />}>
           <button className={r.personal ? 'personal' : ''} onClick={() => onReader(r.who)}>
