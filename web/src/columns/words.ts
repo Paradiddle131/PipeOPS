@@ -1,6 +1,6 @@
 import type { Tile } from '../graph/types.ts';
 import { plural } from '../panels/Tips.tsx';
-import type { Against, Asked, Beside, Cell, How, Part, Parting, ValueFile } from './types.ts';
+import type { Against, Asked, Beside, Cell, How, Part, Parting, Step, ValueFile } from './types.ts';
 
 const HOW: Record<How, string> = {
   identity: 'Copied as it is',
@@ -59,7 +59,10 @@ export function reachOf(tiles: Tile[]): string {
   return tables.size > 1 ? plural(tables.size, 'table') : 'no other column known';
 }
 
-export const areNumbers = (cells: Cell[]) => cells.every((c) => c.value && Number.isFinite(Number(c.value)));
+/** Its rows can be added up. The numbers of customers and orders can't. */
+export const isAmount = ({ column, cells }: Step) =>
+  !isKey(column) && cells.every((c) => c.value && Number.isFinite(Number(c.value)));
+const isKey = (column: string) => /(^|_)(id|key)$/i.test(column);
 const decimals = (text: string) => Math.min(6, text.split('.')[1]?.length ?? 0);
 
 /** What was in it here, all rows together, and whether its SQL no longer gives that. */
@@ -68,7 +71,7 @@ export function amountOf({ step }: Part): { text: string; old: boolean } | null 
   const { cells } = step;
   const [first] = cells;
   if (cells.length === 1) return { text: neat(first.value), old: first.check === 'different' };
-  if (!areNumbers(cells)) return { text: `${cells.length} rows`, old: false };
+  if (!isAmount(step)) return { text: `${cells.length} rows`, old: false };
   const total = cells.reduce((sum, c) => sum + Number(c.value), 0);
   return { text: neat(total.toFixed(decimals(first.value!))), old: false };
 }
@@ -81,12 +84,18 @@ export const dayOf = (row: Asked['row']) =>
 export const daysBetween = (one: Asked['row'], other: Asked['row']) =>
   (Date.parse(dayOf(one)!) - Date.parse(dayOf(other)!)) / 86_400_000;
 
-export type Lengths = { size: number; stayed: number; text: string }[];
+export interface Length {
+  size: number;
+  stayed: number;
+  text: string;
+  /** It is as long as there are rows. */
+  rows?: true;
+}
 /** How long the bars of both days are: by what the rows hold, or else by how many there are. */
-export function lengthsOf({ rows, totals, stayed }: Beside): Lengths | null {
+export function lengthsOf(column: string, { rows, totals, stayed }: Beside): Length[] | null {
   const own = stayed.filter((p) => !p.wider);
   const known = totals?.filter((t) => t !== undefined) ?? [];
-  if (totals && known.every((t) => Number.isFinite(Number(t))))
+  if (totals && !isKey(column) && known.every((t) => Number.isFinite(Number(t))))
     return totals.map((t, i) => ({
       size: Math.abs(Number(t ?? 0)),
       stayed: own.reduce((sum, p) => sum + Math.abs(Number(p.holds?.[i] ?? 0)), 0),
@@ -97,6 +106,7 @@ export function lengthsOf({ rows, totals, stayed }: Beside): Lengths | null {
     size: n,
     stayed: own.reduce((sum, p) => sum + (p.rows?.[i] ?? 0), 0),
     text: plural(n, 'row'),
+    rows: true,
   }));
 }
 /** How many rows there were on both days, short enough for a tile. A single one says nothing. */
@@ -123,12 +133,8 @@ export interface Told {
 }
 
 /** What happened there, on both days. */
-export function told(
-  { how, table, rows = [0, 0], adds }: Parting,
-  day: string,
-  nameOf: (table: string) => string,
-) {
-  const [now, then] = rows;
+export function told({ how, table, rows, adds }: Parting, day: string, nameOf: (table: string) => string) {
+  const [now, then] = rows ?? [0, 0];
   const name = nameOf(table);
   const off = Math.abs(now - then);
   /** `10 rows`, `10 rows, and 2 on 20 Dec` or, when it was only the other day, `2 rows on 20 Dec`. */
@@ -137,6 +143,7 @@ export function told(
     : `${plural(then, 'row')} on ${day}`;
   switch (how) {
     case 'came_in':
+      if (!rows) return `Other rows came in from ${name}`;
       return off
         ? `${off} ${now < then ? 'fewer' : 'more'} ${off === 1 ? 'row' : 'rows'} came in from ${name}`
         : `${plural(now, 'row')} on both days came in from ${name}, with other amounts`;

@@ -1,7 +1,7 @@
 import type { Tile } from '../graph/types.ts';
 import { cut, type Pen } from '../canvas/paint.ts';
 import * as look from '../canvas/look.ts';
-import { amountOf, areNumbers, lengthsOf, neat, rowsOf, type Lengths } from './words.ts';
+import { amountOf, isAmount, lengthsOf, neat, rowsOf, type Length } from './words.ts';
 
 interface Plate {
   width: number;
@@ -24,7 +24,8 @@ export function paintPart(pen: Pen, t: Tile, name: string, { width, height, inse
   pen.fillStyle = look.fade(ink, 0.72);
   pen.font = `500 ${small}px ${look.FONT}`;
   const { step, shares = [], late, beside } = part;
-  const both = step ? rowsOf(part) : '';
+  const lengths = beside && !step?.personal && !step?.restricted && lengthsOf(part.column, beside);
+  const both = lengths && !lengths[0].rows ? rowsOf(part) : '';
   const taken = both && pen.measureText(both).width + 10;
   pen.fillText(cut(pen, name, room - Number(taken)), left, 47 - height / 2);
   if (both) {
@@ -33,7 +34,6 @@ export function paintPart(pen: Pen, t: Tile, name: string, { width, height, inse
     pen.textAlign = 'left';
   }
   if (!step) return;
-  const lengths = beside && !step.personal && !step.restricted && lengthsOf(beside);
   if (lengths) return paintBoth(pen, lengths, { left, room, high: height, ink, pixel });
 
   const base = height / 2 - 26;
@@ -44,7 +44,7 @@ export function paintPart(pen: Pen, t: Tile, name: string, { width, height, inse
   const { cells } = step;
   const [first] = cells;
   const { text, old } = amountOf(part)!;
-  if (cells.length === 1 || !areNumbers(cells)) {
+  if (cells.length === 1 || !isAmount(step)) {
     pen.fillStyle = ink;
     pen.font = `600 ${Math.max(32, 15 * pixel)}px ${look.FONT}`;
     const shown = cut(pen, text, room);
@@ -80,7 +80,7 @@ export function paintPart(pen: Pen, t: Tile, name: string, { width, height, inse
 /** One bar for each day, both to the same scale. The open part was there and got no further. */
 function paintBoth(
   pen: Pen,
-  bars: Lengths,
+  bars: Length[],
   { left, room, high, ink, pixel }: { left: number; room: number; high: number; ink: string; pixel: number },
 ) {
   const longest = Math.max(...bars.map((b) => b.size + b.stayed)) || 1;

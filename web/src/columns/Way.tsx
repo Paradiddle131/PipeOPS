@@ -197,7 +197,10 @@ function Other({ number, nameOf, onCompare, onAlone, onNumber, onTable }: Props 
           tip={<Rows {...{ part, text }} day={rowOf(against!.row)} />}
         >
           <button className={broken ? 'parting broken' : 'parting'} onClick={() => onTable(part.table)}>
-            {icon({ how: part.how, less: adds ? adds.startsWith('−') : part.rows![0] < part.rows![1] })}
+            {icon({
+              how: part.how,
+              less: adds ? adds.startsWith('−') : !!part.rows && part.rows[0] < part.rows[1],
+            })}
             <span>{text}</span>
             {adds && <b>{adds}</b>}
           </button>

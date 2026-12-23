@@ -188,14 +188,17 @@ class Comparison:
                     lost = map(Decimal, item["adds"]) if alone else (UNKNOWN, UNKNOWN)
                     adds = [a - n for a, n in zip(adds, lost, strict=True)]
             used = [{k for (_, p), h in t.hops.items() if p[0] == table for k in h.rows} for t in self.both]
-            rows = there.get(table) or [len(u) for u in used]
+            whole = all(
+                self.whole(t, place) for t in self.both for _, place in self.hops if place[0] == table
+            )
+            rows = there.get(table) or ([len(u) for u in used] if whole else None)
             out.append(self.item("came_in", table, None, rows, adds))
         for trail, found in zip(self.both, total, strict=True):
             now = _number(trail.value) + sum(trail.behind.values(), Decimal(0))
             if now.is_nan() or found.is_nan() or abs(now - found) > abs(now) / 1000:
                 for item in out:  # They make the value in another way than by adding up.
                     item.pop("adds", None)
-        return out
+        return [item for item in out if "rows" in item or "adds" in item]
 
     def sources(self, table: str) -> set[str]:
         above = {place[0] for to, place in self.hops if to[0] == table}

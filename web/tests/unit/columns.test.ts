@@ -190,8 +190,10 @@ test('a column that only the other day came through is on the way too', () => {
   const view = valuePath(shop, number, room(10));
   expect(hops(view)).toContain('old|extra > sales|total');
   const beside = (key: string) => view.tiles[view.byKey.get(key)!].part!.beside!;
-  expect(lengthsOf(beside('sales|total'))!.map((b) => b.text)).toEqual(['30.0', '60.5']);
-  expect(lengthsOf(beside('raw|price'))).toBeNull();
+  expect(lengthsOf('total', beside('sales|total'))!.map((b) => b.text)).toEqual(['30.0', '60.5']);
+  expect(lengthsOf('price', beside('raw|price'))).toBeNull();
   expect(beside('raw|price').stayed.map((p) => p.how)).toEqual(['lost']);
-  expect(beside('orders|amount').rows).toEqual([1, 3]);
+  expect(lengthsOf('amount', beside('orders|amount'))!.map((b) => b.text)).toEqual(['30.0', '60.5']);
+  // the numbers of customers say nothing when they are added up
+  expect(lengthsOf('customer_id', beside('orders|amount'))!.map((b) => b.text)).toEqual(['1 row', '3 rows']);
 });
