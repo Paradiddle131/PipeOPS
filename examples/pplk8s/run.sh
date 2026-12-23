@@ -37,10 +37,11 @@ docker run -d --name pplk8s-airflow --network pplk8s -p 127.0.0.1:8080:8080 \
   -e AIRFLOW__API_AUTH__JWT_SECRET="$(openssl rand -hex 32)" -e AIRFLOW__API__SECRET_KEY="$(openssl rand -hex 32)" \
   -e AIRFLOW__OPENLINEAGE__NAMESPACE=pplk8s \
   -e AIRFLOW__OPENLINEAGE__TRANSPORT='{"type":"file","log_file_path":"/lineage/openlineage.ndjson","append":true}' \
-  -e AIRFLOW_VAR_DBT_IMAGE="$dbt" -e PUBSUB_EMULATOR_HOST=pubsub:8085 \
+  -e AIRFLOW_VAR_DBT_IMAGE="$dbt" -e PUBSUB_EMULATOR_HOST=pubsub:8085 -e STORAGE_EMULATOR_HOST=http://gcs:4443 \
   -e AIRFLOW_CONN_EL_FACTORY=http://pplk8s-worker:30090 \
   -e AIRFLOW_CONN_WAREHOUSE=postgresql://warehouse:warehouse@warehouse:5432/warehouse \
   -e AIRFLOW_CONN_PUBSUB_EMULATOR='{"conn_type":"google_cloud_platform","extra":{"project":"pplk8s","is_anonymous":true}}' \
+  -e AIRFLOW_CONN_GCS_LOGS='{"conn_type":"google_cloud_platform","extra":{"project":"pplk8s","is_anonymous":true}}' \
   -e ADAPTER_PASSWORD="$(platform/helm/airflow/api-identity.sh)" "$(image AIRFLOW_IMAGE)" bash -c '
     airflow db migrate
     user() { airflow users create --username "$1" --password "$2" --role "$3" --email "$1@example.com" --firstname "$1" --lastname lab; }

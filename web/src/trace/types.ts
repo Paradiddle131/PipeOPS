@@ -1,3 +1,5 @@
+import type { Plan } from '../again/types.ts';
+
 export type State = 'ok' | 'failed' | 'blocked' | 'skipped' | 'queued' | 'running' | 'unknown';
 
 /** What the canvas reads of traces.json and traces/<id>.json, as they arrive. */
@@ -24,6 +26,7 @@ export interface ListFile {
   problems?: Problem[];
   late?: LateFile[];
   gaps?: GapFile[];
+  again?: Plan[];
 }
 /** What a pipeline left out, though it handles one period after the other. */
 export interface GapFile {

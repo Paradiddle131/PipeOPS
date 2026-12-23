@@ -650,12 +650,15 @@ select.pill {
 .card code,
 .tip code {
   display: block;
-  font:
-    500 13px/1.35 ui-monospace,
-    Menlo,
-    monospace;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--ground);
   color: var(--ink-2);
   overflow-wrap: anywhere;
+  font: inherit;
+  letter-spacing: 0.05em; /* or -- looks like one dash */
+  white-space: pre-wrap;
 }
 .columns {
   display: flex;
@@ -1167,7 +1170,104 @@ select.pill {
 }
 .holds .rest {
   display: flex;
+  align-items: center;
   gap: 14px;
+}
+.holds .why .rest button {
+  color: var(--ink);
+}
+/* what to run again, step by step */
+.again {
+  padding: 4px 8px 10px;
+}
+.again header {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  min-width: 0;
+}
+.again header > div {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+}
+.again header button,
+.again p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-weight: 600;
+  text-align: start;
+}
+.again .wrong {
+  min-height: 30px;
+  color: var(--failed-text);
+}
+.again em {
+  color: var(--ink);
+  font-style: normal;
+}
+.again .wrong:hover {
+  color: var(--ink);
+}
+.again header svg {
+  flex: none;
+}
+.again ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0 2px;
+  list-style: none;
+}
+.redo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 4px 11px 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-align: start;
+}
+button.redo:hover {
+  border-color: var(--ink-2);
+}
+.redo i {
+  display: grid;
+  flex: none;
+  place-content: center;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--ground);
+  font-style: normal;
+  font-weight: 600;
+}
+.redo > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.redo > span > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.redo > span > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.redo > svg {
+  flex: none;
+  color: var(--ink-2);
 }
 /* what the time of a run went to */
 .spent {
@@ -1613,10 +1713,31 @@ select.pill {
   .holds {
     bottom: calc(84px + var(--safe-bottom));
   }
+  .again ol {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .redo {
+    width: 100%;
+    height: 100%;
+    gap: 7px;
+    padding: 4px 8px;
+  }
+  .redo > svg {
+    display: none;
+  }
   .holds .rest {
     display: grid;
+    flex: none;
     gap: 0;
     line-height: 1.2;
     text-align: end;
+  }
+  .holds .rest button {
+    min-height: 24px;
+  }
+  /* the map shows them, and there is room for two lines */
+  .holds .rest button ~ span:not(:last-child) {
+    display: none;
   }
 }

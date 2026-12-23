@@ -10,7 +10,9 @@ from datetime import datetime
 from statistics import median
 from typing import Any
 
+from .again import plans
 from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root, tables, tries
+from .gaps import find_gaps
 from .graph import Graph, iso
 from .late import Late, find_late
 from .problems import Failure, Problem, Spell, about, find_problems
@@ -53,7 +55,8 @@ def add_answers(
 ) -> dict[str, list[dict[str, Any]]]:
     """Put `analysis` in every run and its first cause in the summary.
 
-    Returns what the runs say together: the `problems`, and what will probably be `late`.
+    Returns what the runs say together: the `problems`, what will probably be `late`, the `gaps` in what
+    pipelines handled, and what to run `again`.
     """
     analysis = Analysis(traces, graph, now.timestamp(), suspects)
     failures: list[Failure] = []
@@ -63,9 +66,12 @@ def add_answers(
             trace["analysis"] = answers
             if causes := answers.get("causes"):
                 trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure", "problem")}
+    problems, gaps = find_problems(analysis, failures), find_gaps(traces, graph)
     return {
-        "problems": [_problem(analysis, p) for p in find_problems(analysis, failures)],
+        "problems": [_problem(analysis, p) for p in problems],
         "late": [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())],
+        "gaps": gaps,
+        "again": plans(analysis, traces, problems, gaps),
     }
 
 

@@ -37,7 +37,6 @@ from . import (
 from .answers import add_answers
 from .audience import above_clearance, changes_for_audience, closed, for_audience, traces_for_audience
 from .config import Config
-from .gaps import find_gaps
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
 from .merge import merge
 from .output import (
@@ -283,8 +282,7 @@ def _write(
     keep_values(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     runs_shown = traces_for_audience(runs, full, args.audience)
     suspects = Suspects(changed or [], codes, graph)
-    answers = add_answers(runs_shown, graph, heard or now, suspects)
-    found = {**answers, "gaps": find_gaps(runs_shown, graph)}
+    found = add_answers(runs_shown, graph, heard or now, suspects)
     write_traces(args.out.with_suffix(""), runs_shown, found, args.platform, now, args.audience, stay)
     seen = full.access | {"closed": closed(full)}
     write_access(args.out.with_suffix(""), seen, args.platform, now, args.audience)

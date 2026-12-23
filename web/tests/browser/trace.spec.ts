@@ -401,10 +401,11 @@ test('failures with one cause are one problem, which says since when and leads t
   // nothing that builds tables reports on these, but every run that should have loaded them failed
   await page.locator('.health .blocked').click();
   const problems = page.getByRole('region', { name: 'What holds them up' });
-  await expect(problems).toContainText(/cloudfront\.net did not answer8 tablessince 22 Dec$/);
-  await problems.getByRole('button').hover();
+  await expect(problems).toContainText(/8 tablessince 22 Dec$/);
+  const problem = problems.getByRole('button', { name: /cloudfront\.net did not answer$/ });
+  await problem.hover();
   await expect(page.locator('.tip')).toContainText(/Since 22 Dec \d\d:\d\d, in 6 runs/);
-  await problems.getByRole('button').click();
+  await problem.click();
   await expect(page.getByRole('region', { name: 'Open run' })).toContainText('tlc_monthly');
   await expect(page.locator('.card')).toContainText('wait_published');
 });

@@ -104,6 +104,8 @@ export default {
     'late-card': { low: true, path: '#graph=made-up-130&table=supply.output.suppliers' },
     'days-missing': { low: true, path: '#graph=pplk8s&table=warehouse.ds_source.partner_returns' },
     'days-in-runs': { path: '#graph=pplk8s&table=warehouse.ds_source.partner_returns', act: async (page) => { await page.locator('.gap-days').click(); await page.waitForTimeout(300); await page.locator('.hole').first().hover() } },
+    'run-again': { path: '#graph=made-up-130', act: async (page) => { await page.locator('.health .failed').click(); await page.locator('.holds').getByRole('button', { name: 'Run again' }).first().click(); await page.waitForTimeout(500); await page.locator('.redo').last().hover() } },
+    'run-again-days': { path: '#graph=pplk8s&again=gap:returns_file_arrival' },
     change: { low: true, path: '#graph=made-up-130', act: (page) => page.evaluate(() => document.querySelector('.waiting').click()) },
     'change-blamed': { path: '#graph=made-up-130', act: (page) => page.locator('.health .failed').click() },
     'change-real': { path: '#graph=pplk8s&only=change:pull-310' },
