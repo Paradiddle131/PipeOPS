@@ -7,11 +7,12 @@ import re
 from collections import defaultdict
 from dataclasses import replace
 from datetime import datetime
+from itertools import takewhile
 from statistics import median
 from typing import Any
 
 from .again import plans
-from .analysis import ENOUGH_RUNS, Analysis, Cause, Change, around, root, tables, tries
+from .analysis import ENOUGH_RUNS, PAST_RUNS, Analysis, Cause, Change, around, root, tables, tries
 from .counts import Table, off
 from .gaps import find_gaps
 from .graph import Graph, iso
@@ -43,11 +44,11 @@ SAID = {  # With the table where it began, and without one.
     "stopped": ("{step} was stopped by hand",) * 2,
     "unknown": ("{step} failed",) * 2,
 }
-TESTS = {  # What dbt's own tests say, by the start of their names, when the column is known.
-    "not_null": "{table} has {rows} without {column}",
-    "unique": "{table} has more than one row with the same {column}",
-    "accepted_values": "{table} has a new kind of {column}",
-    "relationships": "{table} has {rows} whose {column} points at nothing",
+TESTS = {  # What a table has when dbt's own tests complain, by the start of their names.
+    "not_null": "{rows} without {column}",
+    "unique": "more than one row with the same {column}",
+    "accepted_values": "a new kind of {column}",
+    "relationships": "{rows} whose {column} points at nothing",
 }
 
 
@@ -72,6 +73,7 @@ def add_answers(
         "problems": [_problem(analysis, p) for p in problems],
         "late": [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())],
         "counts": _counts(analysis),
+        "warnings": _warnings(analysis),
         "gaps": gaps,
         "again": plans(analysis, traces, problems, gaps),
     }
@@ -140,21 +142,31 @@ def sentence(graph: Graph, cause: Cause) -> str:
     if cause.changed:
         said = "The code of {table} changed, and that broke it"
     elif cause.column and cause.kind == "data":
-        said = next((text for test, text in TESTS.items() if span["name"].startswith(test)), said)
+        said = "{table} has " + _found(shown(cause.step), cause.column)
     elif cause.kind == "killed" and cause.said.span.get("tool") == "kubernetes":
         said = "The pod of {step} was stopped before it was done"
     elif cause.missing and not cause.column:  # A whole table.
         said = "{missing} does not exist"
     if cause.by_hand and cause.kind != "stopped":
         said = f"Stopped by hand. Before that, {said}"
-    failures = span.get("failures")
     return said.format(
         table=node["name"] if node else span["name"],
         step=span["name"],
-        rows=f"{failures} row{'s' if failures != 1 else ''}" if failures else "rows",
-        column=cause.column,
+        rows=_rows(span),
         missing=cause.missing or "A column",
     )
+
+
+def _rows(test: dict[str, Any]) -> str:
+    failures = test.get("failures")
+    return f"{failures} row{'s' if failures != 1 else ''}" if failures else "rows"
+
+
+def _found(test: Step, column: str | None) -> str:
+    """What a test does not want to see."""
+    known = (text for start, text in TESTS.items() if test.span["name"].startswith(start))
+    said = next(known, None) if column else None
+    return (said or "{rows} that a test refuses").format(rows=_rows(test.span), column=column)
 
 
 def _problem(analysis: Analysis, problem: Problem) -> dict[str, Any]:
@@ -313,6 +325,30 @@ def _odd_count(table: Table, built: bool) -> dict[str, Any] | None:
         **({"usual": usual} if usual is not None else {}), **({"follows": follows} if follows else {}),
         "since": iso(table.writes[first + 1].start),
     }  # fmt: skip
+
+
+def _warnings(analysis: Analysis) -> list[dict[str, Any]]:
+    """Tests that let bad rows through the last time they ran, the most rows in front."""
+    tests: dict[tuple[str, str], dict[str, Step]] = defaultdict(dict)
+    for step in sorted(analysis.night.steps.values(), key=lambda s: s.start or 0):
+        if step.span["kind"] == "test" and step.span["status"] in ("ok", "failed"):
+            for at in step.span.get("checks", [])[:1]:
+                tests[at, step.name][step.trace] = step
+    out = []
+    for (at, _), by_run in tests.items():
+        *before, last = by_run.values()
+        if not last.span.get("warned"):
+            continue
+        since = last
+        for step in takewhile(lambda s: s.span.get("warned"), reversed(before)):
+            since = step
+        runs = [{"trace": s.trace, "rows": s.span.get("failures", 0)} for s in (*before, last)]
+        out.append({
+            "node": at, "test": last.span["name"], "text": _found(last, analysis.column(last, "", at)),
+            "trace": last.trace, "span": last.span["id"], "since": iso(since.start),
+            "runs": runs[-PAST_RUNS:],
+        })  # fmt: skip
+    return sorted(out, key=lambda w: (-w["runs"][-1]["rows"], w["node"], w["test"]))
 
 
 def _late(graph: Graph, late: Late, now: float) -> dict[str, Any]:

@@ -27,6 +27,7 @@ export interface ListFile {
   late?: LateFile[];
   gaps?: GapFile[];
   counts?: OddRows[];
+  warnings?: Warning[];
   again?: Plan[];
 }
 /** A table that its last write left with fewer or more rows than usual, or with none. */
@@ -39,6 +40,17 @@ export interface OddRows {
   /** The table it is made of whose rows say what is usual, else its own past does. */
   follows?: string;
   since: string;
+}
+/** A test that found bad rows and lets them through. */
+export interface Warning {
+  node: string;
+  test: string;
+  /** 13 rows without campaign_id. */
+  text: string;
+  trace: string;
+  since: string;
+  /** What it found in its last runs, oldest first. */
+  runs: { trace: string; rows: number }[];
 }
 /** What a pipeline left out, though it handles one period after the other. */
 export interface GapFile {

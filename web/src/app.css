@@ -567,6 +567,37 @@ select.pill {
   inset-inline: 0;
   border-top: 1.5px dashed var(--ink);
 }
+.warned {
+  display: grid;
+  gap: 8px;
+}
+.warned button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: start;
+}
+.warned svg {
+  flex: none;
+}
+.spark {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 18px;
+  margin-inline-start: auto;
+}
+.spark i {
+  width: 5px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+.spark i:last-child {
+  background: var(--ink);
+}
 .gap-days {
   display: grid;
   gap: 6px;

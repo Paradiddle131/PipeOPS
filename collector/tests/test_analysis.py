@@ -438,3 +438,18 @@ def test_a_pipeline_that_stopped_long_ago_is_due_at_its_next_turn():
     weekdays = Habit([day * n for n in range(1, 20) if n % 7 not in (5, 6)])
     assert weekdays.next(day * 18) == day * 21
     assert weekdays.next(day * 60) == day * 61
+
+
+def warned(day, rows):
+    run = good(day)
+    run["spans"][4] |= {"failures": rows} | ({"warned": True} if rows else {})
+    return run
+
+
+def test_a_test_that_only_warns_says_what_it_let_through_and_since_when():
+    runs = [warned(day, rows) for day, rows in enumerate([2, 0, 5, 13])]
+    [found] = answers(*runs)[1]["warnings"]
+    assert (found["node"], found["text"]) == ("silver.orders", "13 rows without amount")
+    assert found["since"][:10] == "2026-12-03"
+    assert [r["rows"] for r in found["runs"]] == [2, 0, 5, 13]
+    assert answers(*runs, warned(4, 0))[1]["warnings"] == []
