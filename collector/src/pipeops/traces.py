@@ -64,7 +64,7 @@ def collect(
 
 
 def from_jobs(jobs: list[Job]) -> Spans:
-    """What OpenLineage and Airflow's own records say. Both know a task by its run, its name and its try."""
+    """What GitHub, OpenLineage and Airflow's own records say. The others name a task alike."""
     names = {job.run_id: airflow_key(job) or _dbt_key(job) or job.run_id for job in jobs}
     by_source: dict[str, Spans] = defaultdict(dict)
     for job in jobs:
@@ -106,12 +106,13 @@ def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
         "log": {k: instance[f"log_{k}"] for k in ("url", "tail", "of") if instance.get(f"log_{k}")},
         "attributes": {"airflow.pool": instance["pool"]} if instance.get("pool") else None,
         "seen_by": [job.source],
+        **facets.get("github", {}),
     }
     if key.endswith(TESTS):
         span |= {"name": f"tests on {name}", "checks": span["reads"]}
     if "Sensor" in (task.get("operator_class") or ""):
         span["kind"] = "wait"
-    if kind == "dag":
+    if kind == "dag" and run:
         started_by = STARTED_BY.get(run.get("run_type"), run.get("run_type") or "unknown")
         span |= {
             "queued_at": run.get("queued_at") or run.get("run_after"),
@@ -245,7 +246,7 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
             "key": command,
             "id": _short_id(command),
             "trace": about["invocation_id"].replace("-", ""),
-            "parent": None,
+            "parent": doc.get("within"),
             "name": f"dbt {(doc.get('args') or {}).get('which', 'run')}",
             "kind": "command",
             "tool": "dbt",

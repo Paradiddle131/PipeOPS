@@ -180,7 +180,7 @@
         },
         "seen_by": {
           "type": "array",
-          "items": { "enum": ["otel", "openlineage", "dbt", "airflow", "kubernetes", "logs"] },
+          "items": { "enum": ["otel", "openlineage", "dbt", "airflow", "github", "kubernetes", "logs"] },
           "description": "logs: nobody reported this span, it was rebuilt from log lines"
         },
         "derived": { "const": true, "description": "No tool said what started it. Its place follows from the time and the tables" },

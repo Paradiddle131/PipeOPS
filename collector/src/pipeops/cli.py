@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from . import (
+    actions,
     airflow,
     changes,
     columns,
@@ -79,14 +80,19 @@ def build(
     power_bi: list[Path] = (),
     listings: list[str] = (),
     heard: datetime | None = None,
+    workflows: list[Path] = (),
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it. `heard` is when Airflow last answered, if it no longer does."""
+    on_github, results, elsewhere = actions.collect(workflows, target)
+    if elsewhere:
+        _say(f"left out, building other tables than these: {_few(elsewhere)}")
+    runs = [*runs, *results]
     tables = dbt.collect(target, runs, config)
     project = project or columns.Project(target, runs)
     if named := undeclared.add(tables, project):
         _say(f"not declared in dbt, only named in SQL: {_few(named)}")
     observed = openlineage.collect(events, set(tables.nodes))
-    recorded = airflow.collect(records)
+    recorded = airflow.collect(records) + on_github
     jobs.add_files(recorded, observed.graph)
     found = {"datahub": datahub.Records(catalogs), "powerbi": powerbi.collect(power_bi)}
     ends, elsewhere = datahub.collect(found, tables, project.dialect, config)
@@ -185,6 +191,14 @@ def main(argv: list[str] | None = None) -> int:
     pulls.add_argument("repository", help="owner/name. Reads GITHUB_TOKEN, needed when it is private")
     pulls.add_argument("--most", type=int, default=200, help="pull requests to read (default: 200)")
     pulls.add_argument("--out", type=Path, default=Path("github.json"))
+    ran = commands.add_parser(
+        "actions", help="save the runs of GitHub Actions that load or build data, for collect --actions"
+    )
+    ran.add_argument("repository", help="owner/name. Reads GITHUB_TOKEN, which logs need")
+    ran.add_argument("--days", type=int, default=30, help="(default: 30)")
+    ran.add_argument("--branch", help="whose runs fill the real tables (default: the default branch)")
+    ran.add_argument("--config", type=Path, help="pipeops.yml, for workflows named there that do not run dbt")
+    ran.add_argument("--out", type=Path, default=Path("actions.json"), help="read first if it is there")
     versions = commands.add_parser("versions", help="list the versions of the dbt folder still to compile")
     versions.add_argument("--dbt", type=Path, required=True)
     versions.add_argument("--repo", type=Path, required=True)
@@ -205,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             "value": _value,
             "log": _log,
             "github": _github,
+            "actions": _actions,
             "bigquery": _bigquery,
             "versions": _versions,
         }
@@ -232,6 +247,7 @@ def _add_inputs(parser: argparse.ArgumentParser, file: type = Path) -> None:
     )
     airflow_help = "files `pipeops airflow` saved" + (", or Airflow's address" if file is str else "")
     parser.add_argument("--airflow", type=file, nargs="*", default=[], help=airflow_help)
+    parser.add_argument("--actions", type=file, nargs="*", default=[], help="files `pipeops actions` saved")
     parser.add_argument("--otel", type=file, nargs="*", default=[], help="OTLP .jsonl or .jsonl.gz")
     parser.add_argument("--pods", type=file, nargs="*", default=[], help="pods and events, from kubectl")
     parser.add_argument("--datahub", type=file, nargs="*", default=[], help="files `datahub ingest` wrote")
@@ -293,7 +309,7 @@ def _build(
     project = columns.Project(args.dbt, runs)
     full, ran = build(
         args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
-        getattr(args, "queries", []), args.powerbi, getattr(args, "files", []), heard,
+        getattr(args, "queries", []), args.powerbi, getattr(args, "files", []), heard, args.actions,
     )  # fmt: skip
     return full, ran, project
 
@@ -406,6 +422,18 @@ def _github(args: argparse.Namespace) -> int:
     saved = github.fetch(args.repository, args.most)
     args.out.write_text(json.dumps(saved))
     print(f"{args.out}: {len(saved['pulls'])} pull requests")
+    return 0
+
+
+def _actions(args: argparse.Namespace) -> int:
+    known = json.loads(args.out.read_text()) if args.out.exists() else None
+    since = (datetime.now(UTC) - timedelta(days=args.days)).strftime("%Y-%m-%d")
+    saved = actions.fetch(args.repository, since, Config.load(args.config), args.branch, known)
+    args.out.write_text(json.dumps(saved))
+    names = [w["name"] for w in saved["workflows"]]
+    print(f"{args.out}: {len(saved['runs'])} runs of {_few(names) if names else 'no workflow'}")
+    if saved["left_out"]:
+        _say(f"left out, neither running dbt nor named in pipeops.yml: {_few(saved['left_out'])}")
     return 0
 
 

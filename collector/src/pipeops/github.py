@@ -20,10 +20,10 @@ def fetch(repository: str, most: int) -> dict[str, Any]:
     pulls = []
     for state in ("open", "closed"):  # An old one that is still open must not fall off the end.
         asked = {"state": state, "sort": "updated", "direction": "desc"}
-        pulls += [_pull(p) for p in _all(f"/repos/{repository}/pulls", asked, most)]
+        pulls += [_pull(p) for p in every(f"/repos/{repository}/pulls", asked, most=most)]
     pulls = [p for p in pulls if p["state"] == "open" or p.get("merged_at")]
     for pull in pulls:
-        found = _get(f"/repos/{repository}/commits/{pull['head']}/check-runs", {"per_page": PAGE})
+        found = get(f"/repos/{repository}/commits/{pull['head']}/check-runs", {"per_page": PAGE})
         if checks := _checks(found.get("check_runs", [])):
             pull["checks"] = checks
     return {"repository": repository, "url": f"https://github.com/{repository}", "pulls": pulls}
@@ -49,24 +49,43 @@ def _checks(runs: list[dict[str, Any]]) -> dict[str, Any] | None:
     return {"state": state, "ran": len(ran), "failed": [r["name"] for r in failed], "url": first["html_url"]}
 
 
-def _all(path: str, asked: dict[str, Any], most: int) -> list[dict[str, Any]]:
+def every(
+    path: str, asked: dict[str, Any], key: str | None = None, most: int = 1_000_000
+) -> list[dict[str, Any]]:
+    """All pages of a list. GitHub puts some lists under a `key`."""
     found: list[dict[str, Any]] = []
     while len(found) < most:
-        page = _get(path, {**asked, "per_page": PAGE, "page": len(found) // PAGE + 1})
+        page = get(path, {**asked, "per_page": PAGE, "page": len(found) // PAGE + 1})
+        page = page[key] if key else page
         found += page
         if len(page) < PAGE:
             break
     return found[:most]
 
 
-def _get(path: str, asked: dict[str, Any]) -> Any:
-    request = urllib.request.Request(f"{API}{path}?{urlencode(asked)}")
-    request.add_header("Accept", "application/vnd.github+json")
-    if token := os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"):
-        request.add_header("Authorization", f"Bearer {token}")
+def get(path: str, asked: dict[str, Any] | None = None) -> Any:
     try:
-        with urllib.request.urlopen(request, timeout=30) as answer:
-            return json.load(answer)
+        return json.loads(_ask(path, asked))
     except urllib.error.HTTPError as error:
         hint = "; set GITHUB_TOKEN" if error.code in (401, 403, 404, 429) else ""
         raise FileNotFoundError(f"GitHub answers {error.code} to {path}{hint}") from None
+
+
+def text(path: str) -> str:
+    """A log. Empty when GitHub no longer has it, which is after 90 days unless told otherwise."""
+    try:
+        return _ask(path).decode(errors="replace")
+    except urllib.error.HTTPError as error:
+        if error.code in (404, 410):
+            return ""
+        raise FileNotFoundError(f"GitHub answers {error.code} to {path}") from None
+
+
+def _ask(path: str, asked: dict[str, Any] | None = None) -> bytes:
+    request = urllib.request.Request(f"{API}{path}?{urlencode(asked or {})}")
+    request.add_header("Accept", "application/vnd.github+json")
+    if token := os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"):
+        # Logs are kept elsewhere, and the token must not follow there.
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        return answer.read()
