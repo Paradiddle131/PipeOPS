@@ -2,6 +2,7 @@ from conftest import NOW, make_graph
 
 from pipeops import status
 from pipeops.config import Config
+from pipeops.openlineage import Job
 
 FRESH = {"at": "2026-12-22T15:00:00Z", "state": "success"}
 
@@ -49,3 +50,24 @@ def test_unlabelled_takes_the_strictest_level_it_is_built_from():
 def test_tables_that_feed_each_other_still_get_a_state():
     nodes = judge({"a": {"last_success": FRESH}, "b": {"last_success": FRESH}}, [("a", "b"), ("b", "a")])
     assert nodes["a"]["status"] == nodes["b"]["status"] == "ok"
+
+
+def test_the_last_run_is_the_one_that_began_last_whatever_was_read_first():
+    graph = make_graph({"a": {}}, [])
+    times = {"15:00": "COMPLETE", "14:00": "FAIL"}
+    jobs = [
+        Job(
+            run_id=at,
+            name="load",
+            root="load",
+            integration=None,
+            outputs={"a"},
+            state=state,
+            start=f"2026-12-22T{at}:00Z",
+            end=f"2026-12-22T{at}:09Z",
+        )
+        for at, state in times.items()
+    ]
+    status.apply(graph, jobs, Config(), NOW)
+    assert graph.nodes["a"]["status"] == "ok"
+    assert [run["state"] for run in graph.nodes["a"]["history"]] == ["error", "success"]

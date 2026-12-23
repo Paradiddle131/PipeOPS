@@ -102,3 +102,23 @@ test('the page notices by itself that nobody writes news any more', async ({ pag
   }
   await expect(page.getByRole('button', { name: /^PipeOPS silent since/ })).toBeVisible();
 });
+
+test('a page behind another one says in its title what failed', async ({ page }) => {
+  await page.clock.install();
+  const platform = await follow(page);
+  const was = await page.title();
+  expect(was).toMatch(/Shop · PipeOPS$/);
+  const hide = (hidden: boolean) =>
+    page.evaluate((to) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => to });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  await hide(true);
+  const before = platform.file.nodes.filter((n) => n.status === 'failed').length;
+  platform.file.nodes.find((n) => n.status === 'ok')!.status = 'failed';
+  platform.say([{ name: 'Airflow', problem: 'Airflow does not answer' }]);
+  platform.news();
+  await expect
+    .poll(async () => (await page.clock.fastForward(31_000), page.title()))
+    .toBe(`${before + 1} failed · Airflow silent · Shop · PipeOPS`);
+});
