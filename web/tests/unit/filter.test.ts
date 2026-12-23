@@ -9,6 +9,7 @@ import {
   narrow,
   passes,
   PERSONAL,
+  runOnly,
   valuesOf,
   type Rule,
 } from '../../src/graph/filter.ts';
@@ -141,4 +142,24 @@ test('locks come onto the map for who looks for labels, and for no other rule', 
   expect(asksForLocks([{ field: 'level', value: 'confidential' }])).toBe(true);
   expect(asksForLocks([{ field: 'known', value: PERSONAL }])).toBe(true);
   expect(asksForLocks([{ field: 'domain', value: 'Sales' }])).toBe(false);
+});
+
+test('a run on the map has its own tables and, as guests, the sources they were loaded from', () => {
+  const all = graph(
+    [
+      { id: 'till', stage: 'source' },
+      { id: 'raw', stage: 'raw' },
+      { id: 'stg', stage: 'staging' },
+      { id: 'fct', stage: 'mart' },
+    ],
+    ['till>raw', 'raw>stg', 'stg>fct'],
+  );
+  const view = runOnly(all, new Set(['raw', 'fct']));
+  expect(view.tiles.map((t) => [t.key, t.guest])).toEqual([
+    ['till', true],
+    ['raw', false],
+    ['fct', false],
+  ]);
+  // the way past a table that is left out is not part of the run
+  expect(view.links.map((l) => [l.from, l.to])).toEqual([[0, 1]]);
 });

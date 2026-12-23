@@ -181,6 +181,18 @@ export function narrow(all: View, rules: readonly Rule[]): View {
   );
 }
 
+/** Only some tables, and as guests the sources they were loaded from. What runs past others is not on it. */
+export function runOnly(all: View, own: ReadonlySet<string>): View {
+  const feeds = all.tiles.filter((t) => own.has(t.key)).flatMap((t) => t.in.map((i) => all.tiles[i]));
+  const guests = new Set(feeds.filter((t) => t.stage === 'source' && !own.has(t.key)).map((t) => t.key));
+  const { kind, tiles, links } = only(all, (t) => own.has(t.key) || guests.has(t.key));
+  return connect(
+    kind,
+    tiles.map((t) => ({ ...t, guest: guests.has(t.key), in: [], out: [] })),
+    links.filter((l) => !l.through).map((l, index) => ({ ...l, index })),
+  );
+}
+
 /** Only the tables that stay. A path through tables that are left out is one link that says so. */
 export function only(all: View, stays: (t: Tile) => boolean): View {
   const at = new Map<number, number>();
