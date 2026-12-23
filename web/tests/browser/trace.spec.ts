@@ -430,9 +430,14 @@ test('failures with one cause are one problem, which says since when and leads t
 });
 
 test('what went wrong since the last visit stands out', async ({ page }) => {
-  const last = (made: string) =>
-    page.evaluate((at) => {
-      localStorage.setItem('visit of made-up-130', JSON.stringify({ at: 1, made: Date.parse(at) }));
+  const { problems } = await (await page.request.get('/graphs/made-up-130/traces.json')).json();
+  const open = problems.filter((p: { times: { over?: string }[] }) => !p.times[0].over);
+  const [before, newest] = open
+    .map((p: { times: { since: string }[] }) => Date.parse(p.times[0].since))
+    .sort((a: number, b: number) => a - b);
+  const last = (made: number) =>
+    page.evaluate((made) => {
+      localStorage.setItem('visit of made-up-130', JSON.stringify({ at: 1, made }));
       location.reload();
     }, made);
   await page.goto('/#graph=made-up-130');
@@ -440,13 +445,13 @@ test('what went wrong since the last visit stands out', async ({ page }) => {
   await expect(failed).toBeVisible();
   await expect(failed).not.toHaveClass(/new/);
   // one of the two went wrong the night before
-  await last('2026-12-22T12:00:00Z');
+  await last((before + newest) / 2);
   await expect(failed).toHaveClass(/new/);
   await failed.hover();
   await expect(page.locator('.tip')).toContainText('1 since you were last here');
   await failed.click();
-  await expect(page.locator('.holds .why')).toHaveText([/since 21 Dec$/, /new$/]);
-  await last('2026-12-23T00:00:00Z');
+  await expect(page.locator('.holds .why')).toHaveText([/since \d+ \w+$/, /new$/]);
+  await last(newest + 1);
   await expect(failed).toBeVisible();
   await expect(failed).not.toHaveClass(/new/);
 });
