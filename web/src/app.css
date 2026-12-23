@@ -82,6 +82,7 @@ i {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+  font-size: 1px;
 }
 .notice {
   padding: 40vh 24px 0;
@@ -2284,6 +2285,8 @@ button.redo:hover {
   white-space: normal;
 }
 .pill .red,
+.unfold .red,
+.unfold .red svg,
 .run .red {
   display: flex;
   align-items: center;
@@ -2502,6 +2505,10 @@ button.reason:hover span {
     order: 1;
     flex-basis: 100%;
   }
+  /* the same picture is above it, and larger */
+  .timed .wall {
+    display: none;
+  }
   .runs-map {
     padding-inline: 10px;
   }
@@ -2510,6 +2517,7 @@ button.reason:hover span {
     gap: 6px;
   }
   .unfold {
+    grid-template-columns: auto 1fr auto;
     border-radius: 0;
   }
   .holds {
