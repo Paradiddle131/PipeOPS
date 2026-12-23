@@ -62,3 +62,29 @@ for (const width of [667, 852])
     const button = (await follow.boundingBox())!;
     expect(button.y + button.height).toBeLessThanOrEqual(card.y + card.height);
   });
+
+test('the card of a followed table leaves its way in sight on a phone held sideways', async ({ page }) => {
+  await open(page, '&table=warehouse.silver.tlc_trips');
+  const card = page.locator('.card');
+  const high = async () => (await card.boundingBox())!.height;
+  const before = await high();
+  await card.locator('.main').click();
+  await expect.poll(high).toBeLessThan(before * 0.6);
+  /** Tables that lie under the card or off the screen. */
+  const hidden = async () => {
+    const { x, y, width, height } = (await card.boundingBox())!;
+    return page.evaluate(
+      ([left, top, right, bottom]) => {
+        const { boxes, camera } = window.lineage!.scene;
+        return boxes
+          .map((b) => [b.x * camera.zoom + camera.x, b.y * camera.zoom + camera.y])
+          .filter(([x, y]) => x < 0 || x > innerWidth || (x > left && x < right && y > top && y < bottom))
+          .length;
+      },
+      [x, y, x + width, y + height],
+    );
+  };
+  await expect.poll(hidden).toBe(0);
+  await card.locator('h2').click();
+  await expect.poll(high).toBeGreaterThan(before * 0.9);
+});
