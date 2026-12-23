@@ -1,5 +1,16 @@
 import { expect, test } from 'vitest';
-import { asText, choices, FIELDS, fromText, narrow, passes, type Rule } from '../../src/graph/filter.ts';
+import { sortsFor } from '../../src/graph/arrange.ts';
+import {
+  asText,
+  choices,
+  FIELDS,
+  fromText,
+  narrow,
+  passes,
+  valuesOf,
+  type Rule,
+} from '../../src/graph/filter.ts';
+import { builtTogether, cost } from '../../src/graph/spent.ts';
 import { example, graph } from './helpers.ts';
 
 const shop = () =>
@@ -84,4 +95,21 @@ test('a value that all tables have is not offered, unless it is what someone ask
   expect(choices(small, [], 'stage')).toEqual([]);
   expect(choices(small, rules('stage:mart'), 'stage')).toHaveLength(1);
   expect(choices(small, [], 'owner')).toHaveLength(2);
+});
+
+test('a table nobody uses says so, and not that its reader is unknown', () => {
+  const spent = { runs: 30, seconds: 150 };
+  const g = graph(
+    [
+      { id: 'old', stage: 'mart', reader_unknown: true, unused_since: '2026-12-01T00:00:00Z', built: spent },
+      { id: 'new', stage: 'mart', reader_unknown: true, built: { runs: 2, seconds: 5 } },
+    ],
+    [],
+  );
+  expect(g.tiles.map((t) => valuesOf(t, 'known').includes('nobody uses it'))).toEqual([true, false]);
+  expect(g.tiles.map((t) => valuesOf(t, 'known').includes('no known reader'))).toEqual([false, true]);
+  expect(builtTogether(g.tiles)).toBe('2 min 35 s');
+  expect(sortsFor(g)).toContain('build');
+  expect(sortsFor(g)).not.toContain('scan');
+  expect(cost({ seconds: 5, bytes: 4_230_000_000_000 })).toBe('4.2 TB');
 });

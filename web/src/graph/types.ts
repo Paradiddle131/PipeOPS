@@ -47,6 +47,11 @@ export interface GraphNode {
   reader_unknown?: true;
   /** Queries on it by anyone but the pipelines, when there is a week or more of query log. */
   reads?: number;
+  /** Nobody read it or anything made from it since then, which is when the query log starts. */
+  unused_since?: string;
+  /** What dbt spent on building and testing it, and people on queries that read it. */
+  built?: Spent;
+  asked?: Spent;
   /** The pages or charts of a dashboard, or the tables of a source system. */
   parts?: Inside[];
   /** What a listing of the bucket shows, whatever the run reported. */
@@ -56,6 +61,13 @@ export interface GraphNode {
   columns?: Column[];
   /** Nobody could tell what its columns are made of. */
   columns_unknown?: true;
+}
+
+export interface Spent {
+  runs: number;
+  seconds: number;
+  /** Billed by BigQuery. */
+  bytes?: number;
 }
 
 export interface Inside {

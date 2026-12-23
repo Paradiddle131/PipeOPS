@@ -2,7 +2,10 @@ import { Popover } from '@base-ui/react/popover';
 import {
   ArrowDownWideNarrow,
   Clock,
+  Coins,
   Database,
+  Hammer,
+  Hourglass,
   Layers,
   Lock,
   Share2,
@@ -35,6 +38,9 @@ const SORT: Record<Sort | 'trouble', Choice> = {
   trouble: [TriangleAlert, 'Trouble', 'Failed and late first, then what most others read'],
   read: [Share2, 'Most read', 'What most others read from first'],
   slow: [Timer, 'Slowest', 'What took longest in its last good run first'],
+  build: [Hammer, 'Build time', 'What took dbt the most time over all its runs first'],
+  ask: [Hourglass, 'Query time', "What people's queries took the most time on first"],
+  scan: [Coins, 'Billed', 'What BigQuery billed the most for first, to build and to read'],
   large: [Database, 'Largest', 'What holds most rows first'],
   old: [Clock, 'Oldest', 'What was filled longest ago first'],
 };

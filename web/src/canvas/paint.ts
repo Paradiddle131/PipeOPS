@@ -214,7 +214,7 @@ function ribbons(pen: Pen, scene: Scene, links: Link[], marks: Mark[] | null) {
   pen.globalAlpha = 1;
 }
 
-/** A dashed end where something fills or reads a table and nobody told what. */
+/** A dashed end where something fills or reads a table and nobody told what, a closed one where nobody does. */
 function loose(pen: Pen, scene: Scene, strength: number) {
   const { view, boxes, camera } = scene;
   const { vertical } = scene.picture;
@@ -239,14 +239,18 @@ function loose(pen: Pen, scene: Scene, strength: number) {
       const [x, y] = at(ring);
       if (vertical && boxes.some((b) => Math.abs(b.x - x) < b.width / 2 && Math.abs(b.y - y) < b.height / 2))
         continue;
-      pen.setLineDash([6, 5]);
+      const over = way > 0 && !!t.node.unused_since;
+      pen.setLineDash(over ? [] : [6, 5]);
       pen.beginPath();
       pen.moveTo(...at(near));
       pen.lineTo(...at(ring - 6 * way));
       pen.stroke();
       pen.setLineDash([]);
       pen.beginPath();
-      pen.arc(...at(ring), 5, 0, 7);
+      if (over) {
+        pen.moveTo(x - (vertical ? 9 : 6), y - (vertical ? 6 : 9));
+        pen.lineTo(x + (vertical ? 9 : -6), y + (vertical ? -6 : 9));
+      } else pen.arc(x, y, 5, 0, 7);
       pen.stroke();
     }
   }

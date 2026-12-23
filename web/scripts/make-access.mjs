@@ -31,7 +31,7 @@ export function makeAccess(graph, random) {
   }
   const day = (at) => new Date(at).toISOString().slice(0, 10);
   const reads = nodes
-    .filter((n) => ['mart', 'intermediate'].includes(n.stage))
+    .filter((n, i) => ['mart', 'intermediate'].includes(n.stage) && i % 3) // the rest nobody asks anything
     .flatMap((n) => {
       const names = COLUMNS[n.domain] ?? ['id', 'amount', 'created_at'];
       return PEOPLE.filter(() => random() < (n.stage === 'mart' ? 0.3 : 0.08)).map((who) => {
@@ -53,6 +53,7 @@ export function makeAccess(graph, random) {
         };
       });
     });
+  const queries = spend(graph, reads, random);
   const closed = LEVELS.slice(1, -1).map((to, i) => {
     const tables = nodes.filter((n) => level(n) > i + 1).map((n) => n.id);
     return [to, { tables, hidden: tables.filter((id) => byId.get(id).sensitivity === 'secret') }];
@@ -73,6 +74,32 @@ export function makeAccess(graph, random) {
     closed: Object.fromEntries(closed.filter(([, { tables }]) => tables.length)),
     given,
     reads,
+    queries,
     unclear: 0,
   };
+}
+
+/** What reading took, by query and by table, and which tables nobody reached. */
+function spend({ nodes, edges, generated_at }, reads, random) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const queries = [];
+  for (const { who, table, columns, days, last } of reads) {
+    if (!columns.length) continue;
+    const times = Object.values(days).reduce((a, b) => a + b, 0);
+    const seconds = Math.round(times * random() ** 4 * 900) / 10;
+    const sql = `select ${columns.join(', ')} from ${table} where created_at > ?`;
+    queries.push({ sql, who: [who], tables: [table], times, seconds, last });
+    const asked = (byId.get(table).asked ??= { runs: 0, seconds: 0 });
+    asked.runs += times;
+    asked.seconds = Math.round((asked.seconds + seconds) * 10) / 10;
+  }
+  const used = new Set([
+    ...reads.map((r) => r.table),
+    ...nodes.filter((n) => n.stage === 'output').map((n) => n.id),
+  ]);
+  for (const id of used) for (const e of edges) if (e.to === id) used.add(e.from);
+  for (const n of nodes)
+    if (!used.has(n.id) && n.stage !== 'source')
+      n.unused_since = new Date(Date.parse(generated_at) - 19 * 24 * HOUR).toISOString();
+  return queries.sort((a, b) => b.seconds - a.seconds).slice(0, 100);
 }

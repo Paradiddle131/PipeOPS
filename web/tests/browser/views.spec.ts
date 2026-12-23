@@ -98,3 +98,16 @@ test('a card says who read a table, and a press shows everything they read', asy
   await page.getByRole('button', { name: 'Keep or share this view' }).click();
   await expect(page.locator('.views')).toContainText('which not everyone may know');
 });
+
+test('the tables nobody uses say what they cost, and a heavy query shows its SQL', async ({ page }) => {
+  await reload(page, '#graph=made-up-130&only=known:nobody+uses+it');
+  await expect(page.locator('.rules')).toContainText(/\d (s|min)/);
+  await reload(page, '#graph=made-up-130&sort=ask');
+  const key = await page.evaluate(() => {
+    const heavy = window.lineage!.scene.view.tiles.filter((t) => t.access?.queries.length);
+    return heavy[0].key;
+  });
+  await reload(page, `#graph=made-up-130&table=${key}`);
+  await page.locator('.queries button').first().click();
+  await expect(page.locator('.queries code')).toContainText('select');
+});
