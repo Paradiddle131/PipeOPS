@@ -3,7 +3,17 @@ import json
 import pytest
 
 from pipeops.config import Config
-from pipeops.dbt import Latest, Runs, _add_tests, _place, _place_unnamed, _promise, _table, target_folder
+from pipeops.dbt import (
+    Latest,
+    Runs,
+    _add_tests,
+    _columns,
+    _place,
+    _place_unnamed,
+    _promise,
+    _table,
+    target_folder,
+)
 from pipeops.graph import ConfigError, Graph
 
 
@@ -112,3 +122,15 @@ def test_a_column_knows_what_its_tests_promise():
     ]
     together = {"is": "unique_combination_of_columns", "state": "warn", "columns": ["day", "shop"]}
     assert node["tests"] == [{"is": "unique", "columns": ["gone"]}, together]
+
+
+def test_a_column_that_only_the_project_describes_is_not_there():
+    def described(name, **meta):
+        return {"name": name, "description": f"The {name}.", "meta": meta}
+
+    item = {
+        "columns": {c["name"]: c for c in (described("ID"), described("day"), described("mail", pii=True))}
+    }
+    catalog = {"columns": {"id": {"type": "int"}, "amount": {"type": "numeric"}}}
+    assert [c["name"] for c in _columns(item, catalog)] == ["id", "amount", "mail"]  # A label always counts.
+    assert [c["name"] for c in _columns(item, {})] == ["id", "day", "mail"]

@@ -168,16 +168,17 @@ class Latest:
 
 def _columns(item: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, Any]]:
     """Names and types from the warehouse, descriptions from the project."""
+    real = whole(catalog.get("columns", {}))
     columns = {
-        name: {"name": name, "type": c["type"]}
-        for name, c in whole(catalog.get("columns", {})).items()
-        if not name.startswith("_")
+        name: {"name": name, "type": c["type"]} for name, c in real.items() if not name.startswith("_")
     }
     for name, declared in item.get("columns", {}).items():
         around = name.lower().partition(".")[0]
         if around != name.lower() and around in columns:
             declared = {"meta": {"pii": meta_of(declared).get("pii")}}  # A field describes only itself.
             name = around
+        elif real and name.lower() not in real and not meta_of(declared).get("pii"):
+            continue  # Described, but the warehouse does not have it: gone, or not built yet.
         column = columns.setdefault(name.lower(), {"name": name.lower()})
         for key, value in (
             ("description", declared.get("description")),
