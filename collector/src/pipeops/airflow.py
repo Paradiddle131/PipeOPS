@@ -20,6 +20,7 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from . import dbt, dbttext, keys, logs, traces
+from .clocks import LEAST, moved
 from .files import documents
 from .graph import parse_time, uri_address
 from .openlineage import Job
@@ -201,6 +202,7 @@ def _runs_dbt(record: dict[str, Any]) -> bool | None:
 AT_ONCE = 8
 LAST = 10  # Runs of a pipeline that stay, however long ago.
 SELDOM = 3
+SAME = timedelta(seconds=5)  # An answer takes a moment, and its date is in whole seconds.
 LATE_WRITES = timedelta(seconds=30)  # Airflow dates a change before it is there to read.
 
 # Cosmos makes a task of each model and test, with an operator for each.
@@ -242,6 +244,7 @@ def connect(url: str) -> "Api":
 
 class Api:
     root = "api/v2"
+    ahead = timedelta()  # How far its clock is ahead of this one.
 
     def __init__(self, url: str):
         self.url = url.rstrip("/")
@@ -264,6 +267,8 @@ class Api:
         request = urllib.request.Request(at, headers=self._headers())
         with urllib.request.urlopen(request, timeout=30) as answer:
             self.said = answer.headers["Date"]
+            if self.said:
+                self.ahead = parsedate_to_datetime(self.said) - datetime.now(UTC)
             return json.load(answer)
 
     def _headers(self) -> dict[str, str]:
@@ -323,9 +328,12 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     """
     known = known or {"dag_runs": [], "task_instances": [], "tasks": {}}
     now = api.now()
-    asked_at, before = (now - LATE_WRITES).isoformat(), known.get("asked_at")
-    if before and parse_time(before) > now:  # Its clock was ahead, so what changed since looks older.
-        before = None
+    by, before = _ahead(api, known), None
+    asked_at = now - LATE_WRITES
+    if "asked_at" in known:  # Its clock may have been put right in the meantime, or wrong.
+        right = parse_time(known["asked_at"])
+        before = min(parse_time(known.get("its_clock") or known["asked_at"]), right + by)
+        before = before.isoformat() if before <= now else None
     changed = {"updated_at_gte": before or since, "order_by": "id"}
     runs = {(r["dag_id"], r["dag_run_id"]): r for r in known["dag_runs"]}
     records: Records = defaultdict(lambda: defaultdict(list))
@@ -334,7 +342,7 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     tasks, asked = dict(known["tasks"]), set[str]()
     new_runs = list(api.every("dags/~/dagRuns", "dag_runs", **changed))
     new_tasks = list(api.every("dags/~/dagRuns/~/taskInstances", "task_instances", **changed))
-    notes = Notes(api.notes(after=before or since))
+    notes = Notes(api.notes(after=before or since), by)
     changes = {(r["dag_id"], r["dag_run_id"]) for r in new_runs}
     _forget_deleted(api, runs, changes)
     _mark_deleted(api, runs, changes, notes)
@@ -355,6 +363,7 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
         if run.get("run_type") == "asset_triggered":
             events = api.get(f"{_place(run)}/upstreamAssetEvents")["asset_events"]
             run["asset_events"] = [_only(EVENT_FIELDS, e) for e in events]
+        run = moved(run, by)
         if at not in runs and run["dag_id"] not in asked:  # Its tasks may be other ones by now.
             asked.add(run["dag_id"])
             found = api.get(f"dags/{quote(run['dag_id'])}/tasks")["tasks"]
@@ -368,22 +377,36 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
         copies = records[_task(record)]
         if record["map_index"] >= 0:  # Until Airflow knew the copies of this task, one record stood for all.
             copies.pop(-1, None)
-        record["marked"] = notes.marked(record, copies[record["map_index"]])
+        record["marked"] = notes.marked(moved(_only(TASK_FIELDS, record), by), copies[record["map_index"]])
         copies[record["map_index"]] = [record]
         news.append(record)
     with ThreadPoolExecutor(AT_ONCE) as pool:  # A first look asks hundreds of small questions.
         for record, tries in zip(news, pool.map(lambda r: list(_tries(api, r, records)), news), strict=True):
-            records[_task(record)][record["map_index"]] = tries
+            records[_task(record)][record["map_index"]] = moved(tries, by)
     return {
-        "asked_at": asked_at,
+        "asked_at": (asked_at - by).isoformat(),
+        "its_clock": asked_at.isoformat(),
         "dag_runs": sorted(runs.values(), key=lambda r: r.get("start_date") or "~"),
         "task_instances": [
             r for at, copies in records.items() if at[:2] in runs for tries in copies.values() for r in tries
         ],
         "tasks": tasks,
         "assets": list(_assets(api)),
-        "pipelines": [_only(PLAN_FIELDS, dag) for dag in dags],
+        "pipelines": moved([_only(PLAN_FIELDS, dag) for dag in dags], by),
     }
+
+
+def ahead(saved: dict[str, Any]) -> timedelta:
+    """How far Airflow's clock was ahead, or behind, when it was asked."""
+    said = saved.get("its_clock")
+    return parse_time(said) - parse_time(saved["asked_at"]) if said else timedelta()
+
+
+def _ahead(api: Api, known: dict[str, Any]) -> timedelta:
+    """The same as the last time, unless it changed."""
+    if known.get("its_clock") and abs(api.ahead - (before := ahead(known))) < SAME:
+        return before
+    return api.ahead if abs(api.ahead) > LEAST else timedelta()
 
 
 # What it says of itself about a try, and what someone did to a task or a run while it ran.
@@ -399,8 +422,9 @@ class Notes:
     the same try failed, also when many are marked at once, which it does not write down.
     """
 
-    def __init__(self, events: list[dict[str, Any]]):
+    def __init__(self, events: list[dict[str, Any]], ahead: timedelta):
         self.at: dict[tuple, list[datetime]] = defaultdict(list)
+        self.ahead = ahead
         self.deleting = ""  # What people asked to delete.
         self.add(events)
 
@@ -416,7 +440,7 @@ class Notes:
                 continue
             elif copy := json.loads(extra).get("map_index"):
                 about = (*about, int(copy))
-            self.at[about].append(parse_time(e["when"]))
+            self.at[about].append(parse_time(e["when"]) - self.ahead)
 
     def marked(self, record: dict[str, Any], known: list[dict[str, Any]]) -> str | None:
         """How it got its success, unless by itself. `known` are its tries at the last look."""

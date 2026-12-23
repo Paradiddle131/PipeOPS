@@ -148,7 +148,7 @@ def _answers(
     analysis: Analysis, run: Step, timings: dict[Step, Timing], failures: list[Failure]
 ) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    past = [p.seconds - timings[p].waited for p in analysis.history.before(run) if p in timings]
+    past = [max(0.0, p.seconds - timings[p].waited) for p in analysis.history.before(run) if p in timings]
     if len(past) >= ENOUGH_RUNS:
         out |= {"usual_s": round(median(past), 2), "past_runs": len(past)}
     causes = analysis.causes(run) if run.span["status"] != "ok" else []

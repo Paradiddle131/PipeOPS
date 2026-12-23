@@ -34,6 +34,7 @@ except ImportError:  # Windows.
 from . import actions, airflow, dbt, deliveries, record
 from . import files as saved
 from .asking import Refused
+from .clocks import off
 from .config import Config
 from .graph import ConfigError, parse_time
 from .output import replace
@@ -48,8 +49,10 @@ RESULTS = "run_results.json"
 AGAIN = 60  # Seconds after which it collects without news, because things become late by themselves.
 SILENT = 30  # Seconds without an answer. Less is a hiccup.
 SLOW_BEAT = 90  # Airflow's scheduler reports every 5 seconds.
+NOT_NEWS = {"asked_at": "", "its_clock": ""}
 READERS = {"dbt": "dbt", "events": "OpenLineage", "otel": "OpenTelemetry", "pods": "Kubernetes"}
 SEEN_AS = {"dbt": "dbt", "events": "openlineage", "otel": "otel", "pods": "kubernetes"}
+TOOLS = {SEEN_AS[k]: name for k, name in READERS.items()} | {"airflow": "Airflow"}
 HERE = ("127.0.0.1", "::1", "localhost")
 MOST_ASKED = 10_000  # Bytes in a question.
 REPOSITORY = re.compile(r"[\w-]+/[\w.-]+(?<!\.json)(?<!\.gz)")
@@ -91,6 +94,7 @@ class AirflowSource:
         self.api: airflow.Api | None = None
         self.heard = parse_time(self.known["asked_at"]) if self.known else None
         self.answered = time.monotonic()
+        self.off: str | None = None  # What is wrong with its clock.
         self.stopped = False  # It answers, but its scheduler does not run.
         self.asked = False  # What was kept before a restart says nothing of the time since.
 
@@ -110,8 +114,10 @@ class AirflowSource:
             return
         _complain(f"{self.name} does not answer")
         self.stopped = bool(beat) and now - parse_time(beat) > timedelta(seconds=SLOW_BEAT)
-        self.heard, self.answered = parse_time(beat) if self.stopped else now, time.monotonic()
+        self.heard = (parse_time(beat) if self.stopped else now) - (by := airflow.ahead(found))
+        self.answered = time.monotonic()
         self._keep(airflow.recent(found, since))
+        self.off = off(by)
         self.asked = True
 
     def _fetch(self, since: datetime) -> tuple[str | None, dict[str, Any], datetime]:
@@ -120,7 +126,7 @@ class AirflowSource:
         return beat, airflow.fetch(self.api, since.isoformat(), self.known), self.api.now()
 
     def _keep(self, found: dict[str, Any]) -> None:
-        if not self.known or {**found, "asked_at": ""} != {**self.known, "asked_at": ""}:
+        if not self.known or {**found, **NOT_NEWS} != {**self.known, **NOT_NEWS}:
             replace(self.path, json.dumps(found))
         self.known = found
 
@@ -132,7 +138,7 @@ class AirflowSource:
     def problem(self) -> str | None:
         if time.monotonic() - self.answered > SILENT:
             return "Airflow does not answer"
-        return "Airflow's scheduler has stopped" if self.stopped else self.shared
+        return "Airflow's scheduler has stopped" if self.stopped else self.shared or self.off
 
 
 class GitHubSource:
@@ -303,11 +309,12 @@ class Live:
         return min(silent, default=None)
 
     def _tell(self) -> None:
+        clocks = self.past.clocks
         sources = [
             {
                 "name": s.name,
                 "heard": s.heard and s.heard.isoformat(),
-                "problem": s.problem,
+                "problem": s.problem or (clocks.problem("airflow") if s in self.airflow else None),
             }
             for s in (*self.airflow, *self.github)
         ]
@@ -319,6 +326,7 @@ class Live:
                     known = {*paths, *self.files["dbt"]} if kind == "dbt" else {*paths}
                     lost = self.damaged & known or (kind == "dbt" and self.halves)
                     problem = DAMAGED if lost else problem
+                problem = problem or clocks.problem(SEEN_AS[kind])
                 heard = datetime.fromtimestamp(max(_stamp(p)[0] for p in paths) / 1e9, UTC)
                 sources.append({"name": name, "heard": heard.isoformat(), "problem": problem})
         teller: Teller | None = self.args.teller

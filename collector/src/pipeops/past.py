@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from .clocks import Clocks
 from .files import load
 from .output import replace
 
@@ -40,6 +41,7 @@ class Past:
             self._learn_parts(at, trace)
         self.lasting = folder.parent / "lasting.json"  # What was wrong at the last look, and since when.
         self.since: dict[str, dict[str, str]] = load(self.lasting)
+        self.clocks = Clocks(folder.parent / "clocks.json")
         self.said: dict[str, str] = {}
         self.shown_to: dict[str, set[str]] = {}  # What each audience may not see.
         self.given: dict[str, set[str]] = {}  # The tables on each canvas when that was last written down.
