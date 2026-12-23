@@ -156,7 +156,7 @@ class Pipelines:
             if (
                 cause.kind in IN_THE_DATA
                 and not cause.changed
-                and (parts := self.loads(run.name, cause.node))
+                and (parts := self.loads(run.name, cause.brought or cause.node))
             ):
                 return parts
         failed = _failed(run)
@@ -223,11 +223,12 @@ def _of_problem(pipelines: Pipelines, problem: Problem) -> list[Redo]:
             continue
         period = pipelines.period[run]
         found[run] = Redo(run.name, period, run, pipelines.broken(run), {period})
-        if cause.kind in IN_THE_DATA and not cause.changed and cause.node:
-            for other in pipelines.writers[cause.node] - {run.name}:
+        loaded = cause.brought or cause.node
+        if cause.kind in IN_THE_DATA and not cause.changed and loaded:
+            for other in pipelines.writers[loaded] - {run.name}:
                 there = pipelines.same(period, run.name, other)
                 brought = pipelines.on(other, there) or pipelines.runs[other][-1]
-                loads = pipelines.loads(other, cause.node)
+                loads = pipelines.loads(other, loaded)
                 found[brought] = Redo(other, pipelines.period[brought], brought, loads, {there})
     return list(found.values())
 

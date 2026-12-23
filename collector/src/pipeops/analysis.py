@@ -74,6 +74,7 @@ class Cause:
     node: str | None = None  # where it began
     missing: str | None = None  # the column or table a message says is not there
     column: str | None = None  # that holds the bad data
+    brought: str | None = None  # the raw table it may have come with, when nothing says so
     changed: bool = False  # whether its code did
     changes: list[str] = field(default_factory=list)  # that can have broken it, the nearest first
     by_hand: bool = False  # whether somebody stopped it, whatever else was wrong
@@ -337,8 +338,11 @@ class Analysis:
         missing = gone and next(filter(None, gone.groups()))
         column = missing or self.column(step, line, own)
         raw = self._came_from(own, column)
-        node, column = raw[0] if len(raw) == 1 else (own, column)
-        return cause("likely" if len(raw) == 1 else "guess", node, missing=missing, column=column)
+        if len(raw) != 1:
+            return cause("guess", own, missing=missing, column=column)
+        if column is None:  # One table above is no proof: the step may as well stop on what it made itself.
+            return cause("guess", own, brought=raw[0][0])
+        return cause("likely", raw[0][0], missing=missing, column=raw[0][1])
 
     def _called(self, name: str) -> str | None:
         """The table a tool calls by the last parts of its address."""
