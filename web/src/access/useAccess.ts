@@ -20,10 +20,10 @@ export function useAccess(
 }
 
 /** Puts what is known about access on the tables it is about. */
-export function withAccess(all: View, { closed, reads, given, queries = [] }: AccessFile): View {
+export function withAccess(all: View, { closed, reads, given }: AccessFile): View {
   const tiles = all.tiles.map((t) => ({
     ...t,
-    access: { closed: [], reads: [], queries: [], gives: [] } as typeof t.access,
+    access: { closed: [], reads: [], gives: [] } as typeof t.access,
   }));
   const at = (key: string) => tiles[all.byKey.get(key) ?? -1]?.access;
   for (const [to, { tables, hidden }] of Object.entries(closed)) {
@@ -31,7 +31,6 @@ export function withAccess(all: View, { closed, reads, given, queries = [] }: Ac
     for (const key of tables) at(key)?.closed.push({ to, hidden: unknown.has(key) });
   }
   for (const r of [...reads].sort((a, b) => b.last.localeCompare(a.last))) at(r.table)?.reads.push(r);
-  for (const q of queries) for (const key of q.tables) at(key)?.queries.push(q);
   for (const { node, personal } of given) at(node)?.gives.push(...personal);
   return { ...all, tiles };
 }

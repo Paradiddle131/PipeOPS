@@ -857,7 +857,13 @@ select.pill {
 .about:hover {
   background: var(--line);
 }
-.about span {
+.about small {
+  display: flex;
+  gap: 4px;
+  color: inherit;
+  font-size: inherit;
+}
+.about > span {
   flex: 1;
   overflow-wrap: anywhere;
 }
@@ -865,7 +871,7 @@ select.pill {
 .tip em {
   color: var(--ink);
 }
-.about[aria-expanded='false'] span {
+.about[aria-expanded='false'] > span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -933,7 +939,7 @@ select.pill {
   border-style: dashed;
   border-color: var(--dry-ink);
 }
-:is(.parts, .queries) [aria-pressed='true'] {
+.parts [aria-pressed='true'] {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--ground);
@@ -941,14 +947,6 @@ select.pill {
 .parts :disabled {
   cursor: default;
   color: var(--ink-2);
-}
-.queries small {
-  color: inherit;
-}
-.queries code {
-  width: 100%;
-  max-height: 180px;
-  overflow: auto;
 }
 .columns .number {
   background: var(--line);

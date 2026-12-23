@@ -627,9 +627,14 @@ test('a table that lacks days says so on the map, and leads to where its runs st
   // what is built from it says so too, and leads back
   await page.evaluate(() => (location.hash = '#graph=pplk8s&table=warehouse.exposed.net_sales_daily'));
   await expect(card.locator('.head')).toContainText('8 days missing in 3 of 5 columns');
-  await expect(card.getByRole('button', { name: 'returns_eur' }).getByRole('img')).toBeVisible();
-  await expect(card.getByRole('button', { name: 'order_date' }).getByRole('img')).toHaveCount(0);
-  await card.getByRole('button', { name: 'partner_returns' }).first().click();
+  await page.locator('.about').click();
+  await expect(
+    card.getByRole('button', { name: 'returns_eur' }).getByRole('img', { name: /^partner_returns/ }),
+  ).toBeVisible();
+  await expect(
+    card.getByRole('button', { name: 'order_date' }).getByRole('img', { name: /^partner_returns/ }),
+  ).toHaveCount(0);
+  await card.locator('.times').getByRole('button', { name: 'partner_returns' }).click();
   await page.locator('.gap-days').click();
   const hole = page.getByRole('region', { name: 'Runs' }).getByText('26–29 Nov', { exact: true });
   await expect(hole).toBeInViewport();
