@@ -16,7 +16,6 @@ import { amount, day, fewOf, holes, lacking, lasting, lateness, SHORT, SURE } fr
 import { lacks } from '../trace/carried.ts';
 import { capital, closedLine, labelOf } from '../graph/filter.ts';
 import { givenOf } from '../graph/names.ts';
-import { cost } from '../graph/spent.ts';
 import { ago } from './ago.ts';
 import { instead, STATUS_ICON } from './icons.ts';
 
@@ -113,7 +112,6 @@ export function TableFacts({ tile }: { tile: Tile }) {
     node?.rows !== undefined && !tile.odd && `${SHORT.format(node.rows)} rows`,
     node?.files?.last_at &&
       `${plural(node.files.count, 'file')}, the newest ${ago(node.files.last_at, Date.now())}`,
-    node?.built && node.built.runs > 1 && `${plural(node.built.runs, 'run')} took ${cost(node.built)}`,
     tile.busy ? 'being written now' : node?.last_run_at && `ran ${ago(node.last_run_at, Date.now())}`,
   ].filter(Boolean);
   return (
