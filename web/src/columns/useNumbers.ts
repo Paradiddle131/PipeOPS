@@ -20,6 +20,12 @@ interface Hits {
   /** Tables that gave no answer. */
   silent: number;
 }
+/** A row that a test refuses. */
+export interface RefusedRow extends Hit {
+  /** The values the test is about, or what else is in a row without a name. */
+  beside: Asked['row'];
+  times: number;
+}
 /** Where to look. Without it, in every table that dashboards and files are made from. */
 export interface Within {
   table: string;
@@ -30,6 +36,12 @@ export interface Ask {
   follow: (hit: string) => Promise<Asked>;
   /** Follows a number once more, next to that of the last day before it or of a week before. */
   compare: (id: string, week: boolean) => Promise<Asked>;
+  /** The next few rows that a test refuses. After `most` nobody can see more. */
+  refused: (
+    table: string,
+    test: string,
+    skip: number,
+  ) => Promise<{ rows: RefusedRow[]; all: number; most: number }>;
 }
 
 /** Questions to a running PipeOPS that can reach the warehouse. */
@@ -52,6 +64,7 @@ export function askAt(graph: string): Ask {
       post({ text, in: within?.table, column: within?.column, sums: sums || undefined }, signal),
     follow: (hit) => post({ hit }),
     compare: (beside, week) => post({ beside, days: week ? 7 : null }),
+    refused: (table, test, skip) => post({ in: table, refused: test, skip }),
   };
 }
 

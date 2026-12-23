@@ -129,14 +129,19 @@ class Trail:
             tests.append(f"({' or '.join(f'{k} = {origins.literal(v, dialect)}' for k, v in ways.items())})")
         return " and ".join(tests)
 
-    def follow_row(self, at: str, column: str, key: str, through: str | None = None) -> dict[str, Any]:
-        """The same for a row whose fingerprint is known."""
+    def follow_row(
+        self, at: str, column: str, key: str, through: str | None = None, value: str | None = None
+    ) -> dict[str, Any]:
+        """The same for a row whose fingerprint is known, and what `column` holds when that is not enough."""
         if {at, through} & self.above:
             raise ConfigError(f"{at} is above the clearance of those who will read this")
         dialect = self.project.dialect
         test = (
             f"{origins.fingerprint('t', self.about(at).identity, dialect)} = {origins.literal(key, dialect)}"
         )
+        if value is not None:
+            there = self.json(f"t.{origins.quoted(column, dialect)}")
+            test += f" and {there} = {origins.literal(value, dialect)}"
         return self.walk(at, column, test, through)
 
     def follow_total(

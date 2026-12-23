@@ -116,6 +116,8 @@ export interface Promised {
   /** The table that has every value too. */
   to?: string;
   columns?: string[];
+  /** Its name in dbt, when it did not hold and the rows it refuses can be asked for. */
+  test?: string;
 }
 
 export const STAGES = NAMED_STAGES.map(([stage]) => stage);
@@ -250,6 +252,8 @@ export interface View {
   byKey: Map<string, number>;
   /** The table that is followed. */
   centre?: number;
+  /** The other end, when only the way between two is on show. */
+  other?: number;
   /** Room a plate needs for what is on it, when that is not the usual. */
   high?: number;
   least?: number;

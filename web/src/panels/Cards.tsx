@@ -10,6 +10,7 @@ import { firstWith } from '../changes/words.ts';
 import { Columns } from '../columns/Panels.tsx';
 import { Sheet } from '../columns/Sheet.tsx';
 import type { Asked } from '../columns/types.ts';
+import type { Ask } from '../columns/useNumbers.ts';
 import { STATUS_LABEL, type Run as PastRun, type Status, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
 import { Days } from '../trace/Days.tsx';
@@ -39,6 +40,7 @@ import { Warned } from '../trace/Warned.tsx';
 import { Whom } from '../trace/Whom.tsx';
 import { whomOf } from '../trace/whom.ts';
 import { Visits, Work } from '../trace/Work.tsx';
+import { ToWay } from './Between.tsx';
 import { Hint } from './Hint.tsx';
 import { Loader } from './Loader.tsx';
 import { instead, oddIcon, STATUS_ICON, wrongIcon } from './icons.ts';
@@ -78,6 +80,9 @@ interface TableProps {
   onNumber: (id: string) => void;
   /** Looks for another number in it. Null when nothing here can look into the warehouse. */
   onAsk: (() => void) | null;
+  ask: Ask | null;
+  /** Shows what someone just asked for. */
+  onAsked: (asked: Asked) => void;
   /** Shows everything that someone read. */
   onReader: (who: string) => void;
   /** Shows the runs that led to what is in the table. */
@@ -97,6 +102,8 @@ interface TableProps {
   why: boolean;
   /** Back to the open run, which this card hides on a phone. */
   onShowRun: (() => void) | null;
+  /** What lies between it and the table that is followed. */
+  between: false | Parameters<typeof ToWay>[0];
   onFollow: () => void;
   onStep: (key: string) => void;
   onClose: () => void;
@@ -289,7 +296,9 @@ export function TableCard(props: TableProps) {
             </button>
           </Hint>
         )}
-        {!run && tile.warnings && <Warned warnings={tile.warnings} onRun={onRun} />}
+        {(!run || trace?.tests.get(tile.key)?.some((t) => t.status === 'failed')) && (
+          <Warned key={tile.key} {...{ tile, ask: props.ask, onRun, onAsked: props.onAsked }} inRun={!!run} />
+        )}
         {(came || late || problem || plan || touched || loader || own.length > 0 || props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (
@@ -426,13 +435,14 @@ export function TableCard(props: TableProps) {
               }
             >
               <button className="main" onClick={onFollow}>
-                <b>{before}</b>
+                {!props.between && <b>{before}</b>}
                 <Route size={18} />
                 Follow
-                <b>{after}</b>
+                {!props.between && <b>{after}</b>}
               </button>
             </Hint>
           )}
+          {props.between && <ToWay {...props.between} />}
           {node.sql && (
             <Hint side="top" tip="Open its SQL">
               <a

@@ -683,6 +683,55 @@ select.pill {
   display: grid;
   gap: 8px;
 }
+.warned .line {
+  display: flex;
+  gap: 4px;
+}
+.warned .line > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.warned .unfold > svg:last-child {
+  margin-inline-start: auto;
+  color: var(--ink-2);
+  transition: rotate 0.15s;
+}
+.warned .unfold[aria-expanded='true'] {
+  background: none;
+}
+.warned .unfold[aria-expanded='true'] > svg:last-child {
+  rotate: 180deg;
+}
+.warned .unfold {
+  min-width: 24px;
+}
+.warned div > .unfold:only-child,
+.warned div > .unfold:first-child {
+  width: 100%;
+}
+.warned .refused {
+  margin: 4px 0 6px;
+  padding-inline-start: 22px;
+}
+.warned .refused button {
+  width: 100%;
+  min-height: 28px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.warned .refused button > span {
+  flex: 1;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.warned .refused button:hover:enabled > span {
+  color: var(--ink);
+}
+.warned .refused b {
+  max-width: 60%;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
 .warned button {
   display: flex;
   align-items: center;
@@ -691,6 +740,11 @@ select.pill {
   font-size: 15px;
   font-weight: 600;
   text-align: start;
+}
+.warned .rest,
+.warned .refused .rest {
+  min-height: 28px;
+  color: var(--ink-2);
 }
 .warned svg {
   flex: none;
@@ -942,6 +996,7 @@ select.pill {
   flex: none;
   color: var(--ink-2);
 }
+.warned .red,
 .sheet li .red {
   color: var(--failed-text);
 }
@@ -1076,6 +1131,16 @@ select.pill {
   background: var(--ink);
   color: var(--ground);
   font-size: 16px;
+}
+/* beside a way to the table that is followed, and its SQL */
+.act:has(.main + .pill:not(.square)) {
+  gap: 8px;
+}
+.main:has(+ .pill:not(.square)) {
+  padding: 0 14px;
+}
+.main + .pill:not(.square) {
+  padding: 0 10px;
 }
 .main b {
   font-variant-numeric: tabular-nums;
@@ -1390,7 +1455,7 @@ select.pill {
     padding: 14px;
   }
   /* folded until someone pulls it up */
-  .card:not(.deep) :is(.beside, .readers, .columns, .work, .cells),
+  .card:not(.deep) :is(.beside, .readers, .columns, .work, .cells:not(.refused)),
   .card.followed :is(.body, .act) {
     display: none;
   }

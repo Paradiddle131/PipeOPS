@@ -70,10 +70,27 @@ export function followView(all: View, key: string, before: number, after: number
     ...reach(all, start, 'in', before).keys(),
     ...reach(all, start, 'out', after).keys(),
   ]);
+  return stepByStep(all, keep, [key], room);
+}
+
+/** Two tables and everything on a way from one to the other, whichever comes first. Null when there is none. */
+export function between(all: View, one: string, two: string): Set<number> | null {
+  const [a, b] = [all.byKey.get(one), all.byKey.get(two)];
+  if (a === undefined || b === undefined || a === b) return null;
+  const onTheWay = (from: number, to: number) => {
+    const after = reach(all, from, 'out');
+    return after.has(to) ? new Set([...reach(all, to, 'in').keys()].filter((i) => after.has(i))) : null;
+  };
+  return onTheWay(a, b) ?? onTheWay(b, a);
+}
+
+/** A set of tables, one step after the other, around the one that is followed or between that and another. */
+export function stepByStep(all: View, keep: Set<number>, [key, other]: string[], room: Room): View {
   const rank = ranks(all, keep);
   const byStep = (t: Tile): [string, number] => [`step ${rank.get(t.index)}`, rank.get(t.index)!];
-  const view = fold(all, 'follow', keep, byStep, { ...room, pinned: [key, ...(room.pinned ?? [])] });
-  return { ...view, centre: view.byKey.get(key) };
+  const pinned = [key, ...(other ? [other] : []), ...(room.pinned ?? [])];
+  const view = fold(all, 'follow', keep, byStep, { ...room, pinned });
+  return { ...view, centre: view.byKey.get(key), other: other ? view.byKey.get(other) : undefined };
 }
 
 /** The tiles that stand for a set of tables, whether those are shown or folded away. */

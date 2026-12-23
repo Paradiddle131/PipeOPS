@@ -42,6 +42,7 @@ class Hit:
     column: str
     key: str  # The row's fingerprint. It could confirm a guess at a personal value, so it stays here.
     row: tuple[tuple[str, str | None], ...]
+    value: str | None = None  # As JSON, where rows that share a fingerprint are told apart by it.
     over: Over | None = None  # It is the sum of all rows like this.
 
 
@@ -125,7 +126,7 @@ def find_totals(trail: Trail, typed: str, within: str | None = None, column: str
             print(f"pipeops: {at}: {error}", file=sys.stderr)
             found.silent += 1
     sure, found.vague = into.sure()
-    found.hits = [Hit(t.table, t.column, "", t.row, t.over) for t in sure[:MOST]]
+    found.hits = [Hit(t.table, t.column, "", t.row, over=t.over) for t in sure[:MOST]]
     found.more = len(sure) > MOST
     return found
 

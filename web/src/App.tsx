@@ -18,6 +18,7 @@ import { LineageCanvas, mapRoom, TWICE } from './canvas/LineageCanvas.tsx';
 import { PartCard } from './columns/Panels.tsx';
 import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
 import { useColumns } from './columns/useColumns.ts';
+import type { Asked } from './columns/types.ts';
 import type { Within } from './columns/useNumbers.ts';
 import { Way } from './columns/Way.tsx';
 import { isIn, PICKS, type Picked } from './trace/words.ts';
@@ -36,6 +37,7 @@ import {
   type View,
 } from './graph/types.ts';
 import {
+  between,
   followView,
   pathOf,
   pathThrough,
@@ -43,6 +45,7 @@ import {
   platformView,
   reach,
   runView,
+  stepByStep,
   tilesOf,
   type Room,
 } from './graph/views.ts';
@@ -57,6 +60,7 @@ import { Pull, usePull } from './panels/Pull.tsx';
 import { Rules } from './panels/Rules.tsx';
 import { Settings, useSize } from './panels/Settings.tsx';
 import { Steps } from './panels/Steps.tsx';
+import { Between } from './panels/Between.tsx';
 import { plural } from './panels/Tips.tsx';
 import { Divider, EVEN, shareIn, Tie } from './trace/Both.tsx';
 import { markOf, type OnMap } from './trace/paint.ts';
@@ -255,6 +259,11 @@ export function App() {
   /** The table that is followed. Another one can be selected meanwhile. */
   const centre = !column && place.follow && all?.byKey.has(place.follow) ? place.follow : null;
   const follow = !!centre;
+  const other = centre && place.to && all?.byKey.has(place.to) ? place.to : null;
+  /** What lies between the two, both included. */
+  const passage = useMemo(() => (other ? between(all!, centre!, other) : null), [all, centre, other]);
+  /** A link shows the way between two that are not connected, or not any more. */
+  const unlinked = !!other && !passage;
   /** What to run again. An open run lies over it. */
   const plan = (!column && !follow && !wantedRun && findPlan(plans, place.again)) || null;
   // the open run can also stand for all runs that led to what is in one table
@@ -270,7 +279,9 @@ export function App() {
   const roomy = size.width >= BROAD && high >= TALL;
   const nameOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.name ?? node, [all]);
   const [planHigh, setPlanHigh] = useState(0);
-  const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
+  // a run that only tests has no tables of its own to put on a map
+  const halved = place.as === 'both' && !run?.visits.size ? (table ? 'map' : 'time') : place.as;
+  const as = !trace || !all ? 'map' : halved === 'both' && !roomy ? 'time' : halved;
   const [along, both] = [as !== 'map', as === 'both'];
   /** Changes that touch or reach something on the map. */
   const shown = useMemo(() => {
@@ -341,7 +352,8 @@ export function App() {
   const way = column && `${column} ${number?.id ?? ''}`;
   const scope = [
     wanted,
-    way ?? (follow ? `${centre} ${before} ${after}` : plan ? planId(plan) : ''),
+    way ??
+      (follow ? (passage ? `${centre} ${other}` : `${centre} ${before} ${after}`) : plan ? planId(plan) : ''),
     wide,
     ...hiding.map(asText),
     by,
@@ -449,11 +461,12 @@ export function App() {
     return (pinned: string[]) => {
       const room: Room = { slots, opened: cells, first: filter, before: kept, pinned };
       if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
+      if (passage) return stepByStep(all, passage, [centre!, other!], room);
       if (follow) return followView(all, centre!, before, after, room);
       const arranged = { ...room, double: !wide, order: sort ? ORDERS[sort] : undefined, shut };
       return platformView(lanes!, arranged, by !== 'domain');
     };
-  }, [all, lanes, sort, scope, cells, filter, slots, wide, columns, number, shut]);
+  }, [all, lanes, sort, scope, cells, filter, slots, wide, columns, number, shut, passage]);
   const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
@@ -508,6 +521,12 @@ export function App() {
   const below = useChosen(both ? timed!.view : null, chosen);
   const picked = main.picked ?? below.picked;
   const card = main.card ?? below.card;
+  /** Tables between the followed one and the one whose card is open. */
+  const apart = useMemo(
+    () =>
+      centre && card && card.key !== other && !timed ? (between(all!, centre, card.key)?.size ?? 0) - 2 : 0,
+    [all, centre, other, card?.key, timed],
+  );
   const steps = useMemo(() => {
     const sizes = (way: 'in' | 'out') => {
       const found: number[] = [];
@@ -571,6 +590,10 @@ export function App() {
     left.set(wanted!, { open: new Map([[pipeline, due.length]]), scroll: 0, at: pipeline });
     go({ runs: true, table: null }, true);
   };
+  const showAsked = (asked: Asked) => {
+    add(asked);
+    go({ value: asked.id, column: null, table: null }, true);
+  };
   const showPlan = (plan: Plan) => {
     const rest = { run: null, follow: null, column: null, value: null, table: null };
     go({ again: planId(plan), ...rest, only: [] }, true);
@@ -606,8 +629,11 @@ export function App() {
     else if (timed || column) pick(t.key);
     else if (t.key !== centre) go({ table: t.key, follow: t.key, before: 2, after: 2 }, true);
   };
+  /** Only what lies between the table that is followed and another one. */
+  const showWay = (to: string) => go({ to, table: null, as: 'map' }, true);
   const find = (key: string) => {
     setFinding(false);
+    if (centre && between(all!, centre, key)) return showWay(key);
     go({ table: key, follow: follow ? key : null, column: null, value: null, ...allow(key) }, true);
   };
   const show = (next: Rule[], deeper = false) => {
@@ -655,6 +681,7 @@ export function App() {
         // one thing less each time, and never back into something that was closed
         if (place.runs) go({ runs: false });
         else if (picked) pick(null);
+        else if (other && !timed) go({ to: null });
         else if (follow && !timed) go({ follow: null });
         else if (run) go({ run: null, as: 'map' });
         else if (column) go({ column: null, value: null });
@@ -880,14 +907,16 @@ export function App() {
           onRun={(id) => go({ runs: false, run: id, as: 'both' }, true)}
         />
       )}
-      {all && (gone || isLost(place, all) || (place.again && !findPlan(plans, place.again))) && (
+      {all && (gone || unlinked || isLost(place, all) || (place.again && !findPlan(plans, place.again))) && (
         <p className="lost" role="status">
-          This link points at something that is not on this map
+          {unlinked
+            ? 'Nothing leads from one of these two tables to the other'
+            : 'This link points at something that is not on this map'}
           <button
             aria-label="Close this message"
             onClick={() =>
               go({
-                ...{ table: null, follow: null, column: null, value: null, again: null },
+                ...{ table: null, follow: unlinked ? centre : null, column: null, value: null, again: null },
                 only: rules.map(asText),
               })
             }
@@ -905,7 +934,15 @@ export function App() {
             </button>
           </Hint>
         )}
-        {steps && !timed && (
+        {passage && !timed && (
+          <Between
+            {...{ all: all!, passage }}
+            ends={[centre!, other!]}
+            onEnd={() => setFinding(true)}
+            onClose={() => go({ to: null }, true)}
+          />
+        )}
+        {steps && !passage && !timed && (
           <>
             <Steps label="before" value={before} sizes={steps.before} onChange={(n) => go({ before: n })} />
             <Steps label="after" value={after} sizes={steps.after} onChange={(n) => go({ after: n })} />
@@ -947,7 +984,13 @@ export function App() {
         )}
         {wide && views}
         {wide && fit}
-        <Hint tip="Find a table by name, domain, layer or state (/)">
+        <Hint
+          tip={
+            centre
+              ? `Find a table, and see what is between it and ${nameOf(centre)} (/)`
+              : 'Find a table by name, domain, layer or state (/)'
+          }
+        >
           <button
             className="pill square"
             aria-label="Find a table"
@@ -1012,6 +1055,7 @@ export function App() {
               nameOf={nameOf}
               all={all}
               following={card.key === centre}
+              between={apart > 0 && { count: apart, name: nameOf(centre!), onWay: () => showWay(card.key) }}
               onFollow={() => {
                 // on a phone what is followed would lie behind a card that is pulled up
                 setDeep(false);
@@ -1027,6 +1071,8 @@ export function App() {
               }
               onNumber={(id) => go({ value: id, column: null, table: null }, true)}
               onAsk={ask && (() => setWithin({ table: card.key }))}
+              ask={ask}
+              onAsked={showAsked}
               onReader={(who) => show([{ field: 'reader', value: who }])}
               onHold={showHold}
               onGap={showGap}
@@ -1212,13 +1258,12 @@ export function App() {
             setFinding(false);
             setWithin(null);
           }}
-          {...{ all, rules, ask, within }}
+          {...{ all, rules, ask, within, centre }}
           cut={loaded!.file.audience !== 'secret'}
           onNumber={(asked) => {
             setFinding(false);
             setWithin(null);
-            add(asked);
-            go({ value: asked.id, column: null, table: null }, true);
+            showAsked(asked);
           }}
           onRules={show}
           onFind={find}
