@@ -1,4 +1,14 @@
-import { CalendarX2, ChartGantt, Clock, Code, FlaskConical, History, Route, X } from 'lucide-react';
+import {
+  CalendarX2,
+  ChartGantt,
+  ChevronRight,
+  Clock,
+  Code,
+  FlaskConical,
+  History,
+  Route,
+  X,
+} from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Answers } from '../access/Answers.tsx';
 import { Guard, Readers, Saw } from '../access/Guard.tsx';
@@ -32,7 +42,6 @@ import {
   lateness,
   missing,
   origin,
-  sinceShort,
   SURE,
   wentWrong,
   took,
@@ -172,6 +181,15 @@ export function TableCard(props: TableProps) {
       )
     : [];
   const problem = !run && tile.problem;
+  /** Its own name is above it already. */
+  const reason =
+    problem &&
+    wentWrong({
+      ...problem,
+      text: problem.text.startsWith(`${tile.name} `)
+        ? capital(problem.text.slice(tile.name.length + 1))
+        : problem.text,
+    });
   const plan = (!run || (cause && !over)) && props.plan;
   const late = !run && !problem && tile.late;
   const loader = !run && node.loader;
@@ -233,7 +251,27 @@ export function TableCard(props: TableProps) {
         <Close onClick={onClose} />
       </div>
       <div className="body">
-        {!run && <Sheet key={tile.key} {...{ tile, nameOf: props.nameOf, onColumn: props.onColumn }} />}
+        {problem && (
+          <Hint
+            side="left"
+            tip={
+              <>
+                <b>{wentWrong(problem)}</b>
+                <span>{lasting(problem)}</span>
+                <Whom {...whomOf(all, [tile])} />
+                <small>Press to go to where it went wrong</small>
+              </>
+            }
+          >
+            <button className={`reason ${status}`} onClick={() => onHold(problem)}>
+              <span>{reason}</span>
+              <ChevronRight size={16} />
+            </button>
+          </Hint>
+        )}
+        {!run && (
+          <Sheet key={`sheet ${tile.key}`} {...{ tile, nameOf: props.nameOf, onColumn: props.onColumn }} />
+        )}
         {!run && <Joins key={`joins ${tile.key}`} {...{ tile, all, onStep }} />}
         {visited > 1 ? (
           <Visits
@@ -307,12 +345,16 @@ export function TableCard(props: TableProps) {
           </Hint>
         )}
         {(!run || trace?.tests.get(tile.key)?.some((t) => t.status === 'failed')) && (
-          <Warned key={tile.key} {...{ tile, ask: props.ask, onRun, onAsked: props.onAsked }} inRun={!!run} />
+          <Warned
+            key={`tests ${tile.key}`}
+            {...{ tile, ask: props.ask, onRun, onAsked: props.onAsked }}
+            inRun={!!run}
+          />
         )}
         {(broke.length > 0 ||
           came ||
           late ||
-          problem ||
+          !!blamed?.length ||
           plan ||
           touched ||
           loader ||
@@ -324,25 +366,6 @@ export function TableCard(props: TableProps) {
                 <ChartGantt size={16} />
                 {run!.name}
               </button>
-            )}
-            {problem && (
-              <Hint
-                side="top"
-                tip={
-                  <>
-                    <b>{wentWrong(problem)}</b>
-                    <span>{lasting(problem)}</span>
-                    <Whom {...whomOf(all, [tile])} />
-                    <small>Press to go to where it went wrong</small>
-                  </>
-                }
-              >
-                <button className="due" onClick={() => onHold(problem)}>
-                  <span className="unseen">{problem.text}, </span>
-                  <Failed size={16} />
-                  since {sinceShort(problem)}
-                </button>
-              </Hint>
             )}
             {broke.length > 0 && (
               <Hint
@@ -438,7 +461,7 @@ export function TableCard(props: TableProps) {
                 </button>
               </Hint>
             )}
-            {loader && <Loader key={tile.key} {...{ tile, all }} />}
+            {loader && <Loader key={`loader ${tile.key}`} {...{ tile, all }} />}
             {own.length > 0 && <Last key={tile.key} {...{ own }} onChange={props.onChange} />}
           </div>
         )}
