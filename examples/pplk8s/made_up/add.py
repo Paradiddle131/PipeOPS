@@ -50,7 +50,7 @@ def main(dbt: Path, config: Path, out: Path) -> None:
             item["config"]["meta"] = {**(item["config"].get("meta") or {}), "sensitivity": label}
             for column in PERSONAL[label]:
                 item["columns"].setdefault(column, {"name": column})["meta"] = {"pii": True}
-            marks[table] = f"The table is real. Its label, {label}, is made up."
+            marks[table] = "A real table with a made-up label."
     marks[REPORT] = "Made up. pplk8s has no Power BI."
     marks[AGENT] = SAID
     (out / "dbt" / "manifest.json").write_text(json.dumps(manifest))

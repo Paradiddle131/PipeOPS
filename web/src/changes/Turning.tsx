@@ -73,7 +73,6 @@ export function Turning({
               {!read.length && !unsure.length && !asked && <span>No known reader</span>}
             </>
           )}
-          <small>Press to see all it changes</small>
         </>
       }
     >

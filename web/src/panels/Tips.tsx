@@ -15,7 +15,7 @@ import type { Takes } from '../columns/types.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
 import {
   amount,
-  day,
+  dateOf,
   fewOf,
   holes,
   lacking,
@@ -114,19 +114,18 @@ const takesIt = ({ names, unsure }: Takes) =>
 /** Where the map stops at this table. */
 function unknownEnds({ node, fed }: Tile): string[] {
   const said = [
-    node?.source_unknown &&
-      (fed ? 'Also shows something from a source nobody named' : 'Nobody named what fills it'),
+    node?.source_unknown && (fed ? 'Also has a source that is not known' : 'Source not known'),
     node?.unused_since
-      ? `Nobody used it since ${day(Date.parse(node.unused_since))}, nor anything made from it`
+      ? `Unused since ${dateOf(node.unused_since)}`
       : node?.reads === 0
-        ? 'Nobody has read it lately'
-        : node?.reader_unknown && 'Nobody named who reads it',
+        ? 'Not read lately'
+        : node?.reader_unknown && 'Reader not known',
   ];
   return said.filter((s): s is string => !!s);
 }
 
-/** The facts about one table that fit in a glance. */
-export function TableFacts({ tile }: { tile: Tile }) {
+/** The facts about one table that fit in a glance. Beside the map they leave out what its links and lanes show. */
+export function TableFacts({ tile, onMap }: { tile: Tile; onMap?: true }) {
   if (tile.turned?.added)
     return (
       <>
@@ -182,9 +181,11 @@ export function TableFacts({ tile }: { tile: Tile }) {
         <span key={w.test}>{capital(w.text)}</span>
       ))}
       {tile.spoils && <span>Ends up in {fewOf(tile.spoils.map((t) => t.name))}</span>}
-      <span>
-        Reads from {tile.fed.toLocaleString('en')}, read by {tile.feeds.toLocaleString('en')}
-      </span>
+      {!onMap && (
+        <span>
+          Reads from {tile.fed.toLocaleString('en')}, read by {tile.feeds.toLocaleString('en')}
+        </span>
+      )}
       {unknownEnds(tile).map((said) => (
         <span className="state" key={said}>
           <CircleDashed size={14} />
@@ -192,7 +193,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
         </span>
       ))}
       {facts.length > 0 && <span>{facts.join(', ')}</span>}
-      {node?.domain_guessed && <span>{tile.domain}, but that is a guess</span>}
+      {!onMap && node?.domain_guessed && <span>{tile.domain} is a guess</span>}
       {node?.stand_in && (
         <span className="state">
           <FlaskConical size={14} />
@@ -265,10 +266,9 @@ export function TileTip({ tile, at }: { tile: Tile; at: Box }) {
             </span>
           )}
           <Counts of={more.statuses} />
-          <small>{more.keys.length ? 'Press to show them' : 'Press to fold this group'}</small>
         </>
       ) : (
-        <TableFacts tile={tile} />
+        <TableFacts tile={tile} onMap />
       )}
     </Beside>
   );

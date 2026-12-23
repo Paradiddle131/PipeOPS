@@ -311,6 +311,11 @@ main {
   font-size: 14px;
   color: var(--ink);
 }
+.tip .cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tip.beside-tile {
   position: fixed;
   z-index: 5;

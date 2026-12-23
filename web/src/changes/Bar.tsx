@@ -132,7 +132,6 @@ export function Bar({
               <>
                 <b>First used {day(first.start)}</b>
                 <span>{about(first)}</span>
-                <small>Press to open this run</small>
               </>
             }
           >

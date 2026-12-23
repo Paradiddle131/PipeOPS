@@ -687,7 +687,7 @@ test('the name of a run shows where its time went', async ({ page }) => {
     .click();
   const name = page.getByRole('region', { name: 'Open run' }).locator('.which');
   await name.hover();
-  await expect(page.locator('.spent')).toContainText('Waiting for a free place');
+  await expect(page.locator('.spent')).toContainText('Queued');
 });
 
 test('a run says how long it ran, apart from how long it waited', async ({ page }) => {
@@ -699,9 +699,9 @@ test('a run says how long it ran, apart from how long it waited', async ({ page 
   await run.click();
   await page.getByRole('region', { name: 'Open run' }).locator('.which').hover();
   const tip = page.locator('.tip', { hasText: 'Started' });
-  await expect(tip).toContainText('after running 2 min 10 s and waiting 26 min');
+  await expect(tip).toContainText('ran 2 min 10 s, waited 26 min');
   await expect(tip).toContainText('Usually runs 2 min');
-  await expect(tip.locator('.spent')).toContainText('Waiting to be tried again');
+  await expect(tip.locator('.spent')).toContainText('Waiting to retry');
 });
 
 test('a table with an unusual number of rows says so on the map, and leads to the run that wrote it', async ({

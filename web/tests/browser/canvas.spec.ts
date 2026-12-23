@@ -187,7 +187,7 @@ test('hovering says more about tiles, names and buttons', async ({ page }) => {
   const tip = page.locator('.tip');
   const { x, y } = await spot(page);
   await page.mouse.move(x, y);
-  await expect(tip).toContainText('Reads from');
+  await expect(tip).toContainText(/ran .* ago|Waiting|Failed|Late/);
   await page.getByRole('button', { name: /Failed$/ }).hover();
   await expect(tip).toContainText('Press to show only these');
   await page.getByRole('button', { name: 'Finance' }).hover();

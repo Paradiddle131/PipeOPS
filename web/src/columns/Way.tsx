@@ -239,7 +239,6 @@ function Rows({ part, text, day }: { part: Parting; text: string; day: string })
         </span>
       ))}
       {rows && rows[0] > FEW && cells.length > 0 && <span>and {rows[0] - FEW} more</span>}
-      <small>Press to go there</small>
     </>
   );
 }
