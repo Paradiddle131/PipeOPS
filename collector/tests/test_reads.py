@@ -80,7 +80,14 @@ def test_a_query_that_failed_showed_nothing(ask):
 
 def test_pipelines_are_not_readers(ask):
     dbt = '/* {"app": "dbt"} */ select * from main.customers'
-    assert ask(dbt, "insert into main.daily select * from main.daily")["reads"] == []
+    assert (
+        ask(
+            dbt,
+            "/* pipeops */ select id from main.customers",
+            "insert into main.daily select * from main.daily",
+        )["reads"]
+        == []
+    )
     assert ask("select * from main.customers", user="loader", own=["loader"])["reads"] == []
 
 
@@ -88,16 +95,51 @@ def test_a_query_nobody_can_read_is_counted(ask):
     assert ask("select from from where")["unclear"] == 1
 
 
-def test_bigquery_lists_jobs(graph, tmp_path):
-    project = Project()
-    project.dialect = "bigquery"
-    jobs = [
-        {"creation_time": "2026-12-22 09:00:00.12", "user_email": "ada@shop.example", "project_id": "shop"}
-        | {"query": "select `email` from `shop.main.customers`", "state": "DONE"}
-    ]
-    (tmp_path / "jobs.json").write_text(json.dumps(jobs))
-    [read] = reads.collect([tmp_path / "jobs.json"], graph, project)["reads"]
+@pytest.fixture
+def jobs(graph, tmp_path):
+    def run(*listed):
+        project = Project()
+        project.dialect = "bigquery"
+        base = {
+            "creation_time": "2026-12-22 09:00:00",
+            "user_email": "ada@shop.example",
+            "project_id": "shop",
+        }
+        (tmp_path / "jobs.json").write_text(json.dumps([base | job for job in listed]))
+        return reads.collect([tmp_path / "jobs.json"], graph, project)
+
+    return run
+
+
+def test_bigquery_lists_jobs(jobs):
+    label = {"key": "requestor", "value": "looker_studio"}
+    took = {"start_time": "2026-12-22T09:00:00.25Z", "end_time": "2026-12-22T09:00:01Z"}
+    query = {"query": "select `email` from `shop.main.customers`", "total_bytes_billed": "10485760"}
+    [read] = jobs(query | took | {"state": "DONE", "labels": [label]})["reads"]
     assert (read["who"], read["personal"]) == ("ada@shop.example", ["email"])
+    assert (read["bytes"], read["seconds"], read["through"]) == (10485760, 0.75, ["looker_studio"])
+
+
+def test_a_table_of_one_day_belongs_to_the_table_of_all_days(jobs, graph):
+    graph.nodes["shop.main.events_*"] = graph.nodes[SALES]
+    found = jobs({"query": "select count(*) from `shop.main.events_20261222`"})
+    assert [read["table"] for read in found["reads"]] == ["shop.main.events_*"]
+
+
+def test_a_script_and_its_statements_count_once(jobs):
+    statement = "select id from main.customers"
+    script = {"query": f"{statement}; select 1", "statement_type": "SCRIPT", "total_bytes_billed": 20}
+    found = jobs(script, {"query": statement, "statement_type": "SELECT", "total_bytes_billed": 20})
+    assert (found["reads"][0]["bytes"], found["unclear"]) == (20, 0)
+
+
+@pytest.mark.parametrize(
+    "what", ["Table shop:main.customers: User does not", "BigQuery: User has neither fine"]
+)
+def test_bigquery_can_refuse_a_table_or_a_column_in_it(jobs, what):
+    error = {"reason": "accessDenied", "message": f"Access Denied: {what}"}
+    [read] = jobs({"query": "select email from main.customers", "error_result": error})["reads"]
+    assert (read["table"], read["refused"], read["columns"]) == (CUSTOMERS, 1, [])
 
 
 def test_a_file_with_personal_data_says_who_gets_it(graph):

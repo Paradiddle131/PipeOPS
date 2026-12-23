@@ -24,6 +24,7 @@ from .columns import Project, Query, table_of
 from .graph import CARRIES, NUMBER, ROWS, Graph, parse_time, table_address, uri_address
 from .sql import COMMENTS
 from .values import personal_columns
+from .warehouse import OURS
 
 LOGGED = re.compile(r"^(?:duration: ([\d.]+) ms +)?(?:statement|execute [^:]*): ", re.DOTALL)
 TOOK = re.compile(r"^duration: ([\d.]+) ms$")
@@ -36,10 +37,20 @@ EXPORT = re.compile(r"^\s*export\s+data\b(?P<how>.*?)\bas\s+(?P<query>\(?\s*(?:s
                     re.IGNORECASE | re.DOTALL)  # fmt: skip
 URI = re.compile(r"\buri\s*=\s*r?(['\"])(.+?)\1", re.IGNORECASE)
 READS = re.compile(r"^\s*\(*\s*(?:select|with|create|insert|merge)\b", re.IGNORECASE)
-# dbt's own queries, and the rows Metabase samples from every table to learn what is in it.
-MACHINERY = re.compile(r'"app": "dbt"|^-- Metabase [^\n]*\bcontext: table-rows-sample\b')
+# Our own queries, dbt's, and the rows Metabase samples from every table to learn what is in it.
+MACHINERY = re.compile(rf'^{re.escape(OURS)}|"app": "dbt"|^-- Metabase [^\n]*\bcontext: table-rows-sample\b')
 WORD = re.compile(r"\w+")
 LITERALS = {t for t in TokenType if t.name.endswith("STRING")} | {TokenType.NUMBER}
+SHARD = re.compile(r"_\d{8}$")  # BigQuery's way to have a table for every day.
+# What BigQuery keeps for 180 days. A script stands next to each of its statements, so it would count twice.
+JOBS = """
+select to_json_string(struct(
+  creation_time, start_time, end_time, user_email, project_id, state, statement_type, query,
+  total_bytes_billed, error_result, labels
+)) from {project}.{region}.INFORMATION_SCHEMA.JOBS
+where creation_time >= timestamp_sub(current_timestamp(), interval {days} day)
+  and job_type = 'QUERY' and state = 'DONE' and coalesce(statement_type, '') != 'SCRIPT'
+order by creation_time"""
 REFUSED = re.compile(r"permission denied for (?:table|view|materialized view|relation) \"?([^\s\"]+)")
 
 
@@ -52,7 +63,7 @@ class Asked:
     sql: str
     database: str = ""
     through: str = ""
-    refused: str | None = None
+    refused: str | None = None  # The table, or nothing when the log doesn't say which of them.
     seconds: float = 0
     bytes: int = 0
 
@@ -91,24 +102,32 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
     heavy: dict[str, dict[str, Any]] = {}
     unsure: set[str] = set()
     for asked in sorted(_asked(files), key=lambda a: a.at):
-        if not asked.refused and EXPORT.search(asked.sql) and (shown := reader.shown(asked)) and shown.file:
+        if (
+            asked.refused is None
+            and EXPORT.search(asked.sql)
+            and (shown := reader.shown(asked))
+            and shown.file
+        ):
             delivered.append({"file": shown.file, "tables": sorted(shown.tables), "at": asked.at})
         if asked.who in own or MACHINERY.search(asked.sql):
             continue
         times.append(asked.at)
-        if asked.refused:
-            shown = Shown({at: set() for at in [reader.place(asked.refused, asked.database)] if at})
+        if asked.refused is not None:
+            tables = (reader.shown(asked) or Shown()).tables
+            if asked.refused:
+                tables = [reader.place(asked.refused, asked.database)]
+            shown = Shown({at: set() for at in tables if at})
         elif (shown := reader.shown(asked)) is None:
             unclear += 1
             unsure |= {name for name in set(WORD.findall(asked.sql.lower())) if name in reader.by_name}
             continue
-        if shown.tables and not asked.refused:
+        if shown.tables and asked.refused is None:
             _weigh(heavy, asked, shown, project.dialect)
         for at, columns in shown.tables.items():
             read = found.setdefault((asked.who, at), Read())
             read.first, read.last = read.first or asked.at, asked.at
             read.through |= {asked.through} - {""}
-            if asked.refused:
+            if asked.refused is not None:
                 read.refused += 1
                 continue
             read.days[asked.at[:10]] += 1
@@ -227,22 +246,25 @@ def _from_postgres(r: dict[str, Any], sql: str) -> Asked:
 
 def _bigquery(records: list[dict[str, Any]]) -> Iterator[Asked]:
     for r in records:
-        if not r.get("query") or r.get("state", "DONE") != "DONE":
+        script = r.get("statement_type") == "SCRIPT"  # Its statements are listed as well.
+        if not r.get("query") or r.get("state", "DONE") != "DONE" or script:
             continue
         at = str(r["creation_time"]).replace(" UTC", "+00:00")
         at = parse_time(at if re.search(r"[+-]\d\d:\d\d$|Z$", at) else f"{at}+00:00").isoformat(
             timespec="seconds"
         )
-        asked = Asked(r["user_email"], at, r["query"], r.get("project_id", ""))
+        labels = {pair["key"]: pair["value"] for pair in r.get("labels") or []}
+        who = r.get("user_email") or "not known"
+        asked = Asked(who, at, r["query"], r.get("project_id", ""), labels.get("requestor", ""))
         asked.bytes = int(r.get("total_bytes_billed") or 0)
         if r.get("start_time") and r.get("end_time"):
             start, end = (parse_time(str(r[k]).replace(" UTC", "+00:00")) for k in ("start_time", "end_time"))
             asked.seconds = (end - start).total_seconds()
         if error := r.get("error_result"):
-            table = re.search(r"Access Denied: Table ([^\s:]+:[^\s:]+)", str(error))
-            if not table:
+            if "Access Denied" not in str(error):
                 continue
-            asked.refused = table[1].replace(":", ".")
+            table = re.search(r"Access Denied: Table ([^\s:]+:[^\s:]+)", str(error))
+            asked.refused = table[1].replace(":", ".") if table else ""  # A column can be refused as well.
         yield asked
 
 
@@ -263,6 +285,8 @@ class _Reader:
             at = f"{database.lower()}.{at}"
         elif "." not in at and len(same := self.by_name.get(at, [])) == 1:
             [at] = same
+        if at not in self.graph.nodes:
+            at = SHARD.sub("_*", at)
         return at if at in self.graph.nodes else None
 
     def shown(self, asked: Asked) -> Shown | None:
