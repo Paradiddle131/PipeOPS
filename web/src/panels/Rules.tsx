@@ -45,13 +45,11 @@ export function Rules({ rules, count, of, all, took, onRules }: Props) {
                 </>
               }
             >
-              <button
-                aria-label={`${struck ? 'All but' : 'Only'} ${word}${cost ? ` ${cost}` : ''}`}
-                onClick={() => onRules(rules.map((r) => (r === rule ? turned : r)))}
-              >
+              <button onClick={() => onRules(rules.map((r) => (r === rule ? turned : r)))}>
                 <Icon size={16} />
+                <span className="unseen">{struck ? 'All but ' : 'Only '}</span>
                 {struck ? <s>{word}</s> : <span>{word}</span>}
-                {cost && <small>{cost}</small>}
+                {cost && <small> {cost}</small>}
               </button>
             </Hint>
             <Hint tip="Show the rest again">
