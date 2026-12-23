@@ -1,6 +1,6 @@
 # More sources
 
-Each option goes behind `pipeops live`, or `pipeops collect` for one map.
+Options for `pipeops live`, or `pipeops collect` for one map.
 
 | Source | Make this first | Then add |
 | --- | --- | --- |
@@ -13,15 +13,17 @@ Each option goes behind `pipeops live`, or `pipeops collect` for one map.
 | Delivered files | `gcloud storage ls -r --json`, `aws` or `rclone lsjson -R` | `--files list.json` |
 | Superset, Tableau, Fivetran | [`datahub ingest`](https://docs.datahub.com/integrations), `file` sink | `--datahub out.json` |
 
-`--warehouse 'bigquery://project?gib=1'` limits what a question may bill.
+`--warehouse 'bigquery://project?gib=1'` limits a question's bill.
 
 ## More in pipeops.yml
 
 ```yaml
-unlabelled: confidential # tables without a label
-accounts: [loader]       # pipelines, not readers
-systems:                 # an address joins it to OpenLineage
-  - {id: crm, name: CRM, owner: Sales, address: "postgres://crm:5432"}
+unlabelled: confidential # without a label
+accounts: [loader]       # not readers
+systems:                 # address joins OpenLineage
+  - {id: crm, name: CRM, address: "postgres://crm:5432"}
+consumers:               # all metrics, or metric.shop.revenue
+  - {id: agent, name: Agent, reads: [metrics]}
 ```
 
-`pipeops log` shows what was made for whom.
+`pipeops log`: who got what.

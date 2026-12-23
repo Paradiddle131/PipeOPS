@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from . import dbtlog
+from . import dbtlog, metrics
 from .config import Config
 from .graph import ConfigError, Graph, parse_time, table_address, uri_address
 from .rules import can_tell
@@ -425,6 +425,11 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
             if parent in places:
                 graph.link(places[parent], places[key], ["dbt"])
     _place_unnamed(graph)
+    graph.metrics = metrics.read(manifest, places)
+    for key, item in manifest.get("exposures", {}).items():
+        named = [graph.metrics[p] for p in item["depends_on"]["nodes"] if p in graph.metrics]
+        if named:
+            metrics.show(graph, places[key], named, "dbt")
     return graph
 
 
