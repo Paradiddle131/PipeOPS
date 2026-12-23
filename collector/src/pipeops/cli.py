@@ -26,6 +26,7 @@ from . import (
     labels,
     live,
     loaders,
+    marks,
     openlineage,
     otel,
     powerbi,
@@ -86,6 +87,7 @@ def build(
     listings: list[str] = (),
     heard: datetime | None = None,
     workflows: list[Path] = (),
+    marked: list[Path] = (),
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it. `heard` is when Airflow last answered, if it no longer does."""
     on_github, results, elsewhere = actions.collect(workflows, target)
@@ -106,6 +108,8 @@ def build(
         _say(f"left out, reading nothing of this platform: {_few(elsewhere)}")
     graph = merge(tables, observed, config, ends)
     _tell(columns.follow(graph, project))
+    if missing := marks.add(graph, marked):
+        _say(f"marked as personal, but not on the map: {_few(missing)}")
     graph.access = {
         "given": reads.given(graph),
         **reads.collect(queries, graph, project, config.accounts),
@@ -288,6 +292,13 @@ def _add_inputs(parser: argparse.ArgumentParser, file: type = Path) -> None:
     parser.add_argument("--pods", type=file, nargs="*", default=[], help="pods and events, from kubectl")
     parser.add_argument("--datahub", type=file, nargs="*", default=[], help="files `datahub ingest` wrote")
     parser.add_argument("--powerbi", type=Path, nargs="*", default=[], help="folders with .pbip projects")
+    parser.add_argument(
+        "--marks",
+        type=file,
+        nargs="*",
+        default=[],
+        help="what else marks personal columns: data contracts (ODCS), or what `bq show --format=json` says",
+    )
     parser.add_argument("--repo", type=Path, help="git clone with the dbt project, to say what changed it")
     parser.add_argument("--config", type=Path, help="pipeops.yml")
     parser.add_argument("--out", type=Path, default=Path("graph.json"))
@@ -349,6 +360,7 @@ def _build(
     full, ran = build(
         args.dbt, docs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
         getattr(args, "queries", []), args.powerbi, getattr(args, "files", []), heard, args.actions,
+        args.marks,
     )  # fmt: skip
     for path in sorted(files.damaged):
         _say(f"{path} is damaged. What could be read of it counts")

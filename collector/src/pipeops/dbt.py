@@ -254,18 +254,24 @@ def _columns(item: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, An
     for name, declared in item.get("columns", {}).items():
         around = name.lower().partition(".")[0]
         if around != name.lower() and around in columns:
-            declared = {"meta": {"pii": meta_of(declared).get("pii")}}  # A field describes only itself.
+            declared = {"meta": {"pii": _personal(declared)}}  # A field describes only itself.
             name = around
-        elif real and name.lower() not in real and not meta_of(declared).get("pii"):
+        elif real and name.lower() not in real and not _personal(declared):
             continue  # Described, but the warehouse does not have it: gone, or not built yet.
         column = columns.setdefault(name.lower(), {"name": name.lower()})
         for key, value in (
             ("description", declared.get("description")),
-            ("pii", meta_of(declared).get("pii")),
+            ("pii", _personal(declared)),
         ):
             if value:
                 column[key] = value
     return list(columns.values())
+
+
+def _personal(declared: dict[str, Any]) -> Any:
+    """Its own mark, or a policy tag of BigQuery. On another warehouse a project may leave that tag empty."""
+    tags = declared.get("policy_tags") or (declared.get("config") or {}).get("policy_tags")
+    return meta_of(declared).get("pii") or bool(tags)
 
 
 def whole(columns: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -394,6 +400,7 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
         source = item["resource_type"] == "source"
         at = places[key] = address(item)
         if at in graph.nodes:  # A model read back as a source is one table, and the model knows more.
+            graph.mark(at, [c["name"] for c in _columns(item, described.get(key, {})) if c.get("pii")])
             continue
         node = {
             "id": at,
