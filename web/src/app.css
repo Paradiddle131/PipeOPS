@@ -1084,6 +1084,10 @@ select.pill {
 }
 .dock select {
   width: 100%;
+  text-overflow: ellipsis;
+}
+.dock > button {
+  flex: none;
 }
 /* letters stand in for a name that has no room */
 .lanes button:not(:has(.unseen)) svg:has(text) {
