@@ -14,6 +14,7 @@ LONG_ENOUGH_DAYS = 7  # A shorter log says little about tables that are read onc
 
 
 def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
+    unsure = set(access.pop("unsure", []))
     for delivery in access.pop("delivered", []):
         _file(graph, delivery)
     mark_unknown_ends(graph)
@@ -29,6 +30,7 @@ def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
         table = graph.nodes[read["table"]]
         counted[table["id"]] = counted.get(table["id"], 0) + count
         table["last_read_at"] = max(table.get("last_read_at", ""), read["last"])
+        _add_up(table, count, read)
         reader = owners.get(read["who"].lower()) or _account(graph, read, shown)
         if reader:
             node = graph.nodes[reader]
@@ -38,8 +40,33 @@ def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
         for at, node in graph.nodes.items():
             if node["stage"] not in ("source", "output"):
                 node["reads"] = counted.get(at, 0)
+        for at in _unused(graph, {*counted, *unsure}):
+            graph.nodes[at]["unused_since"] = access["since"]
     for read in access["reads"]:
         graph.nodes[read["table"]].pop("reader_unknown", None)
+
+
+def _add_up(table: dict[str, Any], count: int, read: dict[str, Any]) -> None:
+    """A query on three tables counts for each of them, so these do not add up across tables."""
+    if read.get("seconds") or read.get("bytes"):
+        asked = table.setdefault("asked", {"runs": 0, "seconds": 0})
+        asked["runs"] += count
+        asked["seconds"] = round(asked["seconds"] + read.get("seconds", 0), 3)
+        if read.get("bytes"):
+            asked["bytes"] = asked.get("bytes", 0) + read["bytes"]
+
+
+def _unused(graph: Graph, read: set[str]) -> list[str]:
+    """Tables that nobody asked anything, and nothing built from them reaches a reader either."""
+    parents = graph.parents()
+    stack = [at for at, n in graph.nodes.items() if n["stage"] == "output" or at in read]
+    used = set(stack)
+    while stack:
+        for at in parents[stack.pop()]:
+            if at not in used:
+                used.add(at)
+                stack.append(at)
+    return [at for at, n in graph.nodes.items() if at not in used and n["stage"] not in ("source", "output")]
 
 
 def _file(graph: Graph, delivery: dict[str, Any]) -> None:

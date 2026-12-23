@@ -109,3 +109,18 @@ def test_the_name_in_a_table_of_people_is_personal():
     assert personal_columns(make_graph({"customers": columns, "products": columns}, [])) == {
         ("customers", "name")
     }
+
+
+def test_the_same_question_with_other_values_is_one_query_without_them(ask):
+    [query] = ask(
+        "select email from customers where country = 'it''s' and id > 12.5 -- for Bo",
+        {"message": "duration: 1500.0 ms"},
+        {"message": "duration: 500 ms  statement: select email from customers where country = '' and id > 3"},
+        "select id from customers",
+    )["queries"]
+    assert query["sql"] == "select email from customers where country = ? and id > ?"
+    assert (query["times"], query["seconds"], query["tables"]) == (2, 2, [CUSTOMERS])
+
+
+def test_a_table_named_in_a_query_nobody_can_read_may_be_in_use(ask):
+    assert ask("select from from where Customers")["unsure"] == [CUSTOMERS]

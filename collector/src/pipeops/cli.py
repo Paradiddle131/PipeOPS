@@ -211,7 +211,7 @@ def _add_readers(parser: argparse.ArgumentParser) -> None:
         type=Path,
         nargs="*",
         default=[],
-        help="queries people ran: Postgres jsonlog, BigQuery JOBS",
+        help="queries people ran: Postgres jsonlog, with log_duration for what they took, or BigQuery JOBS",
     )
     parser.add_argument(
         "--files",
