@@ -39,6 +39,8 @@ export function withChanges(all: View, changes: Change[], runs: Run[]): View {
       add(touch.node, { change, touch, breaks: broken.get(touch.node) });
     for (const [key, breaks] of broken) add(key, { change, breaks });
     for (const key of change.reaches ?? []) add(key, { change });
+    for (const key of change.adds?.flatMap((a) => a.reads) ?? [])
+      if (lists.get(key)?.at(-1)?.change !== change) add(key, { change, read: true });
     for (const name of change.runs ?? []) for (const key of written.get(name) ?? []) add(key, { change });
   }
   return { ...all, tiles: all.tiles.map((t) => ({ ...t, changes: lists.get(t.key) })) };

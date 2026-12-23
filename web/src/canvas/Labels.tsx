@@ -82,6 +82,8 @@ export function Labels({
         el.lastElementChild!.classList.toggle('unseen', small);
         el.style.width = `${vertical ? room : small ? LANE.small : LANE.width}px`;
         el.style.height = `${high}px`;
+        // two lines have to fit beside a single row
+        el.style.fontSize = !vertical && high < 32 && el.textContent!.length > 11 ? '11.5px' : '';
         if (vertical) place(el, middle - room / 2, top - row - 24, middle > 0 && middle < width);
         else {
           // a table on the selected path comes before the name of its domain

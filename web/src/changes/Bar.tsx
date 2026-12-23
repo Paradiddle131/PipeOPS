@@ -164,7 +164,7 @@ export function Bar({
             side="top"
             tip={
               <>
-                <b>{plural(adds.length, 'new table')}, not on the map yet</b>
+                <b>{plural(adds.length, 'new table')}</b>
                 {adds.slice(0, FEW).map((a) => (
                   <span key={a.name}>{a.name}</span>
                 ))}

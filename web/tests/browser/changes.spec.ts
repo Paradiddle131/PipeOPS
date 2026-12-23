@@ -63,3 +63,21 @@ test('what failed names the change right before it, in the list, on the card and
   await bar.getByRole('button', { name: 'First run with it, failed' }).click();
   await expect(page.getByRole('region', { name: 'Open run' })).toContainText(name);
 });
+
+test('the new tables of a pull request are on the map, count as nothing else and open nothing', async ({
+  page,
+}) => {
+  await page.goto('/#graph=pplk8s&only=change:pull-310');
+  await page.waitForFunction(() => window.lineage);
+  const [x, y, count] = await page.evaluate(() => {
+    const { view, boxes, camera } = window.lineage!.scene;
+    const added = view.tiles.filter((t) => t.turned?.added);
+    const box = boxes[added[0].index];
+    return [(box.x + 9) * camera.zoom + camera.x, (box.y + 9) * camera.zoom + camera.y, added.length];
+  });
+  expect(count).toBeGreaterThan(9);
+  await page.mouse.move(x, y);
+  await expect(page.locator('.tip')).toContainText('New with #310');
+  await page.mouse.click(x, y);
+  await expect(page.locator('.card')).toHaveCount(0);
+});

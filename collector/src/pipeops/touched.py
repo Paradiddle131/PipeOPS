@@ -50,6 +50,7 @@ class Code:
 
     def __init__(self, repo: Repo, commit: str, folder: str | None):
         self.models: dict[str, str] = {}
+        self.paths: dict[str, str] = {}  # Of the models, inside the project.
         self.seeds: dict[str, str] = {}
         self.macros: dict[str, str] = {}
         self.settings: dict[str, Any] = {}
@@ -72,6 +73,7 @@ class Code:
                     self.seeds[name] = blob
                 elif path.startswith(code) and ending in ("sql", "py"):
                     self.models[name] = repo.read(blob)
+                    self.paths[name] = path.removeprefix(root)
                 elif path.startswith(macros) and ending == "sql":
                     text = repo.read(blob)
                     self.macros |= {m[2]: m[3] for m in MACRO.finditer(text)}
