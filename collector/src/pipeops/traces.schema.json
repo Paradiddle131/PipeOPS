@@ -163,7 +163,8 @@
           "type": "object",
           "properties": {
             "url": { "type": "string" },
-            "tail": { "type": "array", "items": { "type": "string" }, "description": "The last lines, only when it failed" }
+            "tail": { "type": "array", "items": { "type": "string" }, "description": "The lines that say why, only when it failed" },
+            "of": { "type": "integer", "description": "How many lines there were" }
           },
           "additionalProperties": false
         },

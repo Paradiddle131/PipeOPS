@@ -28,6 +28,12 @@ const REASONS = [
   },
 ];
 
+/** What the log of a dbt step says about it. */
+const logFor = ({ name, file = `models/${name}.sql` }, { quote }) => ({
+  tail: [`  Database Error in model ${name} (${file})`, `  ${quote}`],
+  of: 140 + name.length * 9,
+});
+
 function randomFrom(text) {
   let s = [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);
   return () => {
@@ -308,6 +314,7 @@ function simulate({ name, nodes, graph, start, random, usual, usually, odd, back
         const first = add(span, 'attempt 1', 'attempt', {
           status: 'failed',
           status_reason: reason.quote,
+          log: logFor(node, reason),
           start: at,
           end: cut,
         });
@@ -316,6 +323,7 @@ function simulate({ name, nodes, graph, start, random, usual, usually, odd, back
         const retry = [{ span: first.id, why: 'retry' }];
         add(span, 'attempt 2', 'attempt', {
           status,
+          ...(fails && { log: logFor(node, reason) }),
           queued_at: cut,
           start: at,
           end: at + took,

@@ -62,6 +62,7 @@ import { isPast, pastId, readPast, versions } from './trace/past.ts';
 import type { Cause, Gap, LateFile, Problem } from './trace/types.ts';
 import { holdsOf } from './trace/holds.ts';
 import { Holds } from './trace/Holds.tsx';
+import { whomOf } from './trace/whom.ts';
 import { useLastVisit } from './trace/lastVisit.ts';
 import { Reason, Runs, type Left } from './trace/Runs.tsx';
 import { isLost, tells, veil } from './views/veil.ts';
@@ -468,6 +469,7 @@ export function App() {
   });
   /** To the table where a failure began, or to the step that failed when it is not about a table. */
   const showCause = ({ node, span }: Cause) => {
+    setWhy(run!.id);
     if (node && all!.byKey.has(node)) {
       const there = as === 'both' || (as === 'time' && timed!.view.byKey.has(node));
       return go({ ...select(node), as: there ? as : roomy ? 'both' : 'map' }, true);
@@ -476,6 +478,8 @@ export function App() {
     while (step?.parent && step.parent !== trace!.root) step = step.parent;
     if (step) go({ table: `step#${step.id}`, as: as === 'both' ? as : 'time' }, true);
   };
+  /** The run that someone opened to know why it failed. */
+  const [why, setWhy] = useState<string | null>(null);
   // what holds something up is found once its run is there
   const [sought, setSought] = useState<Problem | LateFile | null>(null);
   /** The days of a pipeline among all others. */
@@ -491,6 +495,7 @@ export function App() {
     if (!runs.some((r) => r.id === hold.trace)) return;
     const table = 'began' in hold ? (hold.began.find((node) => all!.byKey.has(node)) ?? null) : null;
     if (!table) setSought(hold);
+    setWhy(hold.trace!);
     const as = roomy ? 'both' : table ? 'map' : 'time';
     go({ run: hold.trace!, as, table, follow: null, only: [] }, true);
   };
@@ -873,6 +878,7 @@ export function App() {
           ) : !all.byKey.has(card.key) ? (
             <StepCard
               {...{ trace: trace!, runs }}
+              why={why === run?.id}
               id={card.key.split('#')[1]}
               onRun={(id) => go({ run: id, table: null }, true)}
               onClose={() => pick(null)}
@@ -880,6 +886,7 @@ export function App() {
           ) : (
             <TableCard
               {...{ runs, run, trace }}
+              why={why === run?.id}
               room={(wide ? cardWide : size.width - 16) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
               onPast={() => go({ run: pastId(card.key), as: roomy ? 'both' : 'time', table: null }, true)}
@@ -990,7 +997,12 @@ export function App() {
         />
       )}
       {held && (
-        <Holds {...{ holds, sized: holdsSized, isNew, plans, blame }} onPlan={showPlan} onHold={showHold} />
+        <Holds
+          whom={(tiles) => whomOf(all!, tiles)}
+          {...{ holds, sized: holdsSized, isNew, plans, blame }}
+          onPlan={showPlan}
+          onHold={showHold}
+        />
       )}
       {!run && !column && !barred && !plan && !place.runs && (wide || !card) && (
         <div className="dock">

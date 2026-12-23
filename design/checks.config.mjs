@@ -121,6 +121,7 @@ export default {
     'run-again-days': { path: '#graph=pplk8s&again=gap:returns_file_arrival' },
     change: { low: true, path: '#graph=made-up-130', act: (page) => page.evaluate(() => document.querySelector('.waiting').click()) },
     'change-blamed': { path: '#graph=made-up-130', act: (page) => page.locator('.health .failed').click() },
+    log: { low: true, path: '#graph=made-up-130', act: async (page) => { await page.locator('.health .failed').click(); await page.locator('.holds .broken button').first().click(); if (await page.locator('.pull').count()) await page.locator('.pull').click(); await page.locator('.log').waitFor() } },
     'change-real': { path: '#graph=pplk8s&only=change:pull-310' },
     'run-going': { path: '#graph=made-up-130&table=supply.output.suppliers', act: async (page) => { await page.locator('.card .due').click(); await page.waitForTimeout(500) } },
     column: { path: '#graph=pplk8s&column=warehouse.gold.daily_sales|revenue_eur' },
