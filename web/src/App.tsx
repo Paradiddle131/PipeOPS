@@ -38,6 +38,7 @@ import type { Within } from './columns/useNumbers.ts';
 import { Way } from './columns/Way.tsx';
 import { isIn, PICKS, type Picked } from './trace/words.ts';
 import { doubt, reachOf, whichOf } from './columns/words.ts';
+import { detailsFor, dress, readDetails, tells as speaks, writeDetails } from './graph/details.ts';
 import { groupsFor, isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
 import {
   passes,
@@ -72,7 +73,7 @@ import { besides, walk, type Came } from './graph/walk.ts';
 import { useFocus } from './focus.ts';
 import { aloud } from './panels/aloud.ts';
 import { TableCard } from './panels/Cards.tsx';
-import { Arrange } from './panels/Arrange.tsx';
+import { Arrange, Tell } from './panels/Arrange.tsx';
 import { Finder } from './panels/Finder.tsx';
 import { Grip, useKept } from './panels/Grip.tsx';
 import { Health } from './panels/Health.tsx';
@@ -252,13 +253,16 @@ export function App() {
     compared,
   ]);
   const veiled = useMemo(() => all && veil(all), [all]);
+  /** What tables say beyond their name and state, as someone last chose it here. */
+  const [usual, setUsual] = useKept('details', '');
+  const told = written.show ?? usual;
   /** Where someone is, with codes turned back into the tables they stand for. */
   const place = useMemo(() => veiled?.find(written) ?? written, [veiled, written]);
   useEffect(() => {
     if (!veiled) return;
     cover.current = veiled.hide;
     // an address that still has the name of a secret table loses it
-    go({});
+    go({ show: written.show ?? (usual || null) });
   }, [veiled]);
   useEffect(() => {
     const run = all && written.dag && runOf(runs, written.dag, written.dagRun);
@@ -396,7 +400,6 @@ export function App() {
     );
   }, [all, hiding, about, plan, ran]);
   const by = isGroup(place.by) ? place.by : 'domain';
-  const lanes = useMemo(() => base && regroup(base, by), [base, by]);
   const sort = isSort(place.sort) ? place.sort : null;
   const shut = useMemo(() => new Set(place.fold?.split(',')), [place.fold]);
   /** What the change on show does to each table that is left. */
@@ -459,6 +462,17 @@ export function App() {
   const pressed = (!follow || along) && !column ? PICKS.filter((s) => asking.has(s)) : [];
   const states = pressed.filter((s) => counted.some((t) => isIn(t, new Set([s])))).join();
   const filter = useMemo(() => new Set(states ? (states.split(',') as Picked[]) : []), [states]);
+  const details = useMemo(() => {
+    const on = new Set(readDetails(told));
+    // who asks for tables with a mark, or for failures, wants to see those
+    if (filter.has('look') || hiding.some((r) => r.field === 'known')) on.add('warnings');
+    if (filter.has('failed') || filter.has('blocked')) on.add('waiting');
+    return on;
+  }, [told, filter, hiding]);
+  const lanes = useMemo(() => {
+    const some = base && regroup(base, by);
+    return some && (ran || plan ? some : dress(some, details));
+  }, [base, by, details, !!ran, !!plan]);
 
   /** The last runs of pipelines where those failed. */
   const red = useMemo(() => {
@@ -507,7 +521,7 @@ export function App() {
         if (counts(group)) sizes.set(group[0].domain, Math.max(sizes.get(group[0].domain)!, group.length));
       return [...sizes.values()];
     };
-    return [most(() => true), most((group) => group.some((t) => t.why))];
+    return [most(() => true), most((group) => group.some(speaks))];
   }, [lanes]);
   const fitting =
     follow ||
@@ -531,14 +545,15 @@ export function App() {
       const room: Room = { slots, opened: cells, first: filter, before: kept, pinned };
       if (column)
         return number ? valuePath(all, number, columns, room) : columnPath(all, columns!, column, room);
-      if (passage) return stepByStep(all, passage, [centre!, other!], room);
-      if (follow) return followView(all, centre!, before, after, room);
+      const bare = dress(all, details);
+      if (passage) return stepByStep(bare, passage, [centre!, other!], room);
+      if (follow) return followView(bare, centre!, before, after, room);
       const arranged = { ...room, double: !wide, order: sort ? ORDERS[sort] : undefined, shut };
       // someone who chose several domains tells them apart, however few tables those have
       const several = hiding.filter((r) => r.field === 'domain').length > 1;
       return platformView(lanes!, arranged, by !== 'domain' || several);
     };
-  }, [all, lanes, hiding, sort, scope, cells, filter, slots, wide, columns, number, shut, passage]);
+  }, [all, lanes, hiding, sort, scope, cells, filter, slots, wide, columns, number, shut, passage, details]);
   const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
@@ -902,13 +917,24 @@ export function App() {
       key={`${wanted} for ${loaded!.file.audience}`}
       shelf={`${wanted} for ${loaded!.file.audience}`}
       name={nameFor(place, all!, run?.name) || (source?.name ?? '')}
-      place={veiled.hide({ ...place, graph: wanted! })}
+      place={veiled.hide({ ...place, graph: wanted!, show: told })}
       tells={tells(place, all!)}
       fits={(kept) => !isLost(veiled.find(kept), all!)}
       onOpen={(kept) => go(kept, true)}
       reader={source}
-      changed={arranged && (!!sort || by !== 'domain')}
+      changed={!!told || (arranged && (!!sort || by !== 'domain'))}
     >
+      {!along && !column && !run && !plan && (
+        <Tell
+          details={detailsFor(follow ? view! : base!)}
+          on={readDetails(told)}
+          onDetails={(on) => {
+            const next = writeDetails(on);
+            setUsual(next);
+            go({ show: next || null });
+          }}
+        />
+      )}
       {arranged && (
         <Arrange
           {...{ all: all!, rules, by, sort, groups: groupsFor(all!, by), sorts: sortsFor(all!, sort) }}
@@ -1153,8 +1179,12 @@ export function App() {
         )}
         {steps && !passage && !timed && (
           <>
-            <Steps label="before" value={before} sizes={steps.before} onChange={(n) => go({ before: n })} />
-            <Steps label="after" value={after} sizes={steps.after} onChange={(n) => go({ after: n })} />
+            {steps.before.length > 0 && (
+              <Steps label="before" value={before} sizes={steps.before} onChange={(n) => go({ before: n })} />
+            )}
+            {steps.after.length > 0 && (
+              <Steps label="after" value={after} sizes={steps.after} onChange={(n) => go({ after: n })} />
+            )}
           </>
         )}
         {(!follow || timed) && !place.runs && !column && all && (

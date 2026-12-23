@@ -1,3 +1,4 @@
+import { has } from '../graph/details.ts';
 import type { Tile } from '../graph/types.ts';
 import type { Carried, Rows } from './types.ts';
 import { compared, lacking, looks, thenAndNow } from './words.ts';
@@ -99,6 +100,9 @@ export function marked(t: Tile): Marks {
   const gap = t.gap ?? further?.gap;
   return { gap, odd: t.odd ?? (gap ? undefined : further?.odd) };
 }
+
+/** The same, where someone wants such marks. */
+export const shown = (t: Tile): Marks => (has(t, 'warnings') ? marked(t) : {});
 
 const BUILT_ON = { none: 'an empty table', fewer: 'too few rows', more: 'too many rows' };
 /** 8 days missing in 3 of 5 columns. */

@@ -118,6 +118,8 @@ export default {
     find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('combobox').fill('orders') } },
     'find-by': { path: '#graph=made-up-700', act: async (page) => { await page.getByRole('button', { name: 'This view' }).click(); await page.getByRole('button', { name: 'Owner' }).click() } },
     arrange: { path: '#graph=made-up-700', act: async (page) => { await page.getByRole('button', { name: 'This view' }).click(); await page.getByRole('button', { name: /^First/ }).click() } },
+    'details-on': { low: true, path: '#graph=pplk8s&show=reasons,waiting,warnings,runs' },
+    'details-followed': { path: '#graph=made-up-700&show=reasons,waiting,warnings,runs', act: (page) => openFailed(page, '&follow=1&show=reasons,waiting,warnings,runs') },
     settings: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Settings' }).click() },
     several: { path: '#graph=made-up-700&only=domain:Sales&only=domain:Finance&only=domain:Supply', act: (page) => page.locator('.rule button').first().click() },
     unused: { path: '#graph=made-up-700&only=known:nobody+uses+it' },

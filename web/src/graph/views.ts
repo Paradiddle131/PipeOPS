@@ -1,4 +1,5 @@
 import type { Order } from './arrange.ts';
+import { tells } from './details.ts';
 import { connect } from './load.ts';
 import { isIn, type Picked } from '../trace/words.ts';
 import { STAGES, type Link, type Status, type Tile, type View } from './types.ts';
@@ -178,7 +179,7 @@ export function fold(
   const tiles: Tile[] = [];
   const at = new Map<number, number>();
   for (const [cell, { column, most: places, list }] of cells) {
-    const most = double && places ? places - Math.min(places / 2, list.filter((t) => t.why).length) : places;
+    const most = double && places ? places - Math.min(places / 2, list.filter(tells).length) : places;
     list.sort(
       (a, b) =>
         Number(guests.has(a.index)) - Number(guests.has(b.index)) ||
@@ -281,6 +282,7 @@ function moreTile(
     column,
     in: [],
     out: [],
+    details: like.details,
     more: { keys: hidden.map((t) => t.key), statuses, all },
   };
 }

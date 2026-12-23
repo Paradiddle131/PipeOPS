@@ -1,7 +1,8 @@
 import { STAGES, type Link, type Stage, type Tile, type View } from '../graph/types.ts';
+import { has, tells } from '../graph/details.ts';
 import { briefOf } from '../graph/names.ts';
 import { ranks } from '../graph/views.ts';
-import { marked } from '../trace/carried.ts';
+import { shown } from '../trace/carried.ts';
 import { isPlain } from './icons.ts';
 import { pages, sheet, whole, type Pages, type Way } from './phone.ts';
 import { scale } from '../size.ts';
@@ -85,6 +86,8 @@ export const READABLE = 11.1;
 /** A slim plate holds a name. A full one also shows runs and tests. */
 export const SLIM = 38;
 export const FULL = 98;
+/** One with nothing but a name, which can take two lines. */
+const NAMED = 64;
 /** How many slim plates high a table is that says what went wrong. */
 const TELLS = 2;
 /** What buttons below the map take of its height, in pixels. */
@@ -167,13 +170,13 @@ export const lengthOf = (text: string) => {
 /** About how wide a plate has to be for the whole name, with its icon, its marks and when it is due. */
 export function fitting(t: Tile, label = t.label): number {
   if (t.more) return 0;
-  const { gap, odd } = marked(t);
+  const { gap, odd } = shown(t);
   const marks = [
-    (t.status === 'failed' && !t.why) || t.status === 'stale',
+    (t.status === 'failed' && !tells(t)) || t.status === 'stale',
     gap,
     odd,
-    t.warnedTests,
-    t.locked || t.node?.carries,
+    t.warnedTests && has(t, 'warnings'),
+    t.locked || (t.node?.carries && has(t, 'warnings')),
   ];
   // the ends of a system or a delivery are not straight
   const edges = t.stage === 'source' || t.stage === 'output' ? 36 : 24;
@@ -182,7 +185,7 @@ export function fitting(t: Tile, label = t.label): number {
     (isPlain(t) ? 0 : 29) +
     lengthOf(label) +
     marks.filter(Boolean).length * 27 +
-    (t.stage === 'output' && t.late?.expected ? 54 : 0) +
+    (t.stage === 'output' && t.late?.expected && has(t, 'runs') ? 54 : 0) +
     // a frayed edge takes room as well
     (t.busy ? 30 : 0)
   );
@@ -306,7 +309,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     const wide = n > 9 ? Math.min(4, Math.ceil(n / 8)) : 1;
     return { wide, high: Math.ceil(n / wide) };
   };
-  const rowsOf = (t: Tile) => (t.why ? TELLS : 1);
+  const rowsOf = (t: Tile) => (tells(t) ? TELLS : 1);
   /** Which column of its group each plate is in, and from which row on. None is cut in two. */
   const pack = (cell: Tile[]) => {
     const { wide, high: least } = shapeOf(total(cell.map(rowsOf)));
@@ -466,7 +469,10 @@ export function quiet({ tiles, links }: View): Set<number> {
   if (tiles.filter((t) => t.more?.keys.length && !t.more.all).length * 2 < cells.size) return new Set();
   const home = (t: Tile, way: 'in' | 'out') => t[way].some((i) => tiles[i].domain === t.domain);
   const goes = ({ from, to, held }: Link) =>
-    !held && tiles[from].domain !== tiles[to].domain && home(tiles[from], 'out') && home(tiles[to], 'in');
+    !(held && has(tiles[from], 'waiting')) &&
+    tiles[from].domain !== tiles[to].domain &&
+    home(tiles[from], 'out') &&
+    home(tiles[to], 'in');
   return new Set(links.filter(goes).map((l) => l.index));
 }
 
@@ -530,7 +536,8 @@ function columns(view: View, screen: Screen): Picture {
   const vertical = screen.tall ?? screen.height > screen.width;
   const path = view.kind === 'path';
   const follow = view.kind === 'follow' || path;
-  const plain = view.high ?? FULL;
+  const says = view.tiles.some((t) => tells(t) || (t.runs.length > 0 && has(t, 'runs')));
+  const plain = view.high ?? (says ? FULL : NAMED);
   const found: number[][] = [];
   view.tiles.forEach((t) => (found[t.column] ??= []).push(t.index));
   let used = found.filter(Boolean);

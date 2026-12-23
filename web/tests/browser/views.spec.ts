@@ -144,3 +144,38 @@ test('the tables nobody uses say what they cost', async ({ page }) => {
   await reload(page, '#graph=made-up-130&only=known:nobody+uses+it');
   await expect(page.locator('.rules')).toContainText(/\d (s|min)/);
 });
+
+test('the map opens with names and states alone, and remembers what someone switches on', async ({
+  page,
+}) => {
+  const told = () =>
+    page.evaluate(() => [...(window.lineage!.scene.view.tiles.find((t) => t.why)?.details ?? ['all'])]);
+  await reload(page, '#graph=made-up-130');
+  expect(await told()).toEqual([]);
+  await page.getByRole('button', button).click();
+  const reasons = page.getByRole('button', { name: 'Reasons', exact: true });
+  await reasons.click();
+  await expect.poll(told).toEqual(['reasons']);
+  await reload(page, '#graph=made-up-130');
+  expect(await told()).toEqual(['reasons']);
+  // a link says what is on, whatever this device usually shows
+  await reload(page, '#graph=made-up-130&show=');
+  expect(await told()).toEqual([]);
+  await reload(page, '#graph=made-up-130');
+  await page.getByRole('button', button).click();
+  await reasons.click();
+  await expect.poll(told).toEqual([]);
+  expect(page.url()).not.toContain('show');
+});
+
+test('a press on the failures draws what waits for them', async ({ page }) => {
+  await reload(page, '#graph=made-up-700');
+  // a folded group says no more than its tables do
+  expect(
+    await page.evaluate(() => window.lineage!.scene.view.tiles.every((t) => t.details?.size === 0)),
+  ).toBe(true);
+  await page.locator('.health .failed').click();
+  await expect
+    .poll(() => page.evaluate(() => window.lineage!.scene.view.tiles.some((t) => t.details?.has('waiting'))))
+    .toBe(true);
+});
