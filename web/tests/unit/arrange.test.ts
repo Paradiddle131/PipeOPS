@@ -32,8 +32,10 @@ test('an order that hardly tells tables apart is not offered', () => {
     ],
     ['a>b'],
   );
-  expect(sortsFor(small, 'read')).toEqual(['read']);
-  expect(sortsFor(small)).toEqual([]);
+  expect(sortsFor(small)).toEqual(['read']);
+  const alike = { ...small, tiles: small.tiles.map((t) => ({ ...t, feeds: 1 })) };
+  expect(sortsFor(alike)).toEqual([]);
+  expect(sortsFor(alike, 'read')).toEqual(['read']);
 });
 
 test('a way to group that makes one group is not offered, unless it is on', () => {

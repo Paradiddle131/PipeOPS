@@ -41,14 +41,16 @@ export type Sort = keyof typeof ORDERS;
 export const SORTS = Object.keys(ORDERS) as Sort[];
 export const isSort = (text: string | null): text is Sort => SORTS.some((s) => s === text);
 
-/** An order says too little when its tiles would show only one or two different values. */
+/** With so many different values on its tiles an order says enough, or when every table has its own. */
 const TELLS = 3;
 /** The orders that tell these tables apart, and the one that is on. */
 export const sortsFor = (all: View, on: Sort | null = null) => {
   const known = SORTS.filter((s) => {
     const { value, say }: Order = ORDERS[s];
     const values = all.tiles.map(value).filter((v) => v !== undefined);
-    return s === on || (values.some(Boolean) && new Set(values.map(say)).size >= TELLS);
+    const different = new Set(values.map(say)).size;
+    const own = different > 1 && different === values.length;
+    return s === on || (values.some(Boolean) && (own || different >= TELLS));
   });
   // the last run says little next to what all of them took
   return known.filter((s) => s !== 'slow' || s === on || !known.includes('build'));
