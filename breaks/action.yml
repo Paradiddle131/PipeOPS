@@ -1,0 +1,36 @@
+name: What a pull request breaks
+description: Comments on a pull request which columns go, what still reads them and which dashboards that reaches.
+inputs:
+  dbt:
+    description: Folder of the dbt project
+    default: .
+  compile:
+    description: Command that compiles it. dbt has to be installed before this step
+    default: dbt compile
+  config:
+    description: Path of pipeops.yml in the repository. The version on the base branch counts
+    default: ""
+  audience:
+    description: "Strictest level that the comment may speak of: public, internal, confidential or secret"
+    default: ${{ github.event.repository.private && 'internal' || 'public' }}
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: false
+    - run: '"$GITHUB_ACTION_PATH/compare.sh" "$RUNNER_TEMP/breaks"'
+      shell: bash
+      env:
+        BASE: ${{ github.event.pull_request.base.sha }}
+        HEAD: ${{ github.event.pull_request.head.sha }}
+        DBT: ${{ inputs.dbt }}
+        COMPILE: ${{ inputs.compile }}
+        CONFIG: ${{ inputs.config }}
+        AUDIENCE: ${{ inputs.audience }}
+    - run: '"$GITHUB_ACTION_PATH/comment.sh" "$RUNNER_TEMP/breaks/comment.md"'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        HEAD: ${{ github.event.pull_request.head.sha }}
+        NUMBER: ${{ github.event.pull_request.number }}
