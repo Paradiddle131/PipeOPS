@@ -91,9 +91,11 @@ def _first_try(analysis: Analysis, failure: Failure) -> float:
 
 
 def _went_well(analysis: Analysis, failure: Failure) -> float:
-    """When what failed was done after all: by a later try or run, or by whatever built its tables."""
+    """When it was done after all: by a later try or run, or by whatever built its tables or passed its test."""
     step, steps, writers = failure.cause.step, analysis.history.steps, analysis.night.writers
     again = [*steps[step.name], *steps[root(step).name]]
+    if tested := step.span.get("checks"):
+        again += analysis.night.checked[step.span["name"], *tested]
     if failure.cause.kind == "missing" and failure.cause.node:
         again += writers[failure.cause.node]
     built = [_first_good(writers[at], failure.at) for at in step.span.get("writes", [])]

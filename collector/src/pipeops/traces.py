@@ -444,7 +444,8 @@ def _adopt(spans: Spans) -> None:
                     if k not in tried
                     and t["kind"] not in ("pipeline", "wait")
                     and (
-                        "dbt" in t["name"].lower() or _seconds(t.get("end")) - _seconds(t["start"]) < 2 * took
+                        "dbt" in _task(k)[1].lower()
+                        or _seconds(t.get("end")) - _seconds(t["start"]) < 2 * took
                     )
                 ],
             )
@@ -631,10 +632,15 @@ def summarise(about: dict[str, Any], spans: list[Span]) -> dict[str, Any]:
         for at in span.get("writes", []):
             times = {k: span[k] for k in ("start", "end", "rows") if k in span}
             tables[at] = {"node": at, "span": span["id"], "status": span["status"], **times}
-    for span in spans:
-        for at in span.get("checks", []):
-            if at in tables and span["status"] == "failed":
-                tables[at]["status"] = "failed"
+    tested = {
+        (span["name"], at): span
+        for span in spans
+        for at in span.get("checks", [])
+        if at in tables and span["status"] in ("ok", "failed")
+    }
+    for (_, at), span in tested.items():  # A later try may have passed the test, or built the table again.
+        if span["status"] == "failed" and _seconds(span.get("end")) >= _seconds(tables[at].get("start")):
+            tables[at]["status"] = "failed"
     tasks = {s["id"]: s for s in spans if s.get("parent") == root["id"] and s["kind"] in ("task", "wait")}
     tries = [
         s | {"name": tasks[at]["name"]}

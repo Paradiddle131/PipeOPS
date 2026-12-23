@@ -479,6 +479,17 @@ def test_a_problem_is_over_when_another_pipeline_has_built_all_of_its_tables():
     assert problem["times"][0]["over"] == at(2, 5)
 
 
+def test_a_problem_is_over_when_another_pipeline_has_passed_the_test():
+    def check(day, status, name="unique_orders_id"):
+        step = span(2, name, 0, 5, kind="test", checks=["silver.orders"], step=f"{day}/{name}", status=status)
+        return night(day, [step], 5, name=f"pipeline {day}", status=status)
+
+    (problem,) = problems(check(0, "failed"), check(1, "ok", "not_null_orders_id"))
+    assert "over" not in problem["times"][0]
+    (problem,) = problems(check(0, "failed"), check(1, "ok", "not_null_orders_id"), check(2, "ok"))
+    assert problem["times"][0]["over"] == at(2, 5)
+
+
 def test_a_problem_that_another_try_got_over_held_nothing_up():
     gone = 'relation "mart.rates" does not exist'
     first = span(3, "try 1", 0, 4, parent=2, kind="attempt", status="failed", status_reason=gone)
