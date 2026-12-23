@@ -9,7 +9,7 @@ test('a press on what a table is draws its columns, with their tests on hover', 
   await expect(card.locator('.sheet li')).toHaveCount(0);
   await line.click();
   await expect(line).toHaveAttribute('aria-expanded', 'true');
-  const customer = card.locator('.sheet').getByRole('button', { name: /customer_id/ });
+  const customer = card.locator('.sheet').getByRole('button', { name: /^123 customer_id/ });
   await expect(customer.getByRole('img')).toHaveCount(2);
   await customer.hover();
   const tip = page.locator('.tip');
