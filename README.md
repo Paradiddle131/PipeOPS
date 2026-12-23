@@ -25,7 +25,7 @@ Folders (`staging/payments`) name layers and domains.
 uv run pipeops value --dbt … ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
 ```
 
-Finds source rows, loads, commits (`--repo`), no personal values.
+Finds rows, loads, commits (`--repo`), no personal values.
 `live --warehouse …` asks on the canvas.
 
 ## What it reads
@@ -34,8 +34,8 @@ Finds source rows, loads, commits (`--repo`), no personal values.
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, exposures |
 | dbt's log (`--log-format-file json`) | results while dbt runs |
-| OpenLineage events | loads from source systems, file deliveries |
-| Airflow's API (`--airflow`) | every try and wait, what is due or paused: its address |
+| OpenLineage events | loads from sources, file deliveries |
+| Airflow's API (`--airflow`) | tries, waits, what is due or paused: its address |
 | OpenTelemetry (`--otel`) | requests, queries, dbt's steps |
 | Kubernetes (`--pods`) | why pods waited or died: `kubectl get pods -w -o json`, then `events` |
 | Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog, BigQuery's `JOBS` |
