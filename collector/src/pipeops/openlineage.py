@@ -37,8 +37,13 @@ class Events:
 
 def _events(files: list[Path]) -> Iterator[dict[str, Any]]:
     return (
-        e for e in documents(files) if "run" in e
+        e for e in documents(files, _about) if "run" in e
     )  # Events about jobs and datasets describe, not observe.
+
+
+def _about(event: dict[str, Any]) -> tuple[Any, Any]:
+    job = event.get("job", {})
+    return (job.get("namespace"), job.get("name")), event.get("run", {}).get("runId")
 
 
 def _facet(item: dict[str, Any], name: str) -> dict[str, Any]:
