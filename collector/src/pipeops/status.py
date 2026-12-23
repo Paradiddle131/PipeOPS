@@ -109,11 +109,12 @@ def _unsure(node: dict[str, Any], settled: list[Job], above: list[Unsure]) -> Un
     if marked is not None and (node["status"] == "unknown" or not node.get("run")):
         good = (parse_time(w.end) for w in settled[marked + 1 :] if w.state == "COMPLETE" and w.end)
         return Unsure(_began(settled[marked]), next(good, END))
-    built = _good_at(node)
+    ends = [parse_time(w.end) for w in settled if w.state == "COMPLETE" and w.end]
+    built = max(filter(None, (_good_at(node), *ends)), default=None)  # Tasks can say it before dbt does.
     if node["status"] != "ok" or not built or not any(u.since <= built < u.until for u in above):
         return None
     node["status"] = "unknown"
-    node["status_reason"] = "built on something that was marked as success by hand"
+    node["status_reason"] = "built on something that was marked or deleted by hand"
     return Unsure(built, END)
 
 

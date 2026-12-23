@@ -239,6 +239,9 @@ def test_a_run_does_not_fall_apart_at_the_edge_of_the_window(tmp_path):
     assert names(past, piece) == ["dbt build"]  # Before Airflow answered.
     assert names(past, whole) == ["nightly"]
     assert names(past, piece) == names(Past(tmp_path, days=14), piece) == ["nightly"]
+    marked = trace("a" * 32, 24 * 15, name="marked since")
+    marked["spans"] = [{"id": "1", "kind": "pipeline", "by_hand": "failed"}]
+    assert names(past, marked) == ["marked since"]
 
 
 def test_what_lasts_longer_than_the_window_keeps_when_it_began(tmp_path):

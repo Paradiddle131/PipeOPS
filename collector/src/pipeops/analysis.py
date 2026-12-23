@@ -267,6 +267,9 @@ class Analysis:
         for step in sorted((s for s in failed if s not in outer), key=began_at):
             piece = _piece(step)
             got_over_it = piece.span["status"] == "ok" and not (early and piece is run.parent)
+            got_over_it |= (
+                piece.span.get("by_hand") == "deleted"
+            )  # Whoever did it wants to hear no more of it.
             if not got_over_it:
                 pieces[piece].append(step)
         broken = {at for piece in pieces for at in tables(piece)}
