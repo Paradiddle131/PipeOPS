@@ -1,3 +1,4 @@
+import { lacks } from '../trace/carried.ts';
 import { connect } from './load.ts';
 import { isUnused, UNUSED } from './spent.ts';
 import { STAGE_LABEL, STATUS_LABEL, type Link, type Tile, type View } from './types.ts';
@@ -53,6 +54,7 @@ export function valuesOf(t: Tile, field: Field): string[] {
       t.gap && `${t.gap.every}s missing`,
       t.odd && (t.odd.rows ? 'unusual number of rows' : 'empty'),
       t.warnedTests && 'a test warns',
+      lacks(t) && 'built on data that looks wrong',
       n?.stand_in && 'stand-in',
       n?.source_unknown && 'source not known',
       isUnused(n) ? UNUSED : n?.reader_unknown && 'no known reader',

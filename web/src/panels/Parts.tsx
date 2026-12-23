@@ -2,6 +2,7 @@ import { AppWindow, Table2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Inside, Tile } from '../graph/types.ts';
 import { Hint } from './Hint.tsx';
+import { Wrong } from './Wrong.tsx';
 import { plural } from './Tips.tsx';
 
 const FEW = 6;
@@ -53,6 +54,7 @@ export function Parts({
           >
             <Icon size={14} />
             {p.name}
+            <Wrong tile={tile} name={p.name} />
           </button>
         </Hint>
       ))}

@@ -476,6 +476,18 @@ test('a test that only warns says what it let through, and leads to its last run
   await expect(page.getByRole('region', { name: 'Open run' })).toContainText('marketing_elt');
 });
 
+test('a dashboard says which of its figures can be used', async ({ page }) => {
+  await page.goto('/#graph=pplk8s&table=exposure.pplk8s.finance_dashboard');
+  await page.waitForFunction(() => window.lineage);
+  const card = page.getByRole('complementary');
+  await expect(card.locator('.head')).toContainText('8 days missing in 3 of 5 columns');
+  await expect(card).toContainText('21–24, 26–29 Nov in net_revenue_eur, returns_count, returns_eur');
+  await page.evaluate(() => (location.hash = '#graph=pplk8s&table=dashboard:superset:1'));
+  await expect(card.locator('.head')).toContainText('8 days missing in 1 of 3 charts');
+  await expect(card.getByRole('button', { name: 'Returned value' }).getByRole('img')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Orders per day' }).getByRole('img')).toHaveCount(0);
+});
+
 test('a table that lacks days says so on the map, and leads to where its runs stopped', async ({ page }) => {
   await page.goto('/#graph=pplk8s');
   await page.waitForFunction(() => window.lineage);
@@ -487,7 +499,9 @@ test('a table that lacks days says so on the map, and leads to where its runs st
   await expect(card.getByRole('img', { name: '8 of 32 days missing: 21–24, 26–29 Nov' })).toBeVisible();
   // what is built from it says so too, and leads back
   await page.evaluate(() => (location.hash = '#graph=pplk8s&table=warehouse.exposed.net_sales_daily'));
-  await expect(card).toContainText('exp_net_sales_daily');
+  await expect(card.locator('.head')).toContainText('8 days missing in 3 of 5 columns');
+  await expect(card.getByRole('button', { name: 'returns_eur' }).getByRole('img')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'order_date' }).getByRole('img')).toHaveCount(0);
   await card.getByRole('button', { name: 'partner_returns' }).first().click();
   await page.locator('.gap-days').click();
   const hole = page.getByRole('region', { name: 'Runs' }).getByText('26–29 Nov', { exact: true });

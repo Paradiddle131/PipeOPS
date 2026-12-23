@@ -12,7 +12,8 @@ import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { doing, short as called } from '../changes/words.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
-import { amount, day, holes, lacking, lasting, lateness, SURE } from '../trace/words.ts';
+import { amount, day, fewOf, holes, lacking, lasting, lateness, SURE } from '../trace/words.ts';
+import { lacks } from '../trace/carried.ts';
 import { capital, labelOf } from '../graph/filter.ts';
 import { tidy } from '../graph/load.ts';
 import { cost } from '../graph/spent.ts';
@@ -93,6 +94,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
     );
   const { node, tests, failedTests, status } = tile;
   const wrong = instead(status, tile.odd, tile);
+  const touch = lacks(tile);
   const facts = [
     node?.rows !== undefined && !tile.odd && `${short.format(node.rows)} rows`,
     node?.files?.last_at &&
@@ -127,13 +129,16 @@ export function TableFacts({ tile }: { tile: Tile }) {
       )}
       {tile.gap && (
         <span>
-          {lacking(tile.gap)}: {holes(tile.gap)}
+          {!wrong && `${lacking(tile.gap)}: `}
+          {holes(tile.gap)}
         </span>
       )}
+      {touch && <span>From {touch.from.name}</span>}
       {tile.odd?.usual !== undefined && <span>{capital(amount(tile.odd))}</span>}
       {tile.warnings?.map((w) => (
         <span key={w.test}>{capital(w.text)}</span>
       ))}
+      {tile.spoils && <span>Ends up in {fewOf(tile.spoils.map((t) => t.name))}</span>}
       <span>
         Reads from {tile.fed.toLocaleString('en')}, read by {tile.feeds.toLocaleString('en')}
       </span>

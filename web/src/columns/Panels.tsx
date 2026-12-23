@@ -4,6 +4,7 @@ import type { Box } from '../canvas/layout.ts';
 import type { Tile } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { TileIcon } from '../panels/TileIcon.tsx';
+import { Wrong } from '../panels/Wrong.tsx';
 import { Beside, Name, plural } from '../panels/Tips.tsx';
 import type { Asked, Cell } from './types.ts';
 import { howOf, neat, rowOf } from './words.ts';
@@ -64,7 +65,10 @@ export function Columns({
             </>
           }
         >
-          <button onClick={() => onColumn!(c.name)}>{c.name}</button>
+          <button onClick={() => onColumn!(c.name)}>
+            {c.name}
+            <Wrong tile={tile} name={c.name} />
+          </button>
         </Hint>
       ))}
       {more > 0 && (

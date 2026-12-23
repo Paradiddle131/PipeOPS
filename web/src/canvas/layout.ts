@@ -1,5 +1,6 @@
 import { STAGES, type Link, type Stage, type Tile, type View } from '../graph/types.ts';
 import { ranks } from '../graph/views.ts';
+import { marked } from '../trace/carried.ts';
 
 /**
  * Where everything sits. Pure functions: a view and a screen in, a picture out. A table is a plate with its name on
@@ -83,10 +84,11 @@ export function layout(view: View, screen: Screen, chosen: Widths = {}): Picture
 /** About how wide a plate has to be for the whole name, with its icon, its marks and when it is due. */
 function fitting(t: Tile): number {
   if (t.more) return 0;
+  const { gap, odd } = marked(t);
   const marks = [
     t.status === 'failed' || t.status === 'stale',
-    t.gap,
-    t.odd,
+    gap,
+    odd,
     t.warnedTests,
     t.guarded || t.node?.carries,
     t.node?.stand_in,
