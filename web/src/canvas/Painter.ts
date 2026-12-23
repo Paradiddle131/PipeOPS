@@ -555,7 +555,8 @@ export class Painter {
       // when not all of it fits, then the main one, and after it as much as there is room for
       const centre = extent([picture.boxes[main]]);
       const from = (start: number, size: number, own: number, ownSize: number, room: number) => {
-        if (size * zoom <= room) return [start, size];
+        // what fits to the pixel can come out a hair too long
+        if (size * zoom < room + 0.5) return [start, size];
         const rest = Math.min(start + size - own, room / zoom);
         return [own, Math.max(ownSize, rest)];
       };
