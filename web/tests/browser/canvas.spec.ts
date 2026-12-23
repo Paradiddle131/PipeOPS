@@ -467,9 +467,11 @@ test('the bare link opens the first platform', async ({ page }) => {
   await expect.poll(async () => (await look(page)).count).toBeGreaterThan(0);
 });
 
-test('a platform that cannot be read says so', async ({ page, problems }) => {
+test('a platform that is not there says so, and leads to one that is', async ({ page, problems }) => {
   await page.goto('/#graph=nothing-here');
-  await expect(page.getByText('could not be read')).toBeVisible();
+  await expect(page.getByText('no platform “nothing-here”')).toBeVisible();
+  await page.getByRole('button', { name: 'Open pplk8s' }).click();
+  await page.waitForFunction(() => window.lineage);
   problems.length = 0;
 });
 
@@ -998,7 +1000,7 @@ test('a table that went away under the names at the top cannot be pressed', asyn
 
 test('a filter that nothing passes says so and can be taken away', async ({ page }) => {
   await page.goto('/#graph=made-up-130&only=owner:Nobody');
-  await expect(page.getByText('No table is all of this')).toBeVisible();
+  await expect(page.getByText('No table matches')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.lineage?.scene.view.tiles.length);
 });
