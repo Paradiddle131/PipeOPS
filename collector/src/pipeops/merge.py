@@ -4,7 +4,7 @@ import copy
 from typing import Any
 
 from .config import Config
-from .graph import Graph, find, uri_address
+from .graph import Graph, file_name, find, uri_address
 from .openlineage import Events
 
 EMPTY = (None, [], "", {})
@@ -25,7 +25,14 @@ def collect_config(config: Config, known: set[str]) -> Graph:
                 "seen_by": ["yaml"], **details,
             }  # fmt: skip
             for reference in entry.get(links, []):
-                other = find(reference, known, at)
+                file = uri_address(reference)
+                if (
+                    stage == "output" and "://" in reference and file not in known
+                ):  # No run has written it yet.
+                    name = file_name(file.replace("<date>", ""))
+                    about = {"id": file, "name": name, "kind": "dataset", "stage": "output", "columns": []}
+                    graph.nodes[file] = about | {"seen_by": ["yaml"]}
+                other = find(reference, known | graph.nodes.keys(), at)
                 graph.link(*((at, other) if stage == "source" else (other, at)), ["yaml"])
     return graph
 
@@ -62,6 +69,7 @@ def merge(dbt: Graph, events: Events, config: Config, found: Graph | None = None
 
     known = set(dbt.nodes) | {place(at) for at in [*events.graph.nodes, *found.nodes]} | set(alias)
     written = collect_config(config, known)
+    known |= written.nodes.keys()
 
     # The first source to report a field wins, so this order is the precedence.
     for part in (written, dbt, found, events.graph):

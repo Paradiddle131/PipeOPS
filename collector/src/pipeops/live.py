@@ -32,6 +32,8 @@ from .past import Past
 from .signin import SignIn, Unknown
 from .tell import Teller
 
+UNREAD = "Could not read what the sources wrote"
+UNFETCHED = "The command that fetches files failed"
 AGAIN = 60  # Seconds after which it collects without news, because things become late by themselves.
 SILENT = 30  # Seconds without an answer. Less is a hiccup.
 SLOW_BEAT = 90  # Airflow's scheduler reports every 5 seconds.
@@ -44,6 +46,18 @@ MINUTE = 60  # GitHub answers only so many questions an hour, and nothing there 
 GRACE = timedelta(minutes=2)  # A report may come this long after its run ended.
 
 Collect = Callable[..., list[dict[str, Any]]]
+
+
+_said: dict[str, str] = {}
+
+
+def _complain(what: str, why: object = None) -> None:
+    """Once for as long as it lasts, not at every look. Without a reason it is over."""
+    if why is None:
+        _said.pop(what, None)
+    elif _said.get(what) != str(why):
+        _said[what] = str(why)
+        print(f"pipeops: {what}: {why}", file=sys.stderr)
 
 
 def shelves(args: Namespace) -> list[Namespace]:
@@ -72,8 +86,9 @@ class AirflowSource:
             now = self.api.now()
         except Exception as error:  # Whatever is wrong with an answer, it is no answer.
             self.api = None  # Sign in again.
-            print(f"pipeops: Airflow does not answer: {error}", file=sys.stderr)
+            _complain("Airflow does not answer", error)
             return
+        _complain("Airflow does not answer")
         self.stopped = bool(beat) and now - parse_time(beat) > timedelta(seconds=SLOW_BEAT)
         self.heard, self.answered = parse_time(beat) if self.stopped else now, time.monotonic()
         self._keep(airflow.recent(found, since))
@@ -107,8 +122,9 @@ class GitHubSource:
             found = actions.fetch(self.repository, f"{since:%Y-%m-%d}", config, known=self.known)
         except Exception as error:  # Whatever is wrong with an answer, it is no answer.
             self.problem = "GitHub does not answer"
-            print(f"pipeops: {self.problem}: {error}", file=sys.stderr)
+            _complain(self.problem, error)
             return
+        _complain("GitHub does not answer")
         self.problem, self.known, self.heard = None, found, parse_time(found["asked_at"])
         replace(self.path, json.dumps(found))
 
@@ -140,14 +156,15 @@ class Live:
         self.trouble = self.unfetched
         try:
             self._look()
+            _complain(UNREAD)
         except Exception as error:  # Often a file that is half written. Whatever it is, look again soon.
-            self._say("Could not read what the sources wrote", f"{type(error).__name__}: {error}")
+            self._say(UNREAD, f"{type(error).__name__}: {error}")
         self._tell()
 
     def _say(self, trouble: str, why: object) -> None:
         """Why can hold names that readers of the canvas may not see."""
         self.trouble = trouble
-        print(f"pipeops: {trouble}: {str(why).strip()[-500:]}", file=sys.stderr)
+        _complain(trouble, str(why).strip()[-500:])
 
     def fetch(self) -> None:
         try:
@@ -155,8 +172,9 @@ class Live:
                 self.args.fetch, shell=True, check=True, timeout=120, stderr=subprocess.PIPE, text=True
             )
             self.unfetched = None
+            _complain(UNFETCHED)
         except subprocess.SubprocessError as error:
-            self.unfetched = "The command that fetches files failed"
+            self.unfetched = UNFETCHED
             self._say(self.unfetched, getattr(error, "stderr", None) or error)
 
     def _look(self) -> None:

@@ -99,6 +99,14 @@ test('new tables make room for themselves around what someone looks at', async (
   expect(after.at[middle]).toEqual(before.at[middle]);
 });
 
+test('a source that is read for the first time says so until it is there', async ({ page }) => {
+  const platform = await follow(page);
+  platform.say([{ name: 'Airflow' }]);
+  await expect(page.getByRole('button', { name: 'Reading Airflow' })).toBeVisible();
+  platform.say([{ name: 'Airflow', heard: new Date().toISOString() }]);
+  await expect(page.getByRole('button', { name: 'Follows the platform' })).toBeVisible();
+});
+
 test('a source that goes silent says so and since when', async ({ page }) => {
   const platform = await follow(page);
   await expect(page.getByRole('button', { name: 'Follows the platform' })).toBeVisible();
@@ -106,7 +114,7 @@ test('a source that goes silent says so and since when', async ({ page }) => {
   const silent = page.getByRole('button', { name: /^Airflow silent since .*\d\d:\d\d$/ });
   await silent.click();
   await expect(page.getByText('Airflow does not answer')).toBeVisible();
-  platform.say([{ name: 'Airflow' }]);
+  platform.say([{ name: 'Airflow', heard: new Date().toISOString() }]);
   await expect(page.getByRole('button', { name: 'Follows the platform' })).toBeVisible();
 });
 

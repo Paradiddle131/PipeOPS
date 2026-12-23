@@ -72,7 +72,7 @@ import { Strip } from './trace/Strip.tsx';
 import { timeline, walkAlong } from './trace/timeline.ts';
 import { StepCard } from './trace/Work.tsx';
 import { Following } from './live/Following.tsx';
-import { load, useLive } from './live/useLive.ts';
+import { load, said, useLive } from './live/useLive.ts';
 import { useRuns } from './trace/useRuns.ts';
 
 interface Source {
@@ -375,7 +375,7 @@ export function App() {
   const failing = all?.tiles.filter((t) => t.status === 'failed').length ?? 0;
   const title = [
     failing ? `${failing} failed` : red.length > 0 && `${plural(red.length, 'run')} failed`,
-    live?.silent[0] && `${live.silent[0].name} silent`,
+    live?.silent[0] && said(live.silent[0]),
     source?.name,
     'PipeOPS',
   ];

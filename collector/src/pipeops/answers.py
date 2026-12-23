@@ -13,7 +13,7 @@ from statistics import median
 from typing import Any
 
 from .again import plans
-from .analysis import ENOUGH_RUNS, PAST_RUNS, Analysis, Cause, Change, around, root, tables, tries
+from .analysis import ENOUGH_RUNS, PAST_RUNS, Analysis, Cause, Change, around, began_at, root, tables, tries
 from .carried import Flaw, carry
 from .counts import Table, off
 from .gaps import find_gaps
@@ -237,7 +237,7 @@ def use(part: Part) -> str:
     """What a stretch of the slow path went to, from the span it belongs to and what that is part of."""
     outer = around(part.step)
     kinds = {s.span["kind"] for s in outer}
-    if any(t[0].start <= part.start < (t[-1].start or 0) for s in outer if len(t := tries(s)) > 1):
+    if any(began_at(t[0]) <= part.start < (t[-1].start or 0) for s in outer if len(t := tries(s)) > 1):
         return "retry"
     if part.why == "queue":
         return "queue"

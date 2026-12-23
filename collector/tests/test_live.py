@@ -56,6 +56,8 @@ def test_a_half_written_file_leaves_what_was_there(tmp_path, follow, capsys):
     whole = (tmp_path / "dbt/run_results.json").read_text()
     (tmp_path / "dbt/run_results.json").write_text(whole[:-100])
     platform.turn()
+    platform.turn()
+    assert capsys.readouterr().err.count("Could not read") == 1
     assert (tmp_path / "out/shop.json").read_text() == before
     assert told(tmp_path)["sources"][-1]["name"] == "PipeOPS"
     (tmp_path / "dbt/run_results.json").write_text(whole)
