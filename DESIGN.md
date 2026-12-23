@@ -35,7 +35,7 @@ Only "Holds for any look" stays.
 - Nothing glows. Motion only answers people.
 - Hover says more, a tap on phones.
 - Show state with shape, fill or width, never colour alone.
-- Every table carries its name, 11px or higher at the size Large, cut in the middle, full on hover.
+- Every table carries its name, 11px or higher when Large, cut in the middle.
 - Write only what picture and hover lack.
 - Panels never cover chosen tables or their path. They scroll inside, fold and resize.
 - What dims the map is a pressed control. Dimmed names stay readable.
