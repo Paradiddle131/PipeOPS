@@ -44,6 +44,7 @@ export function Labels({
   const lanes = useRef<HTMLDivElement>(null);
   const stages = useRef<HTMLDivElement>(null);
   const edges = useRef<HTMLDivElement>(null);
+  const shade = useRef<HTMLDivElement>(null);
   const { vertical } = picture;
   const letters = useMemo(
     () => (by === 'domain' ? null : initials(picture.lanes.map((l) => l.domain))),
@@ -72,6 +73,13 @@ export function Labels({
         const [from, to] = [(x - width / 2) * zoom + cx, (x + width / 2) * zoom + cx];
         return from < LANE.x + LANE.width && to > LANE.x;
       };
+      // the map goes away under the names at the top
+      const edge = vertical ? top - 26 : top - 2;
+      const highest = Math.min(...picture.regions.map((r) => r.y * zoom + cy));
+      const under = Math.max(0, Math.min(1, (edge - highest) / 12));
+      painter.header = under && edge;
+      shade.current!.style.height = `${edge}px`;
+      shade.current!.style.opacity = `${under}`;
       const small = !vertical && plates.some((tiles) => tiles.some(over));
       picture.lanes.forEach(({ at, size }, i) => {
         const el = lanes.current?.children[i];
@@ -123,6 +131,7 @@ export function Labels({
   }, [all, view]);
   return (
     <>
+      <div className="shade" ref={shade} />
       <div className={vertical ? 'lanes tall' : 'lanes'} ref={lanes}>
         {picture.lanes.map(({ domain }) => (
           <Hint

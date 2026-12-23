@@ -618,6 +618,27 @@ test('finding a table that a filter leaves out brings it back', async ({ page })
   expect(page.url()).not.toContain('only=');
 });
 
+test('a table that went away under the names at the top cannot be pressed', async ({ page }) => {
+  await open(page, '#graph=made-up-130');
+  const top = () =>
+    page.evaluate(() => {
+      const { view, boxes, camera } = window.lineage!.scene;
+      const box = boxes[view.tiles.find((t) => t.status === 'failed')!.index];
+      return [box.x * camera.zoom + camera.x, box.y * camera.zoom + camera.y];
+    });
+  const [x, y] = await top();
+  await page.mouse.move(x + 120, 500);
+  await page.mouse.down();
+  await page.mouse.move(x + 120, 500 - (y - 80) / 2, { steps: 4 });
+  await page.mouse.move(x + 120, 500 - (y - 80), { steps: 4 });
+  await page.mouse.up();
+  const [, now] = await top();
+  expect(now).toBeLessThan(90);
+  await expect(page.locator('.shade')).toHaveCSS('opacity', '1');
+  await page.mouse.click(x, now);
+  await expect(page.locator('.card')).toHaveCount(0);
+});
+
 test('a filter that nothing passes says so and can be taken away', async ({ page }) => {
   await page.goto('/#graph=made-up-130&only=owner:Nobody');
   await expect(page.getByText('No table is all of this')).toBeVisible();

@@ -102,6 +102,19 @@ main,
   overflow: hidden;
   pointer-events: none;
 }
+.shade {
+  position: absolute;
+  inset: 0 0 auto;
+  background: var(--ground);
+  pointer-events: none;
+}
+.shade::after {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 14px;
+  background: linear-gradient(var(--ground), transparent);
+  content: '';
+}
 .lanes button,
 .stages button {
   position: absolute;
