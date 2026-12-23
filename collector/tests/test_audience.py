@@ -95,7 +95,7 @@ def test_the_name_of_a_test_does_not_give_a_secret_table_away():
     span = {"id": "b", "parent": "a", "kind": "test", "status": "ok", "checks": ["end"]}
     span["name"] = span["step"] = "relationships_end_id__ref_fct_salaries_"
     spans = [{"id": "a", "name": "nightly", "step": "nightly", "kind": "pipeline", "status": "ok"}, span]
-    run = {"summary": {"id": "t"}, "spans": spans}
+    run = {"summary": {"id": "t", "name": "nightly"}, "spans": spans}
     assert "salaries" not in json.dumps(traces_for_audience([run], graph, "internal"))
 
 

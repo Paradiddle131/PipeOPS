@@ -1,0 +1,173 @@
+"""Whatever happens in a closed table, everyone it is closed to gets the same files.
+
+The example platform is collected twice. The second time nearly everything that its closed tables say about
+themselves is different, so that a field nobody thought of when cutting shows up here too.
+"""
+
+import gzip
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from conftest import EXAMPLE, NOW
+
+from pipeops import cli
+
+SECRET, CONFIDENTIAL = ("daily_margin", "margin_report"), ("customers", "customer_value")
+# What ties the parts together, and what may be known of a confidential table.
+STAYS = {
+    "unique_id", "name", "alias", "database", "schema", "identifier", "relation_name", "resource_type",
+    "package_name", "source_name", "fqn", "path", "original_file_path", "depends_on", "refs", "attached_node",
+    "test_metadata", "column_name", "primary_key", "checksum", "type", "materialized", "access", "group",
+    "sensitivity", "kind", "stage", "domain", "owner", "tags", "status", "timing",
+}  # fmt: skip
+QUOTES = 'column "zz_bonus" does not exist'
+
+
+def louder(value: Any, field: str = "") -> Any:
+    if field in STAYS or isinstance(value, bool):
+        return value
+    if isinstance(value, dict):
+        return {k: louder(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [louder(v) for v in value]
+    if isinstance(value, str) or value is None and field in ("description", "comment", "message"):
+        return f"{value or ''} /* zz_loud */"
+    return value * 3 + 1 if isinstance(value, int | float) else value
+
+
+def about_closed(text: str) -> bool:
+    return any(name in text for name in (*SECRET, *CONFIDENTIAL))
+
+
+@pytest.fixture
+def collect(tmp_path, monkeypatch):
+    def run(loud: bool, audience: str) -> dict[str, Any]:
+        given = tmp_path / f"in-{loud}"
+        if not given.exists():
+            _write(given, loud)
+        out = tmp_path / f"{audience}-{loud}" / "shop.json"
+        more = ["--airflow", given / "airflow.json", "--queries", given / "queries.json"]
+        more += ["--repo", given / "repo", "--github", given / "github.json", "--now", NOW.isoformat()]
+        more += ["--events", given / "events.ndjson.gz", "--config", given / "pipeops.yml"]
+        assert cli.main([str(x) for x in ("collect", "--dbt", given / "dbt", "--audience", audience,
+                                          "--platform", "shop", "--out", out, *more)]) == 0  # fmt: skip
+        found = {str(p.relative_to(out.parent)): p.read_text() for p in out.parent.rglob("*.json")}
+        runs = "".join(sorted(t for name, t in found.items() if "/traces/" in name))
+        return {n: t for n, t in found.items() if "/traces/" not in n} | {"runs": runs}
+
+    return run
+
+
+def _write(folder: Path, loud: bool) -> None:
+    shutil.copytree(EXAMPLE / "dbt", folder / "dbt")
+    for name in ("manifest", "catalog", "run_results"):
+        path = folder / "dbt" / f"{name}.json"
+        doc = json.loads(path.read_text())
+        items = [i for part in doc.values() if isinstance(part, dict) for i in part.values()]
+        for item in [*items, *doc.get("results", [])]:
+            if loud and isinstance(item, dict) and about_closed(item.get("unique_id", "")):
+                item |= louder(item)
+        text = json.dumps(doc)
+        path.write_text(text.replace(" as margin ", " as zz_margin ") if loud else text)
+
+    events = [json.loads(line) for line in gzip.open(EXAMPLE / "openlineage.ndjson.gz")]
+    for event in events if loud else []:
+        for data in (*event.get("inputs", []), *event.get("outputs", [])):
+            if about_closed(data["name"]):
+                data["facets"]["outputStatistics"] = {"rowCount": 77, "size": 777}
+                data["facets"]["documentation"] = {"description": "zz_loud"}
+        if about_closed(event["job"]["name"]) and "sql" in event["job"]["facets"]:
+            event["job"]["facets"]["sql"]["query"] += " /* zz_loud */"
+    with gzip.open(folder / "events.ndjson.gz", "wt") as file:
+        file.writelines(json.dumps(e) + "\n" for e in events)
+
+    def task(pipeline: str, name: str, said: str) -> dict[str, Any]:
+        time = {k: f"2026-12-22T14:0{i}:00Z" for i, k in enumerate(("queued_when", "start_date", "end_date"))}
+        run = {"dag_id": pipeline, "dag_run_id": "one", "try_number": 1, "map_index": -1, "state": "failed"}
+        return {**run, **time, "task_id": name, "operator_name": "@task", "error": said, "log_tail": [said]}
+
+    said = QUOTES if loud else "It went wrong"
+    tasks = [task("nightly", "load", said), task("nightly", "tidy", said), task("margin_mail", "send", said)]
+    runs = [
+        {"dag_id": name, "dag_run_id": "one", "run_type": "manual", "state": "failed",
+         "queued_at": "2026-12-22T14:00:00Z", "run_after": "2026-12-22T14:00:00Z",
+         "start_date": "2026-12-22T14:00:00Z", "end_date": "2026-12-22T14:03:00Z"}
+        for name in ("nightly", "margin_mail")
+    ]  # fmt: skip
+    plans = [{"dag_id": "margin_mail", "next_dagrun_run_after": "2026-12-22T15:00:00Z", "is_paused": loud}]
+    record = {"dag_runs": runs, "task_instances": tasks, "tasks": {}, "pipelines": plans}
+    (folder / "airflow.json").write_text(json.dumps(record | {"asked_at": NOW.isoformat()}))
+    config = yaml.safe_load((EXAMPLE / "pipeops.yml").read_text())
+    config["unlabelled"] = "public"
+    config["jobs"] = [
+        {"task": "nightly.load", "writes": "ds:raw.customers"},
+        {"task": "margin_mail.send", "writes": "ds:marts.daily_margin"},
+    ]
+    config["code"] = [{"file": "mail/margin.py", "runs": "margin_mail"}]
+    (folder / "pipeops.yml").write_text(yaml.safe_dump(config))
+
+    asked = [
+        {"timestamp": "2026-12-22 12:00:00.1 UTC", "user": "zz_ada", "dbname": "platform_small",
+         "session_id": "s", "error_severity": "LOG", "message": f"statement: {sql}"}
+        for sql in ("select zz_margin from marts.daily_margin", "select * from marts.customer_value")
+    ]  # fmt: skip
+    (folder / "queries.json").write_text("".join(json.dumps(a) + "\n" for a in asked if loud))
+    _repository(folder, loud)
+
+
+def _repository(folder: Path, loud: bool) -> None:
+    repo = folder / "repo"
+
+    def commit(message: str, files: dict[str, str]) -> str:
+        for name, text in files.items():
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_text(text)
+        who = ["-c", "user.name=Someone", "-c", "user.email=someone@example.com"]
+        when = {f"GIT_{x}_DATE": "2026-12-22T10:00:00+00:00" for x in ("AUTHOR", "COMMITTER")}
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(folder), **when}
+        for command in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", message]):
+            subprocess.run(["git", *who, *command], cwd=repo, env=env, check=True, capture_output=True)
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=repo, env=env, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    models = {f"dbt/models/{n}.sql": f"select 1 as {n}" for n in ("stg_orders", *SECRET[:1], CONFIDENTIAL[1])}
+    repo.mkdir()
+    commit("Start", {"dbt/dbt_project.yml": "name: corner_shop\n", "mail/margin.py": "a = 1\n", **models})
+    (folder / "github.json").write_text(json.dumps({"url": "https://git.example/shop", "pulls": []}))
+    if not loud:
+        return
+    # Nothing of these is about a table that everyone may know.
+    commit("zz_loud mail", {"mail/margin.py": "a = 2\n"})
+    commit("zz_loud code", {"dbt/models/daily_margin.sql": "select 2 as zz_loud"})
+    commit("zz_loud bonus", {"dbt/models/zz_bonus.sql": "select * from {{ ref('daily_margin') }}"})
+    commit("zz_loud pay", {
+        "dbt/models/zz_pay.sql": "select * from {{ ref('zz_paid') }}",
+        "dbt/models/zz_paid.sql": "select 1",
+        "dbt/models/pay.yml": "models: [{name: zz_paid, config: {meta: {sensitivity: secret}}}]",
+    })  # fmt: skip
+
+
+@pytest.mark.parametrize("audience", ["public", "internal"])
+def test_what_is_in_a_closed_table_changes_nothing_for_others(collect, audience):
+    calm, loud = collect(False, audience), collect(True, audience)
+    assert calm.keys() == loud.keys()
+    for name in calm:
+        assert "zz_" not in loud[name], name
+        assert not any(closed in loud[name] for closed in (*SECRET, "margin_mail")), name
+        assert calm[name] == loud[name], name
+
+
+def test_the_test_above_would_notice(collect):
+    """Every file does say more to those who may see everything."""
+    calm, loud = collect(False, "secret"), collect(True, "secret")
+    assert loud.keys() == {"runs", "shop.json", *(f"shop/{n}.json" for n in (
+        "access", "changes", "columns", "traces"))}  # fmt: skip
+    same = [name for name in loud if calm[name] == loud[name]]
+    assert not same
+    assert not [name for name in loud if "zz_" not in loud[name]]

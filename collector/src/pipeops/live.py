@@ -17,6 +17,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from posixpath import normpath
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
@@ -222,7 +223,7 @@ def quiet(traces: list[dict[str, Any]], now: datetime) -> dict[str, str]:
         tool: sum(name in knows[tool] and last < end < now - GRACE for name, end in ended)
         for tool, last in heard.items()
     }
-    return {tool: f"Said nothing about the last {n} runs" for tool, n in missing.items() if n > 1}
+    return {tool: "Said nothing about the latest runs" for tool, n in missing.items() if n > 1}
 
 
 def follow(args: Namespace, collect: Collect) -> int:
@@ -279,10 +280,15 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
                 self.own = args.each[self.reader.audience]
             return True
 
-        def translate_path(self, path: str) -> str:
-            path = unquote(urlsplit(path).path)
-            if not path.startswith("/graphs/"):
-                return super().translate_path(path)
+        @property
+        def wanted(self) -> str:
+            """However it is spelled, such as `/./graphs`. A page can have graphs of its own built in."""
+            return "/" + normpath(unquote(urlsplit(self.path).path)).lstrip("/")
+
+        def translate_path(self, _: str) -> str:
+            path = self.wanted
+            if path.split("/")[1].casefold() != "graphs":
+                return super().translate_path(self.path)
             out: Path = self.own.out
             wanted = (out.parent / path.removeprefix("/graphs/")).resolve()
             mine = wanted == out.resolve() or wanted.is_relative_to(out.with_suffix("").resolve())
@@ -299,7 +305,7 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
                 record.add(args.log, "open", platform=args.platform, **about, reader=self.reader.name)
 
         def do_GET(self) -> None:
-            path = urlsplit(self.path).path
+            path = self.wanted
             if path == "/graphs/index.json":
                 folder = self.own.out.with_suffix("")
                 there = {k: True for k, name in has.items() if (folder / f"{name}.json").exists()}
@@ -312,7 +318,7 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
                 body = Path(self.translate_path(self.path)).read_bytes()
             except OSError:
                 return self.send_error(404)
-            if path == f"/graphs/{quote(args.out.name)}":
+            if path == f"/graphs/{args.out.name}":
                 self._record()
             self._send(body)
 
@@ -345,6 +351,9 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
                 and (asked is None or urlsplit(asked).netloc == host)
                 and (not local or name in HERE)
             )
+
+        def list_directory(self, _: Any) -> None:
+            self.send_error(404)
 
         def _send(self, body: bytes, status: int = 200) -> None:
             self.send_response(status)

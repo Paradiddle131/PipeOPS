@@ -10,6 +10,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from typing import Any
 
+from .analysis import only_machines
 from .graph import SENSITIVITY, Graph
 from .text import Names
 from .traces import summarise
@@ -74,7 +75,7 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
                 queries=edge.get("queries"),
             )
             continue
-        for end in _first_visible(target, children, secret):
+        for end in sorted(_first_visible(target, children, secret)):
             if (source, end) not in graph.edges:
                 out.link(source, end, [], restricted=True)
     into = {e for e in graph.column_edges if e[2] not in above}
@@ -135,7 +136,11 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
     above, secret, names = _withheld(graph, clearance)
     if not above:
         return traces
+    known = _known_runs(traces, secret)[1]
+    mixed = {t["summary"]["name"] for t in traces if _touched(t) & above}
     kept = [(t, _visible_spans(t["spans"], above, secret)) for t in traces]
+    for spans in (spans for t, spans in kept if t["summary"]["name"] in mixed):
+        _keep_quiet(spans)
     shown = {(t["summary"]["id"], s["id"]) for t, spans in kept for s in spans}
     steps = _tell_apart((s["step"] for _, spans in kept for s in spans), names) if names else {}
     out = []
@@ -147,8 +152,7 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
                 links.append({"why": "data", "restricted": True})
             if links:
                 span["after"] = links
-        touched = {at for s in trace["spans"] for side in SIDES for at in s.get(side, [])}
-        if not spans or (touched and touched <= secret):
+        if not spans or trace["summary"]["id"] not in known:
             continue
         cut = summarise(about, [_scrub_span(s, names, steps) for s in spans] if names else spans)
         if len(spans) < len(trace["spans"]):
@@ -158,16 +162,22 @@ def traces_for_audience(traces: list[dict[str, Any]], graph: Graph, clearance: s
 
 
 def changes_for_audience(
-    changes: list[dict[str, Any]], graph: Graph, clearance: str, unlabelled: str
+    changes: list[dict[str, Any]], traces: list[dict[str, Any]], graph: Graph, clearance: str
 ) -> list[dict[str, Any]]:
     """A title can say what a table holds, so it goes when the change touches one that is withheld."""
     above, secret, names = _withheld(graph, clearance)
-    new_hidden = SENSITIVITY[unlabelled] > SENSITIVITY[clearance]
+    pipelines, runs = _known_runs(traces, secret)
+
+    def too_strict(label: str) -> bool:
+        return SENSITIVITY[label] > SENSITIVITY[clearance]
+
     out = []
     for change in changes:
         change = dict(change)
+        elsewhere = change.pop("elsewhere", None)
         about = {t["node"] for t in change.get("touches", [])}
-        hidden = bool(about & above) or bool(change.get("adds")) and new_hidden
+        hidden = bool(about & above) or bool(secret and {*change.get("runs", [])} - pipelines)
+        hidden |= bool(elsewhere) and too_strict(elsewhere)
         if hidden:
             change = {k: v for k, v in change.items() if k not in ("title", "url", "number")}
             change["restricted"] = True
@@ -175,10 +185,17 @@ def changes_for_audience(
             {k: v for k, v in touch.items() if k in ("node", "how", "sure") or touch["node"] not in above}
             for touch in change.get("touches", []) if touch["node"] not in secret
         ]  # fmt: skip
+        added = [new for new in change.get("adds", []) if not too_strict(new["sensitivity"])]
+        shown = {new["name"] for new in added}
         change["adds"] = [
-            {**new, "reads": [at for at in new["reads"] if at not in secret]}
-            for new in change.get("adds", []) if not new_hidden
-        ]  # fmt: skip
+            {k: v for k, v in new.items() if k not in ("sensitivity", "after")}
+            | {"reads": [at for at in new["reads"] if at not in secret]}
+            | ({"after": after} if (after := [n for n in new.get("after", []) if n in shown]) else {})
+            for new in added
+        ]
+        change["runs"] = [name for name in change.get("runs", []) if not secret or name in pipelines]
+        if "first_run" in change and change["first_run"]["trace"] not in runs:
+            del change["first_run"]
         change["breaks"] = [b for b in change.get("breaks", []) if not {b["node"], b["from"]} & above]
         change["columns"] = [
             c | {
@@ -195,6 +212,16 @@ def changes_for_audience(
         if any(k in change for k in ("touches", "runs", "adds")):
             out.append(change)
     return out
+
+
+def _known_runs(traces: list[dict[str, Any]], secret: set[str]) -> tuple[set[str], set[str]]:
+    """The pipelines, by name, and the runs that are about more than tables this audience may not know of."""
+    known = [t["summary"] for t in traces if not _touched(t) or not _touched(t) <= secret]
+    return {k["name"] for k in known}, {k["id"] for k in known}
+
+
+def _touched(trace: dict[str, Any]) -> set[str]:
+    return {at for span in trace["spans"] for side in SIDES for at in span.get(side, [])}
 
 
 def _tell_apart(steps: Iterable[str], names: Names) -> dict[str, str]:
@@ -234,11 +261,28 @@ def _visible_spans(spans: list[dict[str, Any]], above: set[str], secret: set[str
             else:
                 span.pop("reads", None)
             if span["kind"] in ("test", "query"):  # Named after the column it checks, or after its SQL.
-                span |= {"name": span["kind"], "step": f"{span['step'].rsplit('/', 1)[0]}/{span['kind']}"}
+                span |= _unnamed(span)
         if "tail" in span.get("log", {}):  # A log can hold any value the step came across.
             span = span | {"log": {k: v for k, v in span["log"].items() if k == "url"}}
         out.append(dict(span))
     return out
+
+
+def _unnamed(span: dict[str, Any]) -> dict[str, str]:
+    return {"name": span["kind"], "step": f"{span['step'].rsplit('/', 1)[0]}/{span['kind']}"}
+
+
+def _keep_quiet(spans: list[dict[str, Any]]) -> None:
+    """A step that names no table may quote one that is closed, such as a task that repeats what dbt said."""
+    for span in spans:
+        if any(span.get(side) for side in SIDES):
+            continue
+        if said := span.pop("status_reason", None):
+            span |= {"status_reason": left} if (left := only_machines(said)) else {}
+        if span["kind"] == "test":  # Only its trace was seen, which does not say what it checks.
+            span |= _unnamed(span)
+        if "db.query.text" in span.get("attributes", {}):
+            span["attributes"] = {k: v for k, v in span["attributes"].items() if k != "db.query.text"}
 
 
 def _first_visible(start: str, children: dict[str, list[str]], secret: set[str]) -> set[str]:

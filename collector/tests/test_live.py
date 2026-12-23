@@ -127,7 +127,7 @@ def test_airflow_is_silent_after_a_while_or_when_its_scheduler_stopped(tmp_path,
 def test_a_tool_that_misses_runs_it_used_to_know_is_quiet():
     both, one = ("airflow", "otel"), ("airflow",)
     runs = [trace("a", 5, both), trace("b", 4, one), trace("c", 3, one), trace("d", 2, one, name="other")]
-    assert quiet(runs, NOW) == {"otel": "Said nothing about the last 2 runs"}
+    assert quiet(runs, NOW) == {"otel": "Said nothing about the latest runs"}
     assert quiet([*runs, trace("e", 1, both)], NOW) == {}
 
 
