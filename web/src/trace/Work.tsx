@@ -176,15 +176,7 @@ export function Work({
 }
 
 /** Why it failed. A press shows what the log says about it, or all of a long message. */
-function Reason({
-  text,
-  log,
-  open,
-}: {
-  text?: string;
-  log: Log | null;
-  open: boolean;
-}) {
+function Reason({ text, log, open }: { text?: string; log: Log | null; open: boolean }) {
   const [whole, setWhole] = useState(open);
   const link = log?.url && (
     <Hint side="top" tip={`Opens the log of ${log.step}`}>
