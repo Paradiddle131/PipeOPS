@@ -1,7 +1,7 @@
 """Read a dbt target folder: manifest.json, and catalog.json, sources.json and run results when present."""
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +34,7 @@ class Runs:
         self.last: dict[str, dict] = {}
         self.last_success: dict[str, dict] = {}
         self.history: dict[str, list[dict]] = defaultdict(list)
+        self.cost: dict[str, Counter[str]] = defaultdict(Counter)
         for doc in in_order(files):
             for result in doc["results"]:
                 self._add(result, doc["metadata"]["generated_at"])
@@ -51,7 +52,17 @@ class Runs:
         self.last[node] = run
         if run["state"] == "success":
             self.last_success[node] = run
+        billed = (result.get("adapter_response") or {}).get("bytes_billed") or 0  # BigQuery
+        self.cost[node].update(runs=1, seconds=result["execution_time"], bytes=billed)
         self.history[node].append({"at": run["at"], "state": run["state"], "duration_s": run["duration_s"]})
+
+    def spent(self, table: str, tests: list[str]) -> dict[str, float] | None:
+        """What building and testing it took, over all these runs."""
+        if not (built := self.cost.get(table)):
+            return None
+        total = sum((self.cost[t] for t in tests if t in self.cost), built.copy())
+        found = {"runs": built["runs"], "seconds": round(total["seconds"], 2)}
+        return found | ({"bytes": total["bytes"]} if total["bytes"] else {})
 
 
 class Latest:
@@ -160,6 +171,7 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
             "run": runs.last.get(key),
             "last_success": runs.last_success.get(key),
             "history": runs.history.get(key),
+            "built": runs.spent(key, tests[key]),
             "tests_defined": len(tests[key]),
             "tests_run": len(checked),
             "tests_failed": sum(t["state"] in ("fail", "error") for t in checked),

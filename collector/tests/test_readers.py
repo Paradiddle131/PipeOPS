@@ -69,3 +69,14 @@ def test_colleagues_are_only_named_for_the_strictest_audience():
     cut = for_audience(graph, "confidential")
     assert "ann" not in str(cut.nodes) + str(cut.edges)
     assert cut.nodes["stock"]["reads"] == 3
+
+
+def test_nobody_uses_a_table_when_nothing_after_it_is_read_either():
+    graph = platform()
+    graph.nodes["older"] = {"id": "older", "stage": "mart", "columns": []}
+    graph.link("old", "older", ["dbt"])
+    readers.add(graph, log(("ann", "stock")), Config())
+    assert {at for at, n in graph.nodes.items() if n.get("unused_since")} == {"old", "older"}
+    graph = platform()
+    readers.add(graph, log(("ann", "stock")) | {"unsure": ["old"]}, Config())
+    assert not any(n.get("unused_since") for n in graph.nodes.values())

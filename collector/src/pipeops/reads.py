@@ -5,6 +5,7 @@ Takes Postgres's own log (`log_destination = jsonlog`, `log_statement = all`) an
 counted or filtered on. What dbt and other pipelines read to fill a known table is lineage, and left out.
 """
 
+import functools
 import gzip
 import json
 import re
@@ -15,13 +16,18 @@ from pathlib import Path
 from typing import Any
 
 from sqlglot import exp, parse_one
+from sqlglot.dialects.dialect import Dialect
 from sqlglot.errors import SqlglotError
+from sqlglot.tokens import TokenType
 
 from .columns import Project, Query, table_of
 from .graph import CARRIES, NUMBER, ROWS, Graph, parse_time, table_address, uri_address
+from .sql import COMMENTS
 from .values import personal_columns
 
-LOGGED = re.compile(r"^(?:duration: [\d.]+ ms +)?(?:statement|execute [^:]*): ", re.DOTALL)
+LOGGED = re.compile(r"^(?:duration: ([\d.]+) ms +)?(?:statement|execute [^:]*): ", re.DOTALL)
+TOOK = re.compile(r"^duration: ([\d.]+) ms$")
+MOST = 100  # Queries kept, the heaviest first.
 COMMENT = re.compile(r"^\s*(?:/\*.*?\*/|--[^\n]*\n)\s*", re.DOTALL)
 CURSOR = re.compile(r"^\s*declare\s.*?\scursor\s.*?for\s+", re.IGNORECASE | re.DOTALL)
 COPY = re.compile(r"^\s*copy\s+(?:\((?P<query>.*)\)|(?P<table>[^\s(]+)\s*(?:\((?P<columns>[^)]*)\))?)\s+to\s",
@@ -32,6 +38,8 @@ URI = re.compile(r"\buri\s*=\s*r?(['\"])(.+?)\1", re.IGNORECASE)
 READS = re.compile(r"^\s*\(*\s*(?:select|with|create|insert|merge)\b", re.IGNORECASE)
 # dbt's own queries, and the rows Metabase samples from every table to learn what is in it.
 MACHINERY = re.compile(r'"app": "dbt"|^-- Metabase [^\n]*\bcontext: table-rows-sample\b')
+WORD = re.compile(r"\w+")
+LITERALS = {t for t in TokenType if t.name.endswith("STRING")} | {TokenType.NUMBER}
 REFUSED = re.compile(r"permission denied for (?:table|view|materialized view|relation) \"?([^\s\"]+)")
 
 
@@ -45,6 +53,8 @@ class Asked:
     database: str = ""
     through: str = ""
     refused: str | None = None
+    seconds: float = 0
+    bytes: int = 0
 
 
 @dataclass
@@ -69,6 +79,8 @@ class Read:
     copied_to: set[str] = field(default_factory=set)
     exported: int = 0
     refused: int = 0
+    seconds: float = 0
+    bytes: int = 0
 
 
 def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str] = ()) -> dict[str, Any]:
@@ -76,6 +88,8 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
     reader = _Reader(graph, project)
     found: dict[tuple[str, str], Read] = {}
     unclear, times, delivered = 0, [], []
+    heavy: dict[str, dict[str, Any]] = {}
+    unsure: set[str] = set()
     for asked in sorted(_asked(files), key=lambda a: a.at):
         if not asked.refused and EXPORT.search(asked.sql) and (shown := reader.shown(asked)) and shown.file:
             delivered.append({"file": shown.file, "tables": sorted(shown.tables), "at": asked.at})
@@ -86,7 +100,10 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
             shown = Shown({at: set() for at in [reader.place(asked.refused, asked.database)] if at})
         elif (shown := reader.shown(asked)) is None:
             unclear += 1
+            unsure |= {name for name in set(WORD.findall(asked.sql.lower())) if name in reader.by_name}
             continue
+        if shown.tables and not asked.refused:
+            _weigh(heavy, asked, shown, project.dialect)
         for at, columns in shown.tables.items():
             read = found.setdefault((asked.who, at), Read())
             read.first, read.last = read.first or asked.at, asked.at
@@ -96,12 +113,45 @@ def collect(files: list[Path], graph: Graph, project: Project, own: Iterable[str
                 continue
             read.days[asked.at[:10]] += 1
             read.columns |= columns
+            read.seconds += asked.seconds
+            read.bytes += asked.bytes
             read.exported += shown.exported
             read.copied_to |= {shown.into} - {None}
     personal = personal_columns(graph)
     reads = [_told(who, at, read, personal) for (who, at), read in sorted(found.items())]
     span = {"since": times[0], "until": times[-1]} if times else {}
-    return {**span, "reads": reads, "unclear": unclear, "delivered": delivered}
+    queries = sorted(heavy.values(), key=lambda q: (-q.get("bytes", 0), -q["seconds"]))[:MOST]
+    return {
+        **span, "reads": reads, "queries": queries, "unclear": unclear, "delivered": delivered,
+        "unsure": sorted(at for name in unsure for at in reader.by_name[name]),
+    }  # fmt: skip
+
+
+def _weigh(heavy: dict[str, dict[str, Any]], asked: Asked, shown: Shown, dialect: str) -> None:
+    """Add up the same question asked again, whatever values it asks for."""
+    if not (asked.seconds or asked.bytes):
+        return
+    text = _without_literals(asked.sql, dialect)
+    query = heavy.setdefault(
+        text, {"sql": text, "who": [], "tables": sorted(shown.tables), "times": 0, "seconds": 0}
+    )
+    query["who"] = sorted({*query["who"], asked.who})
+    query["times"] += 1
+    query["seconds"] = round(query["seconds"] + asked.seconds, 3)
+    query["last"] = asked.at
+    if asked.bytes:
+        query["bytes"] = query.get("bytes", 0) + asked.bytes
+
+
+@functools.lru_cache(maxsize=10_000)
+def _without_literals(sql: str, dialect: str) -> str:
+    """Its text is shown to people, and what it looks for can be somebody's name."""
+    tokens = Dialect.get_or_raise(dialect).tokenize(sql)
+    out, end = "", 0
+    for token in tokens:
+        if token.token_type in LITERALS:
+            out, end = out + sql[end : token.start] + "?", token.end + 1
+    return " ".join(COMMENTS.sub(" ", out + sql[end:]).split())
 
 
 def given(graph: Graph) -> list[dict[str, Any]]:
@@ -122,6 +172,7 @@ def _told(who: str, at: str, read: Read, personal: set[tuple[str, str]]) -> dict
     more = {
         "personal": sorted(c for c in read.columns if (at, c) in personal), "through": sorted(read.through),
         "copied_to": sorted(read.copied_to), "exported": read.exported, "refused": read.refused,
+        "seconds": round(read.seconds, 3), "bytes": read.bytes,
     }  # fmt: skip
     return {
         "who": who, "table": at, "columns": sorted(read.columns), "days": dict(read.days),
@@ -161,6 +212,11 @@ def _postgres(records: list[dict[str, Any]]) -> Iterator[Asked]:
             if session in last:
                 yield last.pop(session)
             last[session] = _from_postgres(r, message[logged.end() :])
+            last[session].seconds = float(logged[1] or 0) / 1000
+        elif (
+            took := TOOK.match(message)
+        ) and session in last:  # `log_duration` says it on a line of its own.
+            last[session].seconds = float(took[1]) / 1000
     yield from last.values()
 
 
@@ -178,6 +234,10 @@ def _bigquery(records: list[dict[str, Any]]) -> Iterator[Asked]:
             timespec="seconds"
         )
         asked = Asked(r["user_email"], at, r["query"], r.get("project_id", ""))
+        asked.bytes = int(r.get("total_bytes_billed") or 0)
+        if r.get("start_time") and r.get("end_time"):
+            start, end = (parse_time(str(r[k]).replace(" UTC", "+00:00")) for k in ("start_time", "end_time"))
+            asked.seconds = (end - start).total_seconds()
         if error := r.get("error_result"):
             table = re.search(r"Access Denied: Table ([^\s:]+:[^\s:]+)", str(error))
             if not table:
