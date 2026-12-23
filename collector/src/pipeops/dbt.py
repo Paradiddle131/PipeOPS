@@ -3,6 +3,7 @@
 import json
 import re
 from collections import Counter, defaultdict
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,8 @@ from .graph import ConfigError, Graph, parse_time, table_address, uri_address
 
 TABLES = ("model", "seed", "snapshot")
 STAGE_NAMES = ("raw", "staging", "intermediate", "mart")
-NOT_BUILT = ("compile", "generate", "show")  # They save results as well, though no table was built or tested.
+# They have results as well, though no table was built or tested.
+NOT_BUILT = ("compile", "generate", "show", "freshness")
 MOST_VALUES = 20  # Of a list that a column takes its values from.
 PREFIXES = {"stg": "staging", "int": "intermediate", "fct": "marts", "dim": "marts"}
 
@@ -50,7 +52,24 @@ def in_order(run_files: list[Path | dict[str, Any]]) -> list[dict[str, Any]]:
         known = found.setdefault(doc["metadata"]["invocation_id"], doc)
         best = doc if "running" in known else known
         found[doc["metadata"]["invocation_id"]] = {**best, "pod": known["pod"] or doc["pod"]}
-    return sorted(found.values(), key=lambda d: parse_time(d["metadata"]["generated_at"]))
+    saved = [
+        (*_times(d), {r["unique_id"] for r in d["results"]}) for d in found.values() if "printed" not in d
+    ]
+
+    def told_again(doc: dict[str, Any]) -> bool:
+        """What dbt prints names no run, so it is the one that did the same at that time."""
+        start, end = _times(doc)
+        did = {r["unique_id"] for r in doc["results"]}
+        return any(began <= end and start <= ended and did & known for began, ended, known in saved)
+
+    docs = [d for d in found.values() if "printed" not in d or not told_again(d)]
+    return sorted(docs, key=lambda d: parse_time(d["metadata"]["generated_at"]))
+
+
+def _times(doc: dict[str, Any]) -> tuple[datetime, datetime]:
+    about = doc["metadata"]
+    end = parse_time(about["generated_at"])
+    return parse_time(about["invocation_started_at"]) if about.get("invocation_started_at") else end, end
 
 
 def documents(file: Path) -> list[dict[str, Any]]:
@@ -265,6 +284,9 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
     catalog = _load(target / "catalog.json")
     described = {**catalog.get("nodes", {}), **catalog.get("sources", {})}
     freshness = {r["unique_id"]: r for r in _load(target / "sources.json").get("results", [])}
+    for doc in in_order([f for f in run_files if isinstance(f, dict)]):
+        if doc["args"]["which"] == "freshness":
+            freshness |= {r["unique_id"]: r for r in doc["results"]}
     runs = Runs(run_files)
 
     tests = defaultdict(list)
@@ -302,7 +324,9 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
             loaded = result.get("max_loaded_at")
             if loaded and loaded.startswith("0001-"):  # dbt's date for a table without rows
                 loaded = None
-            node["freshness"] = {"state": result["status"], "loaded_at": loaded}
+            node["freshness"] = {"state": result["status"]}
+            if "max_loaded_at" in result:  # dbt prints only whether it is recent enough.
+                node["freshness"]["loaded_at"] = loaded
         if source:
             documented = any(c.get("description") for c in node["columns"])
             node["knowledge"] = "unknown" if not node["description"] else "full" if documented else "partial"

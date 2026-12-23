@@ -4,10 +4,12 @@ Such a log names tables and tests but not their dbt ids, so each result says wha
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
+from . import dbt, dbtlog
 from .logs import COLOURS
+from .text import without_values
 
 CLOCK = re.compile(r"^\d\d:\d\d:\d\d(?:\.\d+)?(?:\s{1,2}|$)")
 STARTS = re.compile(r"Running with dbt[=:-]")
@@ -18,6 +20,7 @@ OVER = re.compile(r"Done\. PASS=|Finished running |Encountered an error")
 PROBLEM = re.compile(r"(?:[\w ]+ Error|Failure) in \w+ ([\w.-]+) \(")
 TOOK = re.compile(r"(.*?)(?: in ([\d.]+)s)?")
 ROWS = re.compile(r"(?:\(|\b)(\d+)(?:\.0)?(?: rows?\b.*|\)?)$")
+FRESH = "freshness of "
 STATUS = {
     "OK": "success",
     "PASS": "pass",
@@ -26,6 +29,49 @@ STATUS = {
     "ERROR": "error",
     "SKIP": "skipped",
 }
+
+
+def told(lines: list[tuple[str, str]], job: str) -> list[dict[str, Any]]:
+    """What dbt said in the log of a job, as JSON or for people, without the data in it."""
+    found = dbtlog.documents(text for _, text in lines) or documents(lines, job)
+    return [_safe(doc) for doc in found]
+
+
+def _safe(doc: dict[str, Any]) -> dict[str, Any]:
+    results = [{k: v for k, v in r.items() if k != "compiled_code"} for r in doc["results"]]
+    for result in results:
+        result["message"] = without_values(result.get("message") or "") or None
+    return {**doc, "results": results}
+
+
+Find = Callable[[dict[str, Any]], str | None]
+
+
+def finder(nodes: dict[str, Any], sources: dict[str, Any] | None = None) -> Find:
+    """The dbt id of what a result is about. A table of the same name in another schema is not it: someone
+    tried something out there.
+    """
+    ids = {f"{FRESH}{s['source_name']}.{s['name']}".lower(): key for key, s in (sources or {}).items()}
+    for key, node in nodes.items():
+        if node["resource_type"] in dbt.TABLES:
+            ids[f"{node['schema']}.{node.get('alias') or node['name']}".lower()] = key
+        elif node["resource_type"] == "test":
+            ids[node["name"].lower()] = ids[(node.get("alias") or node["name"]).lower()] = key
+
+    def find(result: dict[str, Any]) -> str | None:
+        key = result.get("unique_id")
+        return ids.get(result["called"].lower()) if "called" in result else key if key in nodes else None
+
+    return find
+
+
+def placed(docs: list[dict[str, Any]], find: Find, within: str) -> Iterator[dict[str, Any]]:
+    """With dbt's ids, and which tables were built. `tables` says whether it was about any, known or not."""
+    for doc in docs:
+        found = [{**r, "unique_id": key} for r in doc["results"] if (key := find(r))]
+        tables = any("." in r.get("called", "") for r in doc["results"])
+        built = {r["unique_id"] for r in found if r["unique_id"].split(".")[0] in dbt.TABLES}
+        yield {**doc, "results": found, "tables": tables, "built": built, "pod": None, "within": within}
 
 
 def documents(lines: Iterable[tuple[str, str]], job: str) -> list[dict[str, Any]]:
@@ -72,11 +118,18 @@ class Run:
         words = about.split()
         if not words or (state != "START" and state not in STATUS):
             return
+        fresh = " ".join(words[-3:-1]) + " " == FRESH
         result = self.results.setdefault(
-            number, {"called": words[-1], "status": None, "timing": [{"started_at": at}], "execution_time": 0}
+            number,
+            {
+                "called": f"{FRESH if fresh else ''}{words[-1]}",
+                "status": None,
+                "timing": [{"started_at": at}],
+                "execution_time": 0,
+            },
         )
         if state == "START":
-            self.kinds |= {k for k in ("test", "seed", "snapshot") if k in words[:-1]} or {"run"}
+            self.kinds |= {k for k in ("test", "seed", "snapshot", "freshness") if k in words[:-1]} or {"run"}
             return
         what, seconds = TOOK.fullmatch(end).groups()
         result |= {"status": STATUS[state], "execution_time": float(seconds or 0)}
@@ -100,6 +153,7 @@ class Run:
                 "invocation_id": self.name, "invocation_started_at": self.began, "generated_at": self.last,
             },
             "args": {"which": which},
+            "printed": True,
             "results": list(self.results.values()),
             "error": None if self.over else "dbt was stopped",
         }  # fmt: skip

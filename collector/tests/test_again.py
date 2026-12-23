@@ -172,6 +172,24 @@ def test_a_task_whose_name_is_part_of_an_earlier_one_is_named_in_full():
     assert '"task_ids": ["load"], "include_downstream": true' in command
 
 
+def test_airflow_2_has_other_commands():
+    def older(day, *broke):
+        ran = shop(day, *broke)
+        next(s for s in ran["spans"] if s["kind"] == "pipeline")["attributes"]["airflow.version"] = "2"
+        return ran
+
+    days = [older(day) for day in (*range(8), 10)]
+    (gap,) = advice(*days)
+    assert gap["steps"][0]["commands"] == [
+        "airflow dags backfill --start-date 2026-12-09 --end-date 2026-12-10 shop"
+    ]
+    (plan,) = advice(*days[:8], older(8, "load", "Connection timed out"))
+    assert plan["steps"][0]["commands"] == [
+        "airflow tasks clear shop --start-date 2026-12-09 --end-date 2026-12-09"
+        " --task-regex '^(load)$' --downstream"
+    ]
+
+
 def test_nothing_of_an_earlier_look_stays_in_memory():
     """`pipeops live` does this for weeks."""
     assert advice(*GOOD, shop(8, "test", NULLS), report(8, "wait", "It took too long"))

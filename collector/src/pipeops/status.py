@@ -152,7 +152,8 @@ def _set_status(
     elif said := verdict(node, success and success["at"]):
         status, reason = said
     elif freshness.get("state") in ("warn", "error"):
-        status, reason = "stale", f"last loaded {freshness.get('loaded_at') or 'never'}"
+        told = f"last loaded {freshness['loaded_at'] or 'never'}" if "loaded_at" in freshness else None
+        status, reason = "stale", told or "no new data for too long"
     elif success and parse_time(success["at"]) < _due(node, config, now, since):
         status, reason = "stale", f"last built {success['at']}"
     elif output and above & {"failed", "blocked"}:

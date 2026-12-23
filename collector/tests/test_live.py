@@ -127,6 +127,7 @@ def test_airflow_is_silent_after_a_while_or_when_its_scheduler_stopped(tmp_path,
     monkeypatch.setattr(airflow.Api, "_sign_in", lambda api: None)
     monkeypatch.setattr(airflow.Api, "now", lambda api: NOW)
     monkeypatch.setattr(airflow.Api, "get", lambda api, path, **_: beat)
+    monkeypatch.setattr(airflow, "connect", airflow.Api)
     empty = {"dag_runs": [], "task_instances": [], "tasks": {}, "asked_at": ""}
     monkeypatch.setattr(airflow, "fetch", lambda *_: empty)
     source = live.AirflowSource("http://airflow", tmp_path, 14)

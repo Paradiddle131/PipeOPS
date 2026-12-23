@@ -87,13 +87,14 @@ def build(
     on_github, results, elsewhere = actions.collect(workflows, target)
     if elsewhere:
         _say(f"left out, building other tables than these: {_few(elsewhere)}")
-    runs = [*runs, *results]
+    recorded = airflow.collect(records)
+    runs = [*runs, *results, *airflow.add_results(recorded, target)]
     tables = dbt.collect(target, runs, config)
     project = project or columns.Project(target, runs)
     if named := undeclared.add(tables, project):
         _say(f"not declared in dbt, only named in SQL: {_few(named)}")
     observed = openlineage.collect(events, set(tables.nodes))
-    recorded = airflow.collect(records) + on_github
+    recorded += on_github
     jobs.add_files(recorded, observed.graph)
     found = {"datahub": datahub.Records(catalogs), "powerbi": powerbi.collect(power_bi)}
     ends, elsewhere = datahub.collect(found, tables, project.dialect, config)
@@ -209,7 +210,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "airflow":
         since = datetime.now(UTC) - timedelta(days=args.days)
-        saved = airflow.fetch(airflow.Api(args.url), since.isoformat())
+        try:
+            saved = airflow.fetch(airflow.connect(args.url), since.isoformat())
+        except OSError as error:
+            parser.exit(1, f"pipeops: Airflow at {args.url} does not answer: {error}\n")
         args.out.write_text(json.dumps(saved))
         print(f"{args.out}: {len(saved['dag_runs'])} runs, {len(saved['task_instances'])} tasks")
         return 0

@@ -4,6 +4,7 @@
 needs no OpenLineage or OpenTelemetry in Airflow. Records become the same jobs the OpenLineage reader returns.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from . import keys, logs
+from . import dbt, dbttext, keys, logs, traces
 from .files import documents
 from .graph import parse_time, uri_address
 from .openlineage import Job
@@ -44,6 +45,29 @@ def collect(files: list[Path]) -> list[Job]:
             for record in saved["task_instances"]
         ]
     return sorted(jobs, key=lambda j: j.start)
+
+
+def add_results(jobs: list[Job], target: Path) -> list[dict[str, Any]]:
+    """What dbt printed in the tasks that ran it, as its results files would say it. Each task also learns
+    which tables it builds, and one that did not get to it has those of another run.
+    """
+    ran = [(job, job.facets["airflow"]["taskInstance"].get("dbt")) for job in jobs if "airflow" in job.facets]
+    if not any(docs for _, docs in ran):
+        return []
+    manifest = json.loads((target / "manifest.json").read_text())
+    find = dbttext.finder(manifest["nodes"], manifest["sources"])
+    results, usual = [], {}
+    for job, docs in ran:
+        found = list(dbttext.placed(docs or [], find, traces.airflow_key(job)))
+        built = {dbt.address(manifest["nodes"][key]) for doc in found for key in doc["built"]}
+        results += [doc for doc in found if doc["results"]]
+        job.outputs |= built
+        if built:
+            usual[job.name] = built
+    for job, _ in ran:
+        if job.state != "COMPLETE" and not job.outputs:
+            job.outputs |= usual.get(job.name, set())
+    return results
 
 
 def _run(record: dict[str, Any]) -> dict[str, Any]:
@@ -88,12 +112,12 @@ def _task_job(record: dict[str, Any], needs: dict[tuple[str, str], list[str]], r
 
 RUN_FIELDS = (
     "dag_id", "dag_run_id", "run_type", "state", "logical_date", "queued_at", "run_after", "start_date",
-    "end_date", "data_interval_start", "data_interval_end", "asset_events",
+    "end_date", "data_interval_start", "data_interval_end", "asset_events", "airflow",
 )  # fmt: skip
 TASK_FIELDS = (
     "dag_id", "dag_run_id", "task_id", "map_index", "rendered_map_index", "try_number", "state",
     "operator_name", "scheduled_when", "queued_when", "start_date", "end_date", "pool", "log_url",
-    "log_tail", "log_of", "error", "pod", "delivered", "runs_dbt",
+    "log_tail", "log_of", "error", "pod", "delivered", "runs_dbt", "dbt",
 )  # fmt: skip
 PLAN_FIELDS = ("dag_id", "is_paused", "is_stale", "has_import_errors", "next_dagrun_run_after")
 EVENT_FIELDS = ("source_dag_id", "source_run_id", "source_task_id", "source_map_index", "timestamp")
@@ -114,6 +138,8 @@ def _delivered(record: dict[str, Any]) -> str | None:
 
 def _runs_dbt(record: dict[str, Any]) -> bool | None:
     """Whether its command calls dbt. The command itself is not kept."""
+    if COSMOS.match(record.get("operator_name") or ""):
+        return True
     about = record.get("rendered_fields") or {}
     said = [about.get(k) for k in ("bash_command", "command", "cmds", "arguments")]
     return keys.calls_dbt(json.dumps(said)) or None
@@ -122,7 +148,14 @@ def _runs_dbt(record: dict[str, Any]) -> bool | None:
 AT_ONCE = 8
 LATE_WRITES = timedelta(seconds=30)  # Airflow dates a change before it is there to read.
 
+# Cosmos makes a task of each model and test, with an operator for each.
+COSMOS = re.compile(r"Dbt(Run|Test|Build|Seed|Snapshot|Source|Producer)(?!Operation)")
 ITS_POD = re.compile(r"Building pod (\S+)")
+
+
+def _lines(log: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    said = ((e.get("timestamp"), str(e.get("event"))) for e in log)
+    return [(at, logs.FROM_POD.sub("", line)) for at, text in said if at for line in text.splitlines()]
 
 
 def last_words(log: list[dict[str, Any]], good: Callable[[], list[dict[str, Any]]] = list) -> dict[str, Any]:
@@ -134,7 +167,22 @@ def last_words(log: list[dict[str, Any]], good: Callable[[], list[dict[str, Any]
     return {"error": error, "log_tail": found["lines"], "log_of": found["of"], "pod": pod}
 
 
+def connect(url: str) -> "Api":
+    """Airflow 2 does not know the address of the newer API."""
+    from .airflow2 import Api2
+
+    try:
+        with urllib.request.urlopen(f"{url.rstrip('/')}/{Api.root}/version", timeout=30):
+            pass
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return Api2(url)
+    return Api(url)
+
+
 class Api:
+    root = "api/v2"
+
     def __init__(self, url: str):
         self.url = url.rstrip("/")
         self.said: str | None = None
@@ -152,11 +200,14 @@ class Api:
             return json.load(answer)["access_token"]
 
     def get(self, path: str, **query: Any) -> dict[str, Any]:
-        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
-        request = urllib.request.Request(f"{self.url}/api/v2/{path}?{urlencode(query)}", headers=headers)
+        at = f"{self.url}/{self.root}/{path}?{urlencode(query)}"
+        request = urllib.request.Request(at, headers=self._headers())
         with urllib.request.urlopen(request, timeout=30) as answer:
             self.said = answer.headers["Date"]
             return json.load(answer)
+
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.token}"} if self.token else {"Accept": "application/json"}
 
     def now(self) -> datetime:
         """By Airflow's own clock, which can differ from this one."""
@@ -174,6 +225,15 @@ class Api:
             return self.get(f"{path}/xcomEntries/pod_name", map_index=record["map_index"])["value"]
         except urllib.error.HTTPError:  # It has not started one.
             return None
+
+    def earlier(self, path: str) -> list[dict[str, Any]]:
+        return self.get(f"{path}/tries")["task_instances"]
+
+    def page(self, record: dict[str, Any], attempt: int) -> str:
+        """Where a person reads the log of that try."""
+        run, copy = quote(record["dag_run_id"], safe=""), record["map_index"]
+        task = quote(record["task_id"]) + (f"/mapped/{copy}" if copy >= 0 else "")
+        return f"{self.url}/dags/{quote(record['dag_id'])}/runs/{run}/tasks/{task}?try_number={attempt}"
 
     def every(self, path: str, key: str, **query: Any) -> Iterator[dict[str, Any]]:
         seen = 0
@@ -270,24 +330,25 @@ def _good_log(api: Api, record: dict[str, Any], records: Records) -> list[dict[s
 
 def _tries(api: Api, record: dict[str, Any], records: Records) -> Iterator[dict[str, Any]]:
     """A task as it is now, and what went wrong in its earlier tries."""
-    here, dag, name = _place(record), quote(record["dag_id"]), quote(record["dag_run_id"], safe="")
+    here = _place(record)
     task = quote(record["task_id"]) + (f"/{record['map_index']}" if record["map_index"] >= 0 else "")
-    number, page = record.get("try_number") or 0, f"{api.url}/dags/{dag}/runs/{name}/tasks"
+    number = record.get("try_number") or 0
     tries = [record]
     if number > 1:
-        earlier = api.get(f"{here}/taskInstances/{task}/tries")["task_instances"]
-        tries += [t for t in earlier if t["try_number"] != number]
+        tries += [t for t in api.earlier(f"{here}/taskInstances/{task}") if t["try_number"] != number]
     for attempt in tries:
         if attempt.get("try_number"):
-            mapped = task.replace("/", "/mapped/")
-            attempt["log_url"] = f"{page}/{mapped}?try_number={attempt['try_number']}"
-        if attempt.get("state") in ("failed", "up_for_retry"):
+            attempt["log_url"] = api.page(record, attempt["try_number"])
+        attempt["runs_dbt"] = _runs_dbt(record)  # Airflow tells the command of the last try only.
+        failed = attempt.get("state") in ("failed", "up_for_retry")
+        if failed or (attempt["runs_dbt"] and attempt.get("state") == "success"):
             where = f"{here}/taskInstances/{quote(record['task_id'])}/logs/{attempt['try_number']}"
-            attempt |= last_words(
-                api.log(where, record["map_index"]), lambda: _good_log(api, record, records)
-            )
-        elif attempt is record and "Pod" in (record.get("operator_name") or ""):
+            log = api.log(where, record["map_index"])
+            its = hashlib.sha256(f"{where}/{record['map_index']}".encode()).hexdigest()[:16]
+            attempt["dbt"] = dbttext.told(_lines(log), its) or None
+            if failed:
+                attempt |= last_words(log, lambda: _good_log(api, record, records))
+        if not failed and attempt is record and "Pod" in (record.get("operator_name") or ""):
             attempt["pod"] = api.pod(f"{here}/taskInstances/{quote(record['task_id'])}", record)
         attempt["delivered"] = _delivered(attempt)
-        attempt["runs_dbt"] = _runs_dbt(record)  # Airflow tells the command of the last try only.
         yield _only(TASK_FIELDS, attempt)

@@ -35,9 +35,9 @@ Finds rows, loads, commits (`--repo`), no personal values.
 | Source | What it adds |
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, exposures |
-| dbt's log (`--log-format-file json`) | results while dbt runs |
-| OpenLineage events | loads from sources, file deliveries |
-| Airflow's API (`--airflow`) | tries, waits, schedules: its address |
+| dbt's log (`--log-format-file json`) | live results |
+| OpenLineage events | loads, file deliveries |
+| Airflow 2 and 3 (`--airflow`) | tries, waits, schedules: its address |
 | GitHub Actions (`--actions`) | dbt builds: `pipeops actions owner/name` |
 | OpenTelemetry (`--otel`) | requests, queries, dbt's steps |
 | Kubernetes (`--pods`) | why pods wait or die: `kubectl get pods -w -o json`, then `events` |
