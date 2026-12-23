@@ -4,7 +4,7 @@ import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import { plural } from '../panels/Tips.tsx';
 import type { Problem, Run } from '../trace/types.ts';
-import { lasting, SURE } from '../trace/words.ts';
+import { lasting, wentWrong } from '../trace/words.ts';
 import { copy } from './copy.ts';
 import { command, doing, periodsOf } from './plans.ts';
 import type { Plan, Redo } from './types.ts';
@@ -60,7 +60,7 @@ export function Again({ plan, problems, runs, nameOf, most, onHigh, onProblem, o
               side="top"
               tip={
                 <>
-                  <b>{SURE[problem.sure] + problem.text}</b>
+                  <b>{wentWrong(problem)}</b>
                   <span>{lasting(problem)}</span>
                   <small>Press to go to where it went wrong</small>
                 </>
@@ -69,7 +69,7 @@ export function Again({ plan, problems, runs, nameOf, most, onHigh, onProblem, o
               <button className="wrong" onClick={() => onProblem(problem)}>
                 <Failed size={15} />
                 <span>
-                  {SURE[problem.sure] + problem.text}
+                  {wentWrong(problem)}
                   {first && <em>. {FIRST[first]}</em>}
                 </span>
               </button>

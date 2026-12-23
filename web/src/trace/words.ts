@@ -100,6 +100,10 @@ export function unlike(text: string, last = ''): string {
 
 /** How sure the collector is about why a run failed. */
 export const SURE: Record<Cause['sure'], string> = { known: '', likely: 'Likely: ', guess: 'A guess: ' };
+/** What went wrong. As a guess it is only what was seen, so that needs no warning. */
+export const wentWrong = ({ sure, text }: Pick<Cause, 'sure' | 'text'>) =>
+  (sure === 'guess' ? '' : SURE[sure]) + text;
+export const UNKNOWN = 'What caused it is not known';
 
 const YEAR_DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 /** 22 Dec, which is enough beside what happened. */

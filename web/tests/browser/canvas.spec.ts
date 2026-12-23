@@ -91,6 +91,22 @@ test('a double click follows a table, and Escape climbs out', async ({ page }) =
   await expect.poll(async () => (await look(page)).kind).toBe('lanes');
 });
 
+test('a double click follows a table that its card covers', async ({ page }) => {
+  await open(page);
+  const { x, y } = await page.evaluate(() => {
+    const { boxes, camera } = window.lineage!.scene;
+    const last = boxes.reduce((a, b) => (b.x > a.x ? b : a));
+    return { x: last.x * camera.zoom + camera.x, y: last.y * camera.zoom + camera.y };
+  });
+  await page.mouse.click(x, y);
+  const card = (await page.locator('.card').boundingBox())!;
+  expect(card.x < x && card.y < y && card.y + card.height > y).toBe(true);
+  await page.keyboard.press('Escape');
+  await settle(page);
+  await page.mouse.dblclick(x, y);
+  await expect.poll(async () => (await look(page)).kind).toBe('follow');
+});
+
 test('another table can be read while one is followed', async ({ page }) => {
   await open(page);
   const { x, y } = await spot(page);
@@ -656,7 +672,7 @@ test.describe('on a phone, folding a layer', () => {
   ] as const)
     test(`${stage} keeps the first layer and the domain in the middle in sight`, async ({ page }) => {
       await open(page, '#graph=pplk8s');
-      const domain = page.locator('.pages button', { hasText: 'Tlc' });
+      const domain = page.locator('.pages button', { hasText: 'TLC' });
       await page.getByRole('button', { name: new RegExp(`^${stage}`) }).tap();
       const before = (await domain.boundingBox())!.x;
       await page.getByRole('button', { name: `Fold ${stage} away` }).tap();
@@ -764,7 +780,8 @@ test.describe('a card on a phone', () => {
   test('is pulled up for more, and down until it is gone', async ({ page }) => {
     await page.goto('/#graph=pplk8s&table=warehouse.silver.orders');
     const more = page.locator('.card .beside');
-    await expect(page.locator('.card')).toBeVisible();
+    // for a moment presses go to the map below it
+    await expect(page.locator('.card')).toHaveCSS('pointer-events', 'auto');
     await expect(more).toBeHidden();
     const pull = async (by: number) => {
       const { x, y, width, height } = (await page.locator('.pull').boundingBox())!;

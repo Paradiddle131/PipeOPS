@@ -4,7 +4,7 @@ import type { View } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { Counts } from '../panels/Tips.tsx';
 import type { Picture } from './layout.ts';
-import { domainIcon } from './look.ts';
+import { ownIcon } from './look.ts';
 import type { Painter } from './Painter.ts';
 import { markOf, type OnMap } from '../trace/paint.ts';
 
@@ -21,6 +21,10 @@ interface Props {
 /** The names of all pages, which go along with the thumb. */
 export function PageNames({ all, view, picture, painter, top, by, onDomain }: Props) {
   const strip = useRef<HTMLDivElement>(null);
+  const { of, zoom } = picture.pages!;
+  /** Names that share a page stand apart, so that each is near its own tables. */
+  const apart = (i: number) =>
+    of.filter((page) => page === of[i]).length > 1 ? picture.lanes[i].size * zoom * 0.7 : undefined;
   /** Where a thumb came down on the names, and which page was there. */
   const drag = useRef({ x: 0, page: 0, held: false, moved: false }).current;
   const slide = (e: React.PointerEvent) => {
@@ -28,7 +32,7 @@ export function PageNames({ all, view, picture, painter, top, by, onDomain }: Pr
     drag.moved ||= Math.abs(e.clientX - drag.x) > 6;
     if (!drag.moved) return;
     strip.current!.setPointerCapture(e.pointerId);
-    const { length } = picture.lanes;
+    const { length } = picture.pages!.stops;
     const at = drag.page - ((e.clientX - drag.x) * length) / strip.current!.scrollWidth;
     painter.slide(Math.max(0, Math.min(length - 1, at)));
   };
@@ -39,12 +43,17 @@ export function PageNames({ all, view, picture, painter, top, by, onDomain }: Pr
   useEffect(() => {
     const bar = strip.current!;
     const names = [...bar.children] as HTMLElement[];
-    const middles = names.map((el) => el.offsetLeft + el.offsetWidth / 2);
+    const { stops, of } = picture.pages!;
+    // small domains share a page, and their names are in the middle together
+    const middles = stops.map((_, page) => {
+      const on = names.filter((_, i) => of[i] === page);
+      const last = on[on.length - 1];
+      return (on[0].offsetLeft + last.offsetLeft + last.offsetWidth) / 2;
+    });
     const long = bar.scrollWidth;
     const tiles = picture.lanes.map((l) =>
       view.tiles.filter((t) => t.domain === l.domain).map((t) => t.index),
     );
-    const { stops } = picture.pages!;
     let ran: { of: OnMap | null; on: Set<number> | null } = { of: null, on: null };
     const inRun = (run: OnMap | null) => {
       if (run === ran.of) return ran.on;
@@ -63,7 +72,7 @@ export function PageNames({ all, view, picture, painter, top, by, onDomain }: Pr
       const page = Math.max(0, Math.min(stops.length - 1, Math.round(at)));
       names.forEach((el, i) => {
         el.toggleAttribute('data-off', !!on && !tiles[i].some((t) => on.has(t)));
-        if (i === page) el.setAttribute('aria-current', 'true');
+        if (of[i] === page) el.setAttribute('aria-current', 'true');
         else el.removeAttribute('aria-current');
       });
     });
@@ -97,12 +106,15 @@ export function PageNames({ all, view, picture, painter, top, by, onDomain }: Pr
           >
             <button
               className={failed ? 'failed' : ''}
-              onFocus={(e) => e.currentTarget.matches(':focus-visible') && painter.turnTo(i)}
-              onClick={() => drag.moved || (i === painter.page ? onDomain(domain) : painter.turnTo(i))}
+              style={{ minWidth: apart(i) }}
+              onFocus={(e) => e.currentTarget.matches(':focus-visible') && painter.turnTo(of[i])}
+              onClick={() =>
+                drag.moved || (of[i] === painter.page ? onDomain(domain) : painter.turnTo(of[i]))
+              }
             >
-              {by === 'domain' && (
+              {by === 'domain' && ownIcon(domain) && (
                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d={domainIcon(domain)} />
+                  <path d={ownIcon(domain)} />
                 </svg>
               )}
               {domain}

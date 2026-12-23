@@ -60,6 +60,6 @@ const groupOf = (t: Tile, by: Group): string => {
 /** The same tables with something else than their domain as their lane. */
 export const regroup = (all: View, by: Group): View => ({
   ...all,
-  ...(by !== 'domain' && { tiles: all.tiles.map((t) => ({ ...t, domain: groupOf(t, by) })) }),
+  ...(by !== 'domain' && { tiles: all.tiles.map((t) => ({ ...t, home: t.domain, domain: groupOf(t, by) })) }),
   ...(by === 'level' && { lanes: LEVELS.map((value) => wordFor({ field: by, value })) }),
 });

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import type { Box } from '../../src/canvas/layout.ts';
+import { lengthOf, type Box } from '../../src/canvas/layout.ts';
 import { runView } from '../../src/graph/views.ts';
 import { readRuns, readTrace } from '../../src/trace/load.ts';
 import { lineOf, stack, timeline, walkAlong } from '../../src/trace/timeline.ts';
@@ -233,6 +233,34 @@ test('a table that never started stands below the bars, and what failed leads to
   expect(picture.boxes[sales].y).toBeGreaterThan(picture.boxes[orders].y);
   expect(view.tiles[sales].status).toBe('blocked');
   expect(view.tiles[orders].out).toEqual([sales]);
+});
+
+test('a run of a single step that took no time still has a bar for each of its tables', () => {
+  const now = { start: at(0), end: at(0), status: 'ok' as const };
+  const writes = ['a', 'b'];
+  const run = readTrace({
+    generated_at: at(60),
+    summary: {
+      id: 'run',
+      name: 'fetch',
+      ...now,
+      spans: 1,
+      failed: 0,
+      tables: writes.map((node) => ({ node, span: 'fetch', ...now })),
+    },
+    spans: [{ id: 'fetch', name: 'fetch', kind: 'command', ...now, writes }],
+  });
+  const { view, picture } = timeline(run, tables('a', 'b'), SCREENS.phone, NONE);
+  expect(view.tiles.map((t) => t.name)).toEqual(['a', 'b']);
+  expect(picture.boxes.every((b) => b.width > 0 && Number.isFinite(b.x))).toBe(true);
+});
+
+test('a long name is whole along time when nothing else needs the room in its row', () => {
+  const name = 'chicago_contract_reconciliation_by_quarter';
+  const roomBefore = (next: string) =>
+    timeline(trace([`${name} 0 1`, next]), tables(name, 'b'), SCREENS.phone, NONE).picture.bars[0].name;
+  expect(roomBefore('b 1 60')).toBe(lengthOf(name));
+  expect(roomBefore('b 40 60')).toBeLessThan(lengthOf(name));
 });
 
 test('what still runs ends when the file was made', () => {

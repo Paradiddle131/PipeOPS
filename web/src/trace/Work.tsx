@@ -9,7 +9,7 @@ import { Beside, Counts, Name, plural, State } from '../panels/Tips.tsx';
 import { logOf, type Log } from './log.ts';
 import { triesOf } from './timeline.ts';
 import type { Run, Span, Trace, Visit } from './types.ts';
-import { about, clock, gist, RAN, SURE, took, unusual } from './words.ts';
+import { about, clock, gist, RAN, took, unusual, wentWrong } from './words.ts';
 
 /** The last runs of one table as bars, taller when slower. A press opens that run. */
 export function Visits({
@@ -114,7 +114,7 @@ export function Work({
   const broken = [main, ...tests, ...main.children].find((s) => s.status === 'failed' && s.reason);
   // a failure further on can have begun here
   const began = broken ? undefined : trace.causes.find((c) => c.node === node && !c.trace);
-  const reason = broken ? reasonOf(trace, broken) : began && SURE[began.sure] + began.text;
+  const reason = broken ? reasonOf(trace, broken) : began && wentWrong(began);
   if (main.start === undefined) return null;
   const tries = main.children.filter((s) => s.kind === 'attempt');
   const parts = [...(tries.length ? tries : [main]), ...tests].filter((s) => s.start !== undefined);

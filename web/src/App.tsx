@@ -14,7 +14,7 @@ import type { Plan } from './again/types.ts';
 import type { Painter } from './canvas/Painter.ts';
 import { BUTTONS, layout, rowsFor, slotsFor, spread, type Screen } from './canvas/layout.ts';
 import { pageSlots } from './canvas/phone.ts';
-import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
+import { LineageCanvas, mapRoom, TWICE } from './canvas/LineageCanvas.tsx';
 import { PartCard } from './columns/Panels.tsx';
 import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
 import { useColumns } from './columns/useColumns.ts';
@@ -642,6 +642,19 @@ export function App() {
 
   // on a phone a card lies over the map, and the map makes room for as much as it covers
   const [cardHigh, cardSized] = useHigh();
+  /** It can open over the table that was pressed. The second of two presses still goes to that table. */
+  const cardOpens = useCallback(
+    (el: HTMLElement) => {
+      const forget = cardSized(el);
+      el.style.pointerEvents = 'none';
+      const timer = setTimeout(() => (el.style.pointerEvents = ''), TWICE);
+      return () => {
+        forget();
+        clearTimeout(timer);
+      };
+    },
+    [cardSized],
+  );
   const [holdsHigh, holdsSized] = useHigh();
   const covered = card && !wide ? cardHigh + 16 : 0;
   const [deep, setDeep] = useState(false);
@@ -893,7 +906,7 @@ export function App() {
           className={deep ? 'card deep' : 'card'}
           aria-label="Selected"
           key={card.key}
-          ref={cardSized}
+          ref={cardOpens}
           style={
             wide
               ? ({

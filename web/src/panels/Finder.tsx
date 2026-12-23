@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { domainIcon } from '../canvas/look.ts';
+import { ownIcon } from '../canvas/look.ts';
 import type { Asked } from '../columns/types.ts';
 import { useNumbers, type Ask, type Hit, type Within } from '../columns/useNumbers.ts';
 import { rowOf } from '../columns/words.ts';
@@ -228,9 +228,11 @@ export function Finder(props: Props) {
                   </span>
                   {!hit && (
                     <>
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d={domainIcon(tile.domain)} />
-                      </svg>
+                      {ownIcon(tile.domain) && (
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d={ownIcon(tile.domain)} />
+                        </svg>
+                      )}
                       <span className="unseen">{tile.domain}</span>
                     </>
                   )}
