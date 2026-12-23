@@ -1,4 +1,4 @@
-import { Hourglass } from 'lucide-react';
+import { CodeXml } from 'lucide-react';
 import { useState } from 'react';
 import { cost } from '../graph/spent.ts';
 import { ago } from '../panels/ago.ts';
@@ -31,7 +31,7 @@ export function Queries({ queries }: { queries: Query[] }) {
           }
         >
           <button aria-pressed={open === q.sql} onClick={() => setOpen(open === q.sql ? null : q.sql)}>
-            <Hourglass size={14} />
+            <CodeXml size={14} />
             {cost(q)}
             {q.times > 1 && <small>×{q.times.toLocaleString('en')}</small>}
           </button>

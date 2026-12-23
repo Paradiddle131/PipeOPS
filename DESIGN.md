@@ -33,17 +33,17 @@ Only "Holds for any look" stays.
 ## Holds for any look
 - The graph fills the screen, a phone too: no header, list or text panel before a tap.
 - Nothing glows or moves on its own. Motion only answers a tap, hover or zoom.
-- Hovering says more, on a phone a tap does.
-- Show state with shape, fill or width before a word, never with colour alone.
+- Hovering says more, a tap on phones.
+- Show state with shape, fill or width, never colour alone.
 - Every table carries its name, at least 11px high, cut in the middle, full on hover.
 - Write only what picture and hover don't say.
-- A panel never covers the chosen table or its path. It scrolls inside, folds and resizes.
+- A panel never covers chosen tables or their path. It scrolls inside, folds and resizes.
 - What dims the map is a pressed control. Dimmed names stay readable.
 - Escape only closes. What you press stays put.
 - Too far to read, a group is one block with its count.
 - Wide screens flow right, tall ones down. A long group ends in a "+12" tile.
 - Say failed, waiting, late. Not known never looks healthy.
-- A new fact goes on an existing mark first.
+- A new fact goes on an existing mark first. An icon has one meaning.
 
 ## Colors
 - Stage: source blue, raw slate, bronze, silver, gold, delivered green. New ones get an icon or place.

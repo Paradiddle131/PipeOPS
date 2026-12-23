@@ -90,6 +90,8 @@ export function LineageCanvas(props: Props) {
   const press = useRef({ timer: 0, x: 0, y: 0, held: false });
   const pointer = useRef({ x: 0, y: 0 });
   const returnTo = useRef<Scene['camera'] | null>(null);
+  /** Where the camera was before it made room for what lies over the lower edge. */
+  const lifted = useRef<Scene['camera'] | null>(null);
   const shown = useRef('');
   const opened = useRef('');
   /** The table the camera went to last, and where it was before that. */
@@ -218,12 +220,19 @@ export function LineageCanvas(props: Props) {
       returnTo.current = null;
     }
   }, [run?.run.id, !time, !picture, painter]);
-  // a state asked for shows at least one of its tables
+  // a state asked for shows at least one of its tables, and none of them is under what says why
   useEffect(() => {
-    if (!hits?.size || !picture || !painter || selected !== null || time || fresh) return;
+    if (!picture || !painter || selected !== null || time || fresh) return;
+    if (!hits?.size) {
+      if (lifted.current && !painter.moved) painter.fly(lifted.current);
+      lifted.current = null;
+      return;
+    }
     const list = [...hits];
-    if (!list.some((i) => painter.sees(i, inset))) painter.frame(list, inset, list[0]);
-  }, [hits && [...hits].map((i) => view.tiles[i].key).join(), !picture, painter]);
+    if (!list.some((i) => painter.sees(i, inset))) return painter.frame(list, inset, list[0]);
+    const from = painter.camera;
+    if (painter.lift(list, inset)) lifted.current ??= from;
+  }, [hits && [...hits].map((i) => view.tiles[i].key).join(), inset.bottom, !picture, painter]);
   useEffect(() => {
     setTip(null);
     if (!fitted) return;

@@ -37,11 +37,11 @@ export default {
   ready: (page) => page.waitForFunction(() => window.lineage),
   painted() {
     const panes = [...window.lineage.panes]
-    const scene = panes.flatMap(([stage, { view, boxes, camera, selected, lit }]) => {
+    const scene = panes.flatMap(([stage, { view, boxes, camera, selected, lit, hits }]) => {
       const rect = stage.getBoundingClientRect()
       return boxes.map((b, i) => {
         const x = b.x * camera.zoom + camera.x + rect.left, y = b.y * camera.zoom + camera.y + rect.top, wide = (b.width * camera.zoom) / 2, high = (b.height * camera.zoom) / 2
-        return { name: view.tiles[i].name, chosen: i === selected, lit: !!lit?.has(i), left: x - wide, right: x + wide, top: y - high, bottom: y + high }
+        return { name: view.tiles[i].name, chosen: i === selected, lit: !!lit?.has(i), picked: !!hits?.has(i), left: x - wide, right: x + wide, top: y - high, bottom: y + high }
       })
     })
     return { scene, dimmed: panes.some(([, { hits }]) => hits), painted: [...document.querySelectorAll('.stage canvas')].flatMap((c) => window.painted.get(c) ?? []) }
@@ -101,6 +101,7 @@ export default {
     'data-behind': { path: '#graph=pplk8s&run=of:warehouse.exposed.net_sales_daily&both=1' },
     spent: { path: '#graph=pplk8s&runs=1', act: async (page) => { await page.getByRole('button', { name: /^marketing_elt, / }).first().click(); await page.waitForTimeout(500); await page.locator('.strip .which').hover() } },
     late: { path: '#graph=made-up-130', act: (page) => page.locator('.health .stale').click() },
+    waiting: { path: '#graph=made-up-700', act: (page) => page.locator('.health .blocked').click() },
     'late-card': { low: true, path: '#graph=made-up-130&table=supply.output.suppliers' },
     'days-missing': { low: true, path: '#graph=pplk8s&table=warehouse.ds_source.partner_returns' },
     'rows-unusual': { low: true, path: '#graph=made-up-130', act: async (page) => { await page.getByRole('button', { name: 'to look at' }).click(); await page.waitForTimeout(300) } },

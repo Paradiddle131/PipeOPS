@@ -570,12 +570,8 @@ export function App() {
   });
 
   // on a phone a card lies over the map, and the map makes room for as much as it covers
-  const [cardHigh, setCardHigh] = useState(0);
-  const sized = useCallback((el: HTMLElement) => {
-    const seen = new ResizeObserver(() => setCardHigh(el.offsetHeight));
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, []);
+  const [cardHigh, cardSized] = useHigh();
+  const [holdsHigh, holdsSized] = useHigh();
   const covered = card && !wide ? cardHigh + 16 : 0;
   const [wideCard, setCardWide] = useKept('card', CARD.usual);
   const widest = Math.max(CARD.usual, Math.min(CARD.most, size.width - MAP));
@@ -591,9 +587,11 @@ export function App() {
       ),
     [counted, filter],
   );
+  const held = !run && !column && !barred && !plan && !card && !place.runs && holds.length > 0;
+  const above = held ? holdsHigh : 0;
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
-    const bottom = run || column || barred || plan ? low : 76;
+    const bottom = run || column || barred || plan ? low : 76 + above;
     const row = under ? 50 : 0;
     if (both) return { top: TOP.alone, right: beside, bottom: 16, left: 24 };
     if (timed)
@@ -607,7 +605,7 @@ export function App() {
       return {
         top: (follow || column ? 100 : lanes ? 122 : 88) + row,
         right: 6,
-        bottom: covered || low,
+        bottom: covered || (above ? 92 + above : low),
         left: 6,
       };
     return {
@@ -617,7 +615,7 @@ export function App() {
       // beside a card the names of domains make room, and only their icons stay
       left: !lanes || tall ? 24 : card ? 46 : 134,
     };
-  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under, barred, !!plan]);
+  }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under, barred, !!plan, above]);
   const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
 
   const Failed = STATUS_ICON.failed;
@@ -803,7 +801,7 @@ export function App() {
         {all && !follow && !along && !column && !place.runs && (
           <Arrange
             by={inDomain ? null : by}
-            {...{ sort, sorts: sortsFor(all) }}
+            {...{ sort, sorts: sortsFor(all, sort) }}
             onBy={(next) => go({ by: next === 'domain' ? null : next, table: null })}
             onSort={(next) => go({ sort: next })}
           />
@@ -826,7 +824,7 @@ export function App() {
           className={deep ? 'card deep' : 'card'}
           aria-label="Selected"
           key={card.key}
-          ref={sized}
+          ref={cardSized}
           style={
             wide
               ? ({
@@ -970,8 +968,8 @@ export function App() {
           onClose={() => go({ again: null })}
         />
       )}
-      {!run && !column && !barred && !plan && !card && !place.runs && holds.length > 0 && (
-        <Holds {...{ holds, isNew, plans, blame }} most={wide ? 3 : 2} onPlan={showPlan} onHold={showHold} />
+      {held && (
+        <Holds {...{ holds, sized: holdsSized, isNew, plans, blame }} onPlan={showPlan} onHold={showHold} />
       )}
       {!run && !column && !barred && !plan && !place.runs && (wide || !card) && (
         <div className="dock">
@@ -1060,6 +1058,17 @@ export function App() {
       )}
     </main>
   );
+}
+
+/** How high something is, for what has to stay clear of it. */
+function useHigh(): [number, (el: HTMLElement) => () => void] {
+  const [high, setHigh] = useState(0);
+  const sized = useCallback((el: HTMLElement) => {
+    const seen = new ResizeObserver(() => setHigh(el.offsetHeight));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  return [high, sized];
 }
 
 /** What someone chose, as it looks in one picture. */
