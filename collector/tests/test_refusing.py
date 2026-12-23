@@ -75,6 +75,25 @@ def test_each_rule_gives_the_rows_it_refuses(shop, kind, column, told, expected)
     assert rows(shop) == expected
 
 
+def test_a_row_that_lost_its_name_is_known_by_what_else_is_in_it(shop):
+    shop.db.execute("update main.visits set id = null where id in (1, 3, 4)")
+    add(shop, "not_null", "id")
+    assert rows(shop) == [(None, "2026-12-01", "NL-1", "shop"), (None, "2026-12-02", None, "web"),
+                          (None, "2026-12-03", "XX-9", "fair")]  # fmt: skip
+    assert not any("email" in sql for sql in shop.asked)
+
+
+def test_rows_with_the_same_key_are_followed_by_what_the_test_is_about(shop):
+    shop.db.execute("insert into main.visits values (4, '2026-12-03', 'YY-8', 'fair', 90, null)")
+    add(shop, "relationships", "store", asks=["stores"], field="code")
+    trail = Trail(shop.project, shop.graph, shop.ask, "secret")
+    values = []
+    for hit in refused(trail, VISITS, "a_test", None).hits:
+        found = Trail(shop.project, shop.graph, shop.ask, "secret")
+        values.append(found.follow_row(hit.table, hit.column, hit.key, None, hit.value)["asked"]["value"])
+    assert sorted(values) == ["XX-9", "XX-9", "YY-8"]
+
+
 def test_a_few_at_a_time_and_how_many_there_are(shop):
     shop.db.execute(
         "insert into main.visits select i, '2026-12-05', null, 'shop', 1, null from range(10, 40) r(i)"
