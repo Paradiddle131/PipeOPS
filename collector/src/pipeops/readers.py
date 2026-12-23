@@ -21,7 +21,7 @@ def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
     if "since" not in access:
         return
     span = parse_time(access["until"]) - parse_time(access["since"])
-    owners = {c["account"].lower(): f"consumer:{c['id']}" for c in config.consumers if c.get("account")}
+    owners = {who.lower(): at for at, who in accounts(config).items()}
     shown = _shown_by_tool(graph)
     counted: dict[str, int] = {}
     for read in access["reads"]:
@@ -33,6 +33,7 @@ def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
         _add_up(table, count, read)
         reader = owners.get(read["who"].lower()) or _account(graph, read, shown)
         if reader:
+            read["node"] = reader
             node = graph.nodes[reader]
             node["last_read_at"] = max(node.get("last_read_at", ""), read["last"])
             graph.link(table["id"], reader, ["queries"], queries=count)
@@ -44,6 +45,11 @@ def add(graph: Graph, access: dict[str, Any], config: Config) -> None:
             graph.nodes[at]["unused_since"] = access["since"]
     for read in access["reads"]:
         graph.nodes[read["table"]].pop("reader_unknown", None)
+
+
+def accounts(config: Config) -> dict[str, str]:
+    """The declared consumers that are known to sign in with an account of their own."""
+    return {f"consumer:{c['id']}": c["account"] for c in config.consumers if c.get("account")}
 
 
 def _add_up(table: dict[str, Any], count: int, read: dict[str, Any]) -> None:

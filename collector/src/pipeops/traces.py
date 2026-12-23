@@ -114,6 +114,7 @@ def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
         "log": {k: instance[f"log_{k}"] for k in ("url", "tail", "of") if instance.get(f"log_{k}")},
         "attributes": {"airflow.pool": instance["pool"]} if instance.get("pool") else None,
         "seen_by": [job.source],
+        "by_hand": job.by_hand,
         **facets.get("github", {}),
     }
     if key.endswith(TESTS):
@@ -348,7 +349,8 @@ def merge(*reported: Spans) -> Spans:
                 out[key] = span
                 continue
             again = known.get("end") and _seconds(span.get("start")) > _seconds(known["end"])
-            if span["status"] in ("running", "unknown") and known["status"] != "unknown" and not again:
+            unsure = span["status"] in ("running", "unknown") and not span.get("by_hand")
+            if unsure and known["status"] != "unknown" and not again:
                 span = {**span, "status": known["status"]}  # Reported before the other saw it end.
             if span.get("queued_at") and known.get("queued_at"):
                 # Airflow forgets when a task was queued if it waits twice. A run is queued after it was due.
@@ -592,7 +594,7 @@ def _seconds(time: str | None) -> float:
 
 SPAN_FIELDS = (
     "id", "parent", "name", "step", "kind", "tool", "worker", "status", "status_reason", "warned", "cut",
-    "queued_at", "start", "end", "reads", "writes", "checks", "rows", "bytes", "failures", "after",
+    "by_hand", "queued_at", "start", "end", "reads", "writes", "checks", "rows", "bytes", "failures", "after",
     "log", "attributes", "seen_by", "derived", "folded",
 )  # fmt: skip
 

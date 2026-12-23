@@ -29,6 +29,7 @@ STATES = {
     "removed": "SKIPPED", "running": None, "up_for_retry": "FAIL",
 }  # fmt: skip
 WAITS = ("queued", "scheduled", "restarting", "deferred", "up_for_reschedule")
+FAILED = ("failed", "up_for_retry")
 NOT_BEGUN = (None, "scheduled", "queued")  # What dates it has are from before it was cleared.
 ENOUGH = 3  # Runs that agree about a name.
 
@@ -42,7 +43,10 @@ def collect(files: list[Path]) -> list[Job]:
                 for below in task["downstream_task_ids"]:
                     needs.setdefault((dag, below), []).append(task["task_id"])
         runs = {(r["dag_id"], r["dag_run_id"]): r for r in saved["dag_runs"]}
-        jobs += [_dag_job(run) for run in runs.values()]
+        inside = defaultdict(list)
+        for record in saved["task_instances"]:
+            inside[record["dag_id"], record["dag_run_id"]].append(record)
+        jobs += [_dag_job(run, inside[at]) for at, run in runs.items()]
         _label(saved["task_instances"])
         jobs += [
             _task_job(record, needs, _run(runs.get((record["dag_id"], record["dag_run_id"]), record)))
@@ -97,11 +101,20 @@ def _state(record: dict[str, Any]) -> str | None:
     return STATES.get(record.get("state"), "QUEUED" if waits else "UNKNOWN")
 
 
-def _dag_job(run: dict[str, Any]) -> Job:
+def _dag_job(run: dict[str, Any], tasks: list[dict[str, Any]]) -> Job:
+    """Someone can mark a whole run as success. Whether its failed tasks change too depends on the version."""
+    state, error, marked = _state(run), None, None
+    if run.get("state") == "success":
+        if run.get("marked") and any(t.get("state") in ("failed", "upstream_failed") for t in tasks):
+            state, error = "FAIL", MARKED["failed"]
+        elif found := {t["marked"] for t in tasks if t.get("marked")}:
+            marked = next(how for how in MARKED if how in found)
+            state, error = "UNKNOWN", MARKED[marked]
     return Job(
         run_id=f"airflow:{run['dag_id']}/{run['dag_run_id']}",
         name=run["dag_id"], root=run["dag_id"], integration="AIRFLOW",
-        start=run.get("start_date", ""), end=run.get("end_date"), state=_state(run),
+        start=run.get("start_date", ""), end=run.get("end_date"), state=state,
+        error=error, by_hand=marked,
         facets={"jobType": {"jobType": "DAG"}, "airflowDagRun": {"dagRun": _run(run)}},
         source="airflow",
     )  # fmt: skip
@@ -111,11 +124,15 @@ def _task_job(record: dict[str, Any], needs: dict[tuple[str, str], list[str]], r
     dag, task = record["dag_id"], record["task_id"]
     number = record.get("try_number") or 0
     begun = record if record.get("state") not in NOT_BEGUN else {}
+    error, marked = record.get("error"), record.get("marked")
+    if marked:
+        error = f"{MARKED[marked]}: {error}" if error else MARKED[marked]
     return Job(
         run_id=f"airflow:{dag}/{record['dag_run_id']}/{task}/{record['map_index']}#{number}",
         name=f"{dag}.{task}", root=dag, integration="AIRFLOW", label=record.get("rendered_map_index"),
         start=begun.get("start_date", ""), end=begun.get("end_date"),
-        state=_state(record), error=record.get("error"),
+        state="UNKNOWN" if marked else _state(record), error=error,
+        by_hand=marked,
         outputs={uri_address(record["delivered"])} if record.get("delivered") else set(),
         facets={
             "jobType": {"jobType": "TASK"},
@@ -134,14 +151,20 @@ def _task_job(record: dict[str, Any], needs: dict[tuple[str, str], list[str]], r
     )  # fmt: skip
 
 
+MARKED = {
+    "failed": "marked as success by hand after it failed",
+    "never ran": "marked as success by hand, but it never ran",
+    "stopped": "marked as success by hand while it still ran",
+}
 RUN_FIELDS = (
     "dag_id", "dag_run_id", "run_type", "state", "logical_date", "queued_at", "run_after", "start_date",
-    "end_date", "data_interval_start", "data_interval_end", "asset_events", "airflow",
+    "end_date", "data_interval_start", "data_interval_end", "asset_events", "airflow", "marked",
 )  # fmt: skip
 TASK_FIELDS = (
     "dag_id", "dag_run_id", "task_id", "map_index", "rendered_map_index", "try_number", "state",
     "operator_name", "scheduled_when", "queued_when", "start_date", "end_date", "pool", "log_url",
     "log_tail", "log_of", "error", "pod", "delivered", "runs_dbt", "dbt",
+    "marked",
 )  # fmt: skip
 PLAN_FIELDS = ("dag_id", "is_paused", "is_stale", "has_import_errors", "next_dagrun_run_after")
 EVENT_FIELDS = ("source_dag_id", "source_run_id", "source_task_id", "source_map_index", "timestamp")
@@ -231,7 +254,7 @@ class Api:
             return json.load(answer)["access_token"]
 
     def get(self, path: str, **query: Any) -> dict[str, Any]:
-        at = f"{self.url}/{self.root}/{path}?{urlencode(query)}"
+        at = f"{self.url}/{self.root}/{path}?{urlencode(query, doseq=True)}"
         request = urllib.request.Request(at, headers=self._headers())
         with urllib.request.urlopen(request, timeout=30) as answer:
             self.said = answer.headers["Date"]
@@ -266,6 +289,15 @@ class Api:
         task = quote(record["task_id"]) + (f"/mapped/{copy}" if copy >= 0 else "")
         return f"{self.url}/dags/{quote(record['dag_id'])}/runs/{run}/tasks/{task}?try_number={attempt}"
 
+    def notes(self, **query: Any) -> list[dict[str, Any]]:
+        """What its log of events says about failures, and about what people changed."""
+        try:
+            return list(self.every("eventLogs", "event_logs", included_events=NOTED, **query))
+        except urllib.error.HTTPError as error:
+            if error.code == 401:  # Sign in again.
+                raise
+            return []  # Not every account may read it.
+
     def every(self, path: str, key: str, **query: Any) -> Iterator[dict[str, Any]]:
         seen = 0
         while page := self.get(path, limit=100, offset=seen, **query)[key]:
@@ -296,12 +328,15 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     tasks, asked = dict(known["tasks"]), set[str]()
     new_runs = list(api.every("dags/~/dagRuns", "dag_runs", **changed))
     new_tasks = list(api.every("dags/~/dagRuns/~/taskInstances", "task_instances", **changed))
+    notes = Notes(api.notes(after=before or since))
     _forget_deleted(api, runs, {(r["dag_id"], r["dag_run_id"]) for r in new_runs})
     dags = list(api.every("dags", "dags", exclude_stale="false", order_by="dag_id"))
     if "asked_at" not in known:
         older = _last_runs(api, dags, new_runs)
         new_runs += older
         with ThreadPoolExecutor(AT_ONCE) as pool:
+            for some in pool.map(lambda r: api.notes(dag_id=r["dag_id"], run_id=r["dag_run_id"]), older):
+                notes.add(some)
             for some in pool.map(
                 lambda r: list(api.every(f"{_place(r)}/taskInstances", "task_instances")), older
             ):
@@ -316,6 +351,7 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
             asked.add(run["dag_id"])
             found = api.get(f"dags/{quote(run['dag_id'])}/tasks")["tasks"]
             tasks[run["dag_id"]] = [_only(("task_id", "downstream_task_ids"), t) for t in found]
+        run["marked"] = notes.run_marked(run, runs.get(at, {}))
         runs[at] = run
     news = []
     for record in new_tasks:
@@ -324,6 +360,7 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
         copies = records[_task(record)]
         if record["map_index"] >= 0:  # Until Airflow knew the copies of this task, one record stood for all.
             copies.pop(-1, None)
+        record["marked"] = notes.marked(record, copies[record["map_index"]])
         copies[record["map_index"]] = [record]
         news.append(record)
     with ThreadPoolExecutor(AT_ONCE) as pool:  # A first look asks hundreds of small questions.
@@ -339,6 +376,62 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
         "assets": list(_assets(api)),
         "pipelines": [_only(PLAN_FIELDS, dag) for dag in dags],
     }
+
+
+# What it says of itself about a try, and what someone did to a task or a run while it ran.
+NOTED = (
+    *FAILED, "patch_task_instance", "patch_dag_run",
+    "api.patch_task_instance", "api.update_dag_run_state",  # Airflow 2.
+)  # fmt: skip
+
+
+class Notes:
+    """Airflow replaces the state of a task that someone marks as success. Its log of events still says that
+    the same try failed, also when many are marked at once, which it does not write down.
+    """
+
+    def __init__(self, events: list[dict[str, Any]]):
+        self.at: dict[tuple, list[datetime]] = defaultdict(list)
+        self.add(events)
+
+    def add(self, events: list[dict[str, Any]]) -> None:
+        for e in events:
+            about = e.get("dag_id"), e.get("run_id"), e.get("task_id")
+            if e["event"] in FAILED:
+                about = (*about, e.get("map_index"), e.get("try_number"))
+            elif 'state": "success"' not in (extra := e.get("extra") or ""):  # Such as a note.
+                continue
+            elif copy := json.loads(extra).get("map_index"):
+                about = (*about, int(copy))
+            self.at[about].append(parse_time(e["when"]))
+
+    def marked(self, record: dict[str, Any], known: list[dict[str, Any]]) -> str | None:
+        """How it got its success, unless by itself. `known` are its tries at the last look."""
+        if record.get("state") != "success" or record.get("operator_name") == "EmptyOperator":
+            return None
+        if not (number := record.get("try_number")):
+            return "never ran"
+        if not (record.get("start_date") and record.get("end_date")):
+            return None
+        begun, ended = (parse_time(record[k]) for k in ("start_date", "end_date"))
+        for before in known:  # A run that was deleted and made again counts its tries anew.
+            if (before.get("try_number"), before.get("start_date")) == (number, record["start_date"]):
+                if how := "failed" if before.get("state") in FAILED else before.get("marked"):
+                    return how
+        if any(at >= begun for at in self.at[(*_task(record), record["map_index"], number)]):
+            return "failed"
+        dag, run, task = _task(record)
+        copy = self.at[dag, run, task, record["map_index"]]
+        by_people = copy + self.at[dag, run, task] + self.at[dag, run, None]
+        return "stopped" if any(begun <= at <= ended for at in by_people) else None
+
+    def run_marked(self, run: dict[str, Any], known: dict[str, Any]) -> bool | None:
+        if run.get("state") != "success" or not run.get("start_date"):
+            return None
+        same = known.get("start_date") == run["start_date"]
+        begun, by_people = parse_time(run["start_date"]), self.at[run["dag_id"], run["dag_run_id"], None]
+        before = same and (known.get("state") == "failed" or known.get("marked"))
+        return bool(before) or any(at >= begun for at in by_people) or None
 
 
 def _forget_deleted(api: Api, runs: dict[tuple[str, str], dict[str, Any]], changed: Set) -> None:
@@ -422,7 +515,7 @@ def _tries(api: Api, record: dict[str, Any], records: Records) -> Iterator[dict[
         if attempt.get("try_number"):
             attempt["log_url"] = api.page(record, attempt["try_number"])
         attempt["runs_dbt"] = _runs_dbt(record)  # Airflow tells the command of the last try only.
-        failed = attempt.get("state") in ("failed", "up_for_retry")
+        failed = attempt.get("state") in FAILED or attempt.get("marked") == "failed"
         if failed or (attempt["runs_dbt"] and attempt.get("state") == "success"):
             where = f"{here}/taskInstances/{quote(record['task_id'])}/logs/{attempt['try_number']}"
             log = api.log(where, record["map_index"])

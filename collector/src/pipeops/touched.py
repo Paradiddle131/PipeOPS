@@ -15,7 +15,7 @@ from typing import Any
 
 from sqlglot.errors import SqlglotError
 
-from . import dbt
+from . import dbt, metrics
 from .columns import parents_first, unique_columns
 from .graph import ROWS
 from .keys import code_name
@@ -37,7 +37,7 @@ WHOLE_PROJECT = re.compile(r"\bgraph\.")
 
 @dataclass
 class Touch:
-    how: str  # query, seed, macro, setting, project, config, new, removed or load
+    how: str  # query, seed, macro, setting, project, config, new, removed, load or metric
     sure: str = "likely"
     via: str | None = None  # the macro or setting that changed
     columns: list[str] = field(default_factory=list)
@@ -191,6 +191,9 @@ class Compiled:
             for n in {**manifest["sources"], **items}.values() if n.get("columns")
         }  # fmt: skip
         self.dialect, self.unique = dialect, unique
+        # What dbt calls each metric. The tables they are made of go by their names in the project.
+        names = {k: n["name"] for k, n in items.items()}
+        self.metrics = {m.part["metric"]: m for m in metrics.read(manifest, names).values()}
         # Tables that a run adds to instead of building them anew, and what dbt then does about their columns.
         self.grows = {
             n["name"]: n["config"].get("on_schema_change") or "ignore"

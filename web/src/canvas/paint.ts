@@ -420,7 +420,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.stroke(body);
     pen.setLineDash([]);
   }
-  if (t.index === selected || t.index === hovered || t.index === scene.view.centre) {
+  const { centre, other } = scene.view;
+  if ([selected, hovered, centre, other].includes(t.index)) {
     pen.globalAlpha = t.index === selected ? 1 : 0.6;
     pen.strokeStyle = look.INK;
     pen.lineWidth = Math.max(3.5, 2.2 * pixel);

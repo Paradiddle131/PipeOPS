@@ -27,7 +27,10 @@ export interface Rule {
   not?: true;
 }
 
-const HARM = ['shows more than its label', 'gives personal data'];
+/** Of these there is a picture of who did and who may. */
+export const PERSONAL = 'personal data';
+export const OPEN = 'open to more than its label';
+const HARM = [PERSONAL, OPEN, 'shows more than its label'];
 const words = (text: string) => text.replace(/[_-]+/g, ' ');
 export const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
@@ -53,8 +56,9 @@ export function valuesOf(t: Tile, field: Field): string[] {
   if (field === 'tag') return n?.tags ?? [];
   if (field === 'known')
     return [
-      n?.carries && HARM[0],
-      t.access?.gives.length && HARM[1],
+      (t.access?.gives.length || (t.stage !== 'output' && t.access?.personal.length)) && PERSONAL,
+      t.access?.may?.some((m) => m.above) && OPEN,
+      n?.carries && HARM[2],
       t.gap && `${t.gap.every}s missing`,
       t.odd && (t.odd.cut ? CUT[t.odd.cut] : t.odd.rows ? 'unusual number of rows' : 'empty'),
       t.warnedTests && 'a test warns',

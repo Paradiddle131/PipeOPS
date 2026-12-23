@@ -5,6 +5,8 @@ made of. An exposure names its metrics itself, a consumer in pipeops.yml reads `
 What nobody names stands on tiles of its own.
 """
 
+import hashlib
+import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
@@ -29,6 +31,8 @@ class Metric:
     uses: Uses
     # What it can be grouped by, which breaks no figure when it is wrong, but does when it goes.
     groups: dict[str, Uses] = field(default_factory=dict)
+    # The same for as long as it counts the same way, in all that it combines too.
+    meaning: str = ""
 
 
 def is_reference(reads: str) -> bool:
@@ -103,8 +107,17 @@ class _Layer:
                 "tables": sorted({table for table, _ in uses}),
             }
             groups = {name: uses for model in sorted(models) for name, uses in self.groups(model)}
-            found[key] = Metric({k: v for k, v in part.items() if v}, uses, groups)
+            found[key] = Metric({k: v for k, v in part.items() if v}, uses, groups, self.meaning(key))
         return found
+
+    def meaning(self, key: str, seen: tuple[str, ...] = ()) -> str:
+        item = self.items[key]
+        how = {k: v for k, v in item["type_params"].items() if k != "input_measures"}
+        behind = [self.meaning(p, (*seen, key)) for p in item["depends_on"]["nodes"]
+                  if p in self.items and p not in (*seen, key)]  # fmt: skip
+        uses = sorted((*origin, used) for origin, used in self.uses(key)[0].items())
+        said = [item["type"], _filled(how), _filled(item.get("filter")), self.formula(item), uses, behind]
+        return hashlib.sha256(json.dumps(said, sort_keys=True).encode()).hexdigest()
 
     def uses(self, key: str) -> tuple[Uses, set[str]]:
         """What it is made of, through the metrics it combines, and the semantic models behind it."""
@@ -218,6 +231,13 @@ def _filters(value: Any) -> Iterator[str]:
     elif isinstance(value, list):
         for inner in value:
             yield from _filters(inner)
+
+
+def _filled(value: Any) -> Any:
+    """Without what is empty, which differs from one version of dbt to the next."""
+    if isinstance(value, dict):
+        return {k: left for k, v in value.items() if (left := _filled(v)) not in (None, "", [], {}, False)}
+    return [_filled(v) for v in value] if isinstance(value, list) else value
 
 
 def _over_time(item: dict[str, Any]) -> bool:

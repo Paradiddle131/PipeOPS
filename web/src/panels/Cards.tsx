@@ -1,6 +1,6 @@
 import { CalendarX2, ChartGantt, Clock, Code, FlaskConical, History, Route, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Guard, Readers } from '../access/Guard.tsx';
+import { Guard, Readers, Saw } from '../access/Guard.tsx';
 import { ToPlan } from '../again/Again.tsx';
 import type { Plan } from '../again/types.ts';
 import { HUE } from '../canvas/look.ts';
@@ -40,6 +40,7 @@ import { Warned } from '../trace/Warned.tsx';
 import { Whom } from '../trace/Whom.tsx';
 import { whomOf } from '../trace/whom.ts';
 import { Visits, Work } from '../trace/Work.tsx';
+import { ToWay } from './Between.tsx';
 import { Hint } from './Hint.tsx';
 import { Loader } from './Loader.tsx';
 import { instead, oddIcon, STATUS_ICON, wrongIcon } from './icons.ts';
@@ -101,6 +102,8 @@ interface TableProps {
   why: boolean;
   /** Back to the open run, which this card hides on a phone. */
   onShowRun: (() => void) | null;
+  /** What lies between it and the table that is followed. */
+  between: false | Parameters<typeof ToWay>[0];
   onFollow: () => void;
   onStep: (key: string) => void;
   onClose: () => void;
@@ -407,7 +410,12 @@ export function TableCard(props: TableProps) {
           </div>
         )}
         <Parts now={!run} tile={tile} open={props.part} nameOf={props.nameOf} onPart={props.onPart} />
-        {!run && tile.access && <Readers reads={tile.access.reads} onReader={props.onReader} />}
+        {!run && tile.access && (
+          <>
+            <Saw did={tile.access.did} nameOf={props.nameOf} onStep={onStep} />
+            <Readers access={tile.access} onReader={props.onReader} />
+          </>
+        )}
         {!run && (
           <Columns
             {...{ tile, all, asked: props.asked, onChange: props.onChange }}
@@ -432,13 +440,14 @@ export function TableCard(props: TableProps) {
               }
             >
               <button className="main" onClick={onFollow}>
-                <b>{before}</b>
+                {!props.between && <b>{before}</b>}
                 <Route size={18} />
                 Follow
-                <b>{after}</b>
+                {!props.between && <b>{after}</b>}
               </button>
             </Hint>
           )}
+          {props.between && <ToWay {...props.between} />}
           {node.sql && (
             <Hint side="top" tip="Open its SQL">
               <a

@@ -1,5 +1,14 @@
 import { expect, test } from 'vitest';
-import { followView, pathOf, pathThrough, platformView, reach, tilesOf } from '../../src/graph/views.ts';
+import {
+  followView,
+  pathOf,
+  pathThrough,
+  platformView,
+  reach,
+  tilesOf,
+  between,
+  stepByStep,
+} from '../../src/graph/views.ts';
 import { briefOf, givenOf } from '../../src/graph/names.ts';
 import type { Stage, Tile, View } from '../../src/graph/types.ts';
 import { narrow } from '../../src/graph/filter.ts';
@@ -227,4 +236,21 @@ test('a run that nobody knows the end of gets no bar, because that would look li
   const history = ['success', 'unknown', 'error'].map((state) => ({ at, state }));
   const view = graph([{ id: 'orders', stage: 'raw', history }], []);
   expect(view.tiles.find((t) => t.key === 'orders')!.runs.map((r) => r.state)).toEqual(['ok', 'failed']);
+});
+
+test('the way between two tables is the same from either end, and holds only what lies between', () => {
+  const all = graph(
+    ['a', 'b', 'c', 'd', 'aside'].map((id) => ({ id, stage: 'raw' as const })),
+    ['a>b', 'b>d', 'a>c', 'c>d', 'aside>d', 'a>d'],
+  );
+  const names = (one: string, two: string) =>
+    [...(between(all, one, two) ?? [])].map((i) => all.tiles[i].key).sort();
+  expect(names('a', 'd')).toEqual(['a', 'b', 'c', 'd']);
+  expect(names('d', 'a')).toEqual(names('a', 'd'));
+  expect(names('b', 'd')).toEqual(['b', 'd']);
+  expect(between(all, 'b', 'c')).toBeNull();
+  expect(between(all, 'a', 'a')).toBeNull();
+  expect(between(all, 'a', 'gone')).toBeNull();
+  const view = stepByStep(all, between(all, 'd', 'a')!, ['d', 'a'], room(1));
+  expect([view.centre, view.other].map((i) => view.tiles[i!].key)).toEqual(['d', 'a']);
 });
