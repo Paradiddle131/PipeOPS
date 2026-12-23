@@ -61,6 +61,7 @@ def collect(tmp_path, monkeypatch):
             given / "queries.json",
         ]
         more += ["--repo", given / "repo", "--github", given / "github.json", "--now", NOW.isoformat()]
+        more += ["--marks", given / "contract.yaml", given / "bigquery.json"]
         more += ["--events", given / "events.ndjson.gz", "--config", given / "pipeops.yml"]
         assert cli.main([str(x) for x in ("collect", "--dbt", given / "dbt", "--audience", audience,
                                           "--platform", "shop", "--out", out, *more)]) == 0  # fmt: skip
@@ -131,7 +132,21 @@ def _write(folder: Path, loud: bool) -> None:
         for sql in ("select zz_margin from marts.daily_margin", "select * from marts.customer_value")
     ]  # fmt: skip
     (folder / "queries.json").write_text("".join(json.dumps(a) + "\n" for a in asked if loud))
+    _marks(folder, loud)
     _repository(folder, loud)
+
+
+def _marks(folder: Path, loud: bool) -> None:
+    """What contracts and BigQuery say of closed tables. The open one is marked both times."""
+    said = {"daily_margin": "zz_margin", "customers": "zz_nick", "zz_paid": "zz_bonus"} if loud else {}
+    tables = [
+        {"name": table, "properties": [{"name": column, "classification": "zz_odd"}]}
+        for table, column in {**said, "stg_orders": "order_id"}.items()
+    ]
+    (folder / "contract.yaml").write_text(yaml.safe_dump({"kind": "DataContract", "schema": tables}))
+    tagged = {"name": "zz_tagged" if loud else "margin", "policyTags": {"names": ["zz_tag"]}}
+    at = {"projectId": "p", "datasetId": "marts", "tableId": "daily_margin"}
+    (folder / "bigquery.json").write_text(json.dumps({"tableReference": at, "schema": {"fields": [tagged]}}))
 
 
 def _more_tests(nodes: dict[str, Any], loud: bool) -> None:
@@ -229,6 +244,15 @@ def test_an_open_table_keeps_its_other_tests_and_its_sql(collect):
     kinds = [t["is"] for c in nodes["stg_orders"]["columns"] for t in c.get("tests", [])]
     assert sorted(kinds) == ["not_null", "not_null", "unique"]
     assert nodes["stg_orders"]["sql"].startswith("https://github.com/shop/data/blob/")
+
+
+def test_marks_reach_those_who_may_see_the_table(collect):
+    def marked(audience: str) -> set[str]:
+        nodes = json.loads(collect(True, audience)["shop.json"])["nodes"]
+        return {c["name"] for n in nodes for c in n.get("columns", []) if c.get("pii")}
+
+    assert {"order_id", "zz_margin", "zz_nick", "zz_tagged"} <= marked("secret")
+    assert "order_id" in marked("internal")
 
 
 def test_the_test_above_would_notice(collect):

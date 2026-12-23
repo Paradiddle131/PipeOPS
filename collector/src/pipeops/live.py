@@ -149,7 +149,9 @@ class Live:
         self.args, self.collect = args, collect
         self.state: Path = args.state
         self.state.mkdir(parents=True, exist_ok=True)
-        self.given = {k: getattr(args, k) or [] for k in ("runs", "events", "otel", "pods", "datahub")}
+        self.given = {
+            k: getattr(args, k) or [] for k in ("runs", "events", "otel", "pods", "datahub", "marks")
+        }
         self.given["runs"] = self.given["runs"] or dbt.usual_runs(args.dbt)
         asked = [a for a in args.airflow if a.startswith("http")]
         self.airflow = [AirflowSource(url, args.state, args.days) for url in asked]
@@ -215,6 +217,9 @@ class Live:
             paths = sorted({p for pattern in patterns for p in _matching(str(pattern))})
             if kind == "runs":
                 paths = self._results(paths, since)
+            elif kind == "marks":
+                if lost := [p for p in patterns if not _matching(str(p))]:  # Without it, too much would show.
+                    raise ConfigError(f"--marks: there is no {lost[0]}")
             elif kind != "datahub":
                 paths = [p for p in paths if p.stat().st_mtime > since]
             found[kind] = paths
