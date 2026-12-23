@@ -43,15 +43,19 @@ KEYS = {"orders": "id", "customers": "id", "returns": "order_id", "daily": "coun
 class Shop:
     """A small warehouse with its dbt project, both in one place."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, raw=RAW, built=BUILT, keys=KEYS):
         self.db = duckdb.connect()
         self.db.execute("set timezone = 'UTC'; attach ':memory:' as shop; use shop; create schema raw")
-        self.db.execute(RAW)
-        for name, sql in BUILT.items():
+        self.db.execute(raw)
+        for name, sql in built.items():
             self.db.execute(f"create table main.{name} as {sql}")
         self.asked = []
-        nodes = [self.item("model", "main", n, compiled_code=sql) for n, sql in BUILT.items()]
-        sources = [self.item("source", "raw", n) for n in ("orders", "customers", "returns")]
+        self.keys = keys
+        nodes = [self.item("model", "main", n, compiled_code=sql) for n, sql in built.items()]
+        landed = self.db.execute(
+            "select table_name from duckdb_tables() where schema_name = 'raw'"
+        ).fetchall()
+        sources = [self.item("source", "raw", n) for (n,) in landed]
         manifest = {
             "metadata": {"adapter_type": "duckdb"},
             "nodes": {n["unique_id"]: n for n in nodes},
@@ -76,7 +80,7 @@ class Shop:
             "resource_type": kind, "unique_id": f"{kind}.{name}", "name": name, "database": "shop",
             "schema": schema, "alias": name, "identifier": name, "relation_name": f"shop.{schema}.{name}",
             "config": {"materialized": "table"}, "original_file_path": f"models/{name}.sql",
-            "primary_key": [KEYS[name]] if kind == "model" else None, **more,
+            "primary_key": [self.keys[name]] if kind == "model" else None, **more,
         }  # fmt: skip
 
     def columns(self, item):

@@ -28,6 +28,7 @@ STATES = {
     "success": "COMPLETE", "failed": "FAIL", "upstream_failed": "BLOCKED", "skipped": "SKIPPED",
     "removed": "SKIPPED", "running": None, "up_for_retry": "FAIL",
 }  # fmt: skip
+WAITS = ("queued", "scheduled", "restarting", "deferred", "up_for_reschedule")
 NOT_BEGUN = (None, "scheduled", "queued")  # What dates it has are from before it was cleared.
 ENOUGH = 3  # Runs that agree about a name.
 
@@ -90,11 +91,17 @@ def _run(record: dict[str, Any]) -> dict[str, Any]:
     return {**record, "run_id": record["dag_run_id"]}
 
 
+def _state(record: dict[str, Any]) -> str | None:
+    """A word that nobody knows says nothing about how it ended."""
+    waits = record.get("state") in (None, *WAITS) or not record.get("end_date")
+    return STATES.get(record.get("state"), "QUEUED" if waits else "UNKNOWN")
+
+
 def _dag_job(run: dict[str, Any]) -> Job:
     return Job(
         run_id=f"airflow:{run['dag_id']}/{run['dag_run_id']}",
         name=run["dag_id"], root=run["dag_id"], integration="AIRFLOW",
-        start=run.get("start_date", ""), end=run.get("end_date"), state=STATES.get(run["state"], "QUEUED"),
+        start=run.get("start_date", ""), end=run.get("end_date"), state=_state(run),
         facets={"jobType": {"jobType": "DAG"}, "airflowDagRun": {"dagRun": _run(run)}},
         source="airflow",
     )  # fmt: skip
@@ -108,7 +115,7 @@ def _task_job(record: dict[str, Any], needs: dict[tuple[str, str], list[str]], r
         run_id=f"airflow:{dag}/{record['dag_run_id']}/{task}/{record['map_index']}#{number}",
         name=f"{dag}.{task}", root=dag, integration="AIRFLOW", label=record.get("rendered_map_index"),
         start=begun.get("start_date", ""), end=begun.get("end_date"),
-        state=STATES.get(record.get("state"), "QUEUED"), error=record.get("error"),
+        state=_state(record), error=record.get("error"),
         outputs={uri_address(record["delivered"])} if record.get("delivered") else set(),
         facets={
             "jobType": {"jobType": "TASK"},

@@ -27,7 +27,7 @@ Spans = dict[str, Span]  # by key
 STATUS = {
     "COMPLETE": "ok", "success": "ok", "pass": "ok", "warn": "ok",
     "FAIL": "failed", "ABORT": "failed", "error": "failed", "fail": "failed", "failed": "failed",
-    "BLOCKED": "blocked", "SKIPPED": "skipped", "QUEUED": "queued", None: "running",
+    "BLOCKED": "blocked", "SKIPPED": "skipped", "reused": "skipped", "QUEUED": "queued", None: "running",
 }  # fmt: skip
 STARTED_BY = {"scheduled": "schedule", "asset_triggered": "data", "backfill": "backfill"}
 DBT_NODES = ("model.", "seed.", "snapshot.", "test.")
@@ -243,6 +243,8 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
             if result["status"] == "no-op":  # dbt lists dashboards too, though it does nothing for them.
                 continue
             item = items.get(unique) or {}
+            if (item.get("config") or {}).get("materialized") == "ephemeral":  # Never a table.
+                continue
             spans[f"{command}/{unique}"] = _dbt_span(command, result, item, items, needs.get(unique, []))
             spans[f"{command}/{unique}"]["after"] = [
                 {"key": f"{command}/{test}", "why": "order"} for test in gates.get(unique, [])
@@ -250,7 +252,8 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
         inside = [s for s in spans.values() if s["parent"] == command]
         start = about.get("invocation_started_at")
         first = min((s["start"] for s in inside if s["start"]), default=None)
-        failed = any(s["status"] == "failed" for s in inside)
+        states = {s["status"] for s in inside}
+        ended = "failed" if "failed" in states else "unknown" if "unknown" in states else "ok"
         going, error = doc.get("running"), doc.get("error")
         spans[command] = {
             "key": command,
@@ -260,7 +263,7 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
             "name": f"dbt {(doc.get('args') or {}).get('which', 'run')}",
             "kind": "command",
             "tool": "dbt",
-            "status": "running" if going else "failed" if failed or error else "ok",
+            "status": "running" if going else "failed" if error else ended,
             "status_reason": error,
             "start": start or first,
             "end": None if going else about["generated_at"],
@@ -284,16 +287,17 @@ def _dbt_span(command: str, result: dict, item: dict, items: dict, parents: list
     status = "blocked" if result["status"] == "skipped" else STATUS.get(result["status"], "unknown")
     about = items.get(dbt.tested(item)) if test and item else None
     code = result.get("compiled_code")
+    telling = status in ("failed", "unknown") or result["status"] == "warn"
     return {
         "key": f"{command}/{unique}",
         "id": _short_id(f"{command}/{unique}"),
         "parent": command,
-        "name": item.get("name") or unique.split(".")[2],
+        "name": item.get("name") or [unique, *unique.split(".")[2:3]][-1],
         "kind": kind,
         "tool": "dbt",
         "worker": (result.get("thread_id") or "").split(" ")[0] or None,
         "status": status,
-        "status_reason": result.get("message") if status == "failed" or result["status"] == "warn" else None,
+        "status_reason": result.get("message") if telling else None,
         "warned": True if result["status"] == "warn" else None,
         "start": timing[0]["started_at"] if timing else None,
         "end": next((t["completed_at"] for t in reversed(timing) if t.get("completed_at")), None),

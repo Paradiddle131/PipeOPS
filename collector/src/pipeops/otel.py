@@ -23,7 +23,9 @@ INTERNAL = "airflow.sdk."  # How Airflow runs a task, step by step.
 DBT_INTERNAL = ("hooks.", "metadata.", "on-run-")
 STATES = {
     "success": "ok", "pass": "ok", "warn": "ok", "failed": "failed", "fail": "failed", "error": "failed",
-    "up_for_retry": "failed", "running": "running", "deferred": "running",
+    "up_for_retry": "failed", "running": "running", "deferred": "running", "upstream_failed": "blocked",
+    "skipped": "skipped", "removed": "skipped", "queued": "queued", "scheduled": "queued",
+    "restarting": "queued", "up_for_reschedule": "queued", "reused": "skipped",
 }  # fmt: skip
 STARTED_BY = {"scheduled": "schedule", "asset_triggered": "data", "backfill": "backfill"}
 TABLES = ("model", "seed", "snapshot")
@@ -237,7 +239,7 @@ def _span(span: Raw, name: str, kind: str, tool: str | None, status: str | None 
 
 def _airflow(span: Raw) -> Span:
     state = span.about.get("airflow.task_instance.state")
-    status = STATES.get(state, state) or ("failed" if span.failed else "unknown")
+    status = STATES.get(state) or ("failed" if span.failed else "unknown")
     if span.name.startswith("dag_run."):
         out = _span(span, span.about["airflow.dag_id"], "pipeline", "airflow")
         started_by = span.about.get("airflow.dag_run.run_type")
@@ -260,7 +262,7 @@ def _airflow(span: Raw) -> Span:
 def _dbt_node(span: Raw) -> Span:
     about, kind = span.about, span.name.split(".")[0]
     outcome = about.get("node_outcome") or about.get("hook_outcome")
-    status = "blocked" if outcome == "skipped" else STATES.get(outcome)
+    status = "blocked" if outcome == "skipped" else STATES.get(outcome, "unknown") if outcome else None
     out = _span(span, about.get("name") or span.name.split(".")[2], kind, "dbt", status)
     rows = about.get("rows_affected")
     if kind in TABLES and about.get("identifier"):

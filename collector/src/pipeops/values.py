@@ -8,8 +8,9 @@ only when someone asks for a value: what it writes holds data, not metadata.
 import json
 import re
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from itertools import combinations
@@ -48,6 +49,17 @@ FIELD = re.compile(r"[<,]\s*(\w+)\s+[A-Z]", re.IGNORECASE)  # In `STRUCT<email S
 LOADED = re.compile(r"load|sync|extract|ingest", re.IGNORECASE)
 
 
+@dataclass
+class Hop:
+    """What a column gave to a column of the next table, for one value. Also the rows that are not listed."""
+
+    rows: dict[str, Decimal] = field(default_factory=dict)  # The amount in each row, by its fingerprint.
+    most: int = 0  # Rows that made one row of the next table.
+    adds: Decimal = Decimal(0)  # To the value in question.
+    again: int = 0  # Rows used more than once,
+    twice: Decimal = Decimal(0)  # and what that added.
+
+
 class Trail:
     """One walk from a value to its sources. `clearance` is that of the people who will read the result."""
 
@@ -68,23 +80,37 @@ class Trail:
         self.writers = _writers(traces)
         self.known: dict[str, origins.Table] = {}
         self.built_at: datetime | None = None  # When the table with the value in question was made.
-        self.missing = Decimal(0)  # What the value in question would gain if all were built again now.
         self.scale: dict[int, Decimal] = defaultdict(Decimal)  # What it gains with one more of this cell.
         self.late: list[tuple[Cell, Decimal]] = []  # Rows loaded since, and what each of them adds to it.
         self.cells: dict[tuple[str, str, str], Cell] = {}
         self.steps: dict[tuple[str, str], dict[str, Any]] = {}
         self.waiting: dict[tuple[str, str], dict[str, Cell]] = defaultdict(dict)
+        self.row: dict[str, Any] = {}  # What names the row in question, as the warehouse holds it.
+        self.hops: dict[tuple[tuple[str, str], tuple[str, str]], Hop] = defaultdict(Hop)
+        self.partly: set[tuple[str, str]] = set()  # Not all its rows were followed further.
+        self.behind: dict[tuple[str, str], Decimal] = defaultdict(Decimal)  # What the value misses of now.
 
-    def follow(self, reference: str, column: str, where: dict[str, str]) -> dict[str, Any]:
-        at, through = self.table(reference, column)
+    def follow(
+        self, reference: str, column: str, where: dict[str, str | None], through: str | None = None
+    ) -> dict[str, Any]:
+        at, found = self.table(reference, column)
+        if through in self.above:
+            raise ConfigError(f"{through} is above the clearance of those who will read this")
         if unknown := where.keys() - set(self.project.columns[at]):
             raise ConfigError(f"{at} has no column {', '.join(sorted(unknown))}")
-        dialect = self.project.dialect
-        tests = [
-            f"{origins.as_text(f't.{origins.quoted(k, dialect)}', dialect)} = {origins.literal(v, dialect)}"
-            for k, v in where.items()
-        ]
-        return self.walk(at, column, " and ".join(tests) or "true", through)
+        return self.walk(at, column, self.fits(where), through or found)
+
+    def fits(self, where: dict[str, str | None]) -> str:
+        """The row of `t` in which these columns read like this, as somebody writes it or as we show it."""
+        dialect, tests = self.project.dialect, ["true"]
+        for name, text in where.items():
+            there = f"t.{origins.quoted(name, dialect)}"
+            if text is None:
+                tests.append(f"{there} is null")
+                continue
+            ways = {origins.as_text(there, dialect): text, self.json(there): written(text)}
+            tests.append(f"({' or '.join(f'{k} = {origins.literal(v, dialect)}' for k, v in ways.items())})")
+        return " and ".join(tests)
 
     def follow_row(self, at: str, column: str, key: str, through: str | None = None) -> dict[str, Any]:
         """The same for a row whose fingerprint is known."""
@@ -104,11 +130,19 @@ class Trail:
         self.settle(value)
         first = next(iter(self.cells.values()))
         asked = {"table": at, "column": column, "row": first["row"], "value": first.get("value")}
-        return {
+        self.asked, self.column, self.value = at, column, value
+        self.answer = {
             "id": uuid4().hex[:16],  # Not made from the row, which could give a hidden name away.
             "asked": {k: v for k, v in (asked | {"through": through}).items() if v is not None},
             "steps": list(self.steps.values()),
         }
+        return self.answer
+
+    def relation(self, at: str) -> str | None:
+        item = self.project.items.get(at) or {}
+        if (item.get("config") or {}).get("materialized") == "ephemeral":
+            return next((f"({sql})" for sql in self.project.versions(at)), None)
+        return item.get("relation_name")
 
     def table(self, reference: str, column: str) -> tuple[str, str | None]:
         """The table a value is in. A dashboard or a file shows the values of the table it is made from."""
@@ -139,7 +173,8 @@ class Trail:
             many = "more than one row" if found else "no row"
             raise ConfigError(f"{many} of {at} fits. Its rows are told apart by {', '.join(about.identity)}")
         key, value, *labels = found[0]
-        self.scale[self.cell(at, column, key, read(value), [read(x) for x in labels])["id"]] = Decimal(1)
+        first = self.cell(at, column, key, read(value), [read(x) for x in labels])
+        self.scale[first["id"]], self.row = Decimal(1), first["_row"]
         return read(value)
 
     def json(self, value: str) -> str:
@@ -240,18 +275,20 @@ class Trail:
             fewer = max(FEWEST, SHOWN // max(1, len(cells)))
             for key, value, size, found in rows:
                 if cell := waiting.pop(key, None):
-                    self.compare(cell, values[key], read(value), (at, column) in self.personal)
+                    self.compare(cell, (at, column), values[key], read(value))
                     if size and found is None:
                         cell["too_many"] = True
+                        self.partly.add((at, column))
                     else:
-                        self.connect(cell, column, read(value), read(found), tables, fewer)
+                        self.connect(cell, (at, column), read(value), read(found), tables, fewer)
         if reason and len(waiting) == len(cells):
             step["ends"] = reason
         elif not self.project.versions(at):
             step["ends"] = "no_sql"
         else:
-            for cell in waiting.values():
+            for key, cell in waiting.items():
                 cell["check"] = "gone"
+                self.behind[at, column] -= self.scale[cell["id"]] * _amount(column, values[key])
 
     def for_rows(self, at: str, column: str, query: str, rows: dict[str, dict[str, Any]]) -> str:
         """The rows with these fingerprints, as the SQL makes them now, in the types of the stored table.
@@ -271,7 +308,7 @@ class Trail:
             f"{self.json(f'made.{origins.quoted(name, dialect)}')} in ({', '.join(sorted(wanted))})"
             for name in self.key(at)
             if all(name in row for row in rows.values())
-            and (wanted := {origins.literal(_written(row[name]), dialect) for row in rows.values()})
+            and (wanted := {origins.literal(written(row[name]), dialect) for row in rows.values()})
         ]
         return f"""
             with made as ({query}),
@@ -280,16 +317,19 @@ class Trail:
             select _key, _value, length(_from), case when length(_from) <= {MOST_TEXT} then _from end
             from found where _key in ({", ".join(origins.literal(key, dialect) for key in rows)})"""
 
-    def compare(self, cell: Cell, stored: Any, now: Any, personal: bool) -> None:
+    def compare(self, cell: Cell, place: tuple[str, str], stored: Any, now: Any) -> None:
         """Does the SQL still give what is stored? If not, its sources or its code changed since."""
         same = stored == now or _close(stored, now)
         cell["check"] = "same" if same else "different"
         if not same:
-            self.missing += self.scale[cell["id"]] * (_amount("", now) - _amount("", stored))
-            if not personal:
+            self.behind[place] += self.scale[cell["id"]] * (_amount("", now) - _amount("", stored))
+            if place not in self.personal:
                 cell["now"] = display(now)
 
-    def connect(self, cell: Cell, column: str, value: Any, tree: Any, tables: list[str], shown: int) -> None:
+    def connect(
+        self, cell: Cell, here: tuple[str, str], value: Any, tree: Any, tables: list[str], shown: int
+    ) -> None:
+        column = here[1]
         found: dict[tuple[str, str, str], dict[str, Any]] = {}
         for origin, part in origins.flatten(tree):
             place = (tables[int(origin["t"])], origin["c"], origin["k"])
@@ -299,25 +339,36 @@ class Trail:
         adds_up = found and None not in parts.values() and _close(sum(parts.values()), value)
         if adds_up:
             found = dict(sorted(found.items(), key=lambda f: -abs(parts[f[0]])))
-        else:
+        elif not _product(parts, value):
             parts = {}
         links = []
-        for place, entry in list(found.items())[:shown]:
+        behind = Counter(place[:2] for place in found)
+        for i, (place, entry) in enumerate(found.items()):
             origin, hidden = entry["origin"], place[:2] in self.personal
-            link = {"cell": self.cell(*place, origin["v"], origin["l"])["id"]}
             adds = parts.get(place, _amount(column, value) if len(found) == 1 else UNKNOWN)
+            hop, times = self.hops[here, place[:2]], len(entry["parts"])
+            hop.rows[place[2]] = _amount(place[1], origin["v"])
+            hop.most = max(hop.most, behind[place[:2]])
+            hop.adds += self.scale[cell["id"]] * adds
+            if times > 1:
+                hop.again += 1
+                hop.twice += self.scale[cell["id"]] * adds * (times - 1) / times
+            if i >= shown:
+                self.partly.add(place[:2])
+                continue
+            link = {"cell": self.cell(*place, origin["v"], origin["l"])["id"]}
             self.scale[link["cell"]] += (
                 self.scale[cell["id"]] * adds / (_amount(place[1], origin["v"]) or UNKNOWN)
             )
-            if place in parts and len(parts) > 1 and not hidden:
+            if adds_up and len(parts) > 1 and not hidden:
                 link["part"] = str(parts[place])
-            if len(entry["parts"]) > 1:
-                link["times"] = len(entry["parts"])
+            if times > 1:
+                link["times"] = times
             links.append(link)
         cell["from"] = links
         if rest := list(found)[shown:]:
             cell["more"] = {"cells": len(rest)}
-            if parts and not any(place[:2] in self.personal for place in rest):
+            if adds_up and not any(place[:2] in self.personal for place in rest):
                 cell["more"]["part"] = str(sum(parts[place] for place in rest))
 
     def settle(self, value: Any) -> None:
@@ -327,12 +378,13 @@ class Trail:
         sums do: together, the missing rows add exactly what the value would gain if it were built now.
         """
         adds, rows = [added for _, added in self.late], range(len(self.late))
-        if sum(adds, self.missing).is_nan():
+        missing = sum(self.behind.values(), Decimal(0))  # What it would gain if all were built again now.
+        if sum(adds, missing).is_nan():
             return
         near = Decimal(5).scaleb(-_digits(value) - 1) if isinstance(value, Decimal) else 0
 
         def fits(mix: Iterable[int]) -> bool:
-            return abs(sum(adds[i] for i in mix) - self.missing) <= near
+            return abs(sum(adds[i] for i in mix) - missing) <= near
 
         found = [mix for mix in ((), tuple(rows)) if fits(mix)][:1]
         if not found and len(rows) <= MOST_TRIED:
@@ -424,7 +476,7 @@ def read(text: str | None) -> Any:
     return json.loads(text, parse_float=Decimal, parse_int=Decimal) if text else None
 
 
-def _written(value: Any) -> str:
+def written(value: Any) -> str:
     return str(value) if isinstance(value, Decimal) else json.dumps(value, ensure_ascii=False)
 
 
@@ -447,6 +499,16 @@ def _time(value: str) -> datetime | None:
 
 def _sum(parts: list[Any]) -> Decimal | None:
     return sum(parts, Decimal(0)) if all(isinstance(p, Decimal) for p in parts) else None
+
+
+def _product(parts: dict[tuple[str, str, str], Decimal | None], value: Any) -> bool:
+    """In sum(pieces * price), what a row adds counts once for each of the two columns."""
+    whole: dict[tuple[str, str], Decimal] = defaultdict(Decimal)
+    for place, part in parts.items():
+        if part is None:
+            return False
+        whole[place[:2]] += part
+    return len(whole) > 1 and all(_close(total, value) for total in whole.values())
 
 
 def _amount(column: str, value: Any) -> Decimal:

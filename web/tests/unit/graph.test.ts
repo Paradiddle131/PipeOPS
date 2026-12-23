@@ -221,3 +221,10 @@ test('news keeps every table in its place, and brings new trouble out of the fol
   const last = platformView(tables([]), room(4, { before: next.order }));
   expect(shown(last)).toEqual(['a', 'b', 'e']);
 });
+
+test('a run that nobody knows the end of gets no bar, because that would look like a good one', () => {
+  const at = '2026-01-01T00:00:00Z';
+  const history = ['success', 'unknown', 'error'].map((state) => ({ at, state }));
+  const view = graph([{ id: 'orders', stage: 'raw', history }], []);
+  expect(view.tiles.find((t) => t.key === 'orders')!.runs.map((r) => r.state)).toEqual(['ok', 'failed']);
+});

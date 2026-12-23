@@ -907,7 +907,7 @@ export function App() {
       </div>
       {card && all && (
         <aside
-          className={deep ? 'card deep' : 'card'}
+          className={deep ? 'card deep' : card.key === centre ? 'card followed' : 'card'}
           aria-label="Selected"
           key={card.key}
           ref={cardOpens}

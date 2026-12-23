@@ -1349,7 +1349,8 @@ select.pill {
     padding: 14px;
   }
   /* folded until someone pulls it up */
-  .card:not(.deep) :is(.beside, .readers, .columns, .work, .cells) {
+  .card:not(.deep) :is(.beside, .readers, .columns, .work, .cells),
+  .card.followed :is(.body, .act) {
     display: none;
   }
   .runs {
