@@ -82,9 +82,9 @@ export default {
   parts: { canvas: '.stage', primary: '.main', control: '.top .pill', titles: '.lanes button, .pages button, .stages button', floats: '.tip, [role=dialog]', panels: '.card, .strip', filter: '.health [aria-pressed=true]' },
   states: {
     small: { path: '#graph=corner-shop', opening: true },
-    real: { path: '#graph=pplk8s', opening: true },
+    real: { low: true, path: '#graph=pplk8s', opening: true },
     colleague: { path: '#graph=pplk8s-colleague', opening: true },
-    large: { path: '#graph=made-up-700', opening: true },
+    large: { low: true, path: '#graph=made-up-700', opening: true },
     'stage-opened': { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Silver', exact: true }).click() },
     everything: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Fit everything' }).click() },
     'everything-failed': { path: '#graph=pplk8s', act: async (page) => { await page.getByRole('button', { name: 'Fit everything' }).click(); await page.waitForTimeout(500); await page.locator('.health button').first().click() } },

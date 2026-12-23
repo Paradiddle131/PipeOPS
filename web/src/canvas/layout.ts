@@ -85,6 +85,10 @@ export const FULL = 98;
 const TELLS = 2;
 /** What the buttons below the map take of its height, in pixels. */
 export const BUTTONS = 76;
+/** Where the buttons are all at the top, this much stays free below the map. */
+export const EDGE = 12;
+/** What the buttons and the names of layers take above the map. On a low screen they are closer together. */
+export const HEAD = { usual: 100, flat: 88 };
 /** So many pixels of the margins above and below the map can be used. */
 const MARGINS = 22;
 const CLOSEST = 1.15;
@@ -100,6 +104,18 @@ const CLOSE = 14;
 const LEAST_GUTTER = 110;
 /** And where names would be cut, this has to do. */
 const NARROW_GUTTER = 72;
+
+/** From this width on it is a tablet, where a map from left to right has room for its names. */
+export const TABLET = 760;
+/** Screens lower than this have no room for two halves, and none for buttons below the map. */
+export const TALL = 600;
+/** On a low screen that map needs less width, because a phone held sideways has no height for the other one. */
+const SIDEWAYS = 600;
+/** The card is below the map on a phone and on a tablet that is held upright, as `app.css` also has it. */
+export const isNarrow = ({ width, height }: Screen) =>
+  width < (height < TALL ? SIDEWAYS : TABLET) || (width < 1100 && height >= width);
+/** A phone held sideways, or a low window: all buttons are at the top. */
+export const isFlat = (screen: Screen) => screen.height < TALL && !isNarrow(screen);
 
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 /** How close this much of a map comes when it fills the screen. */
