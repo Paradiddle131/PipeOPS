@@ -687,4 +687,7 @@ test('a layer with made-up parts says so once, and what of it is real', async ({
   await page.goto('/#graph=pplk8s');
   await page.getByRole('button', { name: 'Sources with made-up parts' }).hover();
   await expect(page.locator('.tip')).toContainText('except Open-Meteo and NYC taxi trip files');
+  // a layer with a few of them only says so on hover
+  await page.getByRole('button', { name: 'Bronze', exact: true }).hover();
+  await expect(page.locator('.tip')).toContainText('made up, all or in part');
 });
