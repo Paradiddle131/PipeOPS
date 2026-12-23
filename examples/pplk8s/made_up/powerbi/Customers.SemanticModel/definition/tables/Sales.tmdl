@@ -1,0 +1,23 @@
+table Sales
+	column Day
+		dataType: dateTime
+		sourceColumn: order_date
+
+	column Country
+		dataType: string
+		sourceColumn: country
+
+	column Euros
+		dataType: decimal
+		sourceColumn: revenue_eur
+
+	measure Revenue = SUM(Sales[Euros])
+
+	partition Sales = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("warehouse", "warehouse"),
+				    Sales = Source{[Schema="exposed",Item="sales_by_country_daily"]}[Data]
+				in
+				    Sales

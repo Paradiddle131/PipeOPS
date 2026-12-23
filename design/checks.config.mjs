@@ -64,6 +64,7 @@ export default {
   states: {
     small: { path: '#graph=corner-shop', opening: true },
     real: { path: '#graph=pplk8s', opening: true },
+    colleague: { path: '#graph=pplk8s-colleague', opening: true },
     large: { path: '#graph=made-up-700', opening: true },
     'stage-opened': { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Silver' }).click() },
     'layer-wider': { path: '#graph=pplk8s', act: async (page) => { const edge = page.getByRole('separator', { name: 'Width of Bronze' }); if (await edge.count()) await edge.press('ArrowRight') } },
