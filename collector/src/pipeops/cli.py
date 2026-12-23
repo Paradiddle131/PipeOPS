@@ -254,7 +254,6 @@ def _build(
 ) -> tuple[Graph, list[dict[str, Any]], columns.Project]:
     default_run = args.dbt / "run_results.json"
     runs = args.runs if args.runs is not None else [default_run] if default_run.exists() else []
-    runs = [r for r in runs if dbt.ran(r)]
     config = Config.load(args.config)
     project = columns.Project(args.dbt, runs)
     full, ran = build(

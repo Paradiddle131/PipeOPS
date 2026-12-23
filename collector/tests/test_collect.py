@@ -1,10 +1,10 @@
 import json
 
 import pytest
-from conftest import EXAMPLE
+from conftest import EXAMPLE, NOW
 
 from pipeops import dbt, openlineage
-from pipeops.cli import main
+from pipeops.cli import build, main
 from pipeops.config import Config, ConfigError
 from pipeops.graph import Graph, file_name, uri_address
 from pipeops.merge import collect_config, merge
@@ -88,6 +88,19 @@ def test_dbt_files_alone_are_enough(tmp_path):
     out = tmp_path / "graph.json"
     assert main(["collect", "--dbt", str(EXAMPLE / "dbt"), "--out", str(out)]) == 0
     assert json.loads(out.read_text())["counts"]["nodes"] > 10
+
+
+@pytest.mark.parametrize("command", ["compile", "generate", "show"])
+def test_results_of_a_command_that_builds_nothing_say_nothing_about_tables(tmp_path, command):
+    results = json.loads((EXAMPLE / "dbt" / "run_results.json").read_text())
+    results["args"]["which"] = command
+    saved = tmp_path / "run_results.json"
+    saved.write_text(json.dumps(results))
+    graph, runs = build(EXAMPLE / "dbt", [saved], [], Config(), NOW)
+    assert not runs
+    assert not any(
+        n.get("last_run_at") or n["status"] == "ok" for n in graph.nodes.values() if n["kind"] == "model"
+    )
 
 
 def test_a_stand_in_says_so_on_what_dbt_declared(shop):

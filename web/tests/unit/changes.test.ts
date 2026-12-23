@@ -2,8 +2,9 @@ import { expect, test } from 'vitest';
 import { ownOf } from '../../src/changes/Last.tsx';
 import type { Change, Changed } from '../../src/changes/types.ts';
 import { withChanges } from '../../src/changes/useChanges.ts';
-import { doing, sayRule, titleOf } from '../../src/changes/words.ts';
+import { doing, firstWith, sayRule, titleOf } from '../../src/changes/words.ts';
 import { choices, narrow } from '../../src/graph/filter.ts';
+import type { Run } from '../../src/trace/types.ts';
 import { graph } from './helpers.ts';
 
 const change = (id: string, at: string, more: Partial<Change> = {}): Change => ({
@@ -82,4 +83,18 @@ test('of the changes to one table, what breaks it comes first and what leaves it
     by('old', 'query'),
   ]);
   expect(own.map((c) => c.change.id)).toEqual(['bad', 'new', 'old', 'tests']);
+});
+
+test('the first run of a table with new code is marked, also when another pipeline ran the change first', () => {
+  const run = (id: string, hour: number, ...nodes: string[]) => {
+    const start = Date.parse(`2026-01-02T0${hour}:00:00Z`);
+    return { id, visits: new Map(nodes.map((n) => [n, { start }])) } as unknown as Run;
+  };
+  const runs = [run('late', 5, 'a'), run('next', 4, 'a'), run('first', 3, 'b'), run('old', 1, 'a', 'b')];
+  const used = (id: string, how: 'query' | 'config'): Changed => ({
+    change: change(id, '', { first_run: { trace: 'first', at: '2026-01-02T03:00:00Z', sure: 'known' } }),
+    touch: { node: 'a', how, sure: 'known' },
+  });
+  const first = firstWith('a', [used('new', 'query'), used('tests', 'config')], runs);
+  expect([...first].map(([id, list]) => [id, list.map((c) => c.id)])).toEqual([['next', ['new']]]);
 });

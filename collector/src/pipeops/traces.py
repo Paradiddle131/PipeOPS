@@ -224,6 +224,8 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
     spans: Spans = {}
     for file in run_files:
         doc = json.loads(file.read_text())
+        if not dbt.did_build(doc):
+            continue
         about = doc["metadata"]
         command = keys.dbt(about["invocation_id"])
         ran = {r["unique_id"] for r in doc["results"]}
