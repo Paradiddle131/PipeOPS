@@ -32,9 +32,10 @@ Only this reads data. Personal values stay out.
 | Source | What it adds |
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, exposures |
+| dbt's log (`--log-format-file json`) | results while dbt runs |
 | OpenLineage events | loads from source systems, file deliveries |
-| Airflow's API (`--airflow`) | every try and wait: its address, or files from `pipeops airflow` |
-| OpenTelemetry (`--otel`) | requests, queries, dbt's steps: exported files |
+| Airflow's API (`--airflow`) | every try and wait: its address |
+| OpenTelemetry (`--otel`) | requests, queries, dbt's steps |
 | Kubernetes (`--pods`) | why pods waited or died: `kubectl get pods -w -o json`, then `events` |
 | Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog, BigQuery's `JOBS` |
 | Lists of files (`--files`) | which deliveries arrived: JSON from `gcloud`, `aws` or `rclone` |
@@ -47,8 +48,8 @@ Only this reads data. Personal values stay out.
 
 ```yaml
 stages: {incoming: raw, reporting: mart} # your layer folders
-domains: {models/silver/shop: sales}     # if its name won't do
-unlabelled: confidential                # tables nobody labelled
+domains: {models/silver/shop: sales}
+unlabelled: confidential                # without a label
 late_after_hours: 26                    # without a schedule
 accounts: [loader]                      # pipelines, not readers
 
@@ -70,5 +71,5 @@ Without a label, a table takes the strictest level it is built from.
 - Confidential tables keep their name, owner and state, not their contents.
 - Secret tables disappear, also from other text. Paths through them stay, `restricted`.
 
-Without it, the files hold everything, also who read what: never publish that.
+Without it, the files hold everything: never publish that.
 `pipeops log` shows what was made for whom.

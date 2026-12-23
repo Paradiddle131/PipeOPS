@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from conftest import make_graph
 
 from pipeops.answers import add_answers
@@ -346,6 +347,20 @@ def test_everything_that_asks_the_same_silent_service_is_one_problem():
     assert {p["text"]: len(p["times"][0]["runs"]) for p in found} == {
         "files did not answer": 2, "An error in the code of count": 1,
     }  # fmt: skip
+
+
+@pytest.mark.parametrize("said", [
+    'connection to server at "db" failed: FATAL:  password authentication failed for user "loader"',
+    'FATAL:  role "loader" does not exist',
+    'connection to server at "db" failed: FATAL:  role "loader" is not permitted to log in',
+    "250001 (08001): Failed to connect to DB: Incorrect username or password was specified.",
+])  # fmt: skip
+def test_a_login_refused_to_several_pipelines_is_one_problem(said):
+    refused = {"kind": "command", "status": "failed", "status_reason": f"Database Error\n  {said}"}
+    names = ("sales", "stock")
+    runs = [night(0, [span(2, f"build {n}", 0, 1, **refused)], 1, name=n, status="failed") for n in names]
+    (problem,) = problems(*runs)
+    assert (problem["kind"], len(problem["times"][0]["runs"])) == ("permission", 2)
 
 
 def test_a_problem_that_another_try_got_over_held_nothing_up():

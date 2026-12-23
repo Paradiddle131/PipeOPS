@@ -6,6 +6,9 @@ import type { View } from '../graph/types.ts';
 const SORTED: Record<string, string> = {
   read: 'most read first',
   slow: 'slowest first',
+  build: 'most build time first',
+  ask: 'most query time first',
+  scan: 'most billed first',
   large: 'largest first',
   old: 'oldest first',
 };

@@ -156,28 +156,25 @@ def test_the_sql_that_ran_last_counts_and_not_the_one_that_failed(tmp_path):
         ran = {"unique_id": "model.shop.total", "status": status}
         ran["compiled_code"] = f"select sum({column}) as total from db.raw.orders"
         files.append(tmp_path / f"{day}.json")
-        doc = {"metadata": {"generated_at": f"2026-12-0{day}T00:00:00Z"}, "results": [ran]}
+        doc = {
+            "metadata": {"invocation_id": day, "generated_at": f"2026-12-0{day}T00:00:00Z"},
+            "results": [ran],
+        }
         files[-1].write_text(json.dumps(doc))
     assert origins(Project(tmp_path, files), "total", "total") == {"orders.tax": "aggregation"}
 
 
-STAR_IN_UNION = (
-    "with u as (select id, tax from db.raw.orders union all select * from db.raw.new) select tax from u"
-)
 TWO_STARS = "with s as (select * from db.raw.new_a, db.raw.new_b) select tax from s"
 
 
-@pytest.mark.parametrize(
-    "sql",
-    [
-        None,
-        "select * from db.raw.unheard_of",
-        "select from where",
-        "select x from (select 1)",
-        TWO_STARS,
-        STAR_IN_UNION,
-    ],
-)
+@pytest.mark.parametrize("sql", [
+    None,
+    "select * from db.raw.unheard_of",
+    "select from where",
+    "select x from (select 1)",
+    "select id, amount from db.raw.orders union all select * from db.raw.unheard_of",
+    TWO_STARS,
+])  # fmt: skip
 def test_what_cannot_be_followed_is_not_known(tmp_path, sql):
     shop = project(tmp_path, ("odd", sql))
     graph = make_graph({at: {} for at in shop.items}, [])

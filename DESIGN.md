@@ -48,14 +48,14 @@ Only "Holds for any look" stays.
 ## Colors
 - Stage: source blue, raw slate, bronze, silver, gold, delivered green. New ones get an icon or place.
 - Red is what failed, never what waits on it.
-- No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline or end is not known.
+- No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline or end is not known, a closed end not used.
 
 ## Shapes
 - Round ends are a source, square corners a table, pointed ends a delivery.
 - Streams are wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
-- A cross is failed, a clock late, a crossed calendar lacks days, a lock restricted, an open lock mislabelled, a flask a stand-in, a pencil changed, a broken link lost a column.
+- A cross is failed, a clock late, a calendar lacks days, a lock restricted, an open lock mislabelled, a flask a stand-in, a pencil changed, a broken link lost a column.
 
 ## Components
-- A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting. A red ring is where a failure began.
-- Thick streams decided how long it took. Zooming stretches time only.
+- A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.
+- Thick streams decided how long it took. Zooming stretches time.
 - Following a number: an outlined tile only picks rows, a struck number is outdated.
