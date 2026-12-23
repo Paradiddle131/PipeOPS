@@ -55,6 +55,8 @@ export class Painter {
   private room: Inset = { top: 0, right: 0, bottom: 0, left: 0 };
   /** Someone moved the map since it last moved by itself. */
   moved = false;
+  /** Where the camera is on its way to. */
+  private goal: Scene['camera'] | null = null;
   /** All plates together. */
   private all = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -132,6 +134,8 @@ export class Painter {
     let camera = old?.camera ?? { x: 0, y: 0, zoom: 1 };
     let stretch = 1;
     let moved = false;
+    const goal = other || time ? null : this.goal;
+    const shift = { x: 0, y: 0 };
     if (time) {
       if (other) this.left = camera;
       const again = !other && old && (old.picture as TimePicture).trace.run.id === time.trace.run.id;
@@ -140,7 +144,6 @@ export class Painter {
       if (stretch > 1) picture.boxes = time.at(stretch);
     } else if (other && this.left) camera = this.left;
     if (old) {
-      const shift = { x: 0, y: 0 };
       if (steady && !time && !other) {
         const corner = (of: Picture) => of.regions.find((r) => r.stage === steady);
         const first = view.tiles.find((t) => t.cell === steady);
@@ -192,7 +195,11 @@ export class Painter {
     const { panes = new Map() } = window.lineage ?? {};
     window.lineage = { scene: this.scene, panes: panes.set(this.stage, this.scene) };
     if (time) this.hold(camera, stretch);
-    else if (steady || other || moved) this.fly(camera, 0);
+    else if (steady || other || moved) {
+      this.fly(camera, 0);
+      // a picture that changes on the way must not leave the camera halfway
+      if (goal) this.fly({ ...goal, x: goal.x - shift.x * goal.zoom, y: goal.y - shift.y * goal.zoom });
+    }
     this.dirty = true;
   }
 
@@ -298,8 +305,17 @@ export class Painter {
   fly({ x, y, zoom }: Scene['camera'], ms = TURN) {
     const target = zoomIdentity.translate(x, y).scale(zoom);
     const stage = select(this.stage);
-    if (ms && !calm) stage.transition().duration(ms).ease(easeCubicOut).call(this.zoom.transform, target);
-    else stage.interrupt().call(this.zoom.transform, target);
+    if (ms && !calm) {
+      const goal = (this.goal = { x, y, zoom });
+      stage
+        .transition()
+        .duration(ms)
+        .ease(easeCubicOut)
+        .call(this.zoom.transform, target)
+        .on('end.goal interrupt.goal cancel.goal', () => {
+          if (this.goal === goal) this.goal = null;
+        });
+    } else stage.interrupt().call(this.zoom.transform, target);
   }
 
   /**
