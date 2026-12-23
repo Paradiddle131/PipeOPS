@@ -1,0 +1,163 @@
+import {
+  Asterisk,
+  Braces,
+  CalendarDays,
+  ChevronDown,
+  KeyRound,
+  Link2,
+  List,
+  ListChecks,
+  ToggleLeft,
+  type LucideIcon,
+} from 'lucide-react';
+import { useState } from 'react';
+import type { Column, Promised, Tile } from '../graph/types.ts';
+import { Hint } from '../panels/Hint.tsx';
+import { STATUS_ICON } from '../panels/icons.ts';
+import { Name, plural } from '../panels/Tips.tsx';
+import { UNWATCHED, Wrong } from '../panels/Wrong.tsx';
+import { fewOf } from '../trace/words.ts';
+
+const FEW = 12;
+const VALUES = 6;
+
+/** Three letters, or a picture, for what is in a column. */
+const SORTS: [RegExp, LucideIcon | string][] = [
+  [/^(array|struct|record|json|variant|object|map|super)|\[\]|</, Braces],
+  [/^bool/, ToggleLeft],
+  [/^(date|time|datetime)/, CalendarDays],
+  [/^(float|double|real|decimal|numeric|bignumeric|number|money)/, '1.2'],
+  [/int|serial/, '123'],
+  [/char|text|string|uuid|clob/, 'abc'],
+];
+const sortOf = (type = '') => SORTS.find(([is]) => is.test(type.toLowerCase()))?.[1] ?? '?';
+
+const KINDS: Record<string, [LucideIcon, string]> = {
+  unique: [KeyRound, 'Unique'],
+  not_null: [Asterisk, 'Never empty'],
+  relationships: [Link2, 'Always one of'],
+  accepted_values: [List, 'One of'],
+};
+
+interface Props {
+  tile: Tile;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  nameOf: (table: string) => string;
+  onColumn: ((column: string) => void) | null;
+}
+
+/** What a table is, in one line. A press unfolds the rest of it and draws the table: what is in each column and what always holds. */
+export function Sheet({ tile, open, onOpen, nameOf, onColumn }: Props) {
+  const [all, setAll] = useState(false);
+  const { description, columns = [], tests = [] } = tile.node!;
+  if (!description && !columns.length) return null;
+  const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
+  return (
+    <div className="sheet">
+      <button className="about" aria-expanded={open} onClick={() => onOpen(!open)}>
+        <span title={open ? undefined : description}>{description ?? plural(columns.length, 'column')}</span>
+        <ChevronDown size={16} />
+      </button>
+      {open && (
+        <ul>
+          {shown.map((c) => (
+            <li key={c.name}>
+              <Row {...{ tile, nameOf, onColumn }} column={c} />
+            </li>
+          ))}
+          {columns.length > shown.length && (
+            <li>
+              <button className="rest" onClick={() => setAll(true)}>
+                +{columns.length - shown.length} more
+              </button>
+            </li>
+          )}
+          {tests.length > 0 && (
+            <li className="whole">
+              <Hint side="left" tells tip={<Promises {...{ tests, nameOf }} />}>
+                <button>
+                  <i>
+                    <ListChecks size={15} />
+                  </i>
+                  <span>{plural(tests.length, 'test')} on the whole table</span>
+                  <Broken tests={tests} />
+                </button>
+              </Hint>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Row({
+  tile,
+  column: c,
+  nameOf,
+  onColumn,
+}: Pick<Props, 'tile' | 'nameOf' | 'onColumn'> & { column: Column }) {
+  const Sort = sortOf(c.type);
+  const tests = c.tests ?? [];
+  const known = Object.keys(KINDS).filter((kind) => tests.some((t) => t.is === kind));
+  // a key is never empty, so that needs no mark of its own
+  const marks = known.filter((kind) => kind !== 'not_null' || !known.includes('unique'));
+  return (
+    <Hint
+      side="left"
+      tells={!onColumn}
+      tip={
+        <>
+          <b>{c.name}</b>
+          {c.type && <span>{c.type}</span>}
+          {c.description && <span>{c.description}</span>}
+          {c.formula && <code>{c.formula}</code>}
+          {tests.length > 0 && <Promises {...{ tests, nameOf }} />}
+          {c.unwatched && <span>{UNWATCHED}</span>}
+          {onColumn && <small>Press to follow this column</small>}
+        </>
+      }
+    >
+      <button onClick={() => onColumn?.(c.name)}>
+        <i>{typeof Sort === 'string' ? Sort : <Sort size={15} />}</i>
+        <span>
+          <Name>{c.name}</Name>
+        </span>
+        <Wrong tile={tile} name={c.name} />
+        <Broken tests={tests} />
+        {marks.map((kind) => {
+          const Icon = KINDS[kind][0];
+          return <Icon key={kind} size={14} aria-label={KINDS[kind][1]} role="img" />;
+        })}
+        {tests.length > known.length && <ListChecks size={14} aria-label="More tests" role="img" />}
+      </button>
+    </Hint>
+  );
+}
+
+/** A test that did not hold when it last ran. */
+function Broken({ tests }: { tests: Promised[] }) {
+  if (!tests.some((t) => t.state === 'fail')) return null;
+  const Failed = STATUS_ICON.failed;
+  return <Failed className="red" size={14} aria-label="A test failed" role="img" />;
+}
+
+/** What always holds, in words. */
+function Promises({ tests, nameOf }: { tests: Promised[]; nameOf: Props['nameOf'] }) {
+  return (
+    <>
+      {tests.map((t, i) => {
+        const [Icon, word] = KINDS[t.is] ?? [ListChecks, t.is.replaceAll('_', ' ')];
+        const more = t.to ? nameOf(t.to) : fewOf(t.values ?? t.columns ?? [], VALUES);
+        const went = { fail: ', failed', warn: ', only warned', pass: '' }[t.state ?? 'pass'];
+        return (
+          <span className="state" key={i}>
+            <Icon size={14} />
+            {[word, more].filter(Boolean).join(' ') + went + (t.state ? '' : ', never ran')}
+          </span>
+        );
+      })}
+    </>
+  );
+}

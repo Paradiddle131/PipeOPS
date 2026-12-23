@@ -19,6 +19,7 @@ export function Columns({
   tile,
   all: map,
   onChange,
+  drawn,
   asked,
   onColumn,
   onNumber,
@@ -27,6 +28,8 @@ export function Columns({
   tile: Tile;
   all: View;
   onChange: (id: string) => void;
+  /** The columns are already on show above. */
+  drawn: boolean;
   asked: Asked[];
   onColumn: ((column: string) => void) | null;
   onNumber: (id: string) => void;
@@ -35,7 +38,7 @@ export function Columns({
   const [all, setAll] = useState(false);
   const turning = tile.turning ?? [];
   const old = new Set(turning.flatMap(({ turn }) => (turn.is === 'new' ? [] : turn.column)));
-  const columns = ((onColumn && tile.node!.columns) || []).filter((c) => !old.has(c.name));
+  const columns = ((onColumn && !drawn && tile.node!.columns) || []).filter((c) => !old.has(c.name));
   const turns = all || turning.length <= FEW + 1 ? turning : turning.slice(0, FEW);
   const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
   const numbers = all || asked.length <= LAST + 1 ? asked : asked.slice(0, LAST);

@@ -312,6 +312,9 @@ main,
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+a.pill {
+  color: inherit;
+}
 .pill:hover {
   border-color: var(--ink-2);
 }
@@ -831,6 +834,91 @@ select.pill {
 .columns button:hover {
   border-color: var(--ink-2);
 }
+/* what a table is, and the table drawn */
+.sheet {
+  display: grid;
+  gap: 6px;
+}
+.about {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 24px;
+  margin: 0 -6px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  color: var(--ink-2);
+  font-size: 15px;
+  text-align: start;
+}
+.about:hover {
+  background: var(--line);
+}
+.about span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.about[aria-expanded='false'] span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.about svg {
+  flex: none;
+  margin-top: 3px;
+}
+.about[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.sheet ul {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.sheet li + li {
+  border-top: 1px solid var(--line);
+}
+.sheet li button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 32px;
+  padding-right: 9px;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: start;
+}
+.sheet li button:hover {
+  background: var(--line);
+}
+.sheet li i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: stretch;
+  width: 32px;
+  background: var(--ground);
+  color: var(--ink-2);
+  font: 600 12px/1 inherit;
+}
+.sheet li span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.sheet li svg {
+  flex: none;
+  color: var(--ink-2);
+}
+.sheet li .red {
+  color: var(--failed-text);
+}
+.sheet .rest {
+  justify-content: center;
+}
+.sheet :is(.rest, .whole button) {
+  color: var(--ink-2);
+}
 .parts .unsure {
   border-style: dashed;
   border-color: var(--dry-ink);
@@ -1181,6 +1269,13 @@ select.pill {
   display: block;
   color: var(--ink-2);
   font-size: 14px;
+}
+.finder li :is(.said, span:has(.said)) {
+  overflow: hidden;
+}
+.finder li .said {
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .finder [aria-current='true'] {
   background: var(--line);

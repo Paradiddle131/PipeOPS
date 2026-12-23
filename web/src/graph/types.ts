@@ -62,6 +62,10 @@ export interface GraphNode {
   /** Columns that show values of a table with a stricter label. */
   carries?: { table: string; column: string; from: [table: string, column: string]; level: string }[];
   columns?: Column[];
+  /** What dbt tests say about more than one column. */
+  tests?: Promised[];
+  /** Its SQL on GitHub, as dbt read it. */
+  sql?: string;
   /** Nobody could tell what its columns are made of. */
   columns_unknown?: true;
 }
@@ -80,7 +84,7 @@ export interface Inside {
   source_unknown?: true;
 }
 
-interface Column {
+export interface Column {
   name: string;
   type?: string;
   description?: string;
@@ -88,6 +92,19 @@ interface Column {
   formula?: string;
   /** Its values could stop coming, and a dashboard or file be wrong, without a test that notices. */
   unwatched?: true;
+  tests?: Promised[];
+}
+
+/** What a dbt test says is always so. */
+export interface Promised {
+  is: string;
+  /** How it went last. Missing when it never ran. */
+  state?: 'pass' | 'warn' | 'fail';
+  /** The first that are accepted. */
+  values?: string[];
+  /** The table that has every value too. */
+  to?: string;
+  columns?: string[];
 }
 
 export const STAGES = NAMED_STAGES.map(([stage]) => stage);
