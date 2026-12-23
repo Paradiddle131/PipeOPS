@@ -252,6 +252,24 @@ test('from far away a group is one block, and a press on it goes back in', async
   expect((await look(page)).selected).toBeNull();
 });
 
+test('the wheel with Ctrl zooms step by step, and never so close that only a table or two are left', async ({
+  page,
+}) => {
+  await open(page);
+  const { zoom } = await look(page);
+  await page.mouse.move(700, 400);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -120);
+  await settle(page);
+  const next = (await look(page)).zoom / zoom;
+  expect(next).toBeGreaterThan(1.1);
+  expect(next).toBeLessThan(1.5);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -120);
+  await page.keyboard.up('Control');
+  await settle(page);
+  expect((await look(page)).zoom).toBeLessThanOrEqual(2);
+});
+
 test('nothing moves on its own', async ({ page }) => {
   await open(page);
   const picture = () => page.locator('.stage canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());

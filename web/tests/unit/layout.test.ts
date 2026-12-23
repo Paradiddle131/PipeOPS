@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vitest';
-import { fitting, layout, NAME, READABLE, slotsFor, spread, type Picture } from '../../src/canvas/layout.ts';
-import { withGuests } from '../../src/canvas/phone.ts';
+import {
+  BUTTONS,
+  fitting,
+  layout,
+  NAME,
+  READABLE,
+  slotsFor,
+  spread,
+  type Picture,
+} from '../../src/canvas/layout.ts';
+import { pageSlots, withGuests } from '../../src/canvas/phone.ts';
 import { briefOf } from '../../src/graph/names.ts';
 import { narrow } from '../../src/graph/filter.ts';
 import { followView, platformView } from '../../src/graph/views.ts';
@@ -95,6 +104,21 @@ describe('page by page on a phone', () => {
       if (name === 'pplk8s') expect(shown.filter(Boolean).length).toBeGreaterThan(shown.length / 2);
     },
   );
+
+  test('all layers of a page fit between the bars of a browser on an iPhone, also with a table that says why', () => {
+    const why = { text: 'no answer', waits: 2 };
+    const failed = { ...all, tiles: all.tiles.map((t, i) => (i % 40 ? t : { ...t, why })) };
+    const screen = { width: 393, height: 659 - 122 - BUTTONS };
+    const view = platformView(failed, room(pageSlots(screen), { double: true }));
+    const { regions, pages } = layout(view, screen, {}, 'pages');
+    const last = regions[regions.length - 1];
+    // the last plate may touch the buttons
+    expect((last.y + last.height) * pages!.zoom).toBeLessThan(screen.height + 16);
+    for (const cell of new Set(view.tiles.map((t) => t.cell))) {
+      const tiles = view.tiles.filter((t) => t.cell === cell);
+      expect(tiles.length + tiles.filter((t) => t.why).length).toBeLessThanOrEqual(6);
+    }
+  });
 
   test('two guests of one name have their full names', () => {
     const tables = ['stg_shop__payments', 'stg_bank__payments'].map((id, i) => ({
