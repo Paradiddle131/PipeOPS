@@ -90,6 +90,7 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
         if e[2] not in above and e[2:4] not in withheld and not (e[2] in layers and e[0] in above)
     }  # fmt: skip
     out.column_edges = {e for e in into if e[0] not in above}
+    out.joins = {j for j in graph.joins if above.isdisjoint((*j.tables, j.seen_in))}
     out.column_gaps = {e[2:4] for e in into - out.column_edges}
     for at, name in out.column_gaps:  # A formula names the columns it is made of.
         out.nodes[at]["columns"] = [

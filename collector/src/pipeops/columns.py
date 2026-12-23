@@ -15,7 +15,7 @@ from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.qualify import qualify
 from sqlglot.optimizer.scope import Scope, build_scope, find_all_in_scope
 
-from . import dbt
+from . import dbt, joins
 from .files import settled
 from .graph import CARRIES, ROWS, ColumnEdge, Graph, table_address
 
@@ -46,6 +46,7 @@ class Project:
         self.built: dict[str, list[str]] = {}  # The columns its SQL gives, once `follow` has read it.
         self.ephemeral: dict[str, str] = {}
         self.tests = [n for n in manifest["nodes"].values() if n["resource_type"] == "test"]
+        self.semantic = list((manifest.get("semantic_models") or {}).values())
         self.unique = unique_columns(self.tests)
         self.files = _files(manifest["sources"].values(), self.dialect)
         tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in dbt.TABLES}
@@ -145,12 +146,12 @@ def parents_first(items: dict[str, dict[str, Any]]) -> Iterator[dict[str, Any]]:
         yield from visit(key)
 
 
-Read = tuple[list[str], dict[str, str], set[ColumnEdge]]
+Read = tuple[list[str], dict[str, str], set[ColumnEdge], joins.Found]
 _READ: dict[tuple[str, str | None, str], tuple[Any, Read]] = {}
 
 
 def _read(at: str, project: Project) -> Read:
-    """The columns its SQL gives, their formulas and links. Remembered, because parsing is slow for `live`."""
+    """The columns its SQL gives, their formulas and links, and its joins. Remembered, as parsing is slow."""
     sql = next(iter(project.versions(at)), None)
     key = at, sql, project.dialect
     if key in _READ:
@@ -167,21 +168,22 @@ def _read(at: str, project: Project) -> Read:
             links |= {(*o, at, name, how) for o, how in query.value(i).items()}
     formulas = {name: formula for i, name in enumerate(query.names) if (formula := query.formula(i))}
     tables = {table_of(t) for t in query.scope.expression.find_all(exp.Table)}
-    read = query.names, formulas, links
+    read = query.names, formulas, links, joins.seen(query)
     _READ[key] = (project.ephemeral, project.files, {t: project.columns.get(t) for t in tables}), read
     return read
 
 
 def follow(graph: Graph, project: Project) -> dict[str, str]:
-    """Add the column links and formulas of every table dbt builds. Returns why it could not for some."""
+    """Add the column links, formulas and joins of all that dbt builds. Returns why it could not for some."""
     found: dict[str, set[ColumnEdge]] = {}
+    joined: dict[str, joins.Found] = {}
     failed: dict[str, str] = {}
     for at, item in project.items.items():
         node = graph.nodes.get(at)
         if node is None or item["resource_type"] in ("source", "seed"):
             continue
         try:
-            names, formulas, links = _read(at, project)
+            names, formulas, links, joined[at] = _read(at, project)
         except (SqlglotError, KeyError, ValueError, RecursionError) as error:
             node["columns_unknown"] = True
             failed[at] = " ".join(re.sub(r"\x1b\[\d*m", "", str(error)).split())
@@ -197,6 +199,7 @@ def follow(graph: Graph, project: Project) -> dict[str, str]:
             told[name]["formula"] = formulas[name]
     seen = {e for e in graph.column_edges if e[2] not in found}
     graph.column_edges = {e for e in seen.union(*found.values()) if e[0] in graph.nodes}
+    joins.add(graph, project, joined)
     return failed
 
 

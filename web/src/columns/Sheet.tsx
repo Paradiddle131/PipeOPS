@@ -76,7 +76,7 @@ export function Sheet({ tile, nameOf, onColumn }: Props) {
           )
         }
       >
-        <button className="about" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button className="opens about" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span>{description ? <Prose text={description} /> : size}</span>
           {description && columns.length > 0 && (
             <small>
@@ -88,7 +88,7 @@ export function Sheet({ tile, nameOf, onColumn }: Props) {
         </button>
       </Hint>
       {open && (
-        <ul>
+        <ul className="entries">
           {shown.map((c) => (
             <li key={c.name}>
               <Row {...{ tile, nameOf, onColumn, typed }} column={c} />

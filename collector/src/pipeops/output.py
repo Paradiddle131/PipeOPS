@@ -12,6 +12,7 @@ from typing import Any
 import jsonschema
 
 from .graph import SENSITIVITY, Graph
+from .joins import by_table
 from .values import personal_columns
 
 SCHEMA_VERSION = "1"
@@ -32,9 +33,14 @@ def replace(path: Path, text: str) -> None:
 
 
 def document(graph: Graph, platform: str, now: datetime, audience: str) -> dict[str, Any]:
+    joined = by_table(graph)
     nodes = [
-        {k: v for k, v in node.items() if v is not None and k not in INTERNAL_FIELDS}
-        for node in graph.nodes.values()
+        {
+            k: v
+            for k, v in (node | {"joins": joined.get(at)}).items()
+            if v is not None and k not in INTERNAL_FIELDS
+        }
+        for at, node in graph.nodes.items()
     ]
     counts = {f"by_{k}": dict(Counter(n[k] for n in nodes)) for k in ("stage", "status", "sensitivity")}
     return {

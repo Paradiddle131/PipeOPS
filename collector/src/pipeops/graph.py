@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 SENSITIVITY = {"public": 0, "internal": 1, "confidential": 2, "secret": 3}
 
@@ -24,6 +24,15 @@ ROWS = "*"
 NUMBER = re.compile(r"int|numeric|decimal|double|float|real|number", re.IGNORECASE)  # Types of columns.
 
 
+class Join(NamedTuple):
+    """Two tables, and the pairs of columns that are the same in rows that belong together."""
+
+    tables: tuple[str, str]
+    columns: tuple[tuple[str, str], ...]
+    more: bool  # Its condition says more than that.
+    seen_in: str | None  # The table whose SQL joins them. None when dbt declares it.
+
+
 @dataclass
 class Graph:
     nodes: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -31,6 +40,7 @@ class Graph:
     column_edges: set[ColumnEdge] = field(default_factory=set)
     # Columns, or `*` for the rows, that partly come from something the audience may not open.
     column_gaps: set[tuple[str, str]] = field(default_factory=set)
+    joins: set[Join] = field(default_factory=set)
     access: dict[str, Any] = field(default_factory=dict)  # Who read what, as in access.json.
     metrics: dict[str, Any] = field(default_factory=dict)  # dbt's, by their dbt id, from `metrics.read`.
 
