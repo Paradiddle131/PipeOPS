@@ -269,7 +269,10 @@ export function App() {
   // a line more says why the open run failed, or what is missing
   const more =
     run?.cause || run?.past?.behind || (column && number && doubt(number, nameOf)) || change?.breaks;
-  const low = plan ? planHigh + 26 : (wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0);
+  const [wayHigh, waySized] = useHigh();
+  const low = plan
+    ? planHigh + 26
+    : Math.max((wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0), column ? wayHigh + 26 : 0);
   /** The tables that may be on the map. */
   const base = useMemo(() => {
     if (all && plan) return planView(all, plan);
@@ -958,6 +961,7 @@ export function App() {
       )}
       {column && (wide || !card) && (
         <Way
+          sized={waySized}
           column={partOf(column)[1]}
           table={nameOf(partOf(column)[0])}
           about={reachOf(view!.tiles)}

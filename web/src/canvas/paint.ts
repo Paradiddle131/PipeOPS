@@ -1,4 +1,5 @@
 import { paintPart } from '../columns/paint.ts';
+import { amountOf } from '../columns/words.ts';
 import type { Link, Stage, Tile, View } from '../graph/types.ts';
 import {
   markOf,
@@ -386,8 +387,11 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     Number(!!t.node?.stand_in) +
     Number(!!t.turned);
   const free = to - from - (t.more ? 0 : 29) - marks * 27 - (t.nth ? 12 * (t.nth.length - 1) : 0);
+  /** The number that is followed, where there is only one line for it. */
+  const amount = t.part && !full && free > 110 ? amountOf(t.part) : null;
   const due =
-    free > 160 && !t.more ? (t.say ?? (!mark && t.late?.expected ? hour(t.late.expected) : '')) : '';
+    amount?.text ??
+    (free > 160 && !t.more ? (t.say ?? (!mark && t.late?.expected ? hour(t.late.expected) : '')) : '');
   const wide = due ? Math.max(48, pen.measureText(due).width) + 6 : 0;
   const room = free - wide;
   // the lower edge says when it ran, so in a run the reason has one line for itself
@@ -415,6 +419,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     pen.textAlign = 'right';
     pen.textBaseline = 'middle';
     pen.fillText(due, to, top + 1.5);
+    if (amount?.old) pen.fillRect(to - wide + 6, top, wide - 6, 2);
     pen.globalAlpha = words;
     to -= wide;
   }

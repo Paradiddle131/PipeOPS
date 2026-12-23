@@ -1,7 +1,7 @@
 import type { Tile } from '../graph/types.ts';
 import { cut, type Pen } from '../canvas/paint.ts';
 import * as look from '../canvas/look.ts';
-import { neat } from './words.ts';
+import { amountOf, areNumbers, neat } from './words.ts';
 
 interface Plate {
   width: number;
@@ -33,16 +33,14 @@ export function paintPart(pen: Pen, t: Tile, name: string, { width, height, inse
     return;
   }
   const { cells } = step;
-  const numbers = cells.every((c) => c.value && Number.isFinite(Number(c.value)));
   const [first] = cells;
-  const big = Math.max(32, 15 * pixel);
-  if (cells.length === 1 || !numbers) {
+  const { text, old } = amountOf(part)!;
+  if (cells.length === 1 || !areNumbers(cells)) {
     pen.fillStyle = ink;
-    pen.font = `600 ${big}px ${look.FONT}`;
-    const text = cells.length > 1 ? `${cells.length} rows` : neat(first.value);
+    pen.font = `600 ${Math.max(32, 15 * pixel)}px ${look.FONT}`;
     const shown = cut(pen, text, room);
     pen.fillText(shown, left, base);
-    if (first.check !== 'different' || cells.length > 1) return;
+    if (!old) return;
     // what it holds is no longer what its SQL gives
     const long = pen.measureText(shown).width;
     pen.fillRect(left - 3, base, long + 6, Math.max(3, 1.5 * pixel));
@@ -51,10 +49,9 @@ export function paintPart(pen: Pen, t: Tile, name: string, { width, height, inse
     return;
   }
   // a part for every row, as wide as what it adds
-  const total = cells.reduce((sum, c) => sum + Number(c.value), 0);
   pen.fillStyle = ink;
   pen.font = `600 ${Math.max(24, 13 * pixel)}px ${look.FONT}`;
-  pen.fillText(neat(total.toFixed(decimals(first.value!))), left, base - 9);
+  pen.fillText(text, left, base - 9);
   pen.font = `500 ${small}px ${look.FONT}`;
   pen.textAlign = 'right';
   pen.fillStyle = look.fade(ink, 0.72);
@@ -70,5 +67,3 @@ export function paintPart(pen: Pen, t: Tile, name: string, { width, height, inse
     at += wide + gap;
   }
 }
-
-const decimals = (text: string) => Math.min(6, text.split('.')[1]?.length ?? 0);
