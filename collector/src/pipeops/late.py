@@ -12,7 +12,19 @@ from dataclasses import dataclass, field, replace
 from operator import attrgetter
 from statistics import median
 
-from .analysis import ENOUGH_RUNS, MUCH_SLOWER, PAST_RUNS, Analysis, Cause, around, inside, root, tried_again
+from .analysis import (
+    ENOUGH_RUNS,
+    MUCH_SLOWER,
+    PAST_RUNS,
+    STILL,
+    Analysis,
+    Cause,
+    around,
+    inside,
+    root,
+    tried_again,
+    tries,
+)
 from .replay import NEVER, Replay, Step
 
 DRAWS = 40
@@ -124,7 +136,7 @@ class Late:
 
 
 def _going(run: Step) -> bool:
-    return run.end is None or run.span["status"] == "running"
+    return run.end is None or run.span["status"] in STILL
 
 
 def find_late(analysis: Analysis, now: float, planned: dict[str, float]) -> list[Late]:
@@ -235,24 +247,23 @@ class Tonight:
             elif status == "skipped":
                 self.seen[step.name] = (self.now, self.now)
             elif step.start is not None:
-                over = step.end is not None and status != "running"
-                self.seen[step.name] = (step.start, step.end if over else None)
+                over = step.end is not None and status not in STILL
+                last = tries(step)[-1].start if step.tried_again and not over else None
+                self.seen[step.name] = (last or step.start, step.end if over else None)
         for step in p.copy.values():  # What nobody reported from inside something that failed did not run.
             if step.name not in self.seen and any(self._gone(s) for s in around(step)):
                 self.seen[step.name] = (self.now, NEVER)
 
-    def _silent(self) -> frozenset[str]:
-        """The parts of what runs without telling, as dbt does until it is done."""
-        out = set()
+    def _silent(self) -> dict[str, Step]:
+        """The parts of what runs without telling, as dbt does until it is done, with the step that runs."""
+        out: dict[str, Step] = {}
         for step in (s for p in self.active.values() for s in p.copy.values()):
             runs = self.seen.get(step.name, (0, 0))[1] is None
-            if (
-                runs
-                and step.span["kind"] == "command"
-                and not any(c.name in self.seen for c in step.children)
-            ):
-                out |= {s.name for s in inside(step)[1:]}
-        return frozenset(out)
+            told = step.span["kind"] == "command" and any(c.name in self.seen for c in step.children)
+            if runs and step.parent and not told:
+                unseen = (c for c in step.children if c.name not in self.seen)
+                out |= {s.name: step for c in unseen for s in inside(c)}
+        return out
 
     def _gone(self, step: Step) -> bool:
         return self.seen.get(step.name, (0, 0))[1] == NEVER
@@ -267,8 +278,8 @@ class Tonight:
     def _traces(self) -> set[str]:
         return {p.tonight.trace for p in self.active.values() if p.tonight}
 
-    def _run(self, pick: Usual, told: dict[Fact, float] | None = None) -> dict[Step, float]:
-        """When every step ends. With `told`, the whole night again from these facts and nothing else."""
+    def _run(self, pick: Usual, told: dict[Fact, float] | None = None) -> Replay:
+        """When every step starts and ends. With `told`, the whole night again from only these facts."""
 
         def seconds(step: Step) -> float | None:
             if step.elsewhere or not (step.whole or step.waits):
@@ -292,16 +303,28 @@ class Tonight:
             return max([start.start, *(replay.finish(o) + start.noticed for o in start.elsewhere)])
 
         seen, now = (self.seen, self.now) if told is None else ({}, float("-inf"))
-        replay = Replay(seconds, seen, now, begins, lag, self.silent if told is None else frozenset())
+
+        def longer(step: Step, start: float, end: float) -> float:
+            if told is not None:
+                return start + told.get(("took", step.name), 0)
+            if not step.parent or self.seen.get(step.name, (0, 0))[1] is not None:
+                return end
+            longest = max(s.seconds for s in self.past.get(step.name, [step]))
+            over = self.now - max(end, start + MUCH_SLOWER * longest)  # Until then it may still be normal.
+            return self.now + pick.more(over) - over if over > 0 else end
+
+        replay = Replay(
+            seconds, seen, now, begins, lag, frozenset(self.silent) if told is None else frozenset(), longer
+        )
         for p in self.active.values():
             replay.finish(p.copy[p.pattern])
-        return (
-            replay.end if told is not None else {s: max(e, self._soonest(s)) for s, e in replay.end.items()}
-        )
-
-    def _soonest(self, step: Step) -> float:
-        """Nothing nobody saw end can have ended before now."""
-        return self.now if step.name in self.silent else 0.0
+        for step in [s for s in replay.end if s.name in self.silent]:
+            inside_of = self.silent[step.name]
+            if inside_of in replay.overdue:  # Nobody knows which of its parts takes so long.
+                replay.end[step] = max(replay.end[step], replay.end[inside_of])
+            elif told is None:  # Nothing nobody saw end can have ended before now.
+                replay.end[step] = max(replay.end[step], self.now)
+        return replay
 
     def _pace(self) -> float:
         """How much slower than usual everything runs tonight."""
@@ -319,7 +342,8 @@ class Tonight:
         steps = [s for p in self.active.values() for s in p.copy.values()]
         self.past = {s.name: self._past(s) or [s] for s in steps if s.seconds is not None}
         self.pace = self._pace()
-        ends = self._run(Usual())
+        rest = self._run(Usual())
+        ends, self.overdue = rest.end, rest.overdue
         found = {}
         for p in self.active.values():
             for step in p.copy.values():
@@ -339,7 +363,7 @@ class Tonight:
         return self._and_what_shows_them([late for late, _ in found.values()])
 
     def _ranges(self, found: dict[str, tuple[Late, Step]]) -> None:
-        many = [self._run(Dice(seed)) for seed in range(DRAWS)]
+        many = [self._run(Dice(seed)).end for seed in range(DRAWS)]
         for late, step in found.values():
             if late.expected < NEVER:
                 times = sorted(m[step] for m in many)
@@ -351,10 +375,17 @@ class Tonight:
     def _reasons(self, found: dict[str, tuple[Late, Step]], ends: dict[Step, float]) -> None:
         """Blame the fact without which the table would have come earliest."""
         facts, usual = self._facts(ends)
+        failed = self._trying_again()
         more = {fact: facts[fact] - usual[fact] for fact in facts}
-        as_it_is, best = self._run(Usual(), facts), {}
-        for fact in sorted(more, key=more.get, reverse=True)[:SUSPECTS]:
-            without = self._run(Usual(), {f: v for f, v in facts.items() if f != fact})
+        as_it_is, best = self._run(Usual(), facts).end, {}
+        slower = sorted(more, key=more.get, reverse=True)
+        # Two that fail side by side hide each other: without one of them, the other still holds all up.
+        beside = defaultdict(set)
+        for part in failed:
+            beside[part.split("/")[0]] |= {f for f in slower if f[1].startswith(part)}
+        for some in [*filter(None, beside.values()), *({fact} for fact in slower[:SUSPECTS])]:
+            fact = next(f for f in slower if f in some)
+            without = self._run(Usual(), {f: v for f, v in facts.items() if f not in some}).end
             for at, (_, step) in found.items():
                 won = as_it_is[step] - without[step]
                 if won > best.get(at, (WORTH_BLAMING * (found[at][0].expected - found[at][0].usual),))[0]:
@@ -366,6 +397,13 @@ class Tonight:
                 fact = best[at][1]
                 what = "not started" if fact[0] == "began" and not self.active[fact[1]].tonight else fact[0]
                 late.why, late.was, late.normally = (what, self._real(fact[1])), facts[fact], usual[fact]
+                late.cause = next((c for part, c in failed.items() if fact[1].startswith(part)), None)
+
+    def _trying_again(self) -> dict[str, Cause]:
+        """Why the tries of a task failed that still goes on, by its name."""
+        runs = (p.tonight for p in self.active.values() if p.tonight and _going(p.tonight))
+        tasks = ((s, c) for run in runs for c in self.analysis.causes(run) for s in around(c.step))
+        return {s.name: c for s, c in tasks if s.tried_again and s.span["status"] in STILL}
 
     def _facts(self, ends: dict[Step, float]) -> tuple[dict[Fact, float], dict[Fact, float]]:
         """What is known of tonight, and what is usual for the same."""
@@ -384,7 +422,7 @@ class Tonight:
         usual |= {(what, at): Usual()(self.past[at], LAG) for what, at in facts if what == "waited"}
         for step, end in ends.items():
             known = self.seen.get(step.name)
-            if known and known[1] != NEVER and (step.whole or step.waits):
+            if known and known[1] != NEVER and (step.whole or step.waits or step in self.overdue):
                 facts["took", step.name] = end - known[0]
                 usual["took", step.name] = Usual()(self.past[step.name], SECONDS)
         return facts, usual
@@ -413,7 +451,8 @@ class Tonight:
             return self.active[name].tonight or self.active[name].pattern
         same = self.analysis.night.named[name]
         tonight = [s for s in same if s.trace in self._traces and s.span["kind"] != "attempt"]
-        return next(iter(tonight or same))
+        found = next(iter(tonight or same))
+        return found.parent if found.span["kind"] == "pod" else found  # Nobody knows a pod by its name.
 
     def _and_what_shows_them(self, found: list[Late]) -> list[Late]:
         """Dashboards, files and whoever gets them: as late as the last table they need."""

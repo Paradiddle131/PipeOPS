@@ -13,7 +13,19 @@ from statistics import median
 from typing import Any
 
 from .again import plans
-from .analysis import ENOUGH_RUNS, PAST_RUNS, Analysis, Cause, Change, around, began_at, root, tables, tries
+from .analysis import (
+    ENOUGH_RUNS,
+    PAST_RUNS,
+    STILL,
+    Analysis,
+    Cause,
+    Change,
+    around,
+    began_at,
+    root,
+    tables,
+    tries,
+)
 from .carried import Flaw, carry
 from .counts import Table, off
 from .gaps import find_gaps
@@ -404,7 +416,7 @@ def _carried(
 
     def since(found: dict) -> float | None:
         """When the rows came that a test found later, or that were counted."""
-        seen = parse_time(found["since"]).timestamp()
+        seen = parse_time(found["since"]).timestamp() + 0.001  # It is told in whole milliseconds.
         return max((at for at in written[found["node"]] if at <= seen), default=None)
 
     flaws = [Flaw(t["node"], lacks=frozenset(t["lacks"])) for gap in gaps for t in gap["tables"]]
@@ -414,7 +426,8 @@ def _carried(
     for w, column in warnings:
         twice = w["test"].startswith("unique")
         flaws.append(Flaw(w["node"], ROWS if twice or not column else column.lower(), since(w), twice))
-    return carry(analysis.graph, flaws, {at: max(times) for at, times in written.items() if times})
+    found = carry(analysis.graph, flaws, {at: max(times) for at, times in written.items() if times})
+    return [c for c in found if analysis.reported(c["node"])]
 
 
 def _warnings(analysis: Analysis) -> list[tuple[dict[str, Any], str | None]]:
@@ -462,7 +475,8 @@ def _late(graph: Graph, late: Late, now: float) -> dict[str, Any]:
 
 def _excuse(graph: Graph, late: Late, now: float) -> str:
     if late.cause:
-        return sentence(graph, late.cause)
+        again = ". It is trying again" if late.expected < NEVER else ""
+        return sentence(graph, late.cause) + again
     if late.expected == NEVER:
         return "Something it needs failed"
     if not late.why:
@@ -479,6 +493,8 @@ def _excuse(graph: Graph, late: Late, now: float) -> str:
         return f"{name} started {spell(late.was - late.normally)} late"
     if what == "waited":
         return f"{name} {'waited' if step.start else 'has waited'} {was} to start{usually}"
-    if step.end is None or step.end > now:
-        return f"{name} has been running for {spell(now - step.start)}{usually}"
+    if step.span["status"] in STILL or step.end > now:
+        return (
+            f"{name} has {'waited' if step.waits else 'been running for'} {spell(now - step.start)}{usually}"
+        )
     return f"{name} took {was}{usually}"

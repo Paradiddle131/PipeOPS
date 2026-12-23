@@ -30,6 +30,9 @@ STATES = {
 }  # fmt: skip
 
 
+ENOUGH = 3  # Runs that agree about a name.
+
+
 def collect(files: list[Path]) -> list[Job]:
     jobs = []
     for saved in documents(files):
@@ -40,11 +43,25 @@ def collect(files: list[Path]) -> list[Job]:
                     needs.setdefault((dag, below), []).append(task["task_id"])
         runs = {(r["dag_id"], r["dag_run_id"]): r for r in saved["dag_runs"]}
         jobs += [_dag_job(run) for run in runs.values()]
+        _label(saved["task_instances"])
         jobs += [
             _task_job(record, needs, _run(runs.get((record["dag_id"], record["dag_run_id"]), record)))
             for record in saved["task_instances"]
         ]
     return sorted(jobs, key=lambda j: j.start)
+
+
+def _label(records: list[dict[str, Any]]) -> None:
+    """Airflow names a copy of a mapped task only once it is done. Until then it has its usual name."""
+    known: dict[tuple[str, str, int], list[str]] = defaultdict(list)
+    for record in sorted(records, key=lambda r: r.get("start_date") or ""):
+        if label := record.get("rendered_map_index"):
+            known[record["dag_id"], record["task_id"], record["map_index"]].append(label)
+    for record in records:
+        if record.get("map_index", -1) >= 0 and not record.get("rendered_map_index"):
+            usual = known[record["dag_id"], record["task_id"], record["map_index"]][-ENOUGH:]
+            if len(usual) == ENOUGH and len(set(usual)) == 1:
+                record["rendered_map_index"] = usual[0]
 
 
 def add_results(jobs: list[Job], target: Path) -> list[dict[str, Any]]:

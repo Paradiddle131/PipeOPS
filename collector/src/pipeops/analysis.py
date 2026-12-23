@@ -183,6 +183,16 @@ def tried_again(step: Step) -> bool:
     return any(s.span["kind"] == "attempt" and s is not tries(s.parent)[-1] for s in around(step))
 
 
+def _made_up_for(step: Step) -> bool:
+    """Whether a later try of its task has ended. While that still runs, the last failure is all there is."""
+    return any(
+        later.span["status"] not in STILL
+        for s in around(step)
+        if s.span["kind"] == "attempt"
+        for later in tries(s.parent)[tries(s.parent).index(s) + 1 :]
+    )
+
+
 def _piece(step: Step) -> Step:
     """The model, test, load or task a span is part of."""
     outer = around(step)
@@ -246,7 +256,7 @@ class Analysis:
         Of a run that failed or is still trying, or of one try of a task that got through later.
         """
         early = tried_again(run)
-        failed = [s for s in inside(run) if s.span["status"] == "failed" and (early or not tried_again(s))]
+        failed = [s for s in inside(run) if s.span["status"] == "failed" and (early or not _made_up_for(s))]
         outer = {a for s in failed for a in around(s)[1:]}
         pieces: dict[Step, list[Step]] = defaultdict(list)
         for step in sorted((s for s in failed if s not in outer), key=began_at):
@@ -269,7 +279,10 @@ class Analysis:
                 found.setdefault((cause.kind, cause.node or cause.step), cause)
         for step in inside(run) if run.span["status"] == "running" else []:
             if self._overdue(step):
-                cause = self._never_came(step) or Cause(step, "missing", "guess", self._usually_brings(step))
+                cause = self._never_came(step)
+                if not cause and any(r.span["status"] in STILL for r in self._waits_for(step)[0]):
+                    continue  # Nothing is wrong yet: what it waits for is only late.
+                cause = cause or Cause(step, "missing", "guess")
                 found.setdefault((cause.kind, cause.node or cause.step), cause)
         return list(found.values())
 
@@ -412,26 +425,27 @@ class Analysis:
 
     def _never_came(self, step: Step) -> Cause | None:
         """A wait that ran out or goes on: blame what it waits for, in its own run if there was one."""
-        until = self.now if step.span["status"] in STILL else step.end
-        waited_for = [root(s) for s in step.elsewhere]
-        usual = [root(s) for past in self.history.before(step)[:5] for s in past.elsewhere]
-        for past in {r.name: r for r in reversed(usual)}.values():
-            since = [
-                r
-                for r in self.night.roots.values()
-                if r.name == past.name and past.start < (r.start or 0) <= until
-            ]
-            if not since:
-                return Cause(step, "missing", "likely", self._brings(past))
-            waited_for.append(max(since, key=lambda r: r.start))
+        waited_for, missing = self._waits_for(step)
+        if missing:
+            return Cause(step, "missing", "likely", self._brings(missing[0]))
         for run in waited_for:
             if run.span["status"] != "ok" and (found := self.causes(run)):
                 return found[0]
         return None
 
-    def _usually_brings(self, step: Step) -> str | None:
-        others = [other for s in self.night.named[step.name] for other in s.elsewhere]
-        return self._brings(root(others[-1])) if others else None
+    def _waits_for(self, step: Step) -> tuple[list[Step], list[Step]]:
+        """The runs that may release it, and an earlier run of each pipeline that did not start this time."""
+        until = self.now if step.span["status"] in STILL else step.end
+        there, missing = [root(s) for s in step.elsewhere], []
+        usual = [root(s) for past in self.history.before(step)[:5] for s in past.elsewhere]
+        for past in {r.name: r for r in reversed(usual)}.values():
+            same = (r for r in self.night.roots.values() if r.name == past.name)
+            since = [r for r in same if past.start < (r.start or 0) <= until]
+            if since:
+                there.append(max(since, key=lambda r: r.start))
+            else:
+                missing.append(past)
+        return there, missing
 
     def _brings(self, run: Step) -> str | None:
         """The first table a run loads."""
@@ -536,7 +550,14 @@ class Analysis:
                 if child not in found and child not in failing and not self.written(child, began, until):
                     found[child] = None
                     queue.append(child)
-        return [at for at in found if at not in failing]
+        # What never came after it went well does not wait for it now. Perhaps it never went well.
+        once = bool(self.history.before(failed))
+        return [at for at in found if at not in failing and (self.reported(at) or not once)]
+
+    def reported(self, at: str) -> bool:
+        """Nobody can say of any other table what it waits for or what is in it."""
+        node = self.graph.nodes.get(at, {})
+        return node.get("status") != "unknown" or node["stage"] == "output" or bool(self.night.writers[at])
 
     def _stopped_with(self, failed: Step) -> list[Step]:
         """What came after this step the last times it went well. Once may not do: other steps fail too."""

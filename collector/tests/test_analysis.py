@@ -490,6 +490,19 @@ def test_a_problem_is_over_when_another_pipeline_has_passed_the_test():
     assert problem["times"][0]["over"] == at(2, 5)
 
 
+def test_a_table_that_never_came_after_good_runs_does_not_wait_now():
+    tables = TABLES | {"legacy.sales": {"status": "unknown"}, "mart.sales": {"status": "ok"}}
+    runs = [good(0), good(1), good(2), good(3), bad(4, "division by zero")]
+    for run, rows in zip(runs, (100, 101, 99, 100, 8), strict=True):
+        run["spans"][1]["rows"] = rows
+    graph = make_graph(tables, [*LINKS, ("silver.orders", "legacy.sales")])
+    found = add_answers(runs, graph, START + timedelta(days=4, hours=1))
+    assert found["problems"][0]["held_up"] == ["mart.sales", "board"]
+    assert "legacy.sales" not in {c["node"] for c in found["carried"]}
+    (problem,) = add_answers(runs[4:], graph, START + timedelta(days=4, hours=1))["problems"]
+    assert "legacy.sales" in problem["held_up"]  # It may come once this has gone well for the first time.
+
+
 def test_a_problem_that_another_try_got_over_held_nothing_up():
     gone = 'relation "mart.rates" does not exist'
     first = span(3, "try 1", 0, 4, parent=2, kind="attempt", status="failed", status_reason=gone)
@@ -534,6 +547,76 @@ def test_a_step_that_should_have_started_is_the_reason():
     del run["spans"][0]["end"]
     found = late(*[good(day) for day in range(5)], run, now=5 * DAY + 40)
     assert found[0]["text"] == "orders has waited 30 s to start"
+
+
+def in_pods(day, takes=10, now=None):
+    """The mart is built by dbt in a pod, whose spans only come once it is done."""
+    pod = {"parent": 3, "kind": "pod", "step": "sales/build/pod"}
+    parts = [
+        span(2, "load", 0, 10, kind="load", writes=["raw.orders"]),
+        span(3, "build", 10, 10 + takes, 2, kind="task"),
+        span(4, "pod", 10, 10 + takes, **pod),
+        span(5, "dbt", 11, 9 + takes, parent=4, kind="command", step="sales/build/pod/dbt"),
+        span(6, "sales", 15, 9 + takes, parent=5, step="sales/build/pod/dbt/sales", writes=["mart.sales"]),
+    ]
+    if now is None:
+        return night(day, parts, 10 + takes)
+    run = night(day, parts[:3], now)
+    for s in (run["spans"][0], *run["spans"][2:]):
+        del s["end"]
+        s["status"] = "running"
+    return summarise({"id": run["summary"]["id"]}, run["spans"])
+
+
+def test_what_runs_without_telling_is_not_said_to_wait():
+    usual = [in_pods(day) for day in range(5)]
+    assert late(*usual, in_pods(5, now=18), now=5 * DAY + 18) == []
+    found = late(*usual, in_pods(5, now=60), now=5 * DAY + 60)
+    assert [x["node"] for x in found] == ["mart.sales", "board"]
+    assert {x["text"] for x in found} == {"build of sales has been running for 50 s, usually 10 s"}
+    assert found[0]["expected"] > at(5, 60)
+
+
+def tried(day, *tries, now):
+    """The build fails again and again. The last of these tries still runs, if its end is still to come."""
+    gone = 'relation "mart.rates" does not exist'
+    spans = [span(2, "build", tries[0][0], now, kind="task", writes=["mart.sales"], status="running")]
+    for n, (start, end) in enumerate(tries, 3):
+        about = {"kind": "attempt", "step": f"sales/build/try {n - 2}"}
+        about |= {"status": "running"} if end > now else {"status": "failed", "status_reason": gone}
+        spans.append(span(n, f"try {n - 2}", start, end, parent=2, **about))
+    if tries[-1][1] <= now:
+        spans[0]["status"] = "failed"
+    run = night(day, spans, now, status="running")
+    for s in run["spans"]:
+        if s["status"] == "running":
+            del s["end"]
+    return summarise({"id": run["summary"]["id"]}, run["spans"])
+
+
+def test_a_problem_stays_while_its_task_tries_again():
+    usual = [night(day, [span(2, "build", 0, 9, kind="task", writes=["mart.sales"])], 9) for day in range(5)]
+    moments = [(12, [(0, 10)]), (25, [(0, 10), (20, 30)]), (32, [(0, 10), (20, 30)])]
+    found = [answers(*usual, tried(5, *tries, now=now), now=5 * DAY + now)[1] for now, tries in moments]
+    assert len({p["id"] for x in found for p in x["problems"]}) == 1
+    assert ["over" in p["times"][0] for x in found for p in x["problems"]] == [False] * 3
+    texts = [x["late"][0]["text"] for x in found]
+    assert texts == ["mart.rates does not exist" + more for more in ("", ". It is trying again", "")]
+    assert ["expected" in x["late"][0] for x in found] == [False, True, False]
+
+
+def test_waiting_for_a_run_that_is_only_slow_is_no_problem():
+    def report(day, end, status="ok"):
+        wait = span(2, "wait", 1, end, kind="wait", step="report/wait", status=status)
+        wait["after"] = [{"trace": good(day)["summary"]["id"], "span": f"{6:016x}", "why": "data"}]
+        return night(day, [wait], end, name="report", status=status)
+
+    usual = [run for day in range(5) for run in (good(day), report(day, 27))]
+    waits = report(5, 300, "running")
+    del waits["spans"][0]["end"], waits["spans"][1]["end"], waits["spans"][1]["after"]
+    assert problems(*usual, going(5, 300, orders=400), waits, now=5 * DAY + 300) == []
+    (problem,) = problems(*usual, waits, now=5 * DAY + 300)
+    assert problem["text"] == "wait waits for raw.orders, which has not come"
 
 
 def test_runs_that_someone_asked_for_are_never_late():
@@ -591,6 +674,21 @@ def test_what_was_built_on_rows_a_test_warns_of_holds_them_too():
     late["spans"] = late["spans"][:5]  # The mart was not built that night, so it has none of them.
     assert answers(good(0), late)[1]["carried"] == []
     assert answers(good(0), late, *after)[1]["carried"] == found
+
+
+def test_yesterdays_figures_do_not_hold_the_thin_rows_of_today():
+    """Where a failure left them as they were. A run tells its times finer than an answer does."""
+
+    def thin(run, day):
+        load = run["spans"][1]
+        load |= {"rows": 8 if day == 8 else 100, "start": load["start"].replace("+", ".000700+")}
+        return run
+
+    before = [thin(good(day), day) for day in range(8)]
+    for tonight, holds in ((good(8), ["board", "mart.sales", "silver.orders"]), (bad(8, "a zero"), [])):
+        found = answers(*before, thin(tonight, 8))[1]
+        assert [c["node"] for c in found["counts"]] == ["raw.orders"]
+        assert [c["node"] for c in found["carried"]] == holds
 
 
 def test_hidden_names_do_not_change_what_is_over():

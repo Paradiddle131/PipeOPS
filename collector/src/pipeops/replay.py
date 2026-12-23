@@ -281,9 +281,12 @@ class Replay:
         begins: Callable[["Replay", Step], float] = lambda _, root: root.start,
         lag: Callable[[Step], float] = lambda step: step.lag,
         silent: frozenset[str] = frozenset(),
+        longer: Callable[[Step, float, float], float] = lambda step, start, end: end,
     ):
         self.seconds, self.seen, self.now, self.begins, self.lag = seconds, seen or {}, now, begins, lag
         self.silent = silent  # Steps that may have started by now, though nobody would have told.
+        self.longer = longer  # When a step really ends that started here and whose parts end there.
+        self.overdue: set[Step] = set()  # Steps that end later than their parts explain.
         self.start: dict[Step, float] = {}
         self.end: dict[Step, float] = {}
 
@@ -311,6 +314,9 @@ class Replay:
         elif given is None and (ran := step.ran):
             last = max(s.end for s in ran)  # All there is of a run that is still going.
             end = self._parts(step, ran) + (last if step.end is None else step.end) - last
+            if (later := self.longer(step, start, end)) > end:
+                self.overdue.add(step)
+                end = later
         else:
             end = start + (step.seconds if given is None else given)
         self.end[step] = end = max(end, self.now) if known and known[1] is None else end
