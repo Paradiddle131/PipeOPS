@@ -100,6 +100,7 @@ describe.each(['pplk8s', 'made-up-130', 'made-up-700'])('every run of %s', (id) 
 test.each([
   ['1440 x 860', 330],
   ['1280 x 720', 250],
+  ['820 x 1106', 624],
 ])('all of a run with many short stages fits below its map at %s', (size, height) => {
   const all = example('pplk8s');
   const run = runsOf('pplk8s').find((r) => r.name === 'sales_elt')!;

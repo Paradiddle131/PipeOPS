@@ -247,6 +247,27 @@ test.describe('map and time together', () => {
     expect(heights[1]).toBeLessThan(heights[0] - 20);
   });
 
+  test('a tablet held upright has both halves too, with the card below them', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1106 });
+    const id = await openRun(page, 'made-up-130');
+    await open(page, `#graph=made-up-130&run=${id}&both=1`);
+    await expect.poll(async () => (await halves(page)).length).toBe(2);
+    await settle(page);
+    const wide = await page.evaluate(() =>
+      [...window.lineage!.panes.values()].map(({ boxes, camera }) =>
+        Math.max(...boxes.map((b) => (b.x + b.width / 2) * camera.zoom + camera.x)),
+      ),
+    );
+    expect(Math.max(...wide)).toBeLessThan(821);
+    const { key } = await spot(page);
+    const [x, y] = await at(page, 0, key);
+    await page.mouse.click(x, y);
+    await expect.poll(() => halves(page)).toMatchObject([{ selected: key }, { selected: key }]);
+    await settle(page);
+    const card = (await page.locator('.card').boundingBox())!;
+    expect((await at(page, 1, key))[1]).toBeLessThan(card.y);
+  });
+
   test('the divider gives one half more room, and the map comes back where it was', async ({ page }) => {
     const id = await openRun(page, 'made-up-130');
     await open(page, `#graph=made-up-130&run=${id}`);

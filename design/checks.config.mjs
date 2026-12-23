@@ -51,7 +51,8 @@ export default {
       return boxes.map((b, i) => {
         const x = b.x * camera.zoom + camera.x + rect.left, y = b.y * camera.zoom + camera.y + rect.top, wide = (b.width * camera.zoom) / 2, high = (b.height * camera.zoom) / 2
         return { name: view.tiles[i].name, chosen: i === selected, lit: !!lit?.has(i), picked: !!hits?.has(i), left: x - wide, right: x + wide, top: y - high, bottom: y + high }
-      })
+      // a run along time scrolls away under the map above it
+      }).filter((t) => t.chosen || (t.bottom > rect.top && t.top < rect.bottom))
     })
     // the map goes away under the names at the top
     const shade = document.querySelector('.shade')

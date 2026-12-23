@@ -400,10 +400,16 @@ export function timeline(
     const wanted = blocks.map((b) => rowsOf(b.items, wideAt(zoom), along));
     const sides = blocks.map((b) => {
       const lines = stand(b, zoom);
-      return across(b.span, b.items, zoom, lines.length ? aside(b, lines, zoom) : []);
+      const from = Math.min(...b.tests.map((t) => along(t.start) * wideAt(zoom)), wideAt(zoom) - FOLD);
+      const more = [
+        ...(lines.length ? aside(b, lines, zoom) : []),
+        ...(b.tests.length ? [from, from + FOLD] : []),
+      ];
+      return across(b.span, b.items, zoom, more);
     });
     return {
       wanted,
+      sides,
       fits: (rows: number[], way: Way) =>
         place(
           blocks.map((b, i) => ({
@@ -440,8 +446,8 @@ export function timeline(
   const x = (ms: number, k: number) => along(ms) * wide * k;
 
   // what does not fit folds: every task gets rows by how many it needs
-  const { wanted, fits: room } = budgets.get(zoom)!;
-  const rows = wanted.map((n) => Math.min(n, 2));
+  const { wanted, sides, fits: room } = budgets.get(zoom)!;
+  const rows = room(wanted, way) ? [...wanted] : wanted.map((n) => Math.min(n, 2));
   const full = new Set<number>();
   for (;;) {
     const short = wanted.flatMap((n, i) => (rows[i] < n && !full.has(i) ? [i] : []));
@@ -474,7 +480,8 @@ export function timeline(
     const folds = rows < whole;
     const fits = folds && most < whole ? most - 1 : most;
     const { kept, rows: used } = fits > 0 ? pack(items, wide, along, fits) : EMPTY;
-    spell(kept, wide, along);
+    // beside another task a name gets no more room than was counted on
+    spell(kept, wide, along, way === 'stairs' ? undefined : sides[column]);
     for (const [item, at] of kept) {
       row.push(y + at * ROW + SLIM / 2);
       list.push(item);
@@ -541,7 +548,12 @@ export function timeline(
       );
     const first = Math.min(...[...b.items, ...b.tests].map((i) => i.from));
     frames.push({ id: `task ${column}`, span: b.span, y: 0, height: y + 4, first });
-    return { sides: across(b.span, list.slice(from), zoom), height: y + GAP + 4 };
+    // the tile of a fold is the only thing that was not counted on
+    const more = list.slice(from).filter((bar) => !bar.span && bar.name === FOLD);
+    return {
+      sides: more.length ? across(b.span, more, zoom, sides[column]) : sides[column],
+      height: y + GAP + 4,
+    };
   });
   const placed = place(sizes, way, screen.height / zoom);
   frames.forEach((f, i) => (f.y = placed.tops[i]));
@@ -697,7 +709,12 @@ function sidesOf(items: Item[], wide: number, along: (ms: number) => number) {
 }
 
 /** Long names are whole where nothing else is in their row. */
-function spell(rows: Map<Item, number>, wide: number, along: (ms: number) => number) {
+function spell(
+  rows: Map<Item, number>,
+  wide: number,
+  along: (ms: number) => number,
+  [least, most]: [number, number] = [0, Infinity],
+) {
   const side = sidesOf([...rows.keys()], wide, along);
   for (const [i, row] of rows) {
     const short = i.name;
@@ -705,7 +722,12 @@ function spell(rows: Map<Item, number>, wide: number, along: (ms: number) => num
     if (i.name <= short) continue;
     const [left, right] = sidesOf([i], wide, along).get(i)!;
     const near = [...rows].filter(([o, at]) => o !== i && at === row).map(([o]) => side.get(o)!);
-    if (left >= 0 && near.every(([from, to]) => right <= from || left >= to)) side.set(i, [left, right]);
+    if (
+      left >= Math.max(0, least) &&
+      right <= most &&
+      near.every(([from, to]) => right <= from || left >= to)
+    )
+      side.set(i, [left, right]);
     else {
       i.name = short;
       sidesOf([i], wide, along);
