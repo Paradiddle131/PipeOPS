@@ -292,7 +292,7 @@ class Analysis:
             return cause("known", named)
         changed, changes = self._changed_code(step, own), []
         if self.suspects and (good := next(iter(self.history.before(step)), None)):
-            looked_at = {at: None for at in step.span.get("reads", [])} | {own: self._column(step, line, own)}
+            looked_at = {at: None for at in step.span.get("reads", [])} | {own: self.column(step, line, own)}
             if found := self.suspects.of(step, good, looked_at, self._writer):
                 changed, changes = found[0][1], [change for change, _ in found]
             elif changed and self.suspects.explained(changed, step, good, self._writer):
@@ -305,7 +305,7 @@ class Analysis:
             return cause("likely", own)
         gone = re.search(r'column "?(?:\w+\.)?(\w+)"? does not exist|unrecognized name: (\w+)', line, re.I)
         missing = gone and (gone[1] or gone[2])
-        column = missing or self._column(step, line, own)
+        column = missing or self.column(step, line, own)
         raw = self._came_from(own, column)
         node, column = raw[0] if len(raw) == 1 else (own, column)
         return cause("likely" if len(raw) == 1 else "guess", node, missing=missing, column=column)
@@ -347,7 +347,7 @@ class Analysis:
         past = {c for s in good[:5] if (c := _code(s))}
         return len(past) == 1 and None not in tonight and not tonight & past
 
-    def _column(self, step: Step, text: str, own: str) -> str | None:
+    def column(self, step: Step, text: str, own: str) -> str | None:
         """The column a message or the name of a test is about."""
         if gone := re.search(
             r"column \"?(?:\w+\.)?(\w+)\"? does not exist|unrecognized name: (\w+)", text, re.I

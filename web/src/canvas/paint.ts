@@ -60,6 +60,7 @@ const LEFT_OUT =
 const FEWER = 'M12 4v16 M5 13l7 7 7-7';
 const MORE = 'M12 20V4 M5 11l7-7 7 7';
 const NONE = 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M4 20L20 4';
+const WARNS = 'M12 4L2.500 20.500h19z M12 10v5 M12 17.900v.1';
 const CLOCK = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3.500 2.500';
 const LOCK = 'M5 11h14v9.500H5z M8 11V8a4 4 0 0 1 8 0v3';
 const OPEN = 'M5 11h14v9.500H5z M8 11V7a4 4 0 0 1 7.500-1.900';
@@ -349,6 +350,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     Number(failed || status === 'stale' || broken || late) +
     Number(!!t.gap && !mark) +
     Number(!!odd) +
+    Number(!!t.warnedTests && !mark) +
     Number(t.guarded || loose) +
     Number(!!t.node?.stand_in) +
     Number(!!t.turned);
@@ -383,6 +385,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
   else if (status === 'stale' || late) sign(CLOCK, ink);
   if (t.gap && !mark) sign(LEFT_OUT, ink);
+  if (t.warnedTests && !mark) sign(WARNS, ink);
   if (odd) sign(!odd.rows ? NONE : odd.rows < odd.usual! ? FEWER : MORE, ink);
   if (t.guarded || loose) sign(loose ? OPEN : LOCK, ink);
   if (t.node?.stand_in) sign(FLASK, ink);
@@ -416,7 +419,7 @@ function turn(pen: Pen, text: string, x: number, y: number, ink: string, under: 
   return wide - high;
 }
 
-/** Runs as bars, taller when slower, and tests as dashes. */
+/** Runs as bars, taller when slower, and tests as dashes, thicker when they found something. */
 function runsAndTests(pen: Pen, t: Tile, side: number, base: number, ink: string, onRed: boolean) {
   const runs = t.runs.slice(-7);
   const tallest = Math.max(...runs.map((r) => r.size)) || 1;
@@ -428,8 +431,9 @@ function runsAndTests(pen: Pen, t: Tile, side: number, base: number, ink: string
   });
   const tests = Math.min(t.tests, 10);
   for (let i = 0; i < tests; i++) {
-    const bad = i < Math.min(tests, t.failedTests);
-    pen.fillStyle = bad && !onRed ? look.FAILED : look.fade(ink, bad ? 1 : 0.6);
+    const failed = i < Math.min(tests, t.failedTests);
+    const bad = i < Math.min(tests, t.failedTests + (t.warnedTests ?? 0));
+    pen.fillStyle = failed && !onRed ? look.FAILED : look.fade(ink, bad ? 1 : 0.6);
     pen.fillRect(side - (tests - i) * 13 + 3, base - (bad ? 9 : 5), 10, bad ? 9 : 5);
   }
 }

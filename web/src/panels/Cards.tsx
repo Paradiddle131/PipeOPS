@@ -28,15 +28,15 @@ import {
   lateness,
   looks,
   missing,
-  oddly,
   origin,
   sinceShort,
   SURE,
   took,
 } from '../trace/words.ts';
+import { Warned } from '../trace/Warned.tsx';
 import { Visits, Work } from '../trace/Work.tsx';
 import { Hint } from './Hint.tsx';
-import { oddIcon, STATUS_ICON } from './icons.ts';
+import { instead, oddIcon, STATUS_ICON } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
 import { Parts } from './Parts.tsx';
 import { Name, plural, TableFacts } from './Tips.tsx';
@@ -98,9 +98,8 @@ export function TableCard(props: TableProps) {
   const visit = run?.visits.get(tile.key);
   const status = visit && visit.status in STATUS_LABEL ? (visit.status as Status) : tile.status;
   const odd = run ? visit && oddIn(run, trace?.changes, visit) : tile.odd;
-  /** Nothing else is wrong with it. */
-  const only = status === 'ok' && odd;
-  const Icon = only ? oddIcon(only) : STATUS_ICON[status];
+  const wrong = instead(status, odd, run ? undefined : tile);
+  const Icon = wrong?.Icon ?? STATUS_ICON[status];
   const Failed = STATUS_ICON.failed;
   const OddIcon = odd ? oddIcon(odd) : Icon;
   const node = tile.node!;
@@ -157,7 +156,7 @@ export function TableCard(props: TableProps) {
           </h2>
           <p className={status}>
             <Icon size={15} />
-            {visit?.status === 'skipped' ? 'Not needed' : only ? oddly(only) : STATUS_LABEL[status]}
+            {visit?.status === 'skipped' ? 'Not needed' : (wrong?.text ?? STATUS_LABEL[status])}
             {!run && tile.failedTests > 0 && `, ${tile.failedTests} of ${tile.tests} tests`}
             {worked?.start !== undefined && `, ${took(worked.end! - worked.start)}`}
           </p>
@@ -248,6 +247,7 @@ export function TableCard(props: TableProps) {
             </button>
           </Hint>
         )}
+        {!run && tile.warnings && <Warned warnings={tile.warnings} onRun={onRun} />}
         {(came || late || problem || plan || thin.length > 0 || own.length > 0 || props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (

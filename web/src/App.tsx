@@ -184,7 +184,7 @@ export function App() {
 
   const opens = written.column || written.value ? null : written.run;
   const single = useRuns(known && source?.runs ? wanted : undefined, opens, live);
-  const { made, runs, problems, late, gaps, odd, plans, ready } = single;
+  const { made, runs, problems, late, gaps, odd, warnings, plans, ready } = single;
   const seen = useLastVisit(wanted, made);
   /** Whether it went wrong since the last visit. */
   const isNew = (problem?: Problem) =>
@@ -194,10 +194,25 @@ export function App() {
   // the runs know what will come late, and a map that opens before them would change under someone's eyes
   const all = useMemo(() => {
     if (!loaded || loaded.id !== wanted || !known || !ready || !checked || !compared) return undefined;
-    const said = { runs, late, gaps: gaps.tables, odd, problems };
+    const said = { runs, late, gaps: gaps.tables, odd, warnings, problems };
     const graph = withChanges(readGraph(loaded.file, said), changes, runs);
     return access ? withAccess(graph, access) : graph;
-  }, [loaded, wanted, known, ready, late, runs, gaps, odd, problems, access, checked, changes, compared]);
+  }, [
+    loaded,
+    wanted,
+    known,
+    ready,
+    late,
+    runs,
+    gaps,
+    odd,
+    warnings,
+    problems,
+    access,
+    checked,
+    changes,
+    compared,
+  ]);
   const veiled = useMemo(() => all && veil(all), [all]);
   /** Where someone is, with codes turned back into the tables they stand for. */
   const place = useMemo(() => veiled?.find(written) ?? written, [veiled, written]);

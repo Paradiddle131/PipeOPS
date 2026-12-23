@@ -1,15 +1,23 @@
-import { CircleDashed, FlaskConical, Lock, LockOpen, Pencil, Plus, Unlink } from 'lucide-react';
+import {
+  CircleDashed,
+  FlaskConical,
+  Lock,
+  LockOpen,
+  Pencil,
+  Plus,
+  Unlink,
+  type LucideIcon,
+} from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import type { Block, Box } from '../canvas/layout.ts';
 import { doing, short as called } from '../changes/words.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
-import type { OddRows } from '../trace/types.ts';
-import { amount, day, holes, lacking, lasting, lateness, oddly, SURE } from '../trace/words.ts';
+import { amount, day, holes, lacking, lasting, lateness, SURE } from '../trace/words.ts';
 import { capital, labelOf } from '../graph/filter.ts';
 import { tidy } from '../graph/load.ts';
 import { cost } from '../graph/spent.ts';
 import { ago } from './ago.ts';
-import { oddIcon, STATUS_ICON } from './icons.ts';
+import { instead, STATUS_ICON } from './icons.ts';
 
 export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
@@ -41,15 +49,14 @@ export function Counts({ tiles, of }: { tiles?: Tile[]; of?: Map<Status, number>
 
 export function State({
   status,
-  odd,
+  icon,
   children,
 }: {
   status: Status;
-  /** Its rows, when they are what is not right with it. */
-  odd?: OddRows;
+  icon?: LucideIcon;
   children: React.ReactNode;
 }) {
-  const Icon = odd && status === 'ok' ? oddIcon(odd) : STATUS_ICON[status];
+  const Icon = icon ?? STATUS_ICON[status];
   return (
     <span className={`state ${status}`}>
       <Icon size={15} />
@@ -85,6 +92,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
       </>
     );
   const { node, tests, failedTests, status } = tile;
+  const wrong = instead(status, tile.odd, tile);
   const facts = [
     node?.rows !== undefined && !tile.odd && `${short.format(node.rows)} rows`,
     node?.files?.last_at &&
@@ -95,9 +103,10 @@ export function TableFacts({ tile }: { tile: Tile }) {
   return (
     <>
       {tile.turned && <Turned tile={tile} />}
-      <State status={status} odd={tile.odd}>
-        {tile.odd && status === 'ok' ? oddly(tile.odd) : STATUS_LABEL[status]}
+      <State status={status} icon={wrong?.Icon}>
+        {wrong?.text ?? STATUS_LABEL[status]}
         {tests > 0 &&
+          !(wrong && tile.warnedTests) &&
           (failedTests ? `, ${failedTests} of ${plural(tests, 'test')}` : `, ${plural(tests, 'test')}`)}
       </State>
       {tile.problem ? (
@@ -122,6 +131,9 @@ export function TableFacts({ tile }: { tile: Tile }) {
         </span>
       )}
       {tile.odd?.usual !== undefined && <span>{capital(amount(tile.odd))}</span>}
+      {tile.warnings?.map((w) => (
+        <span key={w.test}>{capital(w.text)}</span>
+      ))}
       <span>
         Reads from {tile.fed.toLocaleString('en')}, read by {tile.feeds.toLocaleString('en')}
       </span>
