@@ -558,6 +558,23 @@ test('a layer folds away at its name, and a press on that shows it again', async
   expect(page.url()).not.toContain('fold');
 });
 
+test('without a pointer a layer offers to fold once its name is pressed', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 780 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await open(page, '#graph=pplk8s');
+  const fold = page.getByRole('button', { name: /^Fold / });
+  await expect(fold).toHaveCount(0);
+  await page.getByRole('button', { name: /^Bronze/ }).tap();
+  await expect(fold).toHaveCount(1);
+  await fold.tap();
+  await expect.poll(() => page.url()).toContain('fold=');
+  await context.close();
+});
+
 test('zooming out stops where the whole map is in sight', async ({ page }) => {
   await open(page, '#graph=made-up-700');
   await page.mouse.move(700, 400);

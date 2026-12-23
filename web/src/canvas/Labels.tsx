@@ -1,5 +1,5 @@
 import { FlaskConical, FoldHorizontal, FoldVertical } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Group } from '../graph/arrange.ts';
 import { STAGE_LABEL, STAGES, type Stage, type View } from '../graph/types.ts';
 import { Grip } from '../panels/Grip.tsx';
@@ -52,6 +52,7 @@ export function Labels({
   const edges = useRef<HTMLDivElement>(null);
   const shade = useRef<HTMLDivElement>(null);
   const { vertical } = picture;
+  const [near, setNear] = useState<Stage | null>(null);
   const row = picture.lanes.length && vertical ? 40 : 0;
   const plates = useMemo(
     () =>
@@ -176,7 +177,7 @@ export function Labels({
           const staged = whole.length - real.length;
           const what = more ? 'Press to show more of each group' : 'Press to show fewer';
           return (
-            <div key={stage} style={{ color: HUE[stage] }}>
+            <div key={stage} data-near={near === stage || undefined} style={{ color: HUE[stage] }}>
               <Hint
                 side="bottom"
                 tip={
@@ -197,7 +198,12 @@ export function Labels({
                   </>
                 }
               >
-                <button onClick={() => onStage(STAGES.indexOf(stage))}>
+                <button
+                  onClick={() => {
+                    setNear(stage);
+                    onStage(STAGES.indexOf(stage));
+                  }}
+                >
                   {STAGE_LABEL[stage]} {/* a few are said by their cards, and by the hover here */}
                   {staged >= whole.length / 2 && staged > 0 && (
                     <FlaskConical role="img" aria-label="with made-up parts" />
