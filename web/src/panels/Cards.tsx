@@ -159,11 +159,18 @@ export function TableCard(props: TableProps) {
   const cause = run?.status === 'failed' && trace?.causes.find((c) => c.node === tile.key);
   const began = cause && status !== 'failed';
   const over = cause && fixed(props.problems.get(cause.problem ?? ''), run!.id);
+  /** On a phone nothing else says why the run failed while this card is up. */
+  const alone = began && !!props.onShowRun;
+  const broke = began
+    ? (props.problems.get(cause.problem ?? '')?.failed ?? []).filter(
+        (key) => run!.visits.get(key)?.status === 'failed' && all.byKey.has(key),
+      )
+    : [];
   const problem = !run && tile.problem;
   const plan = (!run || (cause && !over)) && props.plan;
   const late = !run && !problem && tile.late;
   const loader = !run && node.loader;
-  const blamed = problem ? problem.changes : undefined;
+  const blamed = problem ? problem.changes : alone ? cause.changes : undefined;
   const own = useMemo(
     () => (run ? [] : ownOf(tile.changes).filter((c) => !blamed?.includes(c.change.id))),
     [run, tile, blamed],
@@ -296,7 +303,15 @@ export function TableCard(props: TableProps) {
         {(!run || trace?.tests.get(tile.key)?.some((t) => t.status === 'failed')) && (
           <Warned key={tile.key} {...{ tile, ask: props.ask, onRun, onAsked: props.onAsked }} inRun={!!run} />
         )}
-        {(came || late || problem || plan || touched || loader || own.length > 0 || props.onShowRun) && (
+        {(broke.length > 0 ||
+          came ||
+          late ||
+          problem ||
+          plan ||
+          touched ||
+          loader ||
+          own.length > 0 ||
+          props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (
               <button onClick={props.onShowRun}>
@@ -320,6 +335,29 @@ export function TableCard(props: TableProps) {
                   <span className="unseen">{problem.text}, </span>
                   <Failed size={16} />
                   since {sinceShort(problem)}
+                </button>
+              </Hint>
+            )}
+            {broke.length > 0 && (
+              <Hint
+                side="top"
+                tip={
+                  <>
+                    <b>{broke.length > 1 ? 'What it broke' : 'It broke this'}</b>
+                    {broke.slice(0, 6).map((key) => (
+                      <span key={key}>{props.nameOf(key)}</span>
+                    ))}
+                    {broke.length > 6 && <span>and {broke.length - 6} more</span>}
+                    <small>Press to go to {props.nameOf(broke[0])}</small>
+                  </>
+                }
+              >
+                <button className="due" onClick={() => onStep(broke[0])}>
+                  <Failed size={16} />
+                  <span>
+                    <TableName of={all.tiles[all.byKey.get(broke[0])!]} />
+                    {broke.length > 1 && ` +${broke.length - 1}`}
+                  </span>
                 </button>
               </Hint>
             )}
@@ -398,7 +436,7 @@ export function TableCard(props: TableProps) {
             {own.length > 0 && <Last key={tile.key} {...{ own }} onChange={props.onChange} />}
           </div>
         )}
-        {trace && visit && <Work {...{ trace, why }} node={tile.key} hue={HUE[tile.stage]} />}
+        {trace && (visit || alone) && <Work {...{ trace, why }} node={tile.key} hue={HUE[tile.stage]} />}
         {room >= NAMED && tile.fed + tile.feeds > 0 && (
           <div className="beside">
             <Neighbours tiles={tile.in.map((i) => all.tiles[i])} onStep={onStep} />

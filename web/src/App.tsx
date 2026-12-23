@@ -1042,7 +1042,13 @@ export function App() {
               onGap={showGap}
               onChange={openChange}
               blame={blame}
-              plan={planFor(plans, all.tiles[all.byKey.get(card.key)!]) ?? null}
+              plan={
+                planFor(
+                  plans,
+                  all.tiles[all.byKey.get(card.key)!],
+                  trace?.causes.find((c) => c.node === card.key)?.problem,
+                ) ?? null
+              }
               onPlan={showPlan}
               onShowRun={run && !wide ? () => pick(null) : null}
               onStep={(key) => go(select(key))}
