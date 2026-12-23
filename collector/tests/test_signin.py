@@ -58,8 +58,8 @@ def canvas(tmp_path, follow, serve):
         (tmp_path / "page" / folder / "built.json").write_text("zz_hidden")
     config = tmp_path / "pipeops.yml"
 
-    def share(who):
-        rule = {"readers": {"keys": f"{address}/", "audience": "/this/canvas", "who": who}}
+    def share(who, **more):
+        rule = {"readers": {"keys": f"{address}/", "audience": "/this/canvas", "who": who, **more}}
         config.write_text((EXAMPLE / "pipeops.yml").read_text() + "\n" + json.dumps(rule)[1:-1] + "\n")
 
     share(READERS)
@@ -77,6 +77,7 @@ def canvas(tmp_path, follow, serve):
             asked = urllib.request.Request(at + path, data, headers, method=method)
             try:
                 with urllib.request.urlopen(asked) as answer:
+                    assert answer.headers["Cache-Control"] == "private, no-store"
                     return answer.status, answer.read().decode()
             except urllib.error.HTTPError as error:
                 return error.code, error.read().decode()
@@ -115,6 +116,25 @@ def test_no_address_leads_to_what_others_get(canvas, tmp_path):
     assert get("/graphs/shop.json?audience=secret", note())[1] == get("/graphs/shop.json", note())[1]
     folder = tmp_path / "out/internal"
     assert not [p for p in folder.rglob("*") if p.is_file() and "zz_hidden" in p.read_text()]
+
+
+def test_who_is_refused_finds_a_way_out(canvas):
+    """What is in front can still take them for signed in, and then opens nothing else."""
+    get = canvas().get
+    status, page = get("/", note(exp=time.time() - 90))
+    assert status == 401
+    assert '<a href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE">Sign in again</a>' in page
+    status, page = get("/", note("<b>eve@else.example"))
+    assert (status, "&lt;b&gt;eve@else.example" in page, "Use another account" in page) == (403, True, True)
+
+
+def test_a_note_can_come_as_a_bearer_token(canvas):
+    served = canvas()
+    served.share(READERS, header="authorization", sign_out="/oauth2/sign_out")
+    status, text = served.get("/graphs/index.json", f"Bearer {note()}", header="authorization")
+    assert status == 200
+    assert json.loads(text)[0]["reader"] == "bo@shop.example"
+    assert json.loads(text)[0]["sign_out"] == "/oauth2/sign_out"
 
 
 def test_a_question_is_answered_for_the_level_of_who_asks(canvas, monkeypatch):
@@ -190,6 +210,7 @@ def test_the_record_says_who_opened_what_once_a_day(canvas, tmp_path):
         {"audience": "x", "who": {"everyone": "public"}},
         {"audience": "x", "keys": "http://keys.example/", "who": {}},
         {"audience": "x", "whom": {}},
+        {"audience": "x", "sign_out": "javascript:alert(1)"},
     ],
 )
 def test_a_rule_that_says_too_little_is_refused(tmp_path, readers):

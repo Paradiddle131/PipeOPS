@@ -127,6 +127,7 @@ class Teller:
             raise ConfigError("--tell needs the http address of a webhook")
         self.url, self.audience, self.link = url, audience, link
         self.platform, self.graph, self.log = args.platform, args.out.stem, args.log
+        self.signed = bool(getattr(args, "signin", None))
         self.keep = timedelta(days=args.days)
         self.path: Path = args.state / "told.json"
         kept = json.loads(self.path.read_text()) if self.path.exists() else {}
@@ -238,7 +239,9 @@ class Teller:
         return self._address(about | ({"table": tables[0]} if tables else {}))
 
     def _address(self, about: dict[str, str]) -> list[str]:
-        return [f"{self.link}#{urlencode({'graph': self.graph, **about})}"] if self.link else []
+        # Signing in on the way loses what comes after a #.
+        mark = "?" if self.signed else "#"
+        return [f"{self.link}{mark}{urlencode({'graph': self.graph, **about})}"] if self.link else []
 
     def _keep(self) -> None:
         replace(self.path, json.dumps({"audience": self.audience, "told": self.known}))

@@ -142,6 +142,30 @@ test('the page notices by itself that nobody writes news any more', async ({ pag
   problems.length = 0;
 });
 
+test('a sign-in that is over says so at once, and a press goes to sign in', async ({ page, problems }) => {
+  await follow(page);
+  await page.route('**/live.json', (r) => r.fulfill({ status: 401, body: 'no' }));
+  await page.getByRole('button', { name: 'Signed out' }).click();
+  await page.waitForEvent('load');
+  await expect(page.getByRole('button', { name: 'Signed out' })).toBeHidden();
+  problems.length = 0;
+});
+
+test('who signed in can sign out, and shares links that survive a sign-in', async ({ page }) => {
+  await follow(page);
+  const [id, reader] = ['made-up-700', 'ada@shop.example'];
+  await page.route('**/graphs/index.json', (r) =>
+    r.fulfill({ json: [{ id, name: 'Shop', live: true, reader, sign_out: '/oauth2/sign_out' }] }),
+  );
+  await page.goto('/?graph=made-up-700&by=owner');
+  await expect(page).toHaveURL(/\/#graph=made-up-700&by=owner$/);
+  await page.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(new Error('no'))));
+  await page.getByRole('button', { name: 'Keep or share this view' }).click();
+  await expect(page.getByRole('link', { name: 'Sign out' })).toHaveAttribute('href', '/oauth2/sign_out');
+  await page.getByRole('button', { name: 'Link', exact: true }).click();
+  await expect(page.getByLabel('Link to this view')).toHaveValue(/\/\?graph=made-up-700&by=owner$/);
+});
+
 test('a page behind another one says in its title what failed', async ({ page }) => {
   await page.clock.install();
   const platform = await follow(page);

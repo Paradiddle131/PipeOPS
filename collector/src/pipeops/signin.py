@@ -9,6 +9,7 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
+from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,10 @@ from .config import IAP, Config
 from .graph import SENSITIVITY, ConfigError
 
 SIGNED = ["ES256", "RS256"]  # With a key that only the other side has.
+REFUSAL = """<!doctype html><meta name="viewport" content="width=device-width"><title>PipeOPS</title>
+<style>:root {{ color-scheme: light dark; font: 17px system-ui; margin: 35vh 24px; text-align: center }}
+</style>
+<p>{}{}"""
 CLOCKS = 30  # Seconds that two of them may differ.
 
 
@@ -50,7 +55,8 @@ class SignIn:
         stamp = self.path.stat().st_mtime_ns
         rule = Config.load(self.path).readers
         self.audience = rule.get("audience")
-        self.header, self.keys, self.issuer = (rule.get(k, IAP[k]) for k in IAP)
+        self.header, self.keys, self.issuer = (rule.get(k, IAP[k]) for k in ("header", "keys", "issuer"))
+        self.sign_out = rule.get("sign_out", None if "issuer" in rule else IAP["sign_out"])
         self.who = {str(name).lower(): level for name, level in (rule.get("who") or {}).items()}
         self.stamp = stamp  # At last: after a file that can't be read, the old list no longer counts.
 
@@ -74,14 +80,21 @@ class SignIn:
         name = self._signed(headers.get(self.header))
         level = self.who.get(name) or self.who.get("@" + name.rpartition("@")[2])
         if not level:
-            raise Unknown(403, "Nothing here is shared with you")
+            raise Unknown(403, f"Nothing here is shared with {name}")
         return Reader(name, self._at_most(level))
+
+    def refusal(self, error: Unknown) -> bytes:
+        """A page with a way out: what is in front may still take them for signed in."""
+        words = "Sign in again" if error.status == 401 else "Use another account"
+        way = f'<p><a href="{escape(self.sign_out)}">{words}</a>' if self.sign_out else ""
+        return REFUSAL.format(escape(str(error)), way).encode()
 
     def _signed(self, note: str | None) -> str:
         if not note:
             raise Unknown(401, "Open this through the address where you sign in")
         import jwt
 
+        note = note.removeprefix("Bearer ")  # As oauth2-proxy sends it, in `authorization`.
         try:
             key = _keys(self.keys).get_signing_key_from_jwt(note).key
             said: dict[str, Any] = jwt.decode(
@@ -90,10 +103,10 @@ class SignIn:
             )  # fmt: skip
         except Exception as error:  # Whatever is wrong with it, it proves nothing.
             print(f"pipeops: a sign-in was refused: {type(error).__name__}", file=sys.stderr)
-            raise Unknown(401, "Sign in again") from None
+            raise Unknown(401, "Your sign-in is over") from None
         name = said["email"]
         if not isinstance(name, str) or "@" not in name or said.get("email_verified") is False:
-            raise Unknown(401, "Sign in again")
+            raise Unknown(401, "Your sign-in names no address that was checked")
         return name.lower()
 
 

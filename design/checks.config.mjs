@@ -101,6 +101,15 @@ export default {
       await page.reload()
       await page.getByRole('button', { name: /^Airflow silent/ }).click()
     } },
+    'signed-in': { low: true, path: '#graph=corner-shop', act: async (page) => {
+      await page.route('**/graphs/index.json', (r) => r.fulfill({ json: [{ id: 'corner-shop', name: 'Corner shop', live: true, reader: 'ada@shop.example', sign_out: '/oauth2/sign_out' }] }))
+      let calls = 0
+      const at = new Date().toISOString()
+      await page.route('**/live.json', (r) => (calls++ ? r.fulfill({ status: 401 }) : r.fulfill({ json: { at, until: at, every: 5, files: {}, sources: [] } })))
+      await page.reload()
+      await page.getByRole('button', { name: 'Signed out' }).waitFor()
+      await page.getByRole('button', { name: 'Keep or share this view' }).click()
+    } },
     narrowed: { path: '#graph=made-up-700&only=owner:Sales+team&only=-stage:raw' },
     runs: { path: '#graph=made-up-700&runs=1' },
     'runs-open': { path: '#graph=pplk8s&runs=1', act: (page) => page.locator('.unfold').nth(1).click() },
