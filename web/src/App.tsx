@@ -114,8 +114,10 @@ const NO_RULES: Rule[] = [];
 const NO_IDS: string[] = [];
 const isState = (r: Rule) => r.field === 'status' && !r.not;
 const windowSize = () => ({ width: innerWidth, height: innerHeight });
+/** From this width on it is a tablet, where a map from left to right has room for its names. */
+const BROAD = 760;
 /** The card is below the map on a phone and on a tablet that is held upright, as `app.css` also has it. */
-const isNarrow = ({ width, height }: Screen) => width < 760 || (width < 1100 && height >= width);
+const isNarrow = ({ width, height }: Screen) => width < BROAD || (width < 1100 && height >= width);
 /** What the controls leave for a run along time, and for the map of its tables when that is above it. */
 const timeRoom = (size: Screen, high: number, top: number, low: number) => ({
   width: size.width - (isNarrow(size) ? 16 : 48),
@@ -263,7 +265,7 @@ export function App() {
   const [page, setPage] = useState<{ of: string; name: string } | null>(null);
   const [moment, setMoment] = useState<{ run: string; at: number | null }>({ run: '', at: null });
   const head = moment.run === run?.id ? moment.at : null;
-  const roomy = wide && high >= TALL;
+  const roomy = size.width >= BROAD && high >= TALL;
   const nameOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.name ?? node, [all]);
   const [planHigh, setPlanHigh] = useState(0);
   const as = !trace || !all ? 'map' : place.as === 'both' && !roomy ? 'time' : place.as;
@@ -674,7 +676,7 @@ export function App() {
   const covered = card && !wide ? cardHigh + 16 : 0;
   const [deep, setDeep] = useState(false);
   const pull = usePull(deep, setDeep, () => pick(null));
-  const beside = card ? cardWide + 30 : 24;
+  const beside = card && wide ? cardWide + 30 : 24;
   const holds = useMemo(
     () =>
       holdsOf(
@@ -712,7 +714,15 @@ export function App() {
       left: !lanes || tall || card ? 24 : 134,
     };
   }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under, barred, !!plan, above]);
-  const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
+  const insetBelow = useMemo(
+    () => ({
+      top: TOP.below,
+      right: wide ? beside : 8,
+      bottom: covered || low,
+      left: wide ? 24 : 8,
+    }),
+    [wide, beside, covered, low],
+  );
 
   const Failed = STATUS_ICON.failed;
   const fit = !place.runs && (
@@ -818,7 +828,7 @@ export function App() {
             <Divider
               {...{ as, share }}
               end={end}
-              right={card ? cardWide + 24 : 0}
+              right={card && wide ? cardWide + 24 : 0}
               onShare={(way, share) => {
                 setShare(share);
                 if (way !== as) showAs(way);
