@@ -528,6 +528,20 @@ test('the name of a run shows where its time went', async ({ page }) => {
   await expect(page.locator('.spent')).toContainText('Waiting for a free place');
 });
 
+test('a run says how long it ran, apart from how long it waited', async ({ page }) => {
+  await page.goto('/#graph=pplk8s&runs=1');
+  const sales = page.locator('.pipeline', { hasText: 'sales_elt' });
+  await sales.locator('.unfold').click();
+  const run = sales.getByRole('button', { name: /20 Dec/ });
+  await expect(run.locator('em')).toHaveText('2 min 10 s');
+  await run.click();
+  await page.getByRole('region', { name: 'Open run' }).locator('.which').hover();
+  const tip = page.locator('.tip', { hasText: 'Started' });
+  await expect(tip).toContainText('after running 2 min 10 s and waiting 26 min');
+  await expect(tip).toContainText('Usually runs 2 min');
+  await expect(tip.locator('.spent')).toContainText('Waiting to be tried again');
+});
+
 test('a table with an unusual number of rows says so on the map, and leads to the run that wrote it', async ({
   page,
 }) => {

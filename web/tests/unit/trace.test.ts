@@ -3,9 +3,9 @@ import { describe, expect, test } from 'vitest';
 import type { Box } from '../../src/canvas/layout.ts';
 import { runView } from '../../src/graph/views.ts';
 import { readRuns, readTrace } from '../../src/trace/load.ts';
-import { stack, timeline, walkAlong } from '../../src/trace/timeline.ts';
+import { lineOf, stack, timeline, walkAlong } from '../../src/trace/timeline.ts';
 import type { ListFile, SpanFile, TraceFile } from '../../src/trace/types.ts';
-import { gist, unlike, unusual } from '../../src/trace/words.ts';
+import { about, brief, gist, ran, unlike, unusual } from '../../src/trace/words.ts';
 import { example, graph } from './helpers.ts';
 
 const SCREENS = { desktop: { width: 1392, height: 668 }, phone: { width: 374, height: 528 } };
@@ -283,4 +283,22 @@ test('a run that ended stays the same while another one goes on', () => {
   const same = (id: string) => first.find((r) => r.id === id) === second.find((r) => r.id === id);
   expect([same(ended.id), same(going.id)]).toEqual([true, false]);
   expect(second.find((r) => r.id === going.id)!.end).toBe(at + 5000);
+});
+
+test('a run that stood still for long is told by how long it ran', () => {
+  const runs = runsOf('pplk8s').filter((r) => r.name === 'sales_elt' && r.trigger === 'backfill');
+  const minutes = (ms: number) => ms / 60_000;
+  // it took up to 28 minutes, because it waited for its next try
+  expect(Math.max(...runs.map((r) => minutes(r.end - r.start)))).toBeGreaterThan(28);
+  expect(Math.max(...runs.map((r) => minutes(r.end - r.start - r.waited)))).toBeLessThan(5);
+  const longest = runs.reduce((a, b) => (b.waited > a.waited ? b : a));
+  expect(ran(longest)).toBe('2 min 10 s');
+  expect(about(longest)).toContain('passed after running 2 min 10 s and waiting 26 min');
+  const { folds, at } = lineOf(longest, 50_000);
+  expect(folds.map((f) => brief(f.end! - f.start!))).toEqual(['26 min']);
+  expect(at(folds[0].end!) - at(folds[0].start!)).toBeCloseTo(50_000);
+});
+
+test('a length in one number does not drop most of an hour', () => {
+  expect([48, 117, 3874, 11_880].map((s) => brief(s * 1000))).toEqual(['48 s', '2 min', '65 min', '3.3 h']);
 });

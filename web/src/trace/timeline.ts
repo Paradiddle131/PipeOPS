@@ -129,7 +129,7 @@ export interface Line {
 }
 
 /** What stays of a time line once long periods without work are drawn shorter. */
-function fold(run: Period, busy: Period[], share: number): Line {
+function fold(run: Period, busy: Period[], share: number, least = 0): Line {
   const [from, to] = [run.start!, run.end!];
   const gaps: Period[] = [];
   let done = from;
@@ -139,7 +139,7 @@ function fold(run: Period, busy: Period[], share: number): Line {
     done = Math.max(done, p.end!);
   }
   const worked = to - from - gaps.reduce((sum, g) => sum + g.end! - g.start!, 0);
-  const short = (worked * share) / (1 - share * gaps.length);
+  const short = Math.max(least, (worked * share) / (1 - share * gaps.length));
   const folds = worked > 0 ? gaps : [];
   const at = (ms: number) =>
     folds.reduce((left, { start, end }) => {
@@ -156,11 +156,12 @@ function fold(run: Period, busy: Period[], share: number): Line {
 }
 
 /** A whole run as one small picture, where long waiting takes little room. */
-export const lineOf = (run: Run) =>
+export const lineOf = (run: Run, least?: number) =>
   fold(
     run,
     [...run.visits.values(), ...run.steps.filter((s) => !s.waits)].filter((p) => p.start !== undefined),
     0.07,
+    least,
   );
 
 const TESTS = new Set(['test', 'unit_test']);

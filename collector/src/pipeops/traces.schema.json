@@ -76,6 +76,7 @@
         "trigger": { "$ref": "#/$defs/trigger" },
         "spans": { "$ref": "#/$defs/count" },
         "failed": { "$ref": "#/$defs/count", "description": "Spans that failed" },
+        "waited_s": { "$ref": "#/$defs/seconds", "description": "For how much of its time nothing of it worked, because it waited or stood still between two tries" },
         "cause": {
           "type": "object",
           "properties": { "text": { "type": "string" }, "sure": { "$ref": "#/$defs/sure" }, "problem": { "$ref": "#/$defs/problem_id" } },
@@ -194,7 +195,7 @@
       "type": "object",
       "description": "What follows from this run and the ones before it. Worked out, not reported by any tool",
       "properties": {
-        "usual_s": { "$ref": "#/$defs/seconds", "description": "How long this pipeline usually takes. Missing until enough runs are known" },
+        "usual_s": { "$ref": "#/$defs/seconds", "description": "How long this pipeline usually runs, without `waited_s`. Missing until enough runs are known" },
         "past_runs": { "$ref": "#/$defs/count", "description": "How many good runs that is based on, 20 at most" },
         "causes": { "type": "array", "items": { "$ref": "#/$defs/cause" }, "description": "Why the run failed, or what keeps it from going on while it still tries. The first failure is in front" },
         "held_up": { "type": "array", "items": { "$ref": "#/$defs/node" }, "description": "What stayed old because of it, nearest first, up to dashboards and files" },
@@ -412,8 +413,8 @@
       "type": "object",
       "properties": {
         "what": {
-          "enum": ["build", "test", "load", "start", "stop", "schedule", "queue", "event", "retry", "other"],
-          "description": "start and stop: pods and tools starting up and winding down. schedule: the scheduler choosing the next step. queue: waiting for a free slot. event: waiting for data or a file. retry: everything before the last try. other: tasks that touch no table"
+          "enum": ["build", "test", "load", "start", "stop", "schedule", "queue", "event", "again", "beside", "retry", "other"],
+          "description": "start and stop: pods and tools starting up and winding down. Nothing of the run works during the next four. schedule: the scheduler choosing the next step. queue: waiting for a free slot. event: waiting for data or a file. again: standing still until it was tried again. beside: waiting while other steps of the run work. retry: tries that failed. other: tasks that touch no table"
         },
         "seconds": { "$ref": "#/$defs/seconds" }
       },

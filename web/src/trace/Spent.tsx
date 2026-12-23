@@ -5,10 +5,12 @@ import { SPENT, took } from './words.ts';
 const NAMED = 5;
 const [WIDE, GAP] = [260, 2];
 
-/** Where the time of a run went: one bar with the longest part in front. Hatched parts are waiting. */
+/** Where the time of a run went: one bar with the work in front, and after it, hatched, what it stood still for. */
 export function SpentBar({ spent }: { spent: Spent[] }) {
   const hatch = useId();
   const all = spent.reduce((sum, s) => sum + s.seconds, 0);
+  const still = ({ what }: Spent) => Number(SPENT[what].look === 'waits');
+  const inOrder = (parts: Spent[]) => [...parts].sort((a, b) => still(a) - still(b));
   const named = spent.length > NAMED + 1 ? NAMED : spent.length;
   const left = spent.slice(named);
   const work = left.every((s) => SPENT[s.what].look === 'work');
@@ -31,14 +33,14 @@ export function SpentBar({ spent }: { spent: Spent[] }) {
             <rect width="1.6" height="5" />
           </pattern>
         </defs>
-        {spent.map((s) => {
+        {inOrder(spent).map((s) => {
           const wide = Math.max(2, (s.seconds / all) * (WIDE - GAP * spent.length));
           const from = x;
           x += wide + GAP;
           return <rect key={s.what} x={from} width={wide} height="18" rx="2" {...paint(s)} />;
         })}
       </svg>
-      {spent.slice(0, named).map((s) => (
+      {inOrder(spent.slice(0, named)).map((s) => (
         <span className="part" key={s.what}>
           <svg width="14" height="14" aria-hidden="true">
             <rect width="14" height="14" rx="3" {...paint(s)} />

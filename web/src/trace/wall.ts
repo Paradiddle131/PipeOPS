@@ -2,10 +2,14 @@ import * as look from '../canvas/look.ts';
 import type { Stage } from '../graph/types.ts';
 import { stack, type Line, type Piece } from './timeline.ts';
 import type { Step } from './types.ts';
+import { brief } from './words.ts';
 
 type Pen = CanvasRenderingContext2D;
 
-/** A run as a small picture of itself: every table a brick, by when it ran and in the colour of its stage. */
+/**
+ * A run as a small picture of itself: every table a brick, by when it ran and in the colour of its stage. Long
+ * waiting is hatched and says how long it was, where there is room for that.
+ */
 export function paintWall(
   pen: Pen,
   visits: Piece[],
@@ -19,9 +23,16 @@ export function paintWall(
   steps: Step[] = [],
 ) {
   const x = (ms: number) => (line.at(ms) / Math.max(1, span)) * width;
-  for (const { start, end } of line.folds) {
+  const waits = line.folds.map(({ start, end }) => ({
+    ...{ left: x(start!), wide: x(end!) - x(start!) - 1 },
+    long: brief(end! - start!),
+  }));
+  pen.font = `600 11px ${look.FONT}`;
+  const told = waits.filter(({ long, wide }) => height > 40 && pen.measureText(long).width <= wide);
+  for (const wait of waits) {
     pen.fillStyle = look.hatch(pen, look.DRY);
-    pen.fillRect(x(start!), height * 0.35, x(end!) - x(start!) - 1, height * 0.3);
+    const share = told.includes(wait) ? 0.7 : 0.3;
+    pen.fillRect(wait.left, (height * (1 - share)) / 2, wait.wide, height * share);
   }
   paintSteps(pen, visits, steps, x, height, head);
   const { rows, at } = stack(visits);
@@ -40,6 +51,14 @@ export function paintWall(
     );
   }
   pen.globalAlpha = 1;
+  pen.textAlign = 'center';
+  pen.textBaseline = 'middle';
+  for (const { left, wide, long } of told) {
+    pen.fillStyle = look.PANEL;
+    pen.fillRect(left, height / 2 - 8, wide, 16);
+    pen.fillStyle = look.INK_2;
+    pen.fillText(long, left + wide / 2, height / 2 + 0.5);
+  }
 }
 
 /** A red upper edge: a try that failed, after which it was tried again. */
