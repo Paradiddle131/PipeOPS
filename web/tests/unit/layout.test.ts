@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { layout, slotsFor, type Picture } from '../../src/canvas/layout.ts';
-import { domainView, followView, platformView } from '../../src/graph/views.ts';
+import { narrow } from '../../src/graph/filter.ts';
+import { followView, platformView } from '../../src/graph/views.ts';
 import { example, graph, room } from './helpers.ts';
 
 const SCREENS = { desktop: { width: 1290, height: 690 }, phone: { width: 374, height: 590 } };
@@ -14,7 +15,7 @@ const VIEWS = {
     { ...all, tiles: all.tiles.map((t, i) => (i % 3 ? t : { ...t, why: { text: 'no answer', waits: 2 } })) },
     room(8, { opened: new Map([['Sales|staging', 1]]) }),
   ),
-  domain: domainView(all, 'Sales', room(10)),
+  domain: platformView(narrow(all, [{ field: 'domain', value: 'Sales' }]), room(10)),
   follow: followView(all, busiest.key, 2, 2, room(10)),
 };
 
@@ -79,7 +80,7 @@ test.each(Object.entries(SCREENS))('a stage folded into lines on a %s still flow
     ids.map((id) => ({ id, stage: 'mart' as const })),
     feeds,
   );
-  const view = domainView(g, g.tiles[0].domain, room(12));
+  const view = platformView(g, room(12));
   const { boxes, vertical } = layout(view, screen);
   const along = (tile: number) => (vertical ? boxes[tile].y : boxes[tile].x);
   const named = view.links.filter((l) => !view.tiles[l.from].more && !view.tiles[l.to].more);

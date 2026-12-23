@@ -45,6 +45,6 @@ test('the map can be cut to what someone read, or to what an audience can open',
 test('without the file nobody can filter on people, and a link with a name in it gives a warning', () => {
   expect(choices(plain, [], 'reader')).toEqual([]);
   expect(choices(plain, [], 'closed')).toEqual([]);
-  const place = { domain: null, only: ['reader:ada'] } as unknown as Parameters<typeof tells>[0];
+  const place = { only: ['reader:ada'] } as unknown as Parameters<typeof tells>[0];
   expect(tells(place, all)).toEqual(['ada']);
 });

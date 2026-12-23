@@ -22,7 +22,6 @@ export function nameFor(place: Place, all: View, run?: string): string {
   const said = [
     about && (column ? `${about}, ${column}` : place.follow ? `Around ${about}` : about),
     run && place.run && `run of ${run}`,
-    place.domain,
     ...rules.map((r) => {
       const { text, struck } = saying(r);
       const said = r.field === 'change' ? sayRule(r, all) : text;

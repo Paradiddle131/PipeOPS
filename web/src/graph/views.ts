@@ -36,22 +36,16 @@ export function reach(view: View, start: number, way: 'in' | 'out', steps = Infi
 }
 
 /** Lanes tell nothing apart when there is one, or when there are few tables and nobody asked for lanes. */
-export const plain = (all: View, asked = false) =>
-  (!asked && all.tiles.length <= FEW) || all.tiles.every((t) => t.domain === all.tiles[0].domain);
+export function plain(all: View, asked = false) {
+  const own = all.tiles.filter((t) => !t.guest);
+  return (!asked && all.tiles.length <= FEW) || own.every((t) => t.domain === own[0].domain);
+}
 
 /** The whole platform: one lane per domain, one column per stage. A small one is a single set of tables. */
 export function platformView(all: View, room: Room, asked = false): View {
   const every = all.tiles.map((t) => t.index);
   if (plain(all, asked)) return fold(all, 'tables', every, byStage, room);
   return fold(all, 'lanes', every, (t) => [`${t.domain}|${t.stage}`, STAGES.indexOf(t.stage)], room);
-}
-
-/** One domain opened: its own tables plus, paler, the tables of other domains that feed them. */
-export function domainView(all: View, domain: string, room: Room): View {
-  const own = all.tiles.filter((t) => t.domain === domain).map((t) => t.index);
-  const mine = new Set(own);
-  const guests = new Set(own.flatMap((i) => all.tiles[i].in).filter((i) => !mine.has(i)));
-  return fold(all, 'tables', [...own, ...guests], byStage, room, guests);
 }
 
 /** Only the tables of one run, plus, paler, the sources they were loaded from. */
@@ -144,7 +138,7 @@ export function fold(
   /** Its cell, and how many of that cell are shown until someone asks for more, when that is less than usual. */
   place: (t: Tile) => [cell: string, column: number, most?: number],
   { slots, opened, first, order, before, pinned, ahead }: Room,
-  guests = new Set<number>(),
+  guests = new Set(all.tiles.filter((t) => t.guest).map((t) => t.index)),
 ): View {
   const cells = new Map<string, { column: number; most: number; list: Tile[] }>();
   for (const i of keep) {

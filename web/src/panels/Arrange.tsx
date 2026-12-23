@@ -19,8 +19,7 @@ import { GROUPS, type Group, type Sort } from '../graph/arrange.ts';
 import { Hint } from './Hint.tsx';
 
 interface Props {
-  /** Null inside a domain, where there is nothing to group. */
-  by: Group | null;
+  by: Group;
   sort: Sort | null;
   /** The orders that make sense for these tables. */
   sorts: Sort[];
@@ -47,7 +46,7 @@ const SORT: Record<Sort | 'trouble', Choice> = {
 
 /** What lanes stand for, and what comes first in them. */
 export function Arrange({ by, sort, sorts, onBy, onSort }: Props) {
-  const changed = !!sort || (!!by && by !== 'domain');
+  const changed = !!sort || by !== 'domain';
   const chip = ([Icon, word, tip]: Choice, on: boolean, press: () => void) => (
     <Hint key={word} tip={tip}>
       <button className="chip" aria-pressed={on} onClick={press}>

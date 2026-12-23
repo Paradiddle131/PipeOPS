@@ -119,7 +119,7 @@ export function Labels({
 
   const inside = useMemo(() => {
     const domains = new Set(view.tiles.filter((t) => !t.guest).map((t) => t.domain));
-    return all.tiles.filter((t) => domains.has(t.domain));
+    return all.tiles.filter((t) => !t.guest && domains.has(t.domain));
   }, [all, view]);
   return (
     <>
@@ -132,7 +132,7 @@ export function Labels({
               <>
                 <b>{domain}</b>
                 <Counts tiles={all.tiles.filter((t) => t.domain === domain)} />
-                <small>{letters ? 'Press to keep only these' : 'Press to open this domain'}</small>
+                <small>Press to show only these</small>
               </>
             }
           >

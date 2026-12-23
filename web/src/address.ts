@@ -5,7 +5,6 @@ export type As = 'map' | 'time' | 'both';
 
 export interface Place {
   graph: string;
-  domain: string | null;
   table: string | null;
   /** The table whose steps before and after it are on show. */
   follow: string | null;
@@ -31,10 +30,11 @@ export interface Place {
 function read(): Place {
   const q = new URLSearchParams(location.hash.slice(1));
   const follow = q.get('follow');
+  // a domain had a view of its own once
+  const domain = q.get('domain');
   const steps = (name: string) => Math.max(0, Math.min(50, Number(q.get(name) ?? 2) || 0));
   return {
     graph: q.get('graph') ?? '',
-    domain: q.get('domain'),
     table: q.get('table'),
     follow: follow === '1' ? q.get('table') : follow,
     before: steps('before'),
@@ -45,7 +45,7 @@ function read(): Place {
     value: q.get('value'),
     again: q.get('again'),
     runs: q.has('runs'),
-    only: q.getAll('only'),
+    only: [...(domain ? [`domain:${domain}`] : []), ...q.getAll('only')],
     by: q.get('by'),
     sort: q.get('sort'),
   };
@@ -54,7 +54,6 @@ function read(): Place {
 function write(p: Place): string {
   const q = new URLSearchParams();
   if (p.graph) q.set('graph', p.graph);
-  if (p.domain) q.set('domain', p.domain);
   if (p.table) q.set('table', p.table);
   if (p.follow) {
     q.set('follow', p.follow);
@@ -99,7 +98,7 @@ export function usePlace() {
     else if (now.column || now.value) go({ column: null, value: null, table: null });
     else if (now.as !== 'map') go({ as: 'map' });
     else if (now.run) go({ run: null });
-    else go(now.follow ? { follow: null } : { domain: null, table: null });
+    else go(now.follow ? { follow: null } : { table: null });
   }, [go]);
   return { place, go, back, cover };
 }
