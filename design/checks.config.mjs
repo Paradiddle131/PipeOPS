@@ -130,7 +130,7 @@ export default {
     'data-behind': { path: '#graph=pplk8s&run=of:warehouse.exposed.net_sales_daily&both=1' },
     spent: { path: '#graph=pplk8s&runs=1', act: async (page) => { await page.getByRole('button', { name: /^marketing_elt, / }).first().click(); await page.waitForTimeout(500); await page.locator('.strip .which').hover() } },
     late: { path: '#graph=made-up-130', act: (page) => page.locator('.health .stale').click() },
-    waiting: { path: '#graph=pplk8s', act: (page) => page.locator('.health .blocked').click() },
+    waiting: { path: '#graph=pplk8s', act: (page) => page.getByRole('button', { name: 'pipeline failed' }).click() },
     'late-card': { low: true, path: '#graph=made-up-130&table=supply.output.suppliers' },
     'days-missing': { low: true, path: '#graph=pplk8s&table=warehouse.ds_source.partner_returns' },
     'rows-unusual': { low: true, path: '#graph=made-up-130', act: async (page) => { await page.getByRole('button', { name: 'to look at' }).click(); await page.getByRole('button', { name: 'Next table to look at' }).click(); await page.waitForTimeout(300) } },
