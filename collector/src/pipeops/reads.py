@@ -22,7 +22,7 @@ from sqlglot.tokens import TokenType
 
 from .columns import Project, Query, table_of
 from .graph import CARRIES, NUMBER, ROWS, Graph, parse_time, table_address, uri_address
-from .sql import COMMENTS
+from .sql import COMMENTS, describe
 from .values import personal_columns
 from .warehouse import OURS
 
@@ -46,11 +46,14 @@ SHARD = re.compile(r"_\d{8}$")  # BigQuery's way to have a table for every day.
 JOBS = """
 select to_json_string(struct(
   creation_time, start_time, end_time, user_email, project_id, state, statement_type, query,
-  total_bytes_billed, error_result, labels
+  total_bytes_billed, error_result, labels, destination_table
 )) from {project}.{region}.INFORMATION_SCHEMA.JOBS
 where creation_time >= timestamp_sub(current_timestamp(), interval {days} day)
-  and job_type = 'QUERY' and state = 'DONE' and coalesce(statement_type, '') != 'SCRIPT'
+  and job_type in ('QUERY', 'LOAD') and state = 'DONE' and coalesce(statement_type, '') != 'SCRIPT'
 order by creation_time"""
+FILLS = re.compile(r"\b(?:insert|merge|copy|update|create)\b", re.IGNORECASE)
+ROWLESS = re.compile(r"\s*(?:truncate|delete)\b", re.IGNORECASE)
+ZONE = re.compile(r"[+-]\d\d:\d\d$|Z$")
 REFUSED = re.compile(r"permission denied for (?:table|view|materialized view|relation) \"?([^\s\"]+)")
 
 
@@ -199,7 +202,7 @@ def _told(who: str, at: str, read: Read, personal: set[tuple[str, str]]) -> dict
     }  # fmt: skip
 
 
-def _asked(files: list[Path]) -> Iterator[Asked]:
+def _records(files: list[Path]) -> Iterator[list[dict[str, Any]]]:
     for path in files:
         with gzip.open(path, "rt") if path.suffix == ".gz" else path.open() as lines:
             records: list[dict[str, Any]] = []
@@ -207,6 +210,11 @@ def _asked(files: list[Path]) -> Iterator[Asked]:
                 if line.strip():
                     record = json.loads(line)  # One per line, or all in one list, as `bq` prints them.
                     records += record if isinstance(record, list) else [record]
+        yield records
+
+
+def _asked(files: list[Path]) -> Iterator[Asked]:
+    for records in _records(files):
         if any("error_severity" in r for r in records):
             yield from _postgres(records)
         else:
@@ -266,6 +274,47 @@ def _bigquery(records: list[dict[str, Any]]) -> Iterator[Asked]:
             table = re.search(r"Access Denied: Table ([^\s:]+:[^\s:]+)", str(error))
             asked.refused = table[1].replace(":", ".") if table else ""  # A column can be refused as well.
         yield asked
+
+
+@dataclass
+class Write:
+    table: str  # As the statement names it, often without its database.
+    at: float
+    task: tuple[str, str] | None = None  # The pipeline and the task of Airflow that BigQuery has as labels.
+
+
+def writes(files: list[Path]) -> Iterator[Write]:
+    """Every statement that put rows into a table."""
+    for records in _records(files):
+        for r in records:
+            if "error_severity" in r:
+                if logged := LOGGED.match(r["message"]):
+                    for at in _written(r["message"][logged.end() :], r.get("dbname", "")):
+                        yield Write(at, _moment(r["timestamp"]))
+            elif r.get("state", "DONE") == "DONE" and not r.get("error_result"):
+                labels = {pair["key"]: pair["value"] for pair in r.get("labels") or []}
+                task = (labels.get("airflow-dag"), labels.get("airflow-task"))
+                into = r.get("destination_table") or {}
+                kept = into.get("table_id") and not into["dataset_id"].startswith("_")  # Not an answer.
+                named = [
+                    table_address(into["project_id"], into["dataset_id"], into["table_id"].partition("$")[0])
+                ]
+                for at in named if kept else _written(r.get("query") or "", r.get("project_id", "")):
+                    yield Write(
+                        at, _moment(r.get("start_time") or r["creation_time"]), task if all(task) else None
+                    )
+
+
+def _written(statement: str, database: str) -> list[str]:
+    if not FILLS.search(statement):  # Most queries, and quickly told.
+        return []
+    _, _, tables = describe(statement, database)
+    return [] if ROWLESS.match(COMMENTS.sub(" ", statement)) else tables
+
+
+def _moment(time: str) -> float:
+    time = time.replace(" UTC", "+00:00")
+    return parse_time(time if ZONE.search(time) else f"{time}+00:00").timestamp()
 
 
 class _Reader:

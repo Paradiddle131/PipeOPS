@@ -59,6 +59,8 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             node = node | {"carries": carries}
         else:
             node = {k: v for k, v in node.items() if k != "carries"}
+        if secret:  # The guess at its loader may rest on a hidden table.
+            node = {k: v for k, v in node.items() if k != "loader"}
         node = _without_secret_tests(node, secret)
         out.nodes[at] = dict(_scrub(node, names, own=("id", "name", "dbt_id")))
 
