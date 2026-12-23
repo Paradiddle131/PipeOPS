@@ -16,6 +16,8 @@ export interface Room {
   opened: ReadonlyMap<string, number>;
   /** These states come first, because someone filters on them. */
   first?: ReadonlySet<Picked>;
+  /** Folded away, each group in one tile. */
+  shut?: ReadonlySet<string>;
   /** What comes first instead of trouble. */
   order?: Order;
   /** The order of an earlier picture of the same tables. They stay in it, so that nobody loses their place. */
@@ -46,7 +48,8 @@ export function plain(all: View, asked = false) {
 export function platformView(all: View, room: Room, asked = false): View {
   const every = all.tiles.map((t) => t.index);
   if (plain(all, asked)) return fold(all, 'tables', every, byStage, room);
-  return fold(all, 'lanes', every, (t) => [`${t.domain}|${t.stage}`, STAGES.indexOf(t.stage)], room);
+  const most = (t: Tile) => (room.shut?.has(t.stage) ? 0 : undefined);
+  return fold(all, 'lanes', every, (t) => [`${t.domain}|${t.stage}`, STAGES.indexOf(t.stage), most(t)], room);
 }
 
 /** Only the tables of one run, plus, paler, the sources they were loaded from. */
@@ -134,7 +137,7 @@ export function fold(
   kind: View['kind'],
   keep: Iterable<number>,
   /** Its cell, and how many of that cell are shown until someone asks for more, when that is less than usual. */
-  place: (t: Tile) => [cell: string, column: number, most?: number],
+  place: (t: Tile) => [cell: string, column: number, most?: number | undefined],
   { slots, opened, first, order, before, pinned, ahead }: Room,
   guests = new Set(all.tiles.filter((t) => t.guest).map((t) => t.index)),
 ): View {
@@ -172,7 +175,7 @@ export function fold(
     }
     const times = opened.get(cell) ?? 0;
     const room = !times ? most : list.length <= AT_ONCE ? list.length : slots * (1 + 3 * times);
-    if (was && list.length > room) {
+    if (was && room && list.length > room) {
       // trouble that is new comes out of the fold, in the last place without any
       for (let i = room - 1; i < list.length; i++) {
         if (urgency(list[i]) >= URGENT.length) continue;
@@ -185,12 +188,13 @@ export function fold(
       cell,
       list.map((t) => t.key),
     );
-    const shown = list.length > room ? list.slice(0, room - 1) : list;
+    const shown = list.length > room ? list.slice(0, Math.max(0, room - 1)) : list;
     const hidden = list.slice(shown.length);
     for (const key of pinned ?? []) {
       const from = hidden.findIndex((t) => t.key === key);
       const to = shown.findLastIndex((t) => !pinned!.includes(t.key));
       if (from >= 0 && to >= 0) [shown[to], hidden[from]] = [hidden[from], shown[to]];
+      else if (from >= 0 && !room) shown.push(...hidden.splice(from, 1));
     }
     const short = labels(list);
     for (const t of shown) {
@@ -201,9 +205,9 @@ export function fold(
       const say = value === undefined ? undefined : order!.say(value);
       tiles.push({ ...t, label, say, index: tiles.length, guest, cell, column, in: [], out: [] });
     }
-    if (list.length <= most) continue;
+    if (room ? list.length <= most : !hidden.length) continue;
     for (const t of hidden) at.set(t.index, tiles.length);
-    tiles.push(moreTile(tiles.length, cell, column, list[0], hidden));
+    tiles.push(moreTile(tiles.length, cell, column, list[0], hidden, !shown.length));
   }
 
   const links = new Map<string, Link & { flowing: number }>();
@@ -226,13 +230,20 @@ export function fold(
   return { ...connect(kind, tiles, [...links.values()]), sorted: !!order, order: kept, lanes: all.lanes };
 }
 
-function moreTile(index: number, cell: string, column: number, like: Tile, hidden: Tile[]): Tile {
+function moreTile(
+  index: number,
+  cell: string,
+  column: number,
+  like: Tile,
+  hidden: Tile[],
+  all: boolean,
+): Tile {
   const statuses = new Map<Status, number>();
   for (const t of hidden) statuses.set(t.status, (statuses.get(t.status) ?? 0) + 1);
   return {
     index,
     key: `more|${cell}`,
-    name: hidden.length ? `${hidden.length} more` : 'Show fewer',
+    name: !hidden.length ? 'Show fewer' : `${hidden.length} ${all ? 'folded away' : 'more'}`,
     label: '',
     kind: 'more',
     stage: like.stage,
@@ -250,6 +261,6 @@ function moreTile(index: number, cell: string, column: number, like: Tile, hidde
     column,
     in: [],
     out: [],
-    more: { keys: hidden.map((t) => t.key), statuses },
+    more: { keys: hidden.map((t) => t.key), statuses, all },
   };
 }

@@ -178,6 +178,8 @@ export interface Tile {
 }
 
 interface More {
+  /** Its layer is folded away, so it stands for the whole group. */
+  all?: boolean;
   /** Tables it stands for. Once everything is shown there are none left, and it folds the cell again. */
   keys: string[];
   statuses: Map<Status, number>;

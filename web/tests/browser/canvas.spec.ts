@@ -44,6 +44,18 @@ async function open(page: Page, hash = '#graph=made-up-130') {
   await settle(page);
 }
 
+/** Where the first and the last tile end on the screen. */
+const edges = (page: Page) =>
+  page.evaluate(() => {
+    const { boxes, camera } = window.lineage!.scene;
+    const at = (b: (typeof boxes)[number], side: number) =>
+      (b.x + (side * b.width) / 2) * camera.zoom + camera.x;
+    return {
+      left: Math.min(...boxes.map((b) => at(b, -1))),
+      right: Math.max(...boxes.map((b) => at(b, 1))),
+    };
+  });
+
 test('from the platform to a domain to one table, and back out again', async ({ page }) => {
   await open(page);
   expect((await look(page)).kind).toBe('lanes');
@@ -146,7 +158,7 @@ test('a "+20" tile opens in place, and folds again', async ({ page }) => {
 test('a stage name opens every group of that stage, and stays where it was', async ({ page }) => {
   await open(page, '#graph=made-up-700');
   const before = (await look(page)).count;
-  const name = page.getByRole('button', { name: 'Silver' });
+  const name = page.getByRole('button', { name: 'Silver', exact: true });
   const { x, y } = (await name.boundingBox())!;
   await name.click();
   await expect.poll(async () => (await look(page)).count).toBeGreaterThan(before + 50);
@@ -207,9 +219,11 @@ for (const [device, size] of Object.entries({ desktop: { width: 1440, height: 86
     });
 
 test('from far away a group is one block, and a press on it goes back in', async ({ page }) => {
+  // too low for the whole map with its names
+  await page.setViewportSize({ width: 1000, height: 460 });
   await open(page, '#graph=made-up-700');
   const near = await look(page);
-  await page.mouse.move(700, 400);
+  await page.mouse.move(600, 250);
   for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 120);
   await settle(page);
   expect((await look(page)).zoom).toBeLessThan(near.zoom * 0.7);
@@ -522,6 +536,35 @@ test('domains keep their names when a card moves the map under them', async ({ p
   await open(page, '#graph=pplk8s&table=warehouse.silver.orders');
   await expect(page.locator('.lanes')).toHaveClass(/slim/);
   expect(await names.allInnerTexts()).toEqual(all);
+});
+
+test('a layer folds away at its name, and a press on that shows it again', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await open(page, '#graph=pplk8s');
+  const raw = () =>
+    page.evaluate(() => window.lineage!.scene.view.tiles.filter((t) => t.stage === 'raw' && !t.more).length);
+  const before = await raw();
+  const name = page.getByRole('button', { name: 'Raw', exact: true });
+  await name.hover();
+  await page.getByRole('button', { name: 'Fold Raw away' }).click();
+  await expect.poll(raw).toBe(0);
+  expect(page.url()).toContain('fold=raw');
+  await settle(page);
+  const { left, right } = await edges(page);
+  expect(left).toBeGreaterThan(0);
+  expect(right).toBeLessThan(1024);
+  await name.click();
+  await expect.poll(raw).toBe(before);
+  expect(page.url()).not.toContain('fold');
+});
+
+test('zooming out stops where the whole map is in sight', async ({ page }) => {
+  await open(page, '#graph=made-up-700');
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 400);
+  await settle(page);
+  const { left, right } = await edges(page);
+  expect(right - left).toBeGreaterThan(page.viewportSize()!.width * 0.6);
 });
 
 test('a stand-in says what is not real about it', async ({ page }) => {

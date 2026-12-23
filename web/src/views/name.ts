@@ -1,7 +1,7 @@
 import type { Place } from '../address.ts';
 import { sayRule } from '../changes/words.ts';
 import { fromText, saying } from '../graph/filter.ts';
-import type { View } from '../graph/types.ts';
+import { STAGE_LABEL, STAGES, type View } from '../graph/types.ts';
 
 const SORTED: Record<string, string> = {
   read: 'most read first',
@@ -29,6 +29,7 @@ export function nameFor(place: Place, all: View, run?: string): string {
     }),
     LANES[place.by ?? ''],
     SORTED[place.sort ?? ''],
+    ...STAGES.filter((s) => place.fold?.split(',').includes(s)).map((s) => `${STAGE_LABEL[s]} folded`),
   ].filter(Boolean);
   const text = said.join(', ');
   return text && text[0].toUpperCase() + text.slice(1);

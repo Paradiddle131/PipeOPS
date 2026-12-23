@@ -1,3 +1,4 @@
+import { FoldHorizontal, FoldVertical } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import type { Group } from '../graph/arrange.ts';
 import { STAGE_LABEL, STAGES, type Stage, type View } from '../graph/types.ts';
@@ -22,10 +23,11 @@ interface Props {
   onDomain: (domain: string) => void;
   by?: Group;
   onStage: (column: number) => void;
+  onFold?: (stage: Stage) => void;
   /** Without a width the stage is as wide as it is by itself. */
   onWidth: (stage: Stage, width?: number) => void;
 }
-const LANE = { x: 8, width: 116, line: 16, slim: 16 };
+const LANE = { x: 8, width: 116, line: 16, slim: 24 };
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
 export function Labels({
@@ -39,6 +41,7 @@ export function Labels({
   by = 'domain',
   onDomain,
   onStage,
+  onFold,
   onWidth,
 }: Props) {
   const lanes = useRef<HTMLDivElement>(null);
@@ -95,13 +98,13 @@ export function Labels({
           return place(el, LANE.x, middle - high / 2, middle > top && middle < most);
         }
         // it stays at the top while its tables pass, just under the names of the stages
-        const [from, to] = [middle - all / 2 - high / 2, middle + all / 2 - high];
+        const [from, to] = [middle - all / 2 - high / 2, middle + all / 2 - 1.5 * high];
         const y = Math.max(from, top + 8);
         // a table on the selected path comes before the name of its domain
         const hides = (i: number) => {
           const box = picture.boxes[i];
           const [far, near] = [Math.abs(box.y * zoom + cy - y - high / 2), (box.height * zoom + high) / 2];
-          return far < near - 4 && overTables(i);
+          return far < near - 8 && overTables(i);
         };
         const free = !plates[i].some((t) => scene.lit?.has(t) && hides(t));
         place(el, LANE.x, y, free && y <= Math.max(from, to) && y + high / 2 < most);
@@ -160,28 +163,47 @@ export function Labels({
           const tiles = view.tiles.filter((t) => t.stage === stage);
           const folded = tiles.filter((t) => t.more);
           const more = folded.some((t) => t.more!.keys.length);
+          const shut = tiles.every((t) => t.more?.all);
           const what = more ? 'Press to show more of each group' : 'Press to show fewer';
           return (
-            <Hint
-              key={stage}
-              side="bottom"
-              tip={
-                <>
-                  <b>{STAGE_LABEL[stage]}</b>
-                  <Counts tiles={inside.filter((t) => t.stage === stage)} />
-                  {folded.length > 0 && <small>{what}</small>}
-                </>
-              }
-            >
-              <button style={{ color: HUE[stage] }} onClick={() => onStage(STAGES.indexOf(stage))}>
-                {STAGE_LABEL[stage]}
-              </button>
-            </Hint>
+            <div key={stage} style={{ color: HUE[stage] }}>
+              <Hint
+                side="bottom"
+                tip={
+                  <>
+                    <b>{STAGE_LABEL[stage]}</b>
+                    <Counts tiles={inside.filter((t) => t.stage === stage)} />
+                    {folded.length > 0 && <small>{shut ? 'Press to show its names again' : what}</small>}
+                  </>
+                }
+              >
+                <button onClick={() => onStage(STAGES.indexOf(stage))}>{STAGE_LABEL[stage]}</button>
+              </Hint>
+              {onFold && !shut && (
+                <Hint
+                  side="bottom"
+                  tip={
+                    <>
+                      <b>Fold {STAGE_LABEL[stage]} away</b>
+                      <small>The other layers get its room</small>
+                    </>
+                  }
+                >
+                  <button
+                    className="fold"
+                    aria-label={`Fold ${STAGE_LABEL[stage]} away`}
+                    onClick={() => onFold(stage)}
+                  >
+                    {vertical ? <FoldVertical /> : <FoldHorizontal />}
+                  </button>
+                </Hint>
+              )}
+            </div>
           );
         })}
       </div>
       <div className="edges" ref={edges}>
-        {picture.layers?.map(({ stage, width, beside, fits }) => (
+        {picture.layers?.map(({ stage, width, beside, fits, shut }) => (
           <Grip
             key={stage}
             name={`Width of ${STAGE_LABEL[stage]}`}
@@ -194,7 +216,7 @@ export function Labels({
               </>
             }
             axis="x"
-            className=""
+            className={shut ? 'gone' : ''}
             at={width}
             range={[THIN, 640]}
             scale={() => beside * painter.camera.zoom}

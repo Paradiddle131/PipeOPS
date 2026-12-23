@@ -25,6 +25,8 @@ export interface Place {
   /** What lanes stand for and what comes first in them, when that is not the usual. */
   by: string | null;
   sort: string | null;
+  /** Layers that are folded away, with commas between them. */
+  fold: string | null;
 }
 
 function read(): Place {
@@ -48,6 +50,7 @@ function read(): Place {
     only: [...(domain ? [`domain:${domain}`] : []), ...q.getAll('only')],
     by: q.get('by'),
     sort: q.get('sort'),
+    fold: q.get('fold'),
   };
 }
 
@@ -68,6 +71,7 @@ function write(p: Place): string {
   if (p.runs) q.set('runs', '1');
   if (p.by) q.set('by', p.by);
   if (p.sort) q.set('sort', p.sort);
+  if (p.fold) q.set('fold', p.fold);
   for (const rule of p.only) q.append('only', rule);
   return `#${q}`;
 }

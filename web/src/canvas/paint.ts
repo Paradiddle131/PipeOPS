@@ -14,7 +14,7 @@ import {
 } from '../trace/paint.ts';
 import { marked } from '../trace/carried.ts';
 import { hour } from '../trace/words.ts';
-import { FULL, NAME, SLIM, type Block, type Box, type Picture } from './layout.ts';
+import { FULL, NAME, SLIM, THIN, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
 
 interface Camera {
@@ -376,7 +376,14 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   pen.font = `600 ${NAME}px ${look.FONT}`;
   const count = t.more?.keys.length;
   const label = scene.picture.brief?.has(t.stage) ? briefOf(t) : t.label;
-  const text = !t.more ? label : count ? `+${count} ${t.more.word ?? 'more'}` : 'Show fewer';
+  const rest = t.more?.all
+    ? width < THIN
+      ? String(count)
+      : `${count} folded`
+    : count
+      ? `+${count} ${t.more!.word ?? 'more'}`
+      : 'Show fewer';
+  const text = t.more ? rest : label;
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
   const { gap, odd } = mark ? { odd: mark.odd } : marked(t);
   const clock = status === 'stale' || !!late || (!mark && !!t.late?.ahead);

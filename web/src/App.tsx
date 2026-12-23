@@ -25,7 +25,15 @@ import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
 import { asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
 import { builtTogether } from './graph/spent.ts';
-import { STAGE_LABEL, STAGES, STATUS_LABEL, type GraphFile, type Tile, type View } from './graph/types.ts';
+import {
+  STAGE_LABEL,
+  STAGES,
+  STATUS_LABEL,
+  type GraphFile,
+  type Stage,
+  type Tile,
+  type View,
+} from './graph/types.ts';
 import {
   followView,
   pathOf,
@@ -296,6 +304,7 @@ export function App() {
   const by = isGroup(place.by) ? place.by : 'domain';
   const lanes = useMemo(() => base && regroup(base, by), [base, by]);
   const sort = isSort(place.sort) ? place.sort : null;
+  const shut = useMemo(() => new Set(place.fold?.split(',')), [place.fold]);
   /** What the change on show does to each table that is left. */
   const ofOne = base?.tiles.flatMap((t) => t.changes?.filter((c) => c.change === change) ?? []) ?? [];
   /** The change has the lower edge, unless a run is there. */
@@ -404,10 +413,10 @@ export function App() {
       const room: Room = { slots, opened: cells, first: filter, before: kept, pinned };
       if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
       if (follow) return followView(all, centre!, before, after, room);
-      const arranged = { ...room, order: sort ? ORDERS[sort] : undefined };
+      const arranged = { ...room, order: sort ? ORDERS[sort] : undefined, shut };
       return platformView(lanes!, arranged, by !== 'domain');
     };
-  }, [all, lanes, sort, scope, cells, filter, slots, columns, number]);
+  }, [all, lanes, sort, scope, cells, filter, slots, columns, number, shut]);
   const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
@@ -480,7 +489,15 @@ export function App() {
       else next.set(name, (next.get(name) ?? 0) + 1);
     setOpened({ scope: openedIn, cells: next, turned });
   };
+  /** Folds a layer away, or shows it again as it was. */
+  const foldStage = (stage: Stage) => {
+    const next = new Map([...cells].filter(([cell]) => !cell.endsWith(`|${stage}`)));
+    setOpened({ scope: openedIn, cells: next, turned: stage });
+    const after = STAGES.filter((s) => shut.has(s) !== (s === stage));
+    go({ fold: after.join() || null });
+  };
   const turnStage = (column: number) => {
+    if (shut.has(STAGES[column]) && !part) return foldStage(STAGES[column]);
     const folded = (part ?? view!).tiles.filter((t) => t.more && t.column === column);
     const left = folded.filter((t) => t.more!.keys.length);
     turn(
@@ -724,6 +741,7 @@ export function App() {
                 show([...rules.filter((r) => r.field !== rule.field || r.not), rule], true);
               }}
               onStage={turnStage}
+              onFold={foldStage}
               onPick={(i) => pick(i === null ? null : view.tiles[i].key)}
               onOpen={(i) => open(view.tiles[i])}
               {...(both && { pointed, onPoint: setPointed })}
@@ -1042,7 +1060,7 @@ export function App() {
                   onChange={(e) => {
                     const graph = e.target.value;
                     const rest = { table: null, follow: null, again: null };
-                    go({ graph, ...rest, runs: false, only: [] }, true);
+                    go({ graph, ...rest, runs: false, only: [], fold: null }, true);
                   }}
                 >
                   {sources.map((s) => (

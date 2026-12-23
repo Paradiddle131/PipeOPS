@@ -134,7 +134,12 @@ export class Painter {
   ) {
     this.room = inset;
     this.all = extent(picture.boxes);
-    this.zoom.scaleExtent(view.kind === 'time' ? [1, MOST] : [0.02, 3]);
+    const free = {
+      width: screen.width - inset.left - inset.right,
+      height: screen.height - inset.top - inset.bottom,
+    };
+    // further away than the whole map there is nothing to see
+    this.zoom.scaleExtent(view.kind === 'time' ? [1, MOST] : [spread(picture, free).zoom, 3]);
     const old = this.scene;
     const time = view.kind === 'time' ? (picture as TimePicture) : null;
     const other = !!old && !!time !== (old.view.kind === 'time');
@@ -320,6 +325,9 @@ export class Painter {
   }
 
   fly({ x, y, zoom }: Scene['camera'], ms = TURN) {
+    // a card can take so much room that the map goes further away
+    const [least, most] = this.zoom.scaleExtent();
+    this.zoom.scaleExtent([Math.min(least, zoom), most]);
     const target = zoomIdentity.translate(x, y).scale(zoom);
     const stage = select(this.stage);
     if (ms && !calm) {

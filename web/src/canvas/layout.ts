@@ -52,6 +52,7 @@ interface Layer {
   width: number;
   beside: number;
   fits: number;
+  shut: boolean;
 }
 /** Widths someone gave to stages. */
 export type Widths = Partial<Record<Stage, number>>;
@@ -83,6 +84,8 @@ const CLOSEST = 1.15;
 export const THIN = 190;
 /** And a domain on a tall screen is never wider, for two dozen letters. */
 const BROAD = 330;
+/** And one that is folded away is this wide, for a number and a mark. */
+const SHUT = 84;
 /** Ribbons between two stages need this much to be told apart. */
 const LEAST_GUTTER = 110;
 
@@ -222,7 +225,8 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
   const along = stages.map((s) => most((t) => t.stage === s, vertical ? 'high' : 'wide'));
   const widest = (stage: Stage, say: (t: Tile) => string) =>
     clamp(Math.max(...view.tiles.filter((t) => t.stage === stage).map((t) => fitting(t, say(t)))), THIN, 480);
-  const fits = stages.map((s) => widest(s, (t) => t.label));
+  const shut = stages.map((s) => view.tiles.every((t) => t.stage !== s || t.more?.all));
+  const fits = stages.map((s, i) => (shut[i] ? SHUT : widest(s, (t) => t.label)));
   const brief = new Set<Stage>();
   /** Finds the stages that are too narrow for names with the same start, and says whether there are more now. */
   const shorten = () => {
@@ -266,7 +270,8 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     if (over > 0) lane = Math.max(14, lane - over / order.length);
   }
   // the others keep theirs, so that only what comes after it moves
-  if (!vertical) plates = plates.map((plate, i) => Math.max(THIN, chosen[stages[i]] ?? plate));
+  if (!vertical)
+    plates = plates.map((plate, i) => (shut[i] ? SHUT : Math.max(THIN, chosen[stages[i]] ?? plate)));
   brief.clear();
   shorten();
   // on a tall screen each domain is as wide as its own names
@@ -328,7 +333,13 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     })),
     layers: vertical
       ? undefined
-      : stages.map((stage, i) => ({ stage, width: plates[i], beside: along[i], fits: fits[i] })),
+      : stages.map((stage, i) => ({
+          stage,
+          width: plates[i],
+          beside: along[i],
+          fits: fits[i],
+          shut: shut[i],
+        })),
   };
 }
 

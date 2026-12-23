@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { layout, slotsFor, type Picture } from '../../src/canvas/layout.ts';
 import { narrow } from '../../src/graph/filter.ts';
 import { followView, platformView } from '../../src/graph/views.ts';
+import type { View } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
 
 const SCREENS = { desktop: { width: 1290, height: 690 }, phone: { width: 374, height: 590 } };
@@ -130,4 +131,20 @@ test('as many names are shown per group as fit on the screen, and small domains 
   // the second line of a table that says what went wrong takes a place too
   expect(slotsFor([8, 8, 8], { width: 1120, height: 460 })).toBe(8);
   expect(slotsFor([8, 8, 8], { width: 1120, height: 460 }, [0, 8, 3])).toBe(7);
+});
+
+test('a layer that is folded away is narrow, keeps its links and gives its room to the others', () => {
+  const usual = platformView(all, room(8));
+  const shut = platformView(all, room(8, { shut: new Set(['raw']) }));
+  const raw = shut.tiles.filter((t) => t.stage === 'raw');
+  expect(raw.every((t) => t.more?.all && t.in.length && t.out.length)).toBe(true);
+  expect(raw.flatMap((t) => t.more!.keys).length).toBe(all.tiles.filter((t) => t.stage === 'raw').length);
+  const width = (view: View, stage: string) =>
+    layout(view, { width: 900, height: 600 }).layers!.find((l) => l.stage === stage)!.width;
+  expect(width(shut, 'raw')).toBeLessThan(width(usual, 'raw') / 2);
+  expect(width(shut, 'intermediate')).toBeGreaterThan(width(usual, 'intermediate'));
+  // who asks for one of its tables sees that one
+  const [key] = raw[0].more!.keys;
+  const found = platformView(all, room(8, { shut: new Set(['raw']), pinned: [key] }));
+  expect(found.tiles[found.byKey.get(key)!].cell).toBe(raw[0].cell);
 });
