@@ -99,6 +99,18 @@ test('new tables make room for themselves around what someone looks at', async (
   expect(after.at[middle]).toEqual(before.at[middle]);
 });
 
+test('a page opened before the first map says that it is being read, and then shows it', async ({ page }) => {
+  await follow(page);
+  let there = false;
+  await page.route('**/graphs/made-up-700*{,/live.json}', (r) =>
+    there ? r.fallback() : r.fulfill({ json: null }),
+  );
+  await page.reload();
+  await expect(page.getByText('Reading the platform for the first time')).toBeVisible();
+  there = true;
+  await expect(page.getByRole('button', { name: 'Follows the platform' })).toBeVisible();
+});
+
 test('a source that is read for the first time says so until it is there', async ({ page }) => {
   const platform = await follow(page);
   platform.say([{ name: 'Airflow' }]);

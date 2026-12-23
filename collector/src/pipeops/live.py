@@ -285,13 +285,12 @@ def follow(args: Namespace, collect: Collect) -> int:
         server = ThreadingHTTPServer((host or "127.0.0.1", int(port)), _handler(args))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         print(f"http://{host or 'localhost'}:{port}")
-    # Each asks at its own pace: one that hangs does not hold up the others.
+    # Each asks at its own pace: one that hangs does not hold up the others, nor the first map.
     tell = [lambda: args.teller.send(datetime.now(UTC))] if args.teller else []
     often = [s.ask for s in live.airflow] + [live.fetch] * bool(args.fetch) + tell
     paces = [(ask, args.every) for ask in often]
     paces += [(s.ask, max(args.every, MINUTE)) for s in live.github]
     for pace in paces:
-        pace[0]()
         threading.Thread(target=_again, args=pace, daemon=True).start()
     try:
         while True:
@@ -303,8 +302,8 @@ def follow(args: Namespace, collect: Collect) -> int:
 
 def _again(ask: Callable[[], None], every: float) -> None:
     while True:
-        time.sleep(every)
         ask()
+        time.sleep(every)
 
 
 def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:

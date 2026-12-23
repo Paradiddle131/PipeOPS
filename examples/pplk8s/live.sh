@@ -15,7 +15,13 @@ fi
 [ -f "$lab/dbt/dbt_project.yml" ] || stop "No pplk8s in $lab. Say where it is: $0 <checkout>"
 lab=$(cd "$lab" && pwd)
 port=${PORT:-8000}
-for tool in uv npm curl jq kubectl; do command -v $tool >/dev/null || stop "$tool is not installed"; done
+missing=()
+for tool in uv node npm curl jq kubectl git; do
+  # WSL also finds what is installed in Windows, and that can't work in the folders of WSL.
+  case $(command -v $tool) in "" | /mnt/?/*) missing+=("$tool") ;; esac
+done
+[ ${#missing[@]} = 0 ] || stop "Not installed${WSL_DISTRO_NAME:+ in WSL}: ${missing[*]}"
+node -e 'process.exit(parseInt(process.versions.node) < 22 ? 1 : 0)' || stop "The canvas needs Node 22, and this is $(node -v)"
 open() { (exec 3<>"/dev/tcp/localhost/$1") 2>/dev/null; }
 ! open "$port" || stop "Something else runs on port $port. Take another: PORT=8001 $0"
 
@@ -75,7 +81,7 @@ fetch() {
   curl -sf -m 20 "$from?maxResults=5000" 2>/dev/null | jq -r '.items[]?.name | select(endswith("run_results.json"))' |
     while read -r name; do
       to=$results/${name//\//.}
-      [ -f "$to" ] || { curl -sf -o "$to.part" "$from/${name//\//%2F}?alt=media" && mv "$to.part" "$to"; }
+      [ -f "$to" ] || { curl -sfR -o "$to.part" "$from/${name//\//%2F}?alt=media" && mv "$to.part" "$to"; }
     done
 }
 fetch || true
@@ -87,10 +93,12 @@ else
   lacks "No traces, and no results of dbt" "\`make tracing-up\` in pplk8s keeps them, for tests, rows, requests and queries. Airflow says the rest."
 fi
 
+if why=$(git -C "$lab" rev-parse HEAD 2>&1 >/dev/null); then more+=(--repo "$lab"); else lacks "No history of changes" "$why"; fi
+
 export AIRFLOW_USERNAME=${AIRFLOW_USERNAME:-admin} AIRFLOW_PASSWORD=${AIRFLOW_PASSWORD:-admin}
 export PIPEOPS_LOG=${PIPEOPS_LOG:-$kept/log.jsonl}
 echo "… Reading the runs. Ctrl+C stops it."
 cd "$here/collector"
 uv run --quiet --extra postgres pipeops live --platform pplk8s --serve "$port" --dbt "$kept/dbt" --runs "$results/*.json" \
   --airflow "$airflow" --otel "$spans" --pods "$kept/pods.json" "$kept/events.json" \
-  --config "$here/examples/pplk8s/pipeops.yml" --repo "$lab" --state "$kept/state" --out "$kept/pplk8s.json" "${more[@]}" "$@"
+  --config "$here/examples/pplk8s/pipeops.yml" --state "$kept/state" --out "$kept/pplk8s.json" "${more[@]}" "$@"

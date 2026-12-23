@@ -3,6 +3,7 @@
 import hashlib
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -90,10 +91,15 @@ def _first_try(analysis: Analysis, failure: Failure) -> float:
 
 
 def _went_well(analysis: Analysis, failure: Failure) -> float:
-    """When what failed was done after all, by a later try or a later run."""
-    step, steps = failure.cause.step, analysis.history.steps
+    """When what failed was done after all: by a later try or run, or by whatever built its tables."""
+    step, steps, writers = failure.cause.step, analysis.history.steps, analysis.night.writers
     again = [*steps[step.name], *steps[root(step).name]]
     if failure.cause.kind == "missing" and failure.cause.node:
-        again += analysis.night.writers[failure.cause.node]
-    ended = (s.end for s in again if s.span["status"] == "ok" and s.start > failure.at and s.end is not None)
+        again += writers[failure.cause.node]
+    built = [_first_good(writers[at], failure.at) for at in step.span.get("writes", [])]
+    return min(_first_good(again, failure.at), max(built, default=NEVER))
+
+
+def _first_good(steps: Iterable[Step], after: float) -> float:
+    ended = (s.end for s in steps if s.span["status"] == "ok" and s.start > after and s.end is not None)
     return min(ended, default=NEVER)
