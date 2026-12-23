@@ -26,6 +26,7 @@ from .asking import Refused
 from .graph import ConfigError, parse_time
 from .output import replace
 from .past import Past
+from .tell import Teller
 
 AGAIN = 60  # Seconds after which it collects without news, because things become late by themselves.
 SILENT = 30  # Seconds without an answer. Less is a hiccup.
@@ -172,8 +173,12 @@ class Live:
                 sources.append(
                     {"name": name, "heard": heard.isoformat(), "problem": self.quiet.get(SEEN_AS[kind])}
                 )
-        if self.trouble:
-            sources.append({"name": "PipeOPS", "problem": self.trouble})
+        teller: Teller | None = self.args.teller
+        own = {"name": "PipeOPS", "problem": self.trouble}
+        if teller:
+            teller.hear([*sources, own], datetime.now(UTC))
+        for trouble in filter(None, (self.trouble, teller and teller.trouble)):
+            sources.append({"name": "PipeOPS", "problem": trouble})
         sources = [{k: v for k, v in s.items() if v is not None} for s in sources]
         versions = {p.stem: _version(p) for p in self.folder.glob("*.json") if p.name != "live.json"}
         if self.args.out.exists():
@@ -223,7 +228,8 @@ def follow(args: Namespace, collect: Collect) -> int:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         print(f"http://{host or 'localhost'}:{port}")
     # Each asks at its own pace: one that hangs does not hold up the others.
-    for ask in [s.ask for s in live.airflow] + [live.fetch] * bool(args.fetch):
+    tell = [lambda: args.teller.send(datetime.now(UTC))] if args.teller else []
+    for ask in [s.ask for s in live.airflow] + [live.fetch] * bool(args.fetch) + tell:
         ask()
         threading.Thread(target=_again, args=(ask, args.every), daemon=True).start()
     try:
