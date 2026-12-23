@@ -16,6 +16,9 @@ Identity-Aware Proxy. For another, such as Cloudflare Access, also set `header`,
 Everyone gets files of their own level, also when they guess addresses. A change of `who` counts at once.
 `pipeops log` shows who opened the canvas.
 
+A dashboard without a label is as strict as the strictest table behind it, so one secret table hides it. Declare
+it as an exposure in dbt with the label `confidential` to show its name and owner.
+
 ## Messages
 
 `--tell https://…` (or `$PIPEOPS_TELL`) posts `{"text": …}` to a webhook, as Slack, Mattermost and Google Chat take

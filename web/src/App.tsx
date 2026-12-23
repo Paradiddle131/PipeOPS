@@ -1090,6 +1090,7 @@ export function App() {
             setWithin(null);
           }}
           {...{ all, rules, ask, within }}
+          cut={loaded!.file.audience !== 'secret'}
           onNumber={(asked) => {
             setFinding(false);
             setWithin(null);

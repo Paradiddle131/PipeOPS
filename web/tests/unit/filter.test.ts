@@ -89,6 +89,15 @@ test('every count says how many tables a press would leave', () => {
     }
 });
 
+test('words are found as the finder finds them', () => {
+  const nodes = ['daily_net_sales', 'net_sales_file', 'sales', 'magnet'].map((id) => ({
+    id,
+    stage: 'mart' as const,
+  }));
+  const kept = (rule: string) => graph(nodes, []).tiles.filter((t) => passes(t, rules(rule))).length;
+  expect([kept(':net sales'), kept(':sales'), kept('-:net sales')]).toEqual([2, 3, 2]);
+});
+
 test('what is withheld from someone does not count as missing', () => {
   const { tiles } = graph([{ id: 'a', stage: 'mart', restricted: true, owner: 'Ann' }], []);
   expect(choices(narrow({ kind: 'tables', tiles, links: [], byKey: new Map() }, []), [], 'known')).toEqual(

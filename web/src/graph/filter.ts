@@ -34,6 +34,9 @@ export const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 export const labelOf = ({ node: n }: Tile) =>
   n!.sensitivity === 'unclassified' ? n!.sensitivity_inherited : n!.sensitivity;
 
+/** Whom to ask for a table that is closed to whoever looks. */
+export const closedLine = ({ node }: Tile) => (node?.owner ? `Closed, ask ${node.owner}` : 'Closed to you');
+
 /** The values of one table in one field. */
 export function valuesOf(t: Tile, field: Field): string[] {
   const n = t.node;
@@ -83,7 +86,13 @@ export function saying(rule: Rule): { text: string; struck: boolean } {
 }
 
 const has = (t: Tile, { field, value }: Rule) =>
-  field === 'text' ? t.name.toLowerCase().includes(value.toLowerCase()) : valuesOf(t, field).includes(value);
+  field === 'text'
+    ? // as the finder reads it: "net sales" is in daily_net_sales
+      value
+        .toLowerCase()
+        .split(/\s+/)
+        .every((word) => t.name.toLowerCase().includes(word))
+    : valuesOf(t, field).includes(value);
 
 /** Values of one field add up; fields and words narrow each other down. */
 export function passes(t: Tile, rules: readonly Rule[]): boolean {
