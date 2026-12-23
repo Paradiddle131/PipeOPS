@@ -125,6 +125,8 @@ export default {
     change: { low: true, path: '#graph=made-up-130', act: (page) => page.evaluate(() => document.querySelector('.waiting').click()) },
     'change-blamed': { path: '#graph=made-up-130', act: (page) => page.locator('.health .failed').click() },
     log: { low: true, path: '#graph=made-up-130', act: async (page) => { await page.locator('.health .failed').click(); await page.locator('.holds .broken button').first().click(); if (await page.locator('.pull').count()) await page.locator('.pull').click(); await page.locator('.log').waitFor() } },
+    'column-goes': { low: true, path: '#graph=pplk8s&table=warehouse.gold.customer_lifetime', act: async (page) => { if (await page.locator('.pull').count()) await page.locator('.pull').click(); await page.locator('.goes').hover(); await page.waitForTimeout(500) } },
+    'columns-turn': { path: '#graph=made-up-130&only=change:pull-216' },
     'change-real': { path: '#graph=pplk8s&only=change:pull-310' },
     'run-going': { path: '#graph=made-up-130&table=supply.output.suppliers', act: async (page) => { await page.locator('.card .due').click(); await page.waitForTimeout(500) } },
     'nobody-would-notice': { low: true, path: '#graph=pplk8s&table=warehouse.ds_source.synthetic_ad_spend' },

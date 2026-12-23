@@ -6,7 +6,7 @@ import pytest
 from conftest import make_graph
 
 from pipeops.audience import changes_for_audience
-from pipeops.changes import Changes, Sources, first_runs
+from pipeops.changes import Changes, Sources, arrived, first_runs
 from pipeops.config import Config
 from pipeops.keys import code_name
 from pipeops.reach import tables, uses
@@ -66,12 +66,13 @@ class Shop:
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def compile(self, commit: str, **queries: str) -> None:
+    def compile(self, commit: str, config: dict | None = None, **queries: str) -> None:
         """What `dbt compile` would have written for the dbt folder of this commit."""
         nodes = {
             f"model.shop.{name}": {
                 "unique_id": f"model.shop.{name}", "resource_type": "model", "name": name, "alias": name,
-                "database": "w", "schema": "s", "compiled_code": sql, "columns": {}, "config": {},
+                "database": "w", "schema": "s", "compiled_code": sql, "columns": {},
+                "config": (config or {}).get(name, {}),
                 "depends_on": {"nodes": []},
             }
             for name, sql in queries.items()
@@ -199,6 +200,63 @@ def test_an_open_pull_request_shows_what_it_reaches_adds_and_breaks(repo: Shop):
     assert change["breaks"] == [{"node": "w.s.sales", "from": "w.s.orders", "column": "amount"}]
 
 
+def test_columns_that_go_come_or_get_another_name_and_who_reads_them(repo: Shop):
+    base = repo.git("rev-parse", "HEAD")
+    head = repo.commit("Rename", **{"dbt/models/orders.sql": ORDERS.replace("amount", "amount as euros")})
+    rest = {
+        "sales": "select sum(amount) as t from w.s.orders",
+        "top": "select * from w.s.orders",
+        "terms": "select no_such_function( from w.s.orders",
+    }
+    repo.compile(base, orders="select id, amount, note, 1 as one from w.raw.orders", **rest)
+    grows = {"orders": {"materialized": "incremental"}}
+    new = "select id, amount as euros, 1 as one, 2 as two from w.raw.orders"
+    repo.compile(head, grows, orders=new, **rest)
+    report, account = "report:1", "account:ann"
+    repo.graph.link("w.s.orders", "w.s.terms", ["dbt"])
+    for at in (report, account, "report:2"):
+        repo.graph.nodes[at] = {"id": at, "stage": "output"}
+        repo.graph.link("w.s.orders", at, ["bi"])
+    repo.graph.column_edges = {("w.s.orders", "note", report, "*", "identity")}
+    repo.graph.access = {"reads": [{"who": "Ann", "table": "w.s.orders", "columns": ["amount"]}]}
+    [change] = repo.reader().collect()
+    orders = {"node": "w.s.orders"}
+    unsure = ["report:2", "w.s.terms"]
+    assert [c for c in change["columns"] if c["node"] == "w.s.orders"] == [
+        {**orders, "column": "note", "is": "gone", "readers": [report, "w.s.top"], "unsure": unsure,
+         "grows": "fails"},
+        {**orders, "column": "amount", "is": "renamed", "to": "euros", "grows": "fails",
+         "readers": [account, "w.s.sales", "w.s.top"], "unsure": unsure},
+        {**orders, "column": "two", "is": "new", "grows": "missing"},
+    ]  # fmt: skip
+    # Its own code stays the same, but `select *` hands on what is left.
+    assert [(c["column"], c["is"]) for c in change["columns"] if c["node"] == "w.s.top"] == [
+        ("note", "gone"), ("amount", "renamed"), ("two", "new"),
+    ]  # fmt: skip
+    assert [(b["node"], b["column"]) for b in change["breaks"]] == [
+        ("w.s.sales", "amount"), (report, "note"), (account, "amount"),
+    ]  # fmt: skip
+
+
+def test_after_a_run_a_column_can_still_be_as_it_was(tmp_path: Path):
+    place = {"database": "w", "schema": "s", "name": "orders"}
+    catalog = {
+        "metadata": {"generated_at": "2026-12-21T00:00:00Z"},
+        "nodes": {"m": {"metadata": place, "columns": dict.fromkeys(["ID", "NOTE", "BACK"], {})}},
+    }
+    (tmp_path / "catalog.json").write_text(json.dumps(catalog))
+
+    def change(at: str, **columns: str) -> dict:
+        found = [{"node": "w.s.orders", "column": c, "is": how} for c, how in columns.items()]
+        return {"first_run": {"at": at}, "columns": found}
+
+    changes = [change("2026-12-20T09:00:00Z", back="new"),
+               change("2026-12-20T08:00:00Z", back="gone", note="gone", old="gone", late="new", id="new"),
+               change("2026-12-22T00:00:00Z", x="new")]  # fmt: skip
+    arrived(changes, tmp_path)
+    assert [c["column"] for ch in changes for c in ch["columns"] if c.get("not_yet")] == ["note", "late"]
+
+
 def test_a_merge_is_one_change_with_its_number_and_title(repo: Shop):
     repo.git("checkout", "-q", "-b", "feature")
     for limit in (6, 7):
@@ -251,7 +309,9 @@ def test_a_change_to_a_withheld_table_loses_its_title():
         {"node": "open", "how": "query", "sure": "likely"},
         {"node": "pay", "how": "query", "sure": "likely"},
     ]
-    both = {"id": "1", "title": "Bonus for managers", "url": "u", "touches": touches}
+    column = {"node": "open", "column": "x", "is": "gone", "readers": ["pay"]}
+    both = {"id": "1", "title": "Bonus for managers", "url": "u", "touches": touches,
+            "columns": [column, column | {"node": "pay"}]}  # fmt: skip
     mentions = {"id": "2", "title": "Join pay later", "touches": touches[:1]}
     only = {"id": "3", "title": "Raise", "touches": touches[1:]}
     adds = {"id": "4", "title": "Add fines", "adds": [{"name": "fines", "reads": []}], "touches": touches[:1]}
@@ -262,4 +322,5 @@ def test_a_change_to_a_withheld_table_loses_its_title():
         and "pay" not in json.dumps(shown)
         and "fines" not in json.dumps(shown)
     )
+    assert shown[0]["columns"] == [{"node": "open", "column": "x", "is": "gone"}]
     assert shown[0]["restricted"] and shown[1]["title"] == "Join [withheld] later"

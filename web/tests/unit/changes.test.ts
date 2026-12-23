@@ -3,7 +3,7 @@ import { ownOf } from '../../src/changes/Last.tsx';
 import type { Change, Changed } from '../../src/changes/types.ts';
 import { withAdded } from '../../src/changes/added.ts';
 import { withChanges } from '../../src/changes/useChanges.ts';
-import { doing, firstWith, sayRule, settle, titleOf } from '../../src/changes/words.ts';
+import { doing, firstWith, harms, sayRule, settle, titleOf } from '../../src/changes/words.ts';
 import { choices, narrow } from '../../src/graph/filter.ts';
 import type { Run } from '../../src/trace/types.ts';
 import { graph } from './helpers.ts';
@@ -122,4 +122,20 @@ test('new tables come next to what they read, and what they read is on the map w
     'orders>late',
   ]);
   expect(left.tiles[1].turned?.added).toBe(true);
+});
+
+test('a column that goes says so on its table until a run has used the change', () => {
+  const turn = { node: 'orders', column: 'price', is: 'gone' as const, grows: 'fails' as const };
+  const one = (more: Partial<Change>) => change('drop', '2026-01-03T00:00:00Z', { columns: [turn], ...more });
+  const all = graph([{ id: 'orders', stage: 'raw' }], []);
+  const on = (c: Change) => withChanges(all, [c], []).tiles[0].turning?.map((t) => t.turn.column);
+  const used = { first_run: { trace: 'r', at: '2026-01-04T00:00:00Z', sure: 'known' as const } };
+  expect(on(one({ state: 'open' }))).toEqual(['price']);
+  expect(on(one({ not_yet: true }))).toEqual(['price']);
+  expect(on(one(used))).toBeUndefined();
+  expect(on(one({ ...used, columns: [{ ...turn, not_yet: true }] }))).toEqual(['price']);
+  expect(harms(one({ state: 'open' }), (n) => n)).toHaveLength(1);
+  expect(harms(one(used), (n) => n)).toHaveLength(0);
+  const touch = { node: 'orders', how: 'query' as const, sure: 'known' as const, columns: ['price', 'tax'] };
+  expect(doing(touch, one({}))).toEqual(['Its query changes', 'price goes away', 'tax']);
 });

@@ -790,6 +790,15 @@ select.pill {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.columns .goes span {
+  text-decoration: line-through;
+}
+.columns .goes.breaks {
+  color: var(--failed-text);
+}
+.columns .comes {
+  border-style: dashed;
+}
 .columns .rest,
 .cells .rest {
   border-color: transparent;
@@ -1848,6 +1857,15 @@ button.reason[aria-expanded='true'] svg {
   }
   .way .gap {
     display: none;
+  }
+  /* two by two, or nothing is left of the title */
+  .change .counts:has(:nth-child(4)) {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0;
+  }
+  .change .counts:has(:nth-child(4)) :is(button, span) {
+    min-height: 28px;
   }
   .strip .step {
     width: 32px;

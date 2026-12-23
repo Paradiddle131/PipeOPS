@@ -22,6 +22,8 @@ export interface Change {
   runs?: string[];
   /** Tables that are not there yet. `after` names other new ones that it reads. */
   adds?: { name: string; stage: Stage; domain?: string; reads: string[]; after?: string[] }[];
+  /** Columns that come, go or get another name. Missing when nobody compared the queries. */
+  columns?: Turn[];
   /** `node` still reads a column that is gone from the other table. */
   breaks?: { node: string; from: string; column: string }[];
   /** What comes after it and gets other data. */
@@ -32,6 +34,21 @@ export interface Change {
   not_yet?: true;
   /** It also changes something this audience may not see. */
   restricted?: true;
+}
+
+/** One column that a change takes away, brings or gives another name. */
+export interface Turn {
+  node: string;
+  column: string;
+  is: 'gone' | 'new' | 'renamed';
+  to?: string;
+  /** What read it before the change, and what reads the table while nobody knows which columns. */
+  readers?: string[];
+  unsure?: string[];
+  /** A run adds to this table: without a full refresh it fails, or the column stays out, or stays in. */
+  grows?: 'fails' | 'missing' | 'stays';
+  /** A run used the change, and the table still is as before. */
+  not_yet?: true;
 }
 
 export interface Touch {

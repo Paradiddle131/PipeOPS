@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { View } from '../graph/types.ts';
+import type { Tile, View } from '../graph/types.ts';
 import { load, type Live } from '../live/useLive.ts';
 import type { Run } from '../trace/types.ts';
 import type { Change, Changed, ChangesFile } from './types.ts';
@@ -30,10 +30,14 @@ export function withChanges(all: View, changes: Change[], runs: Run[]): View {
     const list = lists.get(key) ?? [];
     if (list.at(-1)?.change !== changed.change) lists.set(key, [...list, changed]);
   };
+  const turning = new Map<string, NonNullable<Tile['turning']>>();
   const written = new Map<string, Set<string>>();
   for (const { name, visits } of runs)
     for (const key of visits.keys()) written.set(name, (written.get(name) ?? new Set()).add(key));
   for (const change of changes) {
+    for (const turn of change.columns ?? [])
+      if (change.state === 'open' || change.not_yet || turn.not_yet)
+        turning.set(turn.node, [...(turning.get(turn.node) ?? []), { change, turn }]);
     const broken = new Map(change.breaks?.map((b) => [b.node, b.column]));
     for (const touch of change.touches ?? [])
       add(touch.node, { change, touch, breaks: broken.get(touch.node) });
@@ -43,5 +47,8 @@ export function withChanges(all: View, changes: Change[], runs: Run[]): View {
       if (lists.get(key)?.at(-1)?.change !== change) add(key, { change, read: true });
     for (const name of change.runs ?? []) for (const key of written.get(name) ?? []) add(key, { change });
   }
-  return { ...all, tiles: all.tiles.map((t) => ({ ...t, changes: lists.get(t.key) })) };
+  return {
+    ...all,
+    tiles: all.tiles.map((t) => ({ ...t, changes: lists.get(t.key), turning: turning.get(t.key) })),
+  };
 }

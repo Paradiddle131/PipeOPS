@@ -4,7 +4,7 @@ import type { View } from '../graph/types.ts';
 import { wordFor, type Rule } from '../graph/filter.ts';
 import type { Run } from '../trace/types.ts';
 import { day } from '../trace/words.ts';
-import type { Change, Changed, Touch } from './types.ts';
+import type { Change, Changed, Touch, Turn } from './types.ts';
 
 /** What people call it: the number of its pull request, or the start of its commit. */
 export const short = ({ number, commit, id }: Change) => (number ? `#${number}` : (commit ?? id).slice(0, 7));
@@ -79,15 +79,45 @@ const HOW: Record<Touch['how'], string> = {
   removed: 'It is removed',
 };
 
+export const turned = ({ is, column, to }: Turn) =>
+  is === 'gone' ? `${column} goes away` : is === 'new' ? `${column} is new` : `${column} becomes ${to}`;
+
+/** What the next run does with a table that it only adds to. */
+export const GROWS: Record<NonNullable<Turn['grows']>, string> = {
+  fails: 'The next run fails, unless it builds the table anew',
+  missing: 'It stays out until the table is built anew',
+  stays: 'The old one stays until the table is built anew',
+};
+
+/** What goes wrong once the change is in, each with the table it happens to. */
+export function harms(change: Change, nameOf: (node: string) => string): { node: string; text: string }[] {
+  const breaks = (change.breaks ?? []).map(({ node, from, column }) => ({
+    node,
+    text: `${nameOf(node)} still reads ${column}, which it takes out of ${nameOf(from)}`,
+  }));
+  if (change.first_run) return breaks;
+  const stuck = new Set(change.columns?.filter((c) => c.grows === 'fails').map((c) => c.node));
+  return [
+    ...breaks,
+    ...[...stuck].map((node) => ({
+      node,
+      text: `${nameOf(node)} fails in the next run, unless that builds it anew`,
+    })),
+  ];
+}
+
 /** What a change does to a table, in one or two lines. */
-export function doing({ how, via, sure, columns }: Touch): string[] {
-  const names = columns?.filter((c) => c !== '*') ?? [];
+export function doing({ node, how, via, sure, columns }: Touch, change?: Change): string[] {
+  const turns = change?.columns?.filter((c) => c.node === node) ?? [];
+  const said = new Set(turns.flatMap((t) => [t.column, t.to]));
+  const names = columns?.filter((c) => c !== '*' && !said.has(c)) ?? [];
   const rows = columns?.includes('*');
   return [
     `${HOW[how]}${via ? `: ${via}` : ''}`,
+    fewOf(turns.map(turned), 4),
     fewOf(names, 6),
     rows && how !== 'new' && how !== 'removed'
-      ? names.length
+      ? names.length || turns.length
         ? 'It can have other rows'
         : 'All of it can be different'
       : '',
