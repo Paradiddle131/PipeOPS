@@ -166,6 +166,9 @@ export function App() {
   const finder = useRef<HTMLButtonElement>(null);
   const [opened, setOpened] = useState({ scope: '', cells: NONE, turned: null as string | null });
   const [fitted, setFitted] = useState(0);
+  /** The map, or time, is not all on the screen. */
+  const [mapLoose, setMapLoose] = useState(false);
+  const [timeLoose, setTimeLoose] = useState(false);
   /** How the list of runs was left, for when someone comes back to it. */
   const left = useRef(new Map<string, Left>()).current;
   const [sized, resize] = useSize();
@@ -426,6 +429,12 @@ export function App() {
     const all = red.map((r) => ({ run: r, holds: !!r.cause?.problem && held.has(r.cause.problem) }));
     return all.filter(({ holds }) => holds || !hiding.length);
   }, [failing, run, red, own, hiding.length]);
+  /** Failed pipelines that no count at the top is about. */
+  const untold = useMemo(() => {
+    if (follow) return red;
+    const told = new Set(own.flatMap((t) => (t.status === 'failed' && t.problem?.id) || []));
+    return red.filter((r) => !told.has(r.cause?.problem ?? '') && !stopped.some((s) => s.run === r));
+  }, [follow, red, own, stopped]);
   const showStopped = () => {
     const [first, more] = stopped;
     const problem = problems.get(first.run.cause?.problem ?? '');
@@ -830,15 +839,9 @@ export function App() {
   );
 
   const Failed = STATUS_ICON.failed;
-  const fit = !place.runs && (
-    <Hint
-      tip={
-        <>
-          <b>Fit all of it on the screen</b>
-          {view?.kind === 'lanes' && wide && <small>Press twice for layers of the usual width</small>}
-        </>
-      }
-    >
+  // where domains are pages, it also turns them into numbers
+  const fit = !place.runs && (!wide || mapLoose || timeLoose) && (
+    <Hint tip={<b>Fit all of it on the screen</b>}>
       <button className="pill square" aria-label="Fit everything" onClick={() => setFitted((n) => n + 1)}>
         <Maximize size={18} />
       </button>
@@ -928,9 +931,11 @@ export function App() {
           <button className="pill" onClick={() => go({ runs: true, table: null }, true)}>
             <ChartGantt size={18} />
             Runs
-            {red.length > 0 && (
+            {untold.length > 0 && (
               <span
-                className={red.some((r) => isNew(problems.get(r.cause?.problem ?? ''))) ? 'red new' : 'red'}
+                className={
+                  untold.some((r) => isNew(problems.get(r.cause?.problem ?? ''))) ? 'red new' : 'red'
+                }
               >
                 <Failed size={16} role="img" aria-label="with failures" />
               </span>
@@ -971,6 +976,7 @@ export function App() {
               run={onMap}
               room={both ? partRoom : undefined}
               paged={!wide && !both}
+              onLoose={setMapLoose}
               onPainter={(map) => setHalves((h) => ({ ...h, map }))}
               onDomain={(d) => {
                 const [value] = valuesOf(
@@ -1001,6 +1007,7 @@ export function App() {
                   time={timed!.picture}
                   run={onMap}
                   inset={insetBelow}
+                  onLoose={setTimeLoose}
                   onPainter={(time) => setHalves((h) => ({ ...h, time }))}
                   onDomain={() => {}}
                   onStage={() => {}}
@@ -1105,6 +1112,7 @@ export function App() {
             problems={problems}
             onStopped={showStopped}
             chosen={filter}
+            listed={held}
             isNew={isNew}
             onChange={setFilter}
             at={table}
@@ -1130,6 +1138,8 @@ export function App() {
             <span className="gap" />
           </>
         )}
+        {/* the first on this side, as it comes and goes and must not move the others */}
+        {wide && fit}
         {live && <Following {...{ live, last }} />}
         {waiting.length > 0 && !run && !follow && !column && !place.runs && (
           <Waiting
@@ -1139,7 +1149,6 @@ export function App() {
           />
         )}
         {wide && views}
-        {wide && fit}
         <Hint
           tip={
             centre

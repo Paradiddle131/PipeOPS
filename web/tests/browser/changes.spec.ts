@@ -56,7 +56,12 @@ test('what failed names the change right before it, in the list, on the card and
     .click();
   await expect(page.locator('.why .before')).toHaveText(name);
   await page.goBack();
-  await page.getByRole('button', { name: 'Next failed table' }).click();
+  const at = await page.evaluate(() => {
+    const { view, boxes, camera } = window.lineage!.scene;
+    const { x, y } = boxes[view.tiles.find((t) => t.status === 'failed' && t.problem?.changes)!.index];
+    return { x: x * camera.zoom + camera.x, y: y * camera.zoom + camera.y };
+  });
+  await page.mouse.click(at.x, at.y);
   await expect(page.locator('.runs button:has(svg) .failed')).toHaveCount(1);
   await page.locator('.times .before').click();
   const bar = page.getByRole('region', { name: 'Open change' });

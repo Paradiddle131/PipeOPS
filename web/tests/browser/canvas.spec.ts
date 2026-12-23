@@ -192,8 +192,13 @@ test('hovering says more about tiles, names and buttons', async ({ page }) => {
   await expect(tip).toContainText('Press to show only these');
   await page.getByRole('button', { name: 'Finance' }).hover();
   await expect(tip).toContainText('waiting on a failure');
+  await expect(page.getByRole('button', { name: 'Fit everything' })).toBeHidden();
+  await page.mouse.move(700, 400);
+  await page.mouse.wheel(0, -400);
   await page.getByRole('button', { name: 'Fit everything' }).hover();
   await expect(tip).toContainText('Fit all of it');
+  await page.getByRole('button', { name: 'Fit everything' }).click();
+  await expect(page.getByRole('button', { name: 'Fit everything' })).toBeHidden();
 });
 
 for (const [device, size] of Object.entries({ desktop: { width: 1440, height: 860 }, phone: PHONE.viewport }))
@@ -400,6 +405,11 @@ test('one failed table after another, each with its path', async ({ page }) => {
   await open(page, '#graph=made-up-700');
   await page.getByRole('button', { name: /Failed$/ }).click();
   const next = page.getByRole('button', { name: 'Next failed table' });
+  // the strip below lists the problems until a card takes its place
+  await expect(page.locator('.holds')).toBeVisible();
+  await expect(next).toBeHidden();
+  const { x, y } = await spot(page, 'failed');
+  await page.mouse.click(x, y);
   const seen: (string | null)[] = [];
   for (let i = 0; i < 4; i++) {
     await next.click();
@@ -413,7 +423,7 @@ test('one failed table after another, each with its path', async ({ page }) => {
 
 test('Escape closes a card, also while a button says more about itself', async ({ page }) => {
   await open(page, '#graph=pplk8s&table=warehouse.silver.orders');
-  await page.getByRole('button', { name: 'Fit everything' }).hover();
+  await page.getByRole('button', { name: 'This view' }).hover();
   await expect(page.locator('.tip')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.card')).toHaveCount(0);
