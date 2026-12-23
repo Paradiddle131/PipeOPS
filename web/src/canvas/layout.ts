@@ -2,6 +2,7 @@ import { STAGES, type Link, type Stage, type Tile, type View } from '../graph/ty
 import { briefOf } from '../graph/names.ts';
 import { ranks } from '../graph/views.ts';
 import { marked } from '../trace/carried.ts';
+import { isPlain } from './icons.ts';
 import { pages, sheet, whole, type Pages, type Way } from './phone.ts';
 
 /**
@@ -123,8 +124,14 @@ export function fitting(t: Tile, label = t.label): number {
     t.guarded || t.node?.carries,
   ];
   // the ends of a system or a delivery are not straight
-  const edges = t.stage === 'source' || t.stage === 'output' ? 65 : 53;
-  return edges + lengthOf(label) + marks.filter(Boolean).length * 27 + (t.late?.expected ? 54 : 0);
+  const edges = t.stage === 'source' || t.stage === 'output' ? 36 : 24;
+  return (
+    edges +
+    (isPlain(t) ? 0 : 29) +
+    lengthOf(label) +
+    marks.filter(Boolean).length * 27 +
+    (t.late?.expected ? 54 : 0)
+  );
 }
 
 /** The same for a high plate, which breaks a name over two lines. */
