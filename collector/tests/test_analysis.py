@@ -187,12 +187,12 @@ def test_a_run_that_somebody_stopped_says_so_and_what_was_wrong_before():
     wait["status_reason"] = "TaskInstance's state was manually set to `failed`."
     ask = span(3, "ask files.example", 1, 2, parent=2, kind="operation", status="failed")
     ask["status_reason"] = "Max retries exceeded"
-    for spans, text in (
-        ([wait], "wait for the file was stopped by hand"),
-        ([wait, ask], "Stopped by hand. Before that, wait for the file got no answer"),
+    for spans, text, by_hand in (
+        ([wait], "wait for the file was stopped by hand", None),
+        ([wait, ask], "wait for the file got no answer", True),
     ):
         (cause,) = last(night(0, [dict(s) for s in spans], 5, status="failed"))["causes"]
-        assert (cause["text"], cause["sure"]) == (text, "known")
+        assert (cause["text"], cause["sure"], cause.get("by_hand")) == (text, "known", by_hand)
 
 
 def test_a_run_that_keeps_trying_says_what_stands_in_its_way():
@@ -449,7 +449,7 @@ def test_a_login_refused_to_several_pipelines_is_one_problem(said):
     ('Binder Error: Referenced column "total" not found in FROM clause!', "asks for total, which"),
     ("Catalog Error: Table with name mart.rates does not exist!", "mart.rates does not exist"),
     ("Conversion Error: Could not convert string … to INT32", "orders stopped on bad data"),
-    ('IO Error: Could not set lock on file "/data/shop.duckdb": Conflicting lock', "Something else"),
+    ('IO Error: Could not set lock on file "/data/shop.duckdb": Conflicting lock', "Database locked"),
     # Snowflake
     ("Object 'mart.rates' does not exist or not authorized.", "mart.rates does not exist"),
     ("invalid identifier 'total'", "asks for total, which"),
@@ -457,8 +457,8 @@ def test_a_login_refused_to_several_pipelines_is_one_problem(said):
     ("The table or view `mart.rates` cannot be found. [TABLE_OR_VIEW_NOT_FOUND]", "rates does not exist"),
     # BigQuery and Postgres
     ("Bad int64 value: …", "orders stopped on bad data"),
-    ("Could not serialize access to table shop:mart.sales due to concurrent update", "Something else"),
-    ("canceling statement due to lock timeout", "Something else"),
+    ("Could not serialize access to table shop:mart.sales due to concurrent update", "Database locked"),
+    ("canceling statement due to lock timeout", "Database locked"),
 ])  # fmt: skip
 def test_each_database_has_its_own_words_for_the_same_failure(said, text):
     (cause,) = last(good(0), good(1), bad(2, said))["causes"]
@@ -712,3 +712,15 @@ def test_hidden_names_do_not_change_what_is_over():
         shown, found = answers(*later, now=9 * DAY, clearance=clearance, tables=tables)
         assert [bool(p["times"][0].get("over")) for p in found["problems"]] == [False], clearance
     assert "customers" not in json.dumps(shown) and shown[0]["spans"][1]["kind"] == "task"
+
+
+def test_a_run_says_the_same_as_the_problem_it_ran_into():
+    said = "Timed out: https://files.example/{}"
+    loads = [
+        span(n, f"load {at}", 0, n, kind="task", status="failed", status_reason=said.format(at))
+        for n, at in ((2, "orders"), (3, "rates"))
+    ]
+    runs = [night(0, loads, 3, status="failed")]
+    (problem,) = problems(*runs)
+    assert problem["text"] == runs[0]["summary"]["cause"]["text"] == "files.example did not answer"
+    assert {c["text"] for c in runs[0]["analysis"]["causes"]} == {problem["text"]}

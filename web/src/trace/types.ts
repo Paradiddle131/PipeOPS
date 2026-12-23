@@ -18,7 +18,7 @@ export interface SummaryFile {
   trigger?: { kind: string; trace?: string };
   /** Start of the period whose data it handled. */
   data_from?: string;
-  cause?: Pick<Cause, 'text' | 'sure' | 'problem'>;
+  cause?: Pick<Cause, 'text' | 'sure' | 'problem' | 'by_hand'>;
   spans: number;
   failed: number;
   steps?: { name: string; kind: string; status: State; start?: string; end?: string }[];
@@ -161,6 +161,8 @@ export interface Cause {
   quote?: string;
   /** The id of the problem it is part of. */
   problem?: string;
+  /** Someone stopped it after that. */
+  by_hand?: true;
   /** Changes to the code that may have caused it, the nearest first. */
   changes?: string[];
 }

@@ -80,7 +80,7 @@
         "waited_s": { "$ref": "#/$defs/seconds", "description": "For how much of its time nothing of it worked, because it waited or stood still between two tries" },
         "cause": {
           "type": "object",
-          "properties": { "text": { "type": "string" }, "sure": { "$ref": "#/$defs/sure" }, "problem": { "$ref": "#/$defs/problem_id" } },
+          "properties": { "text": { "type": "string" }, "sure": { "$ref": "#/$defs/sure" }, "problem": { "$ref": "#/$defs/problem_id" }, "by_hand": { "const": true, "description": "Someone stopped it after that" } },
           "required": ["text", "sure", "problem"],
           "additionalProperties": false,
           "description": "Why it failed, in one sentence. The analysis has the details"
@@ -417,6 +417,7 @@
         "text": { "type": "string" },
         "quote": { "type": "string", "description": "What the tool said" },
         "problem": { "$ref": "#/$defs/problem_id" },
+        "by_hand": { "const": true, "description": "Someone stopped it after that" },
         "changes": { "$ref": "#/$defs/suspects" }
       },
       "required": ["span", "kind", "sure", "text", "problem"],

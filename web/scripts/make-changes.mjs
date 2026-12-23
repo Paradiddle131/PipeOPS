@@ -64,7 +64,7 @@ export function makeChanges(graph, { traces, list: { problems } }, random) {
     broke.reaches = after([node.id]);
     broke.first_run = { trace: runs.at(-1), at: since, sure: 'known' };
     landed.push(broke);
-    const why = { text: `The code of ${node.name} changed, and that broke it`, sure: 'likely' };
+    const why = { text: `Broken by a change to ${node.name}`, sure: 'likely' };
     Object.assign(problem, why, { kind: 'code', changes: [broke.id] });
     for (const { analysis, summary } of traces)
       for (const cause of analysis.causes ?? []) {

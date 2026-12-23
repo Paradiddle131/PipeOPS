@@ -9,6 +9,7 @@ import type { Gap, Problem, Run } from './types.ts';
 import { Days } from './Days.tsx';
 import {
   about,
+  BY_HAND,
   holes,
   lacking,
   lasting,
@@ -47,6 +48,7 @@ export const Reason = ({ cause, problem }: { cause: Run['cause']; problem?: Prob
   cause && (
     <>
       <span>{wentWrong(cause)}</span>
+      {cause.by_hand && <span>{BY_HAND}</span>}
       {problem && <span>{lasting(problem)}</span>}
     </>
   );

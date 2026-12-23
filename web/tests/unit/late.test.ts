@@ -106,10 +106,7 @@ test('the first table of a problem says why in a few words, and how many wait fo
     ['the server did not answer', 0],
     undefined,
   ]);
-  expect(said('The code of raw_a changed, and that broke it', ['b'], ['c'])[0][1]).toEqual([
-    'Gold a changed',
-    1,
-  ]);
+  expect(said('Broken by a change to raw_a', ['b'], ['c'])[0][1]).toEqual(['Gold a changed', 1]);
   // nothing on the map failed, so the first one that waits says it
   expect(said('shop.example did not answer', [], ['c', 'b'])[0]).toEqual([
     undefined,
