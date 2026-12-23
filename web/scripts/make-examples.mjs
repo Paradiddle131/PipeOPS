@@ -80,7 +80,7 @@ export function makePlatform(size) {
         };
         if (own) {
           const usual = 1 + random() * 40;
-          node.tests_defined = node.tests_run = tests;
+          node.tests_run = tests;
           node.tests_failed = 0;
           node.history = Array.from({ length: 7 }, (_, day) => ({
             at: new Date(NOW - (6 - day) * 24 * HOUR).toISOString(),
@@ -157,7 +157,7 @@ function breakSome(nodes, edges, pick, random, failures) {
     const first = pick(candidates);
     first.status = 'failed';
     first.tests_failed = 1;
-    first.tests_defined = first.tests_run = Math.max(first.tests_run, 3);
+    first.tests_run = Math.max(first.tests_run, 3);
     first.history[6].state = 'error';
     const queue = [first.id];
     for (const id of queue)

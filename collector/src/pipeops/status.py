@@ -134,7 +134,7 @@ def _set_status(
     if run.get("state") in ("error", "fail"):
         status, reason = "failed", _short(run.get("message"))
     elif node.get("tests_failed"):
-        status, reason = "failed", f"{node['tests_failed']} of {node['tests_run']} tests failed"
+        status, reason = "failed", tests_failed(node)
     elif unreported and job.state == "FAIL":
         status, reason = "failed", _short(job.error) or f"{job.name} failed"
     elif run.get("state") == "skipped" or (unreported and job.state == "BLOCKED"):
@@ -158,6 +158,12 @@ def _set_status(
     rows = (success or {}).get("rows")
     if rows or (rows == 0 and node.get("materialized") == "table"):  # Others may just have nothing new.
         node["rows"] = rows
+
+
+def tests_failed(node: dict[str, Any]) -> str:
+    if not node.get("tests_failed"):  # What failed is closed to this reader.
+        return "tests failed"
+    return f"{node['tests_failed']} of {node['tests_run']} tests failed"
 
 
 def _run(job: Job) -> dict[str, Any]:

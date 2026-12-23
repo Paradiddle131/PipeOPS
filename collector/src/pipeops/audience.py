@@ -12,6 +12,7 @@ from typing import Any
 
 from .analysis import only_machines
 from .graph import SENSITIVITY, Graph
+from .status import tests_failed
 from .text import Names
 from .traces import summarise
 
@@ -58,7 +59,7 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             node = node | {"carries": carries}
         else:
             node = {k: v for k, v in node.items() if k != "carries"}
-        node = {**_known(node, secret), "columns": [_known(c, secret) for c in node["columns"]]}
+        node = _without_secret_tests(node, secret)
         out.nodes[at] = dict(_scrub(node, names, own=("id", "name", "dbt_id")))
 
     children: dict[str, list[str]] = {}
@@ -95,10 +96,30 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
     return out
 
 
-def _known(tested: dict[str, Any], secret: set[str]) -> dict[str, Any]:
-    """Without the tests that compare a table, or a column of it, with one that is secret."""
-    tests = [t for t in tested.get("tests", []) if t.get("to") not in secret]
-    return {k: v for k, v in tested.items() if k != "tests"} | ({"tests": tests} if tests else {})
+def _without_secret_tests(node: dict[str, Any], secret: set[str]) -> dict[str, Any]:
+    """Its tests that ask no secret table, counted as if there were no others."""
+    gone: list[dict[str, Any]] = []
+
+    def known(tested: dict[str, Any]) -> dict[str, Any]:
+        if "tests" not in tested:
+            return tested
+        left = []
+        for test in tested["tests"]:
+            closed = not secret.isdisjoint((test.get("to"), *test.get("asks", [])))
+            (gone if closed else left).append({k: v for k, v in test.items() if k != "asks"})
+        return {k: v for k, v in tested.items() if k != "tests"} | ({"tests": left} if left else {})
+
+    node = known(node) | {"columns": [known(c) for c in node["columns"]]}
+    counts = {
+        "tests_run": sum("state" in t for t in gone),
+        "tests_failed": sum(t.get("state") == "fail" for t in gone),
+        "tests_warned": sum(t.get("state") == "warn" for t in gone),
+    }
+    said = tests_failed(node)
+    node |= {k: node[k] - n for k, n in counts.items() if n and k in node}
+    if node.get("status_reason") == said:
+        node["status_reason"] = tests_failed(node)
+    return node
 
 
 def _parts(parts: list[dict[str, Any]], secret: set[str], names: Names | None) -> list[dict[str, Any]]:

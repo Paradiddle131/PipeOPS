@@ -150,6 +150,11 @@ def _more_tests(nodes: dict[str, Any], loud: bool) -> None:
         own = {"unique_id": key, "name": f"{about['name']}_{column}_daily_margin", "attached_node": table}
         own |= {"column_name": column, "test_metadata": about, "depends_on": {"nodes": [asks, table]}}
         nodes[key] = {**like, **own}
+    if loud:  # Written by hand, so only what it reads tells that it is about a secret table.
+        key = "test.corner_shop.zz_totals"
+        own = {"unique_id": key, "name": "zz_totals", "attached_node": None, "column_name": None}
+        own |= {"test_metadata": None, "depends_on": {"nodes": [margin, orders]}}
+        nodes[key] = {**like, **own}
 
 
 def _workflows(folder: Path, loud: bool) -> None:

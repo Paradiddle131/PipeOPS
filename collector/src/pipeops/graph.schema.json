@@ -165,10 +165,6 @@
             },
             "description": "Every run in the files given, oldest first"
           },
-          "tests_defined": {
-            "type": "integer",
-            "minimum": 0
-          },
           "tests_run": {
             "type": "integer",
             "minimum": 0
