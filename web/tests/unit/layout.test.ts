@@ -210,6 +210,9 @@ test('as many names are shown per group as fit on the screen, and small domains 
   expect(slotsFor(Array(8).fill(20), laptop)).toBe(3);
   expect(slotsFor(Array(8).fill(20), SCREENS.desktop)).toBe(4);
   expect(slotsFor([20, 2, 2, 2, 2, 2, 2, 20], SCREENS.desktop)).toBe(8);
+  // seventeen domains only fit with one name less, and with forty that would not help
+  expect(slotsFor(Array(17).fill(5), { width: 1282, height: 702 })).toBe(2);
+  expect(slotsFor(Array(40).fill(5), { width: 1282, height: 702 })).toBe(3);
   // the second line of a table that says what went wrong takes a place too
   expect(slotsFor([8, 8, 8], { width: 1120, height: 460 })).toBe(8);
   expect(slotsFor([8, 8, 8], { width: 1120, height: 460 }, [0, 8, 3])).toBe(7);

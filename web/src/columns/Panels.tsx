@@ -4,6 +4,7 @@ import type { Box } from '../canvas/layout.ts';
 import { Turning } from '../changes/Turning.tsx';
 import type { Tile, View } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
+import { Prose } from '../panels/Prose.tsx';
 import { TileIcon } from '../panels/TileIcon.tsx';
 import { UNWATCHED, Wrong } from '../panels/Wrong.tsx';
 import { Beside, Name, plural } from '../panels/Tips.tsx';
@@ -73,7 +74,11 @@ export function Columns({
           tip={
             <>
               <b>{c.name}</b>
-              {c.description && <span>{c.description}</span>}
+              {c.description && (
+                <span>
+                  <Prose text={c.description} />
+                </span>
+              )}
               {c.formula && <code>{c.formula}</code>}
               {c.unwatched && <span>{UNWATCHED}</span>}
               <small>Press to follow this column</small>
@@ -103,7 +108,11 @@ export function PartTip({ tile, table, at }: { tile: Tile; table: string; at: Bo
   return (
     <Beside at={at}>
       <b>{part.unknown ? table : `${tile.name} of ${table}`}</b>
-      {about?.description && <span>{about.description}</span>}
+      {about?.description && (
+        <span>
+          <Prose text={about.description} />
+        </span>
+      )}
       <span>{howOf(part)}</span>
       {about?.formula && <code>{about.formula}</code>}
       {part.late && <span>Came after the number was built, so it is not in there</span>}
@@ -141,7 +150,7 @@ export function PartCard({ tile, table, open, onColumn, onTable, onRun, onClose 
   return (
     <>
       <div className="head">
-        <Hint side="left" tip={about?.description ?? howOf(part!)}>
+        <Hint side="left" tip={about?.description ? <Prose text={about.description} /> : howOf(part!)}>
           <span className="emblem">
             <TileIcon tile={tile} size={52} />
           </span>

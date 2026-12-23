@@ -90,7 +90,8 @@ export function Finder(props: Props) {
       )
       .map((tile) => ({ tile }));
     if (!parts.length) return tables;
-    const about = (said = '') => {
+    const about = (marked = '') => {
+      const said = marked.replaceAll('`', '');
       const text = said.toLowerCase();
       return parts.every((p) => text.includes(p)) ? around(said, text.indexOf(parts[0])) : undefined;
     };

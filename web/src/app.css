@@ -858,6 +858,10 @@ select.pill {
   flex: 1;
   overflow-wrap: anywhere;
 }
+.about em,
+.tip em {
+  color: var(--ink);
+}
 .about[aria-expanded='false'] span {
   overflow: hidden;
   white-space: nowrap;
@@ -888,6 +892,9 @@ select.pill {
   font-size: 14px;
   font-weight: 500;
   text-align: start;
+}
+.sheet li button:not(:has(i)) {
+  padding-left: 9px;
 }
 .sheet li button:hover {
   background: var(--line);

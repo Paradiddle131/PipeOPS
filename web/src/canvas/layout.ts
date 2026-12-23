@@ -90,6 +90,8 @@ export const THIN = 190;
 const BROAD = 330;
 /** And one that is folded away is this wide, for a number and a mark. */
 const SHUT = 84;
+/** Between two domains, where not all of them fit. Their names need as much to be pressed. */
+const CLOSE = 14;
 /** Ribbons between two stages need this much to be told apart. */
 const LEAST_GUTTER = 110;
 
@@ -158,8 +160,10 @@ export function slotsFor(largest: number[], { width, height }: Screen, telling: 
     Math.max(Math.min(largest[i], slots), telling[i] ? Math.min(telling[i], slots) + TELLS - 1 : 0);
   // a little of the margins is better than one name less in every group
   const most = high + MARGINS * (NAME / READABLE);
-  const fits = (slots: number) => total(largest.map((_, i) => rows(slots, i) * row + 20)) <= most;
-  return [8, 7, 6, 5, 4].find(fits) ?? 3;
+  const need = (slots: number, lane: number) => total(largest.map((_, i) => rows(slots, i) * row + lane));
+  const fit = [8, 7, 6, 5, 4].find((slots) => need(slots, 20) <= most);
+  // with many domains a name less in every group brings the last ones into sight
+  return fit ?? (need(3, CLOSE) > most * 1.05 && need(2, CLOSE) < most * 1.15 ? 2 : 3);
 }
 
 /** How many plates fit below each other while every name can still be read. */
@@ -287,7 +291,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     lane = clamp(lane + spare / order.length, lane, 90);
     // where even the least number of names runs past the edge, lanes move together first
     const over = high - (screen.height + MARGINS) * (NAME / READABLE);
-    if (over > 0) lane = Math.max(14, lane - over / order.length);
+    if (over > 0) lane = Math.max(CLOSE, lane - over / order.length);
   }
   // the others keep theirs, so that only what comes after it moves
   if (!vertical)
