@@ -25,6 +25,7 @@ EPHEMERAL = "__dbt__cte__"  # dbt writes an ephemeral model into the query of wh
 SNAPSHOT = """select q.*, q.{stamp} as dbt_updated_at, q.{stamp} as dbt_valid_from, q.{stamp} as dbt_valid_to
 from ({sql}) as q"""
 LONGEST_FORMULA = 400
+FILE = re.compile(r"read_\w+|\w+_scan", re.IGNORECASE)  # What DuckDB and Databricks call such functions.
 WORKED = ("success", "pass", "warn", "fail")  # A test that fails did ask its question.
 
 
@@ -45,6 +46,7 @@ class Project:
         self.ephemeral: dict[str, str] = {}
         self.tests = [n for n in manifest["nodes"].values() if n["resource_type"] == "test"]
         self.unique = unique_columns(self.tests)
+        self.files = _files(manifest["sources"].values(), self.dialect)
         tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in dbt.TABLES}
         for item in parents_first({**manifest["sources"], **tables}):
             at = dbt.address(item)
@@ -75,6 +77,31 @@ class Project:
             return ""
         path = self.target / "compiled" / package / item["original_file_path"]
         return path.read_text() if path.is_file() else ""
+
+
+def _files(sources: Iterable[dict[str, Any]], dialect: str) -> dict[str, exp.Table]:
+    """The tables dbt reads straight from files, by what it writes into the SQL in place of their name."""
+    found: dict[str, exp.Table | None] = {}
+    for item in sources:
+        try:
+            tree = parse_one(f"select * from {item.get('relation_name')}", dialect=dialect)
+        except SqlglotError:
+            continue
+        if (read := tree.find(exp.Table)) and _is_file(read):
+            name = [item["identifier"], item["schema"], item["database"]]
+            table = exp.table_(*(exp.to_identifier(n, quoted=True) for n in name))
+            place = read.this.sql(dialect=dialect)
+            # Two tables from one file: either could be meant.
+            found[place] = None if place in found else table
+    return {place: table for place, table in found.items() if table}
+
+
+def _is_file(table: exp.Table) -> bool:
+    read = table.this
+    if isinstance(read, exp.Identifier):
+        return "/" in read.name or not table.db and "." in read.name
+    called = read.name if isinstance(read, exp.Anonymous) else ""
+    return isinstance(read, (exp.ReadCSV, exp.ReadParquet)) or bool(FILE.fullmatch(called))
 
 
 def _compiled(runs: list[dict[str, Any]]) -> dict[str, list[str]]:
@@ -126,8 +153,10 @@ def _read(at: str, project: Project) -> Read:
     sql = next(iter(project.versions(at)), None)
     key = at, sql, project.dialect
     if key in _READ:
-        (ephemeral, tables), read = _READ[key]
-        if ephemeral == project.ephemeral and all(project.columns.get(t) == c for t, c in tables.items()):
+        (*named, tables), read = _READ[key]
+        if named == [project.ephemeral, project.files] and all(
+            project.columns.get(t) == c for t, c in tables.items()
+        ):
             return read
     query = Query(sql, project, at)
     links = {(*o, at, ROWS, how) for o, how in query.rows().items()}
@@ -138,7 +167,7 @@ def _read(at: str, project: Project) -> Read:
     formulas = {name: formula for i, name in enumerate(query.names) if (formula := query.formula(i))}
     tables = {table_of(t) for t in query.scope.expression.find_all(exp.Table)}
     read = query.names, formulas, links
-    _READ[key] = (project.ephemeral, {t: project.columns.get(t) for t in tables}), read
+    _READ[key] = (project.ephemeral, project.files, {t: project.columns.get(t) for t in tables}), read
     return read
 
 
@@ -170,9 +199,20 @@ def follow(graph: Graph, project: Project) -> dict[str, str]:
     return failed
 
 
-def open_query(sql: str, dialect: str, columns: dict[str, list[str]], itself: str = "") -> Scope:
-    """Parse a query, spell out every `*` and which table each column belongs to, and find its SELECTs."""
+def open_query(
+    sql: str, dialect: str, columns: dict[str, list[str]], itself: str = "",
+    files: dict[str, exp.Table] | None = None,
+) -> Scope:  # fmt: skip
+    """Parse a query, spell out every `*` and which table each column belongs to, and find its SELECTs.
+
+    With `files`, a file it reads gets the name of its table, and one that has none is an error.
+    """
     tree = _from_scratch(parse_one(sql, dialect=dialect), itself)
+    for read in [t for t in tree.find_all(exp.Table) if files is not None and _is_file(t)]:
+        if (table := files.get(place := read.this.sql(dialect=dialect))) is None:
+            raise ValueError(f"it reads {place}, and not exactly one source of the project is that file")
+        for part in ("this", "db", "catalog"):
+            read.set(part, table.copy().args.get(part))
     known: dict[str, Any] = {}
     for at in {table_of(t) for t in tree.find_all(exp.Table)} & columns.keys():
         if len(parts := at.split(".")) == 3:
@@ -216,7 +256,7 @@ class Query:
         if not sql:
             raise ValueError("dbt saved no compiled SQL for it (`dbt compile` does)")
         self.dialect, self.ephemeral = project.dialect, project.ephemeral
-        self.scope = open_query(sql, project.dialect, project.columns, at)
+        self.scope = open_query(sql, project.dialect, project.columns, at, project.files)
         self.names = [s.alias_or_name.lower() for s in self.scope.expression.selects]
         if ROWS in self.names:
             raise ValueError("it selects *, and only catalog.json says what that is (`dbt docs generate`)")
