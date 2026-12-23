@@ -1,7 +1,6 @@
 import { Hint } from '../panels/Hint.tsx';
-import { iconOf, stateOf } from './Bar.tsx';
 import type { Change } from './types.ts';
-import { short, titleOf } from './words.ts';
+import { iconOf, short, stateOf, titleOf } from './words.ts';
 
 const NAMED = 4;
 

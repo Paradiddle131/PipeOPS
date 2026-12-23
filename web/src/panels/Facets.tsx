@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { iconOf } from '../changes/Bar.tsx';
-import { changeOf, sayRule } from '../changes/words.ts';
+import { changeOf, iconOf, sayRule } from '../changes/words.ts';
 import { asText, choices, FIELDS, type Choice, type Field, type Rule } from '../graph/filter.ts';
 import type { View } from '../graph/types.ts';
 import { Hint } from './Hint.tsx';

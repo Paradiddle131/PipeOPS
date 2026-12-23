@@ -5,9 +5,6 @@ import {
   CircleCheck,
   Clock,
   ExternalLink,
-  GitCommitHorizontal,
-  GitPullRequest,
-  GitPullRequestDraft,
   OctagonX,
   Pencil,
   Plus,
@@ -23,16 +20,7 @@ import { plural } from '../panels/Tips.tsx';
 import type { Run } from '../trace/types.ts';
 import { about, day } from '../trace/words.ts';
 import type { Change } from './types.ts';
-import { short, titleOf } from './words.ts';
-
-export const iconOf = ({ state, draft }: Change) =>
-  state === 'merged' ? GitCommitHorizontal : draft ? GitPullRequestDraft : GitPullRequest;
-
-/** When it landed, or that it has not. */
-export const stateOf = ({ state, draft, at }: Change) =>
-  state === 'merged'
-    ? `Merged ${day(Date.parse(at))}`
-    : `${draft ? 'Draft' : 'Open'}, last changed ${day(Date.parse(at))}`;
+import { iconOf, short, stateOf, titleOf } from './words.ts';
 
 const CHECKS = { ok: 'passed', failed: 'failed', running: 'still running' };
 const FEW = 6;
