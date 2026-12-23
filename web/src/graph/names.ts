@@ -12,6 +12,9 @@ function stands(short: string, word: string): boolean {
   return short[0] === word[0]?.toLowerCase() && at === short.length;
 }
 
+/** In this many domains, a word tells nothing about any of them. */
+const MANY = 3;
+
 /** What more than half of these names start with, up to the first underscore. */
 function common(names: string[], fits: (first: string) => boolean): string | undefined {
   const count = new Map<string, number>();
@@ -25,7 +28,8 @@ function common(names: string[], fits: (first: string) => boolean): string | und
 /**
  * The names of tables without what the column they are in says already: `stg_sales__orders` is `orders`. What a platform
  * calls its own layers by, such as `brz_`, goes where most tables of the main layer in a column start with it. Another
- * layer in the same column keeps its letters, because nothing else says which one it is.
+ * layer in the same column keeps its letters, because nothing else says which one it is. What most of a layer starts
+ * with in domain after domain goes too, and within fewer domains only where there is little room.
  */
 export function shortNames(nodes: GraphNode[]): Map<string, Pick<Tile, 'label' | 'shared'>> {
   const layers = new Map<string, GraphNode[]>();
@@ -46,10 +50,15 @@ export function shortNames(nodes: GraphNode[]): Map<string, Pick<Tile, 'label' |
       return (start && name.slice(start.length).replace(DOMAIN, '')) || name;
     });
     const shared = list.length > 2 ? common(labels, (first) => !says(first)) : undefined;
+    const starting = list.filter((_, i) => shared && labels[i].toLowerCase().startsWith(shared));
+    const everywhere = new Set(starting.map((n) => n.domain)).size >= MANY;
     list.forEach((n, i) => {
       const [label, rest] = [labels[i], shared && labels[i].slice(shared.length)];
       const starts = rest && label.toLowerCase().startsWith(shared!) && !labels.includes(rest);
-      short.set(n.id, { label, shared: starts ? shared : undefined });
+      short.set(
+        n.id,
+        everywhere && starts ? { label: rest } : { label, shared: starts ? shared : undefined },
+      );
     });
   }
   return short;
