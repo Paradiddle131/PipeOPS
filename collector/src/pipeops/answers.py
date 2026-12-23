@@ -13,9 +13,10 @@ from typing import Any
 
 from .again import plans
 from .analysis import ENOUGH_RUNS, PAST_RUNS, Analysis, Cause, Change, around, root, tables, tries
+from .carried import Flaw, carry
 from .counts import Table, off
 from .gaps import find_gaps
-from .graph import Graph, iso
+from .graph import ROWS, Graph, iso, parse_time
 from .late import Late, find_late
 from .problems import Failure, Problem, Spell, about, find_problems
 from .replay import NEVER, Part, Step
@@ -58,7 +59,8 @@ def add_answers(
     """Put `analysis` in every run and its first cause in the summary.
 
     Returns what the runs say together: the `problems`, what will probably be `late`, the `counts` of rows
-    that look wrong, the `gaps` in what pipelines handled, and what to run `again`.
+    that look wrong, the `gaps` in what pipelines handled, what is built on those (`carried`), and what to
+    run `again`.
     """
     analysis = Analysis(traces, graph, now.timestamp(), suspects)
     failures: list[Failure] = []
@@ -69,12 +71,14 @@ def add_answers(
             if causes := answers.get("causes"):
                 trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure", "problem")}
     problems, gaps = find_problems(analysis, failures), find_gaps(traces, graph)
+    counts, warnings = _counts(analysis), _warnings(analysis)
     return {
         "problems": [_problem(analysis, p) for p in problems],
         "late": [_late(graph, late, now.timestamp()) for late in find_late(analysis, now.timestamp())],
-        "counts": _counts(analysis),
-        "warnings": _warnings(analysis),
+        "counts": counts,
+        "warnings": [w for w, _ in warnings],
         "gaps": gaps,
+        "carried": _carried(analysis, counts, warnings, gaps),
         "again": plans(analysis, traces, problems, gaps),
     }
 
@@ -327,8 +331,34 @@ def _odd_count(table: Table, built: bool) -> dict[str, Any] | None:
     }  # fmt: skip
 
 
-def _warnings(analysis: Analysis) -> list[dict[str, Any]]:
-    """Tests that let bad rows through the last time they ran, the most rows in front."""
+def _carried(
+    analysis: Analysis, counts: list[dict], warnings: list[tuple[dict, str | None]], gaps: list[dict]
+) -> list[dict[str, Any]]:
+    """What is built on all of these. A view shows what its tables hold now, however old it is."""
+    written: dict[str, list[float]] = defaultdict(list)
+    for step in analysis.night.steps.values():
+        if step.span["status"] == "ok" and step.start:
+            for at in step.span.get("writes", []):
+                if analysis.graph.nodes.get(at, {}).get("materialized") != "view":
+                    written[at].append(step.start)
+
+    def since(found: dict) -> float | None:
+        """When the rows came that a test found later, or that were counted."""
+        seen = parse_time(found["since"]).timestamp()
+        return max((at for at in written[found["node"]] if at <= seen), default=None)
+
+    flaws = [Flaw(t["node"], lacks=frozenset(t["lacks"])) for gap in gaps for t in gap["tables"]]
+    for c in counts:
+        empty = frozenset(["all"] if c["rows"] == 0 else [])
+        flaws.append(Flaw(c["node"], since=since(c), more=c["rows"] > c.get("usual", 0), lacks=empty))
+    for w, column in warnings:
+        twice = w["test"].startswith("unique")
+        flaws.append(Flaw(w["node"], ROWS if twice or not column else column.lower(), since(w), twice))
+    return carry(analysis.graph, flaws, {at: max(times) for at, times in written.items() if times})
+
+
+def _warnings(analysis: Analysis) -> list[tuple[dict[str, Any], str | None]]:
+    """Tests that let bad rows through the last time they ran, with the column, the most rows in front."""
     tests: dict[tuple[str, str], dict[str, Step]] = defaultdict(dict)
     for step in sorted(analysis.night.steps.values(), key=lambda s: s.start or 0):
         if step.span["kind"] == "test" and step.span["status"] in ("ok", "failed"):
@@ -343,12 +373,14 @@ def _warnings(analysis: Analysis) -> list[dict[str, Any]]:
         for step in takewhile(lambda s: s.span.get("warned"), reversed(before)):
             since = step
         runs = [{"trace": s.trace, "rows": s.span.get("failures", 0)} for s in (*before, last)]
-        out.append({
-            "node": at, "test": last.span["name"], "text": _found(last, analysis.column(last, "", at)),
+        column = analysis.column(last, "", at)
+        found = {
+            "node": at, "test": last.span["name"], "text": _found(last, column),
             "trace": last.trace, "span": last.span["id"], "since": iso(since.start),
             "runs": runs[-PAST_RUNS:],
-        })  # fmt: skip
-    return sorted(out, key=lambda w: (-w["runs"][-1]["rows"], w["node"], w["test"]))
+        }  # fmt: skip
+        out.append((found, column))
+    return sorted(out, key=lambda w: (-w[0]["runs"][-1]["rows"], w[0]["node"], w[0]["test"]))
 
 
 def _late(graph: Graph, late: Late, now: float) -> dict[str, Any]:

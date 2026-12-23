@@ -33,6 +33,7 @@ function hops(file: ColumnsFile) {
   for (const [table, { from = {} }] of Object.entries(file.tables))
     for (const [column, origins] of Object.entries(from))
       for (const [t, c, how] of origins) {
+        if (c === '*' && column === '*') continue; // The lines between the tables say this already.
         const steers = column === '*' || !CARRIES.has(how);
         const hop: Hop = { from: keyOf(t, c), to: keyOf(table, column), how, steers };
         add(before, hop.to, hop);

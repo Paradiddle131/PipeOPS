@@ -216,7 +216,7 @@ def test_reach_follows_only_the_changed_columns():
         ("a", "x", "b", "x", "identity"), ("a", "y", "c", "y", "identity"), ("b", "x", "d", "*", "filter"),
     }  # fmt: skip
     assert reach(graph, {"a": ["x"]}) == ["a", "b", "d"]
-    assert reach(graph, {"a": ["*"]}) == ["a", "b", "c", "d"]
+    assert sorted(reach(graph, {"a": ["*"]})) == ["a", "b", "c", "d"]
 
 
 def ran(number: int, minute: int, sql: str) -> dict:

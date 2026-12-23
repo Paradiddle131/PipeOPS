@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 from conftest import EXAMPLE, NOW, make_graph
@@ -72,7 +73,7 @@ from db.raw.customers c left join paid p on p.customer = c.id group by c.name
             ROWS,
             {
                 "orders.state": "filter", "orders.customer": "join", "customers.id": "join",
-                "customers.name": "group_by",
+                "customers.name": "group_by", "customers.*": "identity",
             },
         ),
     ],
@@ -104,7 +105,31 @@ def test_a_union_has_the_origins_of_every_part(tmp_path):
 def test_a_top_ten_depends_on_what_it_is_sorted_by(tmp_path):
     sql = "select customer, sum(amount) as total from db.raw.orders group by 1 order by total desc limit 10"
     decides = origins(project(tmp_path, ("best", sql)), "best", ROWS)
-    assert decides == {"orders.customer": "group_by", "orders.amount": "sort"}
+    assert decides == {"orders.customer": "group_by", "orders.amount": "sort", "orders.*": "identity"}
+
+
+@pytest.mark.parametrize(
+    ("sql", "tables"),
+    [
+        ("select o.id from orders o join customers c on c.id = o.customer", ["customers", "orders"]),
+        ("select o.id, c.name from orders o left join customers c on c.id = o.customer", ["orders"]),
+        ("select c.name from orders o right join customers c on c.id = o.customer", ["customers"]),
+        ("select coalesce(o.id, c.id) as id from orders o full join customers c on c.id = o.id", []),
+        ("select id from orders where customer in (select id from customers)", ["customers", "orders"]),
+        ("select id from orders union all select id from customers", ["customers", "orders"]),
+        ("with ids as (select id from orders union select id from customers) select id from ids", []),
+        (
+            "select x.id, count(*) as n from (select id from orders union all select id from customers) x "
+            "join orders o on o.id = x.id group by 1",
+            ["orders"],
+        ),
+    ],
+)  # fmt: skip
+def test_the_rows_of_a_table_are_those_of_others(tmp_path, sql, tables):
+    for name in RAW:
+        sql = re.sub(rf"\b(from|join) {name}\b", rf"\1 db.raw.{name}", sql)
+    found = origins(project(tmp_path, ("made", sql)), "made", ROWS)
+    assert sorted(k.removesuffix(".*") for k in found if k.endswith(".*")) == tables
 
 
 def test_an_ephemeral_model_is_a_step_of_its_own(tmp_path):
@@ -125,7 +150,7 @@ def test_an_incremental_model_does_not_lead_to_itself(tmp_path):
     sql = """select id, amount from db.raw.orders
       where state = 'paid' and placed_at > (select max(placed_at) from db.shop.paid)"""
     shop = project(tmp_path, ("paid", sql, {"materialized": "incremental"}))
-    assert origins(shop, "paid", ROWS) == {"orders.state": "filter"}
+    assert origins(shop, "paid", ROWS) == {"orders.state": "filter", "orders.*": "identity"}
 
 
 def test_a_snapshot_has_the_columns_dbt_adds(tmp_path):

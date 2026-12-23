@@ -15,7 +15,8 @@ class ConfigError(Exception):
 # From table, from column, to table, to column, and how it is used, in OpenLineage's words. A value travels by
 # identity (copied), transformation or aggregation. Conditional and window columns steer one column without
 # being in it. Filter, join, group_by, window and sort columns decide which rows the table has: they lead to
-# the column `*`, which stands for the rows themselves. From `*` means the rows were counted.
+# the column `*`, which stands for the rows themselves. From `*` means the rows were counted, and from `*` to
+# `*` that rows of the one are made of rows of the other.
 ColumnEdge = tuple[str, str, str, str, str]
 CARRIES = ("identity", "transformation", "aggregation")
 ROWS = "*"
