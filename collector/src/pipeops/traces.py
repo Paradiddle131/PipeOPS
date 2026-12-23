@@ -292,7 +292,7 @@ def _dbt_span(command: str, result: dict, item: dict, items: dict, parents: list
         "key": f"{command}/{unique}",
         "id": _short_id(f"{command}/{unique}"),
         "parent": command,
-        "name": item.get("name") or ".".join(unique.split(".")[2:]) or unique,
+        "name": item.get("name") or [unique, *unique.split(".")[2:3]][-1],
         "kind": kind,
         "tool": "dbt",
         "worker": (result.get("thread_id") or "").split(" ")[0] or None,
