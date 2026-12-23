@@ -50,6 +50,7 @@ from . import (
 from .answers import add_answers
 from .asking import TO_FIND, Asking
 from .audience import above_clearance, changes_for_audience, closed, for_audience, traces_for_audience
+from .clocks import Clocks, of_dbt, of_jobs, of_spans, off
 from .comparing import compare, told
 from .config import Config
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
@@ -95,18 +96,23 @@ def build(
     marked: list[Path] = (),
     replied: list[Path] = (),
     rights: Path | None = None,
+    clocks: Clocks | None = None,
 ) -> tuple[Graph, list[dict[str, Any]]]:
     """The graph, and every run behind it. `heard` is when Airflow last answered, if it no longer does."""
     on_github, results, elsewhere = actions.collect(workflows, target)
     if elsewhere:
         _say(f"left out, building other tables than these: {_few(elsewhere)}")
-    recorded = airflow.collect(records)
+    recorded, reported, runs = airflow.collect(records), otel.collect(spans), dbt.in_order(runs)
+    clocks = clocks or Clocks()
+    clocks.look()
+    clocks.right([*of_dbt(runs), *of_jobs(recorded, traces.airflow_key), *of_spans(reported)], now)
     runs = [*runs, *results, *airflow.add_results(recorded, target)]
     tables = dbt.collect(target, runs, config)
     project = project or columns.Project(target, runs)
     if named := undeclared.add(tables, project):
         _say(f"not declared in dbt, only named in SQL: {_few(named)}")
     observed = openlineage.collect(events, set(tables.nodes))
+    clocks.right(of_jobs(observed.jobs, traces.airflow_key), now)
     recorded += on_github
     jobs.add_files(recorded, observed.graph)
     found = {"datahub": datahub.Records(catalogs), "powerbi": powerbi.collect(power_bi)}
@@ -120,7 +126,6 @@ def build(
     graph.replies = replies.collect(replied, graph)
     graph.access = reads.collect(queries, graph, project, config.accounts)
     ran = jobs.connect(observed.jobs + recorded, graph, config)
-    reported = otel.collect(spans)
     written = list(reads.writes(queries))
     loaders.connect(ran, graph, records, written, reported)
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
@@ -132,6 +137,11 @@ def build(
     graph.access["given"] = grants.given(graph, readers.accounts(config))
     unwatched.add(graph, project)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
+    clocks.right(of_spans(started), now)
+    clocks.done(now)
+    for tool, name in live.TOOLS.items():
+        if problem := clocks.problem(tool):
+            _say(f"{name}: {problem[0].lower()}{problem[1:]}. What it says is put right as well as possible")
     found = traces.collect(ran, target, runs, set(graph.nodes), reported, started)
     loaders.suggest(graph, ran, found, written)
     if lines := loaders.lines(graph):
@@ -273,6 +283,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.exit(1, f"pipeops: Airflow at {args.url} does not answer: {error}\n")
         args.out.write_text(json.dumps(saved))
         print(f"{args.out}: {len(saved['dag_runs'])} runs, {len(saved['task_instances'])} tasks")
+        if wrong := off(airflow.ahead(saved)):
+            print(f"Airflow: {wrong[0].lower()}{wrong[1:]}. The times in the file are put right")
         return 0
     try:
         command = {
@@ -388,7 +400,7 @@ def _pair(text: str) -> tuple[str, str]:
 
 
 def _build(
-    args: argparse.Namespace, now: datetime, heard: datetime | None = None
+    args: argparse.Namespace, now: datetime, heard: datetime | None = None, clocks: Clocks | None = None
 ) -> tuple[Graph, list[dict[str, Any]], columns.Project]:
     runs = args.runs if args.runs is not None else [f for f in dbt.usual_runs(args.dbt) if f.exists()]
     config = Config.load(args.config)
@@ -399,7 +411,7 @@ def _build(
     full, ran = build(
         args.dbt, docs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
         getattr(args, "queries", []), args.powerbi, getattr(args, "files", []), heard, args.actions,
-        args.marks, getattr(args, "answers", []), getattr(args, "grants", None),
+        args.marks, getattr(args, "answers", []), getattr(args, "grants", None), clocks,
     )  # fmt: skip
     for path in sorted(files.damaged):
         _say(f"{path} is damaged. What could be read of it counts")
@@ -466,7 +478,7 @@ def _write(
     planned, asked = timetable.plans([*args.airflow, *args.actions])
     if not past and asked and asked < now:  # What happened after that is not in the file.
         heard = asked
-    full, runs_seen, project = _build(args, now, heard)
+    full, runs_seen, project = _build(args, now, heard, past and past.clocks)
     gone = {plan.name for plan in planned.values() if plan.gone}
     runs, older = past.join(runs_seen, gone) if past else (runs_seen, set())
     changed, codes = _changes(args, full, runs_seen, past) if args.repo else (None, {})

@@ -1,4 +1,4 @@
-import type { GapFile } from '../trace/types.ts';
+import type { GapFile, Rows } from '../trace/types.ts';
 
 /** Some runs of a pipeline that somebody has to start, or one that starts by itself after the steps before it. */
 export interface Redo {
@@ -20,7 +20,7 @@ export interface Redo {
 /** What puts a problem, missing days or too few rows right, step by step. */
 export interface Plan {
   /** `rows` is the table that was loaded with too few, and with `first` still has them. */
-  for: { problem?: string; gap?: string; rows?: string }[];
+  for: { problem?: string; gap?: string; rows?: string; cut?: Rows['cut'] }[];
   /** What has to happen before any step can go well. */
   first?: 'fix' | 'answer';
   steps: Redo[];

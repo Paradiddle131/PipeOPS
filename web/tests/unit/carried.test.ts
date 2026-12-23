@@ -172,3 +172,41 @@ test('what waits or is late in a dashboard or an agent, when the rest is as it s
   // in a past run its state is about that run
   expect(instead('failed', undefined, board)).toBeUndefined();
 });
+
+test('what dbt built without data, or on a sample, never says it is healthy', () => {
+  const since = '2026-01-01T00:00:00Z';
+  const cut = graph(
+    [
+      { id: 'a', stage: 'staging' },
+      { id: 'b', stage: 'staging' },
+      { id: 'one', stage: 'output' },
+      { id: 'two', stage: 'output' },
+      { id: 'left', stage: 'mart' },
+    ],
+    ['a>one', 'b>two', 'b>left'],
+    {
+      odd: new Map([
+        ['a', { node: 'a', trace: 'r', cut: 'empty' as const, usual: 9, since }],
+        ['b', { node: 'b', trace: 'r', cut: 'sample' as const, since }],
+      ]),
+      carried: new Map([
+        ['one', [{ node: 'one', from: 'a' }]],
+        ['two', [{ node: 'two', from: 'b' }]],
+        ['left', [{ node: 'left', from: 'a', cut: 'empty' as const }]],
+      ]),
+    },
+  );
+  const [a, b, one, two, left] = cut.tiles;
+  expect([a, b].map((t) => instead('ok', t.odd, t)!.text)).toEqual([
+    'Built without data',
+    'Built on a sample',
+  ]);
+  expect([one, two].map((t) => instead('ok', undefined, t)!.text)).toEqual([
+    'Built on an empty table',
+    'Built on a sample',
+  ]);
+  expect(looks(a)).toBe('built without data, usually 9 rows');
+  expect(looks(left)).toBe('a was built without data then');
+  expect(cut.links.find((l) => l.from === a.index)!.share).toBe(0);
+  expect([a, b, left].every((t) => isIn(t, new Set(['look'])))).toBe(true);
+});

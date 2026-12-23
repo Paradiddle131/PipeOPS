@@ -19,7 +19,7 @@ class Flaw:
     column: str = ROWS  # The one that holds bad values, or all rows.
     since: float | None = None  # What was built before has none of it.
     more: bool = False  # Rows too many.
-    lacks: frozenset[str] = frozenset()  # The days, or "all" of an empty table.
+    lacks: frozenset[str] = frozenset()  # The days, or "all" of an empty table, "some" of a sample.
     until: float | None = None  # When it was put right. What was built before still has it.
 
 

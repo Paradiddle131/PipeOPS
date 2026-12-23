@@ -2,8 +2,9 @@
 
 import json
 import urllib.error
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+import pytest
 from conftest import EXAMPLE, make_graph
 from test_actions import BUILD
 
@@ -11,6 +12,7 @@ from pipeops import airflow, status
 from pipeops.answers import add_answers
 from pipeops.cli import build
 from pipeops.config import Config
+from pipeops.graph import parse_time
 
 NOW = datetime(2026, 12, 21, 3, 0, tzinfo=UTC)
 RUN = {"dag_id": "sales", "dag_run_id": "r1", "run_type": "scheduled", "start_date": "2026-12-21T02:00:00Z"}
@@ -233,9 +235,11 @@ def looked(there, known=None):
     return found, {(t["task_id"], t["try_number"]): t.get("marked") for t in found["task_instances"]}
 
 
-def test_success_that_someone_gave_by_hand_is_told_from_the_real_one(monkeypatch):
+@pytest.mark.parametrize("ahead", [0, 5, -5])  # Hours that its clock is ahead.
+def test_success_that_someone_gave_by_hand_is_told_from_the_real_one(monkeypatch, ahead):
     """As Airflow 3.3 writes it down. Of tasks marked in bulk it keeps nothing but that they had failed."""
     there = Airflow(monkeypatch)
+    monkeypatch.setattr(airflow.Api, "ahead", timedelta(hours=ahead))
     own = {"map_index": -1, "try_number": 1}
     asks = {"extra": '{"new_state": "success", "method": "PATCH"}'}
     there.runs = [RUN | {"state": "success"}]
@@ -330,3 +334,28 @@ def test_what_other_tools_saw_fail_does_not_undo_a_mark(tmp_path):
     assert told(run | failed, task | failed) == ({"sales": "failed", "load": "failed"}, 1)
     marked = run | {"state": "success"}, task | {"marked": "failed"}
     assert told(*marked) == ({"sales": "unknown", "load": "unknown"}, 0)
+
+
+def test_a_clock_that_is_wrong_is_put_right_as_the_records_come_in(monkeypatch):
+    there, five = Airflow(monkeypatch), timedelta(hours=5)
+    there.runs = [RUN | {"state": "success", "end_date": "2026-12-21T02:30:00Z"}]
+    there.tasks = [TASK | {"task_id": "load", "start_date": "2026-12-21T02:10:00Z"}]
+    api = airflow.Api("http://airflow")
+    api.ahead = five
+    first = airflow.fetch(api, "2026-12-14")
+    assert parse_time(first["dag_runs"][0]["end_date"]) == datetime(2026, 12, 20, 21, 30, tzinfo=UTC)
+    assert parse_time(first["task_instances"][0]["start_date"]) == datetime(2026, 12, 20, 21, 10, tzinfo=UTC)
+    assert parse_time(first["asked_at"]) == NOW - five - airflow.LATE_WRITES
+
+    there.runs, there.tasks = [], []
+    there.asked.clear()
+    api.ahead = five + timedelta(seconds=1)  # The answer took a moment longer.
+    second = airflow.fetch(api, "2026-12-14", first)
+    assert there.asked[0][1]["updated_at_gte"] == first["its_clock"]  # It is asked by its own clock.
+    assert second == first
+
+    api.ahead = timedelta()  # Someone put the clock right.
+    monkeypatch.setattr(airflow.Api, "now", lambda api: NOW - five)
+    there.asked.clear()
+    assert airflow.fetch(api, "2026-12-14", first)["dag_runs"] == first["dag_runs"]
+    assert there.asked[0][1]["updated_at_gte"] == first["asked_at"]

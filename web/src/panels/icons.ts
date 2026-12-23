@@ -26,7 +26,7 @@ import type { Field } from '../graph/filter.ts';
 import { STATUS_LABEL, type Status, type Tile } from '../graph/types.ts';
 import type { OddRows, Rows } from '../trace/types.ts';
 import { holding, lacks, type Touch, wrongIn } from '../trace/carried.ts';
-import { lacking, oddly, warn } from '../trace/words.ts';
+import { compared, lacking, oddly, warn } from '../trace/words.ts';
 
 export const STATUS_ICON: Record<Status, LucideIcon> = {
   failed: OctagonX,
@@ -37,8 +37,8 @@ export const STATUS_ICON: Record<Status, LucideIcon> = {
 };
 
 /** Fewer rows than usual, more, or none. */
-export const oddIcon = ({ rows, usual = 0 }: Rows): LucideIcon =>
-  !rows ? CircleSlash2 : rows < usual ? ArrowDown : ArrowUp;
+export const oddIcon = (odd: Rows): LucideIcon =>
+  ({ none: CircleSlash2, fewer: ArrowDown, more: ArrowUp })[compared(odd)];
 
 /** What takes the place of "Healthy" on a table that ran well when something in it looks wrong. */
 export function instead(status: Status, odd: OddRows | undefined, tile?: Tile) {

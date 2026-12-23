@@ -15,7 +15,7 @@ import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import { plural } from '../panels/Tips.tsx';
 import type { Problem, Run } from '../trace/types.ts';
-import { lasting, wentWrong } from '../trace/words.ts';
+import { fewOf, lasting, wentWrong } from '../trace/words.ts';
 import { copy } from './copy.ts';
 import { command, doing, periodsOf } from './plans.ts';
 import type { Plan, Redo } from './types.ts';
@@ -61,7 +61,8 @@ export function Again({ plan, problems, runs, nameOf, most, onHigh, onProblem, o
   const Failed = STATUS_ICON.failed;
   const wrong = plan.for.flatMap(({ problem }) => problems.get(problem ?? '') ?? []);
   const lacking = plan.for.flatMap(({ gap }) => gap ?? []);
-  const thin = plan.for.flatMap(({ rows }) => (rows ? nameOf(rows) : [])).join(' and ');
+  const thin = plan.for.flatMap(({ rows }) => (rows ? nameOf(rows) : []));
+  const cut = plan.for.some((what) => what.cut);
   return (
     <section className="strip again" aria-label="What to run again" ref={sized}>
       <header>
@@ -97,7 +98,11 @@ export function Again({ plan, problems, runs, nameOf, most, onHigh, onProblem, o
             <p>
               <ArrowDown size={15} />
               <span>
-                {first ? `${thin} got too few rows` : `Brings in the rows that ${thin} got later`}
+                {cut
+                  ? `Builds ${fewOf(thin)} again with all rows`
+                  : first
+                    ? `${thin.join(' and ')} got too few rows`
+                    : `Brings in the rows that ${thin.join(' and ')} got later`}
                 {first && <em>. {FIRST[first]}</em>}
               </span>
             </p>

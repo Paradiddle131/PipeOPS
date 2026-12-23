@@ -14,7 +14,7 @@ import {
   type OnMap,
 } from '../trace/paint.ts';
 import { marked } from '../trace/carried.ts';
-import { hour } from '../trace/words.ts';
+import { compared, hour } from '../trace/words.ts';
 import { FULL, NAME, SLIM, THIN, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
 import { withGuests, type Sheet } from './phone.ts';
@@ -515,7 +515,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   else if (clock) sign(CLOCK, ink);
   if (gap) sign(LEFT_OUT, ink);
   if (warns) sign(WARNS, ink);
-  if (odd) sign(!odd.rows ? NONE : odd.rows < odd.usual! ? FEWER : MORE, ink);
+  if (odd) sign({ none: NONE, fewer: FEWER, more: MORE }[compared(odd)], ink);
   if (guarded) sign(loose ? OPEN : LOCK, ink);
 
   if (named) {

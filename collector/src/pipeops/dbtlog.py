@@ -46,7 +46,7 @@ class Run:
         self.results: dict[str, dict[str, Any]] = {}
         self.error: str | None = None
         self.errors: dict[str | None, str] = {}  # dbt 2 says what went wrong in a line of its own.
-        self.asked = ""
+        self.asked, self.empty = "", False
 
     def hear(self, about: dict[str, Any], data: dict[str, Any]) -> None:
         name, self.last = about["name"], about["ts"]
@@ -55,6 +55,7 @@ class Run:
             self.error = data.get("exc") or about.get("msg")
         elif name == "MainReportArgs":
             self.asked = data["args"].get("invocation_command") or ""
+            self.empty = data["args"].get("empty") == "True"
         elif name == "CommandCompleted" and data.get("success") is False and not self._tried():
             self.error = self.error or self.errors.get(None)
         elif "node_status" not in (node := data.get("node_info") or {}):
@@ -117,7 +118,7 @@ class Run:
                 "invocation_started_at": self.about["ts"],
                 "generated_at": self.last,
             },
-            "args": {"which": self.command, "invocation_command": self.asked},
+            "args": {"which": self.command, "invocation_command": self.asked, "empty": self.empty},
             "results": [r for r in self.results.values() if "timing" in r],
             "running": not self.over,
             "error": self.error,

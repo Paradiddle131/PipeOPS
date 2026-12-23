@@ -56,3 +56,12 @@ def test_calls_for_one_question_are_one_answer_and_those_that_failed_are_none(tm
         asked(2.1, "signups", turn="b"), asked(3, "unheard_of"),
     ]  # fmt: skip
     assert wrong(tmp_path, [Flaw(ORDERS), Flaw("db.shop.customers")], *calls) == (1, [["Revenue", "signups"]])
+
+
+def test_an_answer_from_a_table_that_dbt_built_without_data_is_wrong(tmp_path):
+    hour = START.timestamp() + 3600
+    for lacks in (["all", "some"], ["some"], ["then"]):
+        flaw = Flaw(ORDERS, since=hour, until=hour + 3600, lacks=frozenset(lacks))
+        calls = [asked(h, "revenue") for h in (0.5, 1.5, 2.5)]
+        written = {ORDERS: [hour, hour + 3600]}
+        assert wrong(tmp_path, [flaw], *calls, written=written) == (3, [["Revenue"]])

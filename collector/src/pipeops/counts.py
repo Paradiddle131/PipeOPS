@@ -39,7 +39,9 @@ def find_tables(night: Night, graph: Graph) -> "dict[str, Table]":
     found, parents = {}, graph.parents()
     for at, steps in night.writers.items():
         last, redone = {}, []
-        for step in (s for s in steps if s.span["status"] == "ok" and "rows" in s.span):
+        for step in (
+            s for s in steps if s.span["status"] == "ok" and "rows" in s.span and "cut" not in s.span
+        ):
             if (old := last.get(step.trace)) and old.name == step.name:
                 redone.append((old, step))
             last[step.trace] = step

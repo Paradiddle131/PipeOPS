@@ -286,7 +286,7 @@ export function TableCard(props: TableProps) {
             </button>
           </Hint>
         )}
-        {odd?.usual !== undefined && (
+        {odd && (odd.usual !== undefined || odd.cut) && (
           <Hint
             side="top"
             tip={

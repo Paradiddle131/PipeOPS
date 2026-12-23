@@ -15,6 +15,7 @@ from .carried import Flaw, carry
 from .graph import Graph, iso, parse_time
 from .reads import all_records
 
+NO_DAY = {"all", "some", "then"}  # What a table can lack that is no single day.
 MOST = 100  # Kept for each agent, the newest first.
 
 
@@ -97,7 +98,7 @@ def wrong(
 def _then(flaw: Flaw, at: float) -> Flaw | None:
     if flaw.since is not None and flaw.since > at:
         return None
-    days = {d for d in flaw.lacks if d == "all" or parse_time(d).timestamp() + 86_400 <= at}
+    days = {d for d in flaw.lacks if d in NO_DAY or parse_time(d).timestamp() + 86_400 <= at}
     if flaw.lacks and not days:
         return None
     over = flaw.until if flaw.until is not None and flaw.until <= at else None
@@ -106,7 +107,7 @@ def _then(flaw: Flaw, at: float) -> Flaw | None:
 
 def _covers(days: tuple[str, str], lacks: set[str]) -> bool:
     """An answer about other days than the missing ones is right."""
-    if not lacks or "all" in lacks:
+    if not lacks or lacks & NO_DAY:
         return True
     since, until = days
     return any(since[:10] <= day[:10] <= until[:10] for day in lacks)

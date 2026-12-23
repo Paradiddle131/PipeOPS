@@ -30,11 +30,13 @@ from .analysis import (
 )
 from .carried import Flaw, carry
 from .counts import Table, off
+from .cut import Cut, find_cuts
 from .gaps import find_gaps
 from .graph import ROWS, Graph, iso, parse_time, spell
 from .late import Late, find_late
 from .problems import Failure, Problem, Spell, about, find_problems
 from .replay import NEVER, Part, Step, idle
+from .status import WHOLE
 from .suspects import Suspects
 from .timetable import Plan, not_coming
 
@@ -65,6 +67,7 @@ SAID = {  # With the table where it began, and without one.
     "stopped": ("{step} was stopped by hand",) * 2,
     "unknown": ("{step} failed",) * 2,
 }
+LACKS = {"empty": ["all", "some"], "sample": ["some"]}  # An empty table leaves only samples of nothing.
 TESTS = {  # What a table has when dbt's own tests complain, by the start of their names.
     "not_null": "{rows} without {column}",
     "unique": "more than one row with the same {column}",
@@ -110,12 +113,15 @@ def add_answers(
     found = find_late(analysis, now.timestamp(), planned)
     late = {x.node: _late(graph, x, now.timestamp()) for x in found}
     late |= {x["node"]: x for x in not_coming(analysis, timetable, now)}
-    counts, warnings = _counts(analysis), _warnings(analysis)
-    carried = _carried(graph, *_flaws(analysis, counts, warnings, gaps))
+    cuts, warnings = find_cuts(analysis.night, graph), _warnings(analysis)
+    left_out = {c.node: _cut(analysis, c) for c in cuts if not c.until}
+    counts = [*left_out.values(), *(c for c in _counts(analysis) if c["node"] not in left_out)]
+    carried = _carried(graph, *_flaws(analysis, counts, warnings, gaps, cuts))
     carried = [c for c in carried if analysis.reported(c["node"])]
     # What a test only warns of was let through on purpose.
-    flaws, over, written = _flaws(analysis, counts, [], gaps)
-    answered = replies.wrong(graph, graph.replies, [*flaws, *(flaw for flaw, _ in over)], written)
+    flaws, over, written = _flaws(analysis, counts, [], gaps, cuts)
+    flaws += [flaw for some, _ in over for flaw in some]
+    answered = replies.wrong(graph, graph.replies, flaws, written)
     return {
         "problems": [_problem(analysis, p) for p in problems],
         "late": sorted(late.values(), key=itemgetter("usual")),
@@ -149,7 +155,7 @@ def _answers(
     analysis: Analysis, run: Step, timings: dict[Step, Timing], failures: list[Failure]
 ) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    past = [p.seconds - timings[p].waited for p in analysis.history.before(run) if p in timings]
+    past = [max(0.0, p.seconds - timings[p].waited) for p in analysis.history.before(run) if p in timings]
     if len(past) >= ENOUGH_RUNS:
         out |= {"usual_s": round(median(past), 2), "past_runs": len(past)}
     causes = analysis.causes(run) if run.span["status"] != "ok" else []
@@ -389,7 +395,7 @@ def _counts(analysis: Analysis) -> list[dict[str, Any]]:
     """Tables whose last write left fewer or more rows than usual, or none, the furthest off in front."""
     out = []
     for at, table in analysis.counted.items():
-        built = analysis.graph.nodes.get(at, {}).get("materialized") == "table"  # Others only add to it.
+        built = analysis.graph.nodes.get(at, {}).get("materialized") in WHOLE  # Others only add to it.
         if found := _odd_count(table, built):
             out.append({"node": at, **found})
     return sorted(out, key=lambda c: (-off(c["rows"], c.get("usual", c["rows"])), c["node"]))
@@ -414,19 +420,35 @@ def _odd_count(table: Table, built: bool) -> dict[str, Any] | None:
     }  # fmt: skip
 
 
+def _cut(analysis: Analysis, cut: Cut) -> dict[str, Any]:
+    table, last = analysis.counted.get(cut.node), cut.last
+    before = [n for t, n in zip(table.times, table.rows, strict=True) if t < cut.since] if table else []
+    return {
+        "node": cut.node, "trace": last.trace, "span": shown(last).span["id"], "cut": cut.how,
+        **({"rows": last.span["rows"]} if "rows" in last.span else {}),
+        **({"usual": before[-1]} if before else {}), "since": iso(cut.since),
+    }  # fmt: skip
+
+
 def _carried(
-    graph: Graph, flaws: list[Flaw], over: list[tuple[Flaw, dict]], written: dict[str, list[float]]
+    graph: Graph, flaws: list[Flaw], over: list[tuple[list[Flaw], dict]], written: dict[str, list[float]]
 ) -> list[dict[str, Any]]:
     """What is built on all of these."""
     found = {(c["node"], c["from"]): c for c in carry(graph, flaws, written)}
-    for flaw, was in over:
-        found |= {(c["node"], flaw.node): c | was for c in carry(graph, [flaw], written)}
+    wrong = {at for at, _ in found} | {flaw.node for flaw in flaws}
+    for some, was in over:  # Put right since, but not in what was built on it.
+        still = (c for c in carry(graph, some, written) if "cut" not in was or c["node"] not in wrong)
+        found |= {(c["node"], c["from"]): c | was for c in still}
     return [found[key] for key in sorted(found)]
 
 
 def _flaws(
-    analysis: Analysis, counts: list[dict], warnings: list[tuple[dict, str | None]], gaps: list[dict]
-) -> tuple[list[Flaw], list[tuple[Flaw, dict]], dict[str, list[float]]]:
+    analysis: Analysis,
+    counts: list[dict],
+    warnings: list[tuple[dict, str | None]],
+    gaps: list[dict],
+    cuts: list[Cut],
+) -> tuple[list[Flaw], list[tuple[list[Flaw], dict]], dict[str, list[float]]]:
     """What is wrong now, what was and is not any more, and when each table was written. A view shows what its
     tables hold now, however old it is."""
     written: dict[str, list[float]] = defaultdict(list)
@@ -442,7 +464,7 @@ def _flaws(
         return max((at for at in written[found["node"]] if at <= seen), default=None)
 
     flaws = [Flaw(t["node"], lacks=frozenset(t["lacks"])) for gap in gaps for t in gap["tables"]]
-    for c in counts:
+    for c in (c for c in counts if "cut" not in c):
         empty = frozenset(["all"] if c["rows"] == 0 else [])
         flaws.append(Flaw(c["node"], since=since(c), more=c["rows"] > c.get("usual", 0), lacks=empty))
     for w, column in warnings:
@@ -450,14 +472,19 @@ def _flaws(
         flaws.append(Flaw(w["node"], ROWS if twice or not column else column.lower(), since(w), twice))
     for times in written.values():
         times.sort()
+    flaws += [Flaw(c.node, since=c.since, lacks=frozenset(LACKS[c.how])) for c in cuts if not c.until]
     over = []
+    for how in LACKS:
+        was = [c for c in cuts if c.until and c.how == how]
+        then = frozenset(["then"])
+        over.append(([Flaw(c.node, since=c.since, until=c.until, lacks=then) for c in was], {"cut": how}))
     for at, table in analysis.counted.items():
         if any(flaw.node == at for flaw in flaws):
             continue
         for old, new in table.replaced:
             was = {"rows": old.span["rows"], "now": new.span["rows"]}
             lacks = frozenset([] if was["rows"] else ["all"])
-            over.append((Flaw(at, since=old.start, until=new.start, lacks=lacks), was))
+            over.append(([Flaw(at, since=old.start, until=new.start, lacks=lacks)], was))
     return flaws, over, written
 
 
