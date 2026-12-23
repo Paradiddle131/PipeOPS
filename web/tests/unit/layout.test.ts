@@ -249,6 +249,20 @@ test.each(Object.entries(SCREENS))('a stage folded into lines on a %s still flow
   expect(named.filter((l) => along(l.to) < along(l.from) - 1)).toEqual([]);
 });
 
+test('a phone held upright keeps its layers above each other, however little a run leaves of it', () => {
+  const g = graph(
+    [
+      { id: 'a', stage: 'staging' },
+      { id: 'b', stage: 'mart' },
+    ],
+    ['a>b'],
+  );
+  const view = platformView(g, room(12));
+  const left = { width: 377, height: 330 };
+  expect(layout(view, left).vertical).toBe(false);
+  expect(layout(view, { ...left, tall: true }).vertical).toBe(true);
+});
+
 test('a loop still gets a picture', () => {
   const g = graph(
     [

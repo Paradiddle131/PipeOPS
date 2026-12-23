@@ -362,7 +362,7 @@ export function App() {
   /** The strip of the run is higher than the buttons that the map leaves room for. */
   const aboveStrip = (screen: Screen) => {
     const room = mapRoom(screen);
-    return { ...room, height: room.height - Math.max(0, low - BUTTONS) };
+    return { ...room, height: room.height - Math.max(0, low - BUTTONS), tall: screen.height > screen.width };
   };
   /** The tables that may be on the map. */
   const base = useMemo(() => {
