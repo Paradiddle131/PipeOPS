@@ -193,6 +193,8 @@ export function Finder(props: Props) {
     if (hasty.current && found[at]) choose(found[at]);
     hasty.current = false;
   }, [numbers.found]);
+  /** All metrics are asked for in one place, which then goes without saying. */
+  const alone = all.tiles.filter((t) => t.node?.parts?.some((part) => part.metric)).length < 2;
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => void list.current?.children[at]?.scrollIntoView({ block: 'nearest' }), [at]);
   const line =
@@ -268,7 +270,7 @@ export function Finder(props: Props) {
                       {hit && (
                         <small>{busy === hit.hit ? 'Going to its source' : whereOf(hit, tile, within)}</small>
                       )}
-                      {(column || metric) && (
+                      {(column || (metric && !(said && alone))) && (
                         <small>
                           <TableName of={tile} />
                         </small>

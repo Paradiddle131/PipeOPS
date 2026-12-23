@@ -196,7 +196,7 @@ test('hovering says more about tiles, names and buttons', async ({ page }) => {
   await page.mouse.move(700, 400);
   await page.mouse.wheel(0, -400);
   await page.getByRole('button', { name: 'Fit everything' }).hover();
-  await expect(tip).toContainText('Fit all of it');
+  await expect(tip).toContainText('Fit everything');
   await page.getByRole('button', { name: 'Fit everything' }).click();
   await expect(page.getByRole('button', { name: 'Fit everything' })).toBeHidden();
 });

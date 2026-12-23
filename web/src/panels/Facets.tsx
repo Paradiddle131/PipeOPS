@@ -30,7 +30,9 @@ export function Facets({ all, rules, words, onRules }: Props) {
         .filter(({ list }) => list.length > 0),
     [all, rules],
   );
-  const asked = every || fields.length <= ASKED + 1 ? fields : fields.slice(0, ASKED);
+  // changes have too many titles to go through, but typing finds them and cards lead to them
+  const listed = fields.filter(({ field }) => field !== 'change');
+  const asked = every || listed.length <= ASKED + 1 ? listed : listed.slice(0, ASKED);
   const text = words.toLowerCase();
   const fits = useMemo((): Choice[] => {
     if (!text) return [];
@@ -48,9 +50,9 @@ export function Facets({ all, rules, words, onRules }: Props) {
     ];
   }, [fields, all, text]);
   const list = text ? fits : (fields.find((f) => f.field === open)?.list ?? []);
-  // the title of a change takes a line of its own
-  const changes = text ? list.filter((c) => c.rule.field === 'change').length : 0;
-  const few = changes ? Math.max(2, list.length - changes + 1) : FEW;
+  // the title of a change takes a line of its own, and values of a single table say little beside larger ones
+  const large = list.filter((c) => (text ? c.rule.field !== 'change' : c.count > 1)).length;
+  const few = text ? (large < list.length ? Math.max(1, large) : FEW) : large > 1 ? large : FEW;
   const shown = more ? list : list.slice(0, Math.min(FEW, few));
 
   const press = (rule: Rule) => {
@@ -94,15 +96,15 @@ export function Facets({ all, rules, words, onRules }: Props) {
               </Hint>
             );
           })}
-          {fields.length > asked.length && (
+          {listed.length > asked.length && (
             <Hint
-              tip={fields
+              tip={listed
                 .slice(ASKED)
                 .map((f) => FIELD_WORD[f.field])
                 .join(', ')}
             >
               <button className="chip" onClick={() => setEvery(true)}>
-                +{fields.length - ASKED}
+                +{listed.length - ASKED}
               </button>
             </Hint>
           )}

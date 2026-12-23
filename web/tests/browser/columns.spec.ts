@@ -351,9 +351,7 @@ test('a metric is found by its name, and its card says what it is and lights wha
   await open(page, '');
   await page.keyboard.press('/');
   await page.keyboard.type('active customers');
-  await expect(page.locator('.finder li')).toHaveText(
-    /Active customers\s*Metrics agent\s*Distinct customers/,
-  );
+  await expect(page.locator('.finder li')).toHaveText(/Active customers\s*Distinct customers/);
   await page.keyboard.press('Enter');
   const card = page.locator('.card');
   await expect(card.getByRole('heading')).toHaveText('Metrics agent');

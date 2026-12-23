@@ -41,6 +41,13 @@ export const labelOf = ({ node: n }: Tile) =>
 /** Whom to ask for a table that is closed to whoever looks. */
 export const closedLine = ({ node }: Tile) => (node?.owner ? `Closed, ask ${node.owner}` : 'Closed to you');
 
+/** What "to look at" counts, by its reason. */
+const looks = (t: Tile) => [
+  t.gap && `${t.gap.every}s missing`,
+  t.odd && (t.odd.cut ? CUT[t.odd.cut] : t.odd.rows ? 'unusual number of rows' : 'empty'),
+  t.warnedTests && 'a test warns',
+];
+
 /** The values of one table in one field. */
 export function valuesOf(t: Tile, field: Field): string[] {
   const n = t.node;
@@ -59,9 +66,7 @@ export function valuesOf(t: Tile, field: Field): string[] {
       (t.access?.gives.length || (t.stage !== 'output' && t.access?.personal.length)) && PERSONAL,
       t.access?.may?.some((m) => m.above) && OPEN,
       n?.carries && HARM[2],
-      t.gap && `${t.gap.every}s missing`,
-      t.odd && (t.odd.cut ? CUT[t.odd.cut] : t.odd.rows ? 'unusual number of rows' : 'empty'),
-      t.warnedTests && 'a test warns',
+      ...looks(t),
       lacks(t) && 'built on data that looks wrong',
       n?.columns?.some((c) => c.unwatched) && 'gaps nobody would notice',
       n?.stand_in && 'partly made up',
@@ -121,7 +126,18 @@ export interface Choice {
   count: number;
 }
 
-/** Every value that tells the tables apart which the other fields leave, with their number, the largest first. */
+/** Tags that only repeat the name of a domain or a layer. */
+function echoes(all: View): Set<string> {
+  const named = all.tiles.flatMap((t) => [t.domain, STAGE_LABEL[t.stage]]);
+  const names = new Set(named.map((n) => words(n).toLowerCase()));
+  const tags = all.tiles.flatMap((t) => t.node?.tags ?? []);
+  return new Set(tags.filter((tag) => names.has(words(tag).toLowerCase())));
+}
+
+/**
+ * Every value that tells the tables apart which the other fields leave, with their number, the largest first. Without
+ * those that say what a domain, a layer or a count at the top says already, unless someone asked for them.
+ */
 export function choices(all: View, rules: readonly Rule[], field: Field): Choice[] {
   const others = rules.filter((r) => r.field !== field);
   const left = all.tiles.filter((t) => passes(t, others));
@@ -133,10 +149,14 @@ export function choices(all: View, rules: readonly Rule[], field: Field): Choice
   if (field === 'change')
     for (const t of left) for (const { change } of t.changes ?? []) newest.set(change.id, change.at);
   const order = [...newest].sort((a, b) => b[1].localeCompare(a[1])).map(([id]) => id);
+  const said =
+    field === 'tag' ? echoes(all) : new Set<unknown>(field === 'known' ? all.tiles.flatMap(looks) : []);
   const newer = (c: Choice) => order.indexOf(c.rule.value);
   return [...counts]
     .filter(
-      ([value, count]) => count < left.length || rules.some((r) => r.field === field && r.value === value),
+      ([value, count]) =>
+        (count < left.length && !said.has(value)) ||
+        rules.some((r) => r.field === field && r.value === value),
     )
     .map(([value, count]) => ({ rule: { field, value }, count }))
     .sort(

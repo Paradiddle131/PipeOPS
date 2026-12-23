@@ -875,7 +875,7 @@ export function App() {
   const Failed = STATUS_ICON.failed;
   // where domains are pages, it also turns them into numbers
   const fit = !place.runs && (!wide || mapLoose || timeLoose) && (
-    <Hint tip={<b>Fit all of it on the screen</b>}>
+    <Hint tip={<b>Fit everything</b>}>
       <button className="pill square" aria-label="Fit everything" onClick={() => setFitted((n) => n + 1)}>
         <Maximize size={18} />
       </button>
