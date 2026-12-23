@@ -109,6 +109,7 @@ export const SURE: Record<Cause['sure'], string> = { known: '', likely: 'Likely:
 /** What went wrong. As a guess it is only what was seen, so that needs no warning. */
 export const wentWrong = ({ sure, text }: Pick<Cause, 'sure' | 'text'>) =>
   (sure === 'guess' ? '' : SURE[sure]) + text;
+export const BY_HAND = 'Then stopped by hand';
 export const UNKNOWN = 'What caused it is not known';
 
 const YEAR_DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
@@ -218,7 +219,7 @@ export const RAN: Record<State, string> = {
   ok: 'passed',
   failed: 'failed',
   blocked: 'waited on a failure',
-  skipped: 'was not needed',
+  skipped: 'did not run',
   queued: 'has not started yet',
   running: 'is still running',
   unknown: 'did not say how it ended',

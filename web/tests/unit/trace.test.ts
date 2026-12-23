@@ -389,10 +389,10 @@ test('a long error is cut to what matters in it', () => {
 });
 
 test('a reason next to the same one says only what is new', () => {
-  const stopped = (file: string) => `Stopped by hand. Before that, wait[${file}] got no answer`;
+  const stopped = (file: string) => `The step that waits for ${file} got no answer`;
   expect(unlike(stopped('green'))).toBe(stopped('green'));
   expect(unlike(stopped('green'), stopped('green'))).toBe('');
-  expect(unlike(stopped('yellow'), stopped('green'))).toBe('wait[yellow]');
+  expect(unlike(stopped('yellow'), stopped('green'))).toBe('yellow');
   expect(unlike('The disk is full', stopped('green'))).toBe('The disk is full');
 });
 

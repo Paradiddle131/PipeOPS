@@ -18,6 +18,7 @@ import {
   missing,
   origin,
   took,
+  BY_HAND,
   UNKNOWN,
   wentWrong,
   when,
@@ -232,6 +233,7 @@ function Why({
           <>
             <b>{cause?.quote ?? text}</b>
             {sure === 'guess' && <span>{UNKNOWN}</span>}
+            {(cause ?? run.cause)?.by_hand && <span>{BY_HAND}</span>}
             {problem && <span>{lasting(problem)}</span>}
             <small>Press to go to where it began</small>
           </>

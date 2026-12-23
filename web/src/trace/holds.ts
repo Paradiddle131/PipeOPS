@@ -39,7 +39,7 @@ export function reasons(all: Tile[]): Map<Tile, NonNullable<Tile['why']>> {
 }
 
 function brief(text: string, { name }: Tile, all: Tile[]): string {
-  const code = /^The code of (\S+) changed/.exec(text)?.[1];
+  const code = /^Broken by a change to (\S+)/.exec(text)?.[1];
   const other = code !== name && all.find((t) => t.name === code);
   // as the map calls it, and other layers can have a table of that name
   if (other) return `${STAGE_LABEL[other.stage]} ${other.label} changed`;

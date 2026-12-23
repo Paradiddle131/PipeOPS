@@ -6,7 +6,7 @@ It works on what the audience may see, so nothing it says can give away more tha
 import re
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from itertools import takewhile
 from operator import itemgetter
@@ -53,13 +53,13 @@ SAID = {  # With the table where it began, and without one.
     "unreachable": ("{table} could not be loaded: its source did not answer", "{step} got no answer"),
     "permission": ("No permission to read {table}", "{step} was refused access"),
     "schema": ("{missing} is gone from {table}, or has a new name", "{missing} does not exist"),
-    "data": ("{table} has {rows} that a test refuses", "{step} stopped on bad data"),
+    "data": ("{table} has {rows} that {fail} a test", "{step} stopped on bad data"),
     "code": ("An error in the code of {table}", "An error in the code of {step}"),
     "contract": ("{table} no longer has the columns it promises", "{step} broke a contract"),
     "image": ("The image of {step} could not be loaded",) * 2,
-    "killed": ("The worker was stopped in the middle of {step}",) * 2,
-    "locked": ("Something else was using the database during {step}",) * 2,
-    "lost": ("The connection to the database dropped during {step}",) * 2,
+    "killed": ("Worker stopped during {step}",) * 2,
+    "locked": ("Database locked during {step}",) * 2,
+    "lost": ("Database connection dropped during {step}",) * 2,
     "missing": (
         "{step} waits for {table}, which has not come",
         "{step} waits for something that has not come",
@@ -105,8 +105,16 @@ def add_answers(
         if answers := _answers(analysis, run, timings, failures):
             trace["analysis"] = answers
             if causes := answers.get("causes"):
-                trace["summary"]["cause"] = {k: causes[0][k] for k in ("text", "sure", "problem")}
+                trace["summary"]["cause"] = {
+                    k: v for k, v in causes[0].items() if k in ("text", "sure", "problem", "by_hand")
+                }
     problems = find_problems(analysis, failures)
+    told = {p.about.id: text for p in problems if (text := _silent(analysis, p))}
+    for trace in traces:  # Whatever ran into it, it is the same story everywhere.
+        for cause in trace.get("analysis", {}).get("causes", []):
+            cause["text"] = told.get(cause["problem"], cause["text"])
+        if cause := trace["summary"].get("cause"):
+            cause["text"] = told.get(cause["problem"], cause["text"])
     gaps = find_gaps([*(t["summary"] for t in traces), *earlier], graph)
     timetable = timetable or {}
     planned = {name: plan.next.timestamp() for name, plan in timetable.items()}
@@ -196,6 +204,7 @@ def _cause(analysis: Analysis, run: Step, cause: Cause) -> dict[str, Any]:
         "kind": cause.kind,
         **_why(analysis.graph, cause),
         "problem": about(cause).id,
+        **({"by_hand": True} if cause.by_hand and cause.kind != "stopped" else {}),
         **_suspects(cause),
     }
 
@@ -213,7 +222,7 @@ def sentence(graph: Graph, cause: Cause) -> str:
     span, node = shown(cause.step).span, graph.nodes.get(cause.node or "")
     said = SAID[cause.kind][0 if node else 1]
     if cause.changed:
-        said = "The code of {table} changed, and that broke it"
+        said = "Broken by a change to {table}"
     elif cause.kind == "data" and not span.get("checks"):
         said = SAID["data"][1]
     elif cause.column and cause.kind == "data":
@@ -224,12 +233,11 @@ def sentence(graph: Graph, cause: Cause) -> str:
         said = "{missing} does not exist"
     elif cause.kind == "schema" and cause.sure == "guess" and cause.node in span.get("writes", []):
         said = "{table} asks for {missing}, which is not there"
-    if cause.by_hand and cause.kind != "stopped":
-        said = f"Stopped by hand. Before that, {said}"
     return said.format(
         table=node["name"] if node else span["name"],
         step=span["name"],
         rows=_rows(span),
+        fail=_fail(span),
         missing=cause.missing or "A column",
     )
 
@@ -239,21 +247,33 @@ def _rows(test: dict[str, Any]) -> str:
     return f"{failures} row{'s' if failures != 1 else ''}" if failures else "rows"
 
 
+def _fail(test: dict[str, Any]) -> str:
+    return "fails" if test.get("failures") == 1 else "fail"
+
+
 def _found(test: Step, column: str | None) -> str:
     """What a test does not want to see."""
     known = (text for start, text in TESTS.items() if test.span["name"].startswith(start))
     said = next(known, None) if column else None
-    return (said or "{rows} that a test refuses").format(rows=_rows(test.span), column=column)
+    return (said or "{rows} that {fail} a test").format(
+        rows=_rows(test.span), fail=_fail(test.span), column=column
+    )
+
+
+def _silent(analysis: Analysis, problem: Problem) -> str | None:
+    """What does not answer or lets nobody in, when that stopped more than one step."""
+    what = problem.about
+    if not what.who or len({f.cause.step.name for f in problem.spells[0].failures}) < 2:
+        return None
+    who = _named(analysis.graph, what.who)
+    return f"{who} {'did not answer' if what.kind == 'unreachable' else 'was refused access'}"
 
 
 def _problem(analysis: Analysis, problem: Problem) -> dict[str, Any]:
     what, latest = problem.about, problem.spells[0]
     last = latest.failures[-1]
     said = last.cause.said or last.cause.step
-    text = sentence(analysis.graph, replace(last.cause, by_hand=False))
-    if len({f.cause.step.name for f in latest.failures}) > 1 and what.who:
-        who = _named(analysis.graph, what.who)
-        text = f"{who} {'did not answer' if what.kind == 'unreachable' else 'was refused access'}"
+    text = _silent(analysis, problem) or sentence(analysis.graph, last.cause)
     failed = dict.fromkeys(at for f in latest.failures for at in tables(f.cause.step))
     # Of a step that failed night after night, the last one says what is still held up.
     lasting = {f.cause.step.name: f.cause for f in latest.failures if f.run.span["status"] != "ok"}
