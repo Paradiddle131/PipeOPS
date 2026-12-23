@@ -13,6 +13,7 @@ import { findPlan, planFor, planId, planView } from './again/plans.ts';
 import type { Plan } from './again/types.ts';
 import type { Painter } from './canvas/Painter.ts';
 import { BUTTONS, layout, rowsFor, slotsFor, spread, type Screen } from './canvas/layout.ts';
+import { pageSlots } from './canvas/phone.ts';
 import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
 import { PartCard } from './columns/Panels.tsx';
 import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
@@ -402,7 +403,9 @@ export function App() {
     column ||
     ((hiding.length || plan || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
-      : slotsFor(largest, mapRoom(size), telling);
+      : !wide
+        ? pageSlots({ ...size, height: size.height - 122 - BUTTONS })
+        : slotsFor(largest, mapRoom(size), telling);
   /** What someone looks at stays as it is when there is news: its order, and how much of it is folded away. */
   const looking = `${scope}|${sort}|${states}|${size.width}x${size.height}`;
   const drawn = useRef({ of: '', order: undefined as View['order'], slots: 0 }).current;
@@ -730,6 +733,7 @@ export function App() {
               time={both ? null : (timed?.picture ?? null)}
               run={onMap}
               room={both ? partRoom : undefined}
+              paged={!wide && !both}
               onPainter={(map) => setHalves((h) => ({ ...h, map }))}
               onDomain={(d) => {
                 const [value] = valuesOf(

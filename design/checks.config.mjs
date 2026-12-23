@@ -53,20 +53,27 @@ export default {
         return { name: view.tiles[i].name, chosen: i === selected, lit: !!lit?.has(i), picked: !!hits?.has(i), left: x - wide, right: x + wide, top: y - high, bottom: y + high }
       })
     })
-    return { scene, dimmed: panes.some(([, { hits }]) => hits), painted: [...document.querySelectorAll('.stage canvas')].flatMap((c) => window.painted.get(c) ?? []) }
+    // the map goes away under the names at the top
+    const shade = document.querySelector('.shade')
+    const edge = shade?.style.opacity === '1' ? shade.getBoundingClientRect().bottom : 0
+    const names = [...document.querySelectorAll('.stage canvas')].flatMap((c) => window.painted.get(c) ?? [])
+    return { scene, dimmed: panes.some(([, { hits }]) => hits), painted: names.map((t) => ({ ...t, top: Math.max(t.top, edge) })) }
   },
   settle: 700,
   sizes: [[390, 780], [768, 1024], [1440, 860], [2560, 1300]],
   // A phone on its side and a small laptop, for the states that ask for them.
   low: [[780, 390], [1280, 720]],
   avoid: ['Error', 'Errored', 'Skipped', 'Outdated'],
-  parts: { canvas: '.stage', primary: '.main', control: '.top .pill', titles: '.lanes button, .stages button', floats: '.tip, [role=dialog]', panels: '.card, .strip', filter: '.health [aria-pressed=true]' },
+  parts: { canvas: '.stage', primary: '.main', control: '.top .pill', titles: '.lanes button, .pages button, .stages button', floats: '.tip, [role=dialog]', panels: '.card, .strip', filter: '.health [aria-pressed=true]' },
   states: {
     small: { path: '#graph=corner-shop', opening: true },
     real: { path: '#graph=pplk8s', opening: true },
     colleague: { path: '#graph=pplk8s-colleague', opening: true },
     large: { path: '#graph=made-up-700', opening: true },
     'stage-opened': { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Silver', exact: true }).click() },
+    everything: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'Fit everything' }).click() },
+    'everything-failed': { path: '#graph=pplk8s', act: async (page) => { await page.getByRole('button', { name: 'Fit everything' }).click(); await page.waitForTimeout(500); await page.locator('.health button').first().click() } },
+    'next-domain': { path: '#graph=pplk8s', act: async (page) => { if (await page.locator('.pages').count()) await page.locator('.pages [aria-current] + button').click() } },
     'layers-folded': { low: true, path: '#graph=made-up-700&fold=raw,intermediate' },
     'layer-wider': { path: '#graph=pplk8s', act: async (page) => { const edge = page.getByRole('separator', { name: 'Width of Bronze' }); if (await edge.count()) await edge.press('ArrowRight') } },
     domain: { path: '#graph=made-up-700&only=domain:Sales', opening: true },

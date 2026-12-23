@@ -477,19 +477,95 @@ test.describe('on a phone', () => {
     expect(tile.y).toBeLessThan(card!.y);
   });
 
-  test('opens where most went wrong when that is past the edge', async ({ page }) => {
+  const here = (page: Page) => page.locator('.pages [aria-current]').innerText();
+  const swipe = async (page: Page, by: [number, number]) => {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', step?: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: step === undefined ? [] : [{ x: 200 + by[0] * step, y: 400 + by[1] * step }],
+      });
+    await touch('touchStart', 0);
+    for (let k = 1; k <= 8; k++) await touch('touchMove', k / 8);
+    await touch('touchEnd');
+    await settle(page);
+  };
+
+  test('opens on the domain where most waits for a failure, and shows it from edge to edge', async ({
+    page,
+  }) => {
     await open(page, '#graph=made-up-700');
-    const seen = await page.evaluate(() => {
+    const { worst, inside } = await page.evaluate(() => {
       const { view, boxes, camera, width } = window.lineage!.scene;
-      const across = view.tiles
-        .filter((t) => t.why)
-        .map((t) =>
-          [-0.5, 0.5].map((side) => (boxes[t.index].x + side * boxes[t.index].width) * camera.zoom),
-        );
-      return across.map(([from, to]) => from + camera.x >= 0 && to + camera.x <= width);
+      const waits = (t: (typeof view.tiles)[number]) => t.why?.waits ?? 0;
+      const worst = view.tiles.reduce((a, b) => (waits(b) > waits(a) ? b : a)).domain;
+      const inside = view.tiles
+        .filter((t) => t.domain === worst)
+        .every((t) => {
+          const { x, width: wide } = boxes[t.index];
+          const [from, to] = [x - wide / 2, x + wide / 2].map((at) => at * camera.zoom + camera.x);
+          return from >= 0 && to <= width;
+        });
+      return { worst, inside };
     });
-    expect(seen.filter(Boolean).length).toBeGreaterThanOrEqual(2);
+    expect(await here(page)).toBe(worst);
+    expect(inside).toBe(true);
     expect((await look(page)).zoom * 25).toBeGreaterThanOrEqual(11);
+  });
+
+  test('a swipe goes to the next domain, and nothing slides off the screen', async ({ page }) => {
+    await open(page, '#graph=made-up-700');
+    const names = await page.locator('.pages button').allInnerTexts();
+    const first = names.indexOf(await here(page));
+    const { y } = await look(page);
+    await swipe(page, [-90, 12]);
+    expect(await here(page)).toBe(names[first + 1]);
+    await swipe(page, [-20, 0]);
+    expect(await here(page)).toBe(names[first + 1]);
+    await swipe(page, [30, 200]);
+    expect(await here(page)).toBe(names[first + 1]);
+    expect((await look(page)).y).toBeCloseTo(y, 0);
+    for (const _ of names) await swipe(page, [120, 0]);
+    expect(await here(page)).toBe(names[0]);
+    await page.locator('.pages button').nth(1).tap();
+    await settle(page);
+    expect(await here(page)).toBe(names[1]);
+  });
+
+  test('the whole platform fits as numbers, and a number opens its domain', async ({ page }) => {
+    await open(page, '#graph=made-up-700');
+    await page.getByLabel('Fit everything').tap();
+    await settle(page);
+    const { ends, at, domain, rows } = await page.evaluate(() => {
+      const { picture, camera, view } = window.lineage!.scene;
+      const { blocks } = picture;
+      const ends = blocks.map(({ box }) => (box.y + box.height / 2) * camera.zoom + camera.y);
+      const { box, domain } = blocks.find((b) => b.domain === view.tiles.at(-1)!.domain)!;
+      const at = { x: box.x * camera.zoom + camera.x, y: box.y * camera.zoom + camera.y };
+      return { ends, at, domain, rows: new Set(blocks.map((b) => b.domain)).size };
+    });
+    expect(rows).toBe(8);
+    expect(Math.max(...ends)).toBeLessThan(760 - 70);
+    await expect(page.locator('.pages')).toHaveCount(0);
+    await page.touchscreen.tap(at.x, at.y);
+    await settle(page);
+    expect(await here(page)).toBe(domain);
+  });
+
+  test('a table in another domain opens on its own page', async ({ page }) => {
+    await open(page, '#graph=made-up-700');
+    await page.getByRole('button', { name: 'Find a table' }).tap();
+    await page.getByRole('textbox', { name: 'Find a table' }).fill('churn_daily_joined');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.card')).toBeVisible();
+    await settle(page);
+    expect(await here(page)).toBe('Customer');
+    const low = await page.evaluate(() => {
+      const { boxes, camera, selected } = window.lineage!.scene;
+      return (boxes[selected!].y + boxes[selected!].height / 2) * camera.zoom + camera.y;
+    });
+    const card = (await page.locator('.card').boundingBox())!;
+    expect(low).toBeLessThan(card.y);
   });
 
   test('pinch zooms and a drag pans', async ({ page }) => {
@@ -566,7 +642,7 @@ test.describe('on a phone, folding a layer', () => {
   ] as const)
     test(`${stage} keeps the first layer and the domain in the middle in sight`, async ({ page }) => {
       await open(page, '#graph=pplk8s');
-      const domain = page.locator('.lanes button', { hasText: 'Tlc' });
+      const domain = page.locator('.pages button', { hasText: 'Tlc' });
       await page.getByRole('button', { name: new RegExp(`^${stage}`) }).tap();
       const before = (await domain.boundingBox())!.x;
       await page.getByRole('button', { name: `Fold ${stage} away` }).tap();

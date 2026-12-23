@@ -34,6 +34,10 @@ const TURN = 320;
 const STAYS = 90;
 /** Time can be stretched this far. */
 const MOST = 400;
+/** To the next page, when a thumb lets go. */
+const SWIPED = 200;
+/** Two fingers that change the zoom by more than this want something else than another page. */
+const PINCH = 0.12;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The tile that shows a table, or stands for it. */
@@ -70,7 +74,7 @@ export class Painter {
       .scaleExtent([0.02, 3])
       .clickDistance(6)
       // names of domains lie over the map and move with it, but an edge that can be dragged goes by itself
-      .filter((e) => (e.type === 'wheel' || !e.ctrlKey) && !e.button && !e.target.closest?.('.grip'))
+      .filter((e) => (e.type === 'wheel' || !e.ctrlKey) && !e.button && !e.target.closest?.('.grip, .pages'))
       .constrain((to) => this.near(to))
       .interpolate(interpolate)
       .on('zoom', (e: D3ZoomEvent<HTMLElement, unknown>) => {
@@ -79,7 +83,12 @@ export class Painter {
         if (this.scene.view.kind === 'time') return this.alongTime(e);
         this.scene.camera = { x: e.transform.x, y: e.transform.y, zoom: e.transform.k };
         this.dirty = true;
-      });
+      })
+      .on('start.page', (e: D3ZoomEvent<HTMLElement, unknown>) => {
+        if (e.sourceEvent && this.scene?.picture.pages)
+          this.swipe = { ...this.camera, page: this.page, axis: null };
+      })
+      .on('end.page', (e: D3ZoomEvent<HTMLElement, unknown>) => e.sourceEvent && this.letGo());
     select(stage).call(this.zoom).on('dblclick.zoom', null);
     document.fonts?.addEventListener('loadingdone', this.letters);
     this.frameId = requestAnimationFrame(this.tick);
@@ -133,7 +142,7 @@ export class Painter {
     }: { steady?: string; still?: boolean; anchored?: boolean; inset: Inset },
   ) {
     this.room = inset;
-    this.all = extent(picture.boxes);
+    this.all = picture.pages ? spread(picture, screen).all : extent(picture.boxes);
     const free = {
       width: screen.width - inset.left - inset.right,
       height: screen.height - inset.top - inset.bottom,
@@ -213,7 +222,12 @@ export class Painter {
     const { panes = new Map() } = window.lineage ?? {};
     window.lineage = { scene: this.scene, panes: panes.set(this.stage, this.scene) };
     if (time) this.hold(camera, stretch);
-    else if (steady || other || moved) {
+    else if (picture.pages && !other) {
+      const middle =
+        old?.picture.pages && old.picture.lanes[this.pageAt({ ...old, camera: this.bound })]?.domain;
+      const page = picture.lanes.findIndex((lane) => lane.domain === middle);
+      this.turnTo(Math.max(0, page), inset, undefined, 0);
+    } else if (steady || other || moved) {
       this.fly(camera, 0);
       // a picture that changes on the way must not leave the camera halfway
       if (goal) this.fly({ ...goal, x: goal.x - shift.x * goal.zoom, y: goal.y - shift.y * goal.zoom });
@@ -240,6 +254,7 @@ export class Painter {
   /** Keeps a piece of the map on the screen, however far someone drags. */
   private near(to: ZoomTransform): ZoomTransform {
     if (!this.scene || this.scene.view.kind === 'time') return to;
+    if (this.paged(to.k)) return this.onPage(to);
     const { x, y, width, height } = this.all;
     const { room, scene } = this;
     const { k } = to;
@@ -251,6 +266,98 @@ export class Painter {
         within(to.y, y, height, room.top, scene.height - room.bottom),
       )
       .scale(k);
+  }
+
+  /** A thumb turns pages until two fingers go closer or further away. */
+  private paged(zoom = this.camera.zoom) {
+    const pages = this.scene?.picture.pages;
+    return pages && Math.abs(zoom / pages.zoom - 1) < PINCH ? pages : null;
+  }
+
+  /** Where a thumb came down, and which way it went from there. */
+  private swipe: { x: number; y: number; page: number; axis: 'x' | 'y' | null } | null = null;
+
+  /** Pages end where the platform does, and move across or down but never both. */
+  private onPage({ x, y, k }: ZoomTransform): ZoomTransform {
+    const { room, all, swipe, scene } = this;
+    const { width, height, picture } = scene!;
+    const { stops } = picture.pages!;
+    const within = (at: number, low: number, high: number) => Math.max(low, Math.min(high, at));
+    const top = room.top - all.y * k;
+    const end = Math.min(top, height - room.bottom - (all.y + all.height) * k);
+    if (!stops.length) return zoomIdentity.translate(room.left - all.x * k, within(y, end, top)).scale(k);
+    if (swipe && k === scene!.camera.zoom) {
+      const [across, down] = [Math.abs(x - swipe.x), Math.abs(y - swipe.y)];
+      if (Math.max(across, down) > 6) swipe.axis ??= across > down ? 'x' : 'y';
+      if (swipe.axis === 'y') x = swipe.x;
+      if (swipe.axis === 'x') y = swipe.y;
+    }
+    const middle = (page: number) => width / 2 - stops[page] * k;
+    return zoomIdentity
+      .translate(within(x, middle(stops.length - 1), middle(0)), within(y, end, top))
+      .scale(k);
+  }
+
+  /** The page in the middle of the screen, or the one that is on its way there. */
+  get page() {
+    return this.pageAt({ ...this.scene!, camera: this.bound });
+  }
+  private pageAt({ picture, camera, width }: Scene): number {
+    const far = (stop: number) => Math.abs(stop * camera.zoom + camera.x - width / 2);
+    return (picture.pages?.stops ?? []).reduce(
+      (best, stop, i, all) => (far(stop) < far(all[best]) ? i : best),
+      0,
+    );
+  }
+
+  /** To somewhere between two pages, while a thumb drags their names. */
+  slide(at: number) {
+    const { picture, camera, width } = this.scene!;
+    const { stops, zoom } = picture.pages!;
+    this.fly({ x: width / 2 - (at * 2 + 1) * stops[0] * zoom, y: camera.y, zoom }, 0);
+  }
+
+  /** Goes to a page, and down it as far as it takes to show a tile. */
+  turnTo(page: number, inset = this.room, tile?: number, ms = SWIPED) {
+    this.room = inset;
+    const { picture, width, height, camera } = this.scene!;
+    const { zoom, stops } = picture.pages!;
+    let y = this.paged() ? camera.y : inset.top - this.all.y * zoom;
+    if (tile !== undefined) {
+      const box = picture.boxes[tile];
+      const [top, end] = [(box.y - box.height / 2) * zoom, (box.y + box.height / 2) * zoom];
+      y = Math.max(inset.top + 24 - top, Math.min(height - inset.bottom - 40 - end, y));
+    }
+    const at = zoomIdentity.translate(stops.length ? width / 2 - stops[page] * zoom : 0, y).scale(zoom);
+    const to = this.onPage(at);
+    this.fly({ x: to.x, y: to.y, zoom }, ms);
+  }
+
+  /** The page of a tile. */
+  private pageOf(tile: number) {
+    const { picture, view } = this.scene!;
+    const at = picture.lanes.findIndex((lane) => lane.domain === view.tiles[tile].domain);
+    return Math.max(0, at);
+  }
+
+  /** Two fingers went so far that someone wants the whole platform, or one domain of it. */
+  onWhole: ((domain: string | null) => void) | null = null;
+
+  private letGo() {
+    const { swipe, scene } = this;
+    this.swipe = null;
+    const pages = scene?.picture.pages;
+    if (!swipe || !pages) return;
+    const { camera, picture, height } = scene;
+    if (this.paged()) {
+      const [now, went] = [this.page, swipe.x - camera.x];
+      const next = now === swipe.page && Math.abs(went) > 36 ? now + Math.sign(went) : now;
+      return this.turnTo(Math.max(0, Math.min(pages.stops.length - 1, next)));
+    }
+    if (pages.stops.length) return void (camera.zoom < pages.zoom && this.onWhole?.(null));
+    if (camera.zoom < pages.zoom) return this.turnTo(0);
+    const far = ({ at }: { at: number }) => Math.abs(at * camera.zoom + camera.y - height / 2);
+    this.onWhole?.(picture.lanes.reduce((a, b) => (far(b) < far(a) ? b : a)).domain);
   }
 
   /** Tells the zoom where the camera is without moving it. */
@@ -304,8 +411,10 @@ export class Painter {
   /** Slides the map up as far as it takes to keep tiles out from under what lies over its lower edge. */
   lift(list: number[], inset: Inset): boolean {
     this.room = inset;
-    const { camera, height } = this.scene!;
-    const ends = list.map((i) => this.placeOf(this.boxOf(i))).map((at) => at.y + at.height / 2);
+    const { height } = this.scene!;
+    // it may still be on its way to them
+    const camera = this.bound;
+    const ends = list.map((i) => this.boxOf(i)).map((b) => (b.y + b.height / 2) * camera.zoom + camera.y);
     // what is outside the window was not on show before either
     const over = Math.max(...ends.filter((y) => y < height)) + 8 - (height - inset.bottom);
     if (over > 0) this.fly({ ...camera, y: camera.y - over });
@@ -359,6 +468,12 @@ export class Painter {
   fit(inset: Inset, readable: boolean, wanted: number[] = []) {
     if (this.scene!.view.kind === 'time') return this.fly({ x: inset.left, y: inset.top, zoom: 1 });
     const { picture, width, height } = this.scene!;
+    if (picture.pages) {
+      const on = wanted.map((i) => this.pageOf(i));
+      const most = (page: number) => on.filter((p) => p === page).length;
+      const page = on.reduce((best, p) => (most(p) > most(best) ? p : best), on[0] ?? 0);
+      return this.turnTo(page, inset, wanted[on.indexOf(page)], this.morph ? TURN : 0);
+    }
     const free = { width: width - inset.left - inset.right, height: height - inset.top - inset.bottom };
     const { all, zoom: far } = spread(picture, free);
     const zoom = readable ? Math.max(far, READABLE / NAME) : far;
@@ -394,6 +509,7 @@ export class Painter {
    */
   frame(tiles: Iterable<number>, inset: Inset, main?: number, camera = this.camera) {
     const { picture, width, height } = this.scene!;
+    if (picture.pages) return this.reveal(main ?? Math.min(...tiles), inset);
     const area = extent([...tiles].map((i) => picture.boxes[i]));
     const least = Math.min(camera.zoom, READABLE / NAME);
     const [wide, high] = [width - inset.left - inset.right, height - inset.top - inset.bottom];
@@ -427,7 +543,13 @@ export class Painter {
 
   /** On a tall screen a folded layer leaves room, which goes to the first layers when both can be in view. */
   settle(folded: number, inset: Inset) {
-    const { picture, height, camera } = this.scene!;
+    const { view, picture, height, camera } = this.scene!;
+    if (picture.pages) {
+      const { stage } = view.tiles[folded];
+      const { domain } = picture.lanes[this.page];
+      const own = view.tiles.find((t) => t.stage === stage && t.domain === domain);
+      return this.turnTo(this.page, inset, own?.index);
+    }
     const y = inset.top - spread(picture, this.scene!).all.y * camera.zoom;
     const there = picture.boxes[folded].y * camera.zoom + y;
     if (y > camera.y && there < height - inset.bottom) this.fly({ ...camera, y });
@@ -436,6 +558,7 @@ export class Painter {
   /** On a phone the zoom stays; the map only slides when the tile is off the screen, under the card or under a name. */
   reveal(index: number, inset: Inset) {
     const { picture, width, height, camera } = this.scene!;
+    if (picture.pages) return this.turnTo(this.pageOf(index), inset, index);
     const box = picture.boxes[index];
     const [x, y] = [box.x * camera.zoom + camera.x, box.y * camera.zoom + camera.y];
     const half = (box.width * camera.zoom) / 2 + 8;
