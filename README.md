@@ -60,7 +60,7 @@ consumers: # who gets it
 
 ## Follow one number
 
-Add `--warehouse postgresql://…` and type a number from a dashboard into the search.
+Add `--warehouse postgresql://…` and search a number or total from a dashboard.
 It shows the rows behind it and those a failed test refuses, never personal values.
 **Day before** says where two days part.
 `uv run pipeops value --help` does it without the map.

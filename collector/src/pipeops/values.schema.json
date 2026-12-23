@@ -25,7 +25,8 @@
               "column": { "type": "string" },
               "row": { "$ref": "#/$defs/row" },
               "value": { "type": "string" },
-              "through": { "type": "string" }
+              "through": { "type": "string" },
+              "over": { "$ref": "#/$defs/over" }
             },
             "required": ["id", "at", "table", "column", "row"],
             "additionalProperties": false
@@ -44,14 +45,15 @@
             "column": { "type": "string", "description": "`*` when the row itself was followed" },
             "row": { "$ref": "#/$defs/row" },
             "value": { "type": "string", "description": "Missing when it is null or personal" },
-            "through": { "type": "string", "description": "The dashboard or file it was asked about" }
+            "through": { "type": "string", "description": "The dashboard or file it was asked about" },
+            "over": { "$ref": "#/$defs/over" }
           },
           "required": ["table", "column", "row"],
           "additionalProperties": false
         },
         "steps": {
           "type": "array",
-          "description": "One per table and column, each before those it was made from. The first holds the value asked about",
+          "description": "One per table and column, each before those it was made from. The first holds the value asked about, or all rows that a total adds up",
           "items": { "$ref": "#/$defs/step" }
         },
         "against": { "$ref": "#/$defs/against" }
@@ -136,6 +138,18 @@
       "required": ["id", "row", "steps", "parted", "not_known"],
       "additionalProperties": false
     },
+    "over": {
+      "type": "object",
+      "description": "The value is a total, as a chart shows it: the sum over the rows that `row` fits, on these days",
+      "properties": {
+        "rows": { "type": "integer" },
+        "column": { "type": "string", "description": "The day of a row. Missing when all rows were added up, whatever their day" },
+        "from": { "type": "string", "format": "date" },
+        "to": { "type": "string", "format": "date", "description": "Included" }
+      },
+      "required": ["rows"],
+      "additionalProperties": false
+    },
     "pair": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
     "id": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
     "row": {
@@ -175,6 +189,7 @@
           "enum": ["source", "no_sql", "unreadable", "failed"],
           "description": "Why nothing is behind it. source: a raw table or a seed. no_sql: dbt saved none. unreadable: the SQL does something that cannot be followed. failed: the warehouse refused or took too long"
         },
+        "partly": { "const": true, "description": "More rows are in the value than are listed here" },
         "cells": { "type": "array", "items": { "$ref": "#/$defs/cell" } }
       },
       "required": ["table", "column", "cells"],
