@@ -40,6 +40,7 @@ import { Warned } from '../trace/Warned.tsx';
 import { Whom } from '../trace/Whom.tsx';
 import { whomOf } from '../trace/whom.ts';
 import { Visits, Work } from '../trace/Work.tsx';
+import { ToWay } from './Between.tsx';
 import { Hint } from './Hint.tsx';
 import { Loader } from './Loader.tsx';
 import { instead, oddIcon, STATUS_ICON, wrongIcon } from './icons.ts';
@@ -101,6 +102,8 @@ interface TableProps {
   why: boolean;
   /** Back to the open run, which this card hides on a phone. */
   onShowRun: (() => void) | null;
+  /** What lies between it and the table that is followed. */
+  between: false | Parameters<typeof ToWay>[0];
   onFollow: () => void;
   onStep: (key: string) => void;
   onClose: () => void;
@@ -432,13 +435,14 @@ export function TableCard(props: TableProps) {
               }
             >
               <button className="main" onClick={onFollow}>
-                <b>{before}</b>
+                {!props.between && <b>{before}</b>}
                 <Route size={18} />
                 Follow
-                <b>{after}</b>
+                {!props.between && <b>{after}</b>}
               </button>
             </Hint>
           )}
+          {props.between && <ToWay {...props.between} />}
           {node.sql && (
             <Hint side="top" tip="Open its SQL">
               <a
