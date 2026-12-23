@@ -28,7 +28,7 @@ export function Settings({ size, onSize, reader }: Props) {
         </Popover.Trigger>
       </Hint>
       <Popover.Portal>
-        <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={8} className="over">
+        <Popover.Positioner side="bottom" align="end" sideOffset={5} collisionPadding={8} className="over">
           <Popover.Popup className="arrange">
             <Popover.Title className="unseen">Settings</Popover.Title>
             <small>Size</small>

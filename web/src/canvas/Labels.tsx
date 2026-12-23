@@ -129,7 +129,8 @@ export function Labels({
           return far < near - 5 && overTables(i);
         };
         const free = ![...(scene.lit ?? [])].some(hides);
-        const seen = free && y <= Math.max(from, to) && y + high / 2 < most;
+        // half a name lower still reads as the name of a low domain
+        const seen = free && y <= Math.max(from + high / 2, to) && y + high / 2 < most;
         if (seen) last = y;
         place(el, start, y, seen);
       });

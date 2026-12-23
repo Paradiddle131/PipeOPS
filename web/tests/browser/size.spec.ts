@@ -124,7 +124,7 @@ for (const [graph, width, height] of [
         return {
           tables: on.tiles.filter((i) => !view.tiles[i].more).length,
           name: (25 * camera.zoom * stage.getBoundingClientRect().width) / width,
-          clear: low <= document.querySelector<HTMLElement>('.dock')!.offsetTop + 4,
+          clear: low <= (document.querySelector<HTMLElement>('.dock')?.offsetTop ?? stage.clientHeight) + 4,
         };
       });
     await page.waitForFunction(() => window.lineage);
