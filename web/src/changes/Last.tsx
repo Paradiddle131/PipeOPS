@@ -35,7 +35,6 @@ export function Last({ own, onChange }: { own: Changed[]; onChange: (id: string)
                 {touch && doing(touch, change).map((line) => <span key={line}>{line}</span>)}
                 {red && <span>Its checks failed</span>}
                 {change.not_yet && <span>No run has used it yet</span>}
-                <small>Press to see all it touches</small>
               </>
             }
           >

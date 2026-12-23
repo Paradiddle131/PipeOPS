@@ -2,7 +2,7 @@ import { useId } from 'react';
 import type { Spent } from './types.ts';
 import { SPENT, took } from './words.ts';
 
-const NAMED = 5;
+const NAMED = 3;
 const [WIDE, GAP] = [260, 2];
 
 /** Where the time of a run went: one bar with the work in front, and after it, hatched, what it stood still for. */

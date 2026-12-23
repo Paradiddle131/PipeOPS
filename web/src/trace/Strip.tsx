@@ -14,6 +14,7 @@ import {
   clock,
   day,
   fixed,
+  gist,
   lasting,
   missing,
   origin,
@@ -116,7 +117,7 @@ export function Strip(props: Props) {
         </div>
       )}
       {run.cause && <Why key={run.id} start={own} {...{ run, causes, problems, onCause, blame }} />}
-      <Hint side="top" tip={older ? `The ${one} before: ${about(older)}` : `No earlier ${one} is known`}>
+      <Hint side="top" tip={older ? `Before: ${about(older)}` : `No earlier ${one} known`}>
         <button
           className="step"
           aria-label="Run before"
@@ -165,7 +166,7 @@ export function Strip(props: Props) {
         <Wall run={run} stageOf={stageOf} head={head} />
         {head !== null && <i style={{ left: `${(line.at(head) / line.length) * 100}%` }} />}
       </div>
-      <Hint side="top" tip={newer ? `The ${one} after: ${about(newer)}` : `This is the newest ${one}`}>
+      <Hint side="top" tip={newer ? `After: ${about(newer)}` : `Newest ${one}`}>
         <button
           className="step"
           aria-label="Run after"
@@ -231,7 +232,7 @@ function Why({
         side="top"
         tip={
           <>
-            <b>{cause?.quote ?? text}</b>
+            <b>{cause?.quote ? gist(cause.quote) : text}</b>
             {sure === 'guess' && <span>{UNKNOWN}</span>}
             {(cause ?? run.cause)?.by_hand && <span>{BY_HAND}</span>}
             {problem && <span>{lasting(problem)}</span>}

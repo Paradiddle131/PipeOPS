@@ -20,12 +20,12 @@ export const Waiting = ({ open, shown, onShow }: Props) => (
       <>
         <b>{plural(open.length, 'open pull request')}</b>
         {open.slice(0, NAMED).map((c) => (
-          <span key={c.id}>
+          <span className="cut" key={c.id}>
             {short(c)} {titleOf(c)}
           </span>
         ))}
         {open.length > NAMED && <span>and {open.length - NAMED} more</span>}
-        <small>{shown ? 'Press to show everything' : 'Press to see what they would change'}</small>
+        {shown && <small>Press to show everything</small>}
       </>
     }
   >

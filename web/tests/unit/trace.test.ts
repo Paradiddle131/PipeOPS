@@ -418,7 +418,7 @@ test('a run that stood still for long is told by how long it ran', () => {
   expect(Math.max(...runs.map((r) => minutes(r.end - r.start - r.waited)))).toBeLessThan(5);
   const longest = runs.reduce((a, b) => (b.waited > a.waited ? b : a));
   expect(ran(longest)).toBe('2 min 10 s');
-  expect(about(longest)).toContain('passed after running 2 min 10 s and waiting 26 min');
+  expect(about(longest)).toContain('passed, ran 2 min 10 s, waited 26 min');
   const { folds, at } = lineOf(longest, 50_000);
   expect(folds.map((f) => brief(f.end! - f.start!))).toEqual(['26 min']);
   expect(at(folds[0].end!) - at(folds[0].start!)).toBeCloseTo(50_000);

@@ -151,7 +151,7 @@ async function readJson<T>(path: string): Promise<T> {
   const answer = await fetch(path);
   // some servers answer a missing file with a web page, which is not JSON either
   const content = answer.ok ? await answer.json().catch(() => null) : null;
-  if (!content) throw new Error(`${path} could not be read. Check that the file exists and is a graph.`);
+  if (!content) throw new Error(`${path} could not be read. It is missing or not a graph.`);
   return content;
 }
 
@@ -940,11 +940,20 @@ export function App() {
       )}
     </>
   );
+  if (problem && sources.length && !source)
+    return (
+      <div className="notice">
+        <p>There is no platform “{wanted}” here</p>
+        <button className="pill" onClick={() => location.assign(location.pathname)}>
+          Open {sources[0].name}
+        </button>
+      </div>
+    );
   if (problem) return <p className="notice">{problem}</p>;
   return (
     <main>
       {view && !view.tiles.length ? (
-        <p className="notice">No table is all of this</p>
+        <p className="notice">No table matches</p>
       ) : view ? (
         <>
           <div

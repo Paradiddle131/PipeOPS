@@ -205,15 +205,15 @@ export const SPENT: Record<Spent['what'], { name: string; look: 'work' | 'aside'
   build: { name: 'Building tables', look: 'work' },
   load: { name: 'Loading data', look: 'work' },
   test: { name: 'Testing', look: 'work' },
-  other: { name: 'Tasks without a table', look: 'aside' },
+  other: { name: 'Other tasks', look: 'aside' },
   start: { name: 'Containers starting', look: 'aside' },
   stop: { name: 'Containers stopping', look: 'aside' },
-  beside: { name: 'Waiting while other steps ran', look: 'aside' },
-  schedule: { name: 'Choosing the next step', look: 'waits' },
-  queue: { name: 'Waiting for a free place', look: 'waits' },
+  beside: { name: 'Waiting for other steps', look: 'aside' },
+  schedule: { name: 'Scheduling', look: 'waits' },
+  queue: { name: 'Queued', look: 'waits' },
   event: { name: 'Waiting for data', look: 'waits' },
-  again: { name: 'Waiting to be tried again', look: 'waits' },
-  retry: { name: 'Tries that failed', look: 'lost' },
+  again: { name: 'Waiting to retry', look: 'waits' },
+  retry: { name: 'Failed tries', look: 'lost' },
 };
 export const RAN: Record<State, string> = {
   ok: 'passed',
@@ -237,10 +237,10 @@ export const ran = (r: Run) => took(r.end - r.start - r.waited);
 /** The same, and how long it waited when that was more than a moment. */
 const lasted = (r: Run) =>
   r.waited > Math.max(5000, (r.end - r.start) / 10)
-    ? `running ${ran(r)} and waiting ${brief(r.waited)}`
-    : ran(r);
+    ? `, ran ${ran(r)}, waited ${brief(r.waited)}`
+    : ` after ${ran(r)}`;
 /** One line about a run. */
 export const about = (r: Run) =>
   r.past
     ? `written ${day(r.end)}`
-    : `${r.dataOf === undefined ? '' : `${when(r)}. Started `}${day(r.start)}, ${r.status === 'running' ? `has been running for ${took(r.end - r.start)}` : `${RAN[r.status]} after ${lasted(r)}`}`;
+    : `${r.dataOf === undefined ? '' : `${when(r)}. Started `}${day(r.start)}, ${r.status === 'running' ? `has been running for ${took(r.end - r.start)}` : `${RAN[r.status]}${lasted(r)}`}`;
