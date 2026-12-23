@@ -47,7 +47,7 @@ export interface Cell {
   more?: { cells: number; part?: string };
   too_many?: true;
 }
-interface Step {
+export interface Step {
   table: string;
   column: string;
   run?: Where;
@@ -61,6 +61,45 @@ export interface ValueFile {
   id: string;
   asked: Omit<Asked, 'id' | 'at'>;
   steps: Step[];
+  /** The same number of another day, once someone put the two side by side. */
+  against?: Against;
+}
+
+/** Of every pair, the open number comes first. */
+type Pair<T> = [now: T, then: T];
+export interface Against {
+  id: string;
+  row: Row;
+  value?: string;
+  steps: {
+    table: string;
+    column: string;
+    rows: Pair<number>;
+    totals?: Pair<string>;
+    into: [table: string, column: string][];
+  }[];
+  parted: Parting[];
+  /** Between these nobody can tell whether rows were lost. */
+  not_known: { table: string; from: string }[];
+}
+/** A place where the two can part. */
+export interface Parting {
+  how: 'came_in' | 'lost' | 'left_out' | 'repeated' | 'not_built';
+  table: string;
+  from?: string;
+  rows?: Pair<number>;
+  adds?: Pair<string>;
+  holds?: Pair<string>;
+  /** Only the day of these rows is known, not whether they belong to this number. */
+  wider?: true;
+  cells?: Pick<Cell, 'row' | 'value'>[];
+}
+/** Both numbers in one column: what is in them, and what was there and got no further. */
+export interface Beside {
+  day: string;
+  rows?: Pair<number>;
+  totals?: Pair<string | undefined>;
+  stayed: Parting[];
 }
 
 /** One column on the way of a value. It stands on the map in place of its table. */
@@ -79,4 +118,5 @@ export interface Part {
   shares?: { size: number; late: boolean }[];
   /** All of it came after the number was built. */
   late?: boolean;
+  beside?: Beside;
 }

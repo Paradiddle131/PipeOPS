@@ -229,7 +229,22 @@ export function App() {
   }, [veiled]);
   const { table, before, after } = place;
   const wantedRun = place.column || place.value ? null : place.run;
-  const { asked, columns, number, ask, add } = useColumns(source, place.column, place.value, live);
+  const {
+    asked,
+    columns,
+    number: followedNumber,
+    ask,
+    add,
+  } = useColumns(source, place.column, place.value, live);
+  /** The number whose other day was put away. */
+  const [alone, setAlone] = useState<string | null>(null);
+  const number = useMemo(
+    () =>
+      followedNumber && followedNumber.id === alone
+        ? { ...followedNumber, against: undefined }
+        : followedNumber,
+    [followedNumber, alone],
+  );
   const followed = number ? keyOf(number.asked.table, number.asked.column) : columns && place.column;
   /** The column on show, once what it is made of is known. */
   const column = followed && all?.byKey.has(partOf(followed)[0]) ? followed : null;
@@ -925,7 +940,7 @@ export function App() {
           {card.part ? (
             <PartCard
               tile={card}
-              table={nameOf(card.part.table)}
+              nameOf={nameOf}
               open={!number && card.key === column}
               onColumn={() => go({ column: card.key, value: null, table: null }, true)}
               onTable={() => go({ column: null, value: null, table: card.part!.table }, true)}
@@ -1032,6 +1047,19 @@ export function App() {
           onNumber={(id) => go({ value: id, column: null, table: null }, !number)}
           onAsk={ask && (() => setWithin({ table: partOf(column)[0], column: partOf(column)[1] }))}
           onDoubt={(t, c) => pick(keyOf(t, c))}
+          onCompare={
+            ask &&
+            ((id, week) =>
+              ask.compare(id, week).then((asked) => {
+                add(asked);
+                setAlone(null);
+              }))
+          }
+          onAlone={() => setAlone(number?.id ?? null)}
+          onTable={(t) => {
+            const there = view!.tiles.find((tile) => tile.part?.table === t);
+            if (there) pick(there.key);
+          }}
           onClose={() => go({ column: null, value: null, table: null }, true)}
         />
       )}

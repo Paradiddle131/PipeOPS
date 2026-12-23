@@ -46,7 +46,6 @@ Only "Holds for any look" stays.
 - A new fact goes on an existing mark first. An icon has one meaning, one problem one count. What looks alike works alike.
 
 ## Colors
-- Stage: source blue, raw slate, bronze, silver, gold, delivered green.
 - Red is what failed, never what waits on it.
 - No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline or end is not known, a closed end not used.
 
@@ -59,4 +58,4 @@ Only "Holds for any look" stays.
 - In a run a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.
 - A failed tile says why. A light line joins what waits for it.
 - Thick streams decided how long it took.
-- Following a number: an outlined tile only picks rows, a struck number is outdated.
+- Following a number: outlined tiles only pick rows, a struck number is outdated, a faint bar is another day, its open end stayed behind.

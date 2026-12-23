@@ -1,7 +1,8 @@
 import { connect } from '../graph/load.ts';
 import { STAGES, type Link, type Tile, type View } from '../graph/types.ts';
 import { fold, ranks, type Room } from '../graph/views.ts';
-import type { Cell, ColumnsFile, How, Part, ValueFile } from './types.ts';
+import type { Against, Beside, Cell, ColumnsFile, How, Part, ValueFile } from './types.ts';
+import { rowOf } from './words.ts';
 
 /** These take the value along. The others only decide which rows count. */
 const CARRIES = new Set<How>(['identity', 'transformation', 'aggregation']);
@@ -116,7 +117,11 @@ export function columnPath(all: View, file: ColumnsFile, key: string, room: Room
 const STRONGEST: How[] = ['aggregation', 'transformation', 'identity'];
 
 /** One number, with what was in every column on its way. */
-export function valuePath(all: View, { asked, steps }: ValueFile, room: Room): View {
+export function valuePath(all: View, { asked, steps: own, against }: ValueFile, room: Room): View {
+  // what only the other number is made of has no rows here
+  const has = new Set(own.map((s) => keyOf(s.table, s.column)));
+  const other = against?.steps.filter((s) => !has.has(keyOf(s.table, s.column))) ?? [];
+  const steps = [...own, ...other.map(({ table, column }) => ({ table, column, cells: [] }))];
   const cells = new Map<number, Cell>();
   const stepOf = new Map<number, string>();
   for (const s of steps)
@@ -164,14 +169,29 @@ export function valuePath(all: View, { asked, steps }: ValueFile, room: Room): V
     const shares = step.cells.map((c) => ({ size: size(c.value), late: isLate(c) }));
     shares.sort((a, b) => b.size - a.size);
     const late = step.cells.length > 0 && step.cells.every(isLate);
-    return [key, { table: step.table, column: step.column, how, steers: false, step, shares, late }];
+    const beside = against && besideOf(step, against, step === steps[0] ? asked.value : undefined);
+    return [key, { table: step.table, column: step.column, how, steers: false, step, shares, late, beside }];
   });
+  for (const { table, column, into } of other)
+    for (const to of into) {
+      const [from, next] = [keyOf(table, column), keyOf(...to)];
+      const hop = { from, to: next, how: null, steers: false, parts: 0, all: 1, late: 1 };
+      found.set(`${from}>${next}`, hop);
+    }
   const links = [...found.values()].map((h) => ({
     ...h,
     width: 2.5 + 11 * Math.min(1, h.parts / whole),
     share: 1 - h.late / h.all,
   }));
   return toView(all, parts, links, keyOf(asked.table, asked.column), room);
+}
+
+/** Both numbers in one step. */
+function besideOf({ table, column }: { table: string; column: string }, against: Against, value?: string) {
+  const step = against.steps.find((s) => s.table === table && s.column === column);
+  const stayed = against.parted.filter((p) => p.from === table && p.how !== 'repeated');
+  const totals = step?.totals ?? (value === undefined ? undefined : ([value, against.value] as const));
+  return { day: rowOf(against.row), rows: step?.rows, totals, stayed } as Beside;
 }
 
 /** A tile for every column, placed under the stage of its table, with the systems before it and the deliveries after. */

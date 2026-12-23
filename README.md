@@ -60,6 +60,7 @@ consumers: # who gets it
 
 Add `--warehouse postgresql://…` and type a number from a dashboard into the search.
 PipeOPS shows the rows it was made from, step by step, and hides personal values.
+**Day before** says where on the way two days part.
 `uv run pipeops value --help` does it without the map.
 
 ## Hide confidential and secret tables

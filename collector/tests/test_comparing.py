@@ -162,6 +162,15 @@ def test_an_average_is_compared_without_saying_what_a_row_adds(shop):
     assert "adds" not in came and "adds" not in left
 
 
+def test_rows_that_were_not_all_followed_are_not_counted(shop, monkeypatch):
+    monkeypatch.setattr("pipeops.values.SHOWN", 1)
+    monkeypatch.setattr("pipeops.values.FEWEST", 1)
+    found = beside(shop, "mean")
+    assert [step["rows"] for step in found["steps"]] == [[2, 2]]
+    assert parted(found) == {("left_out", "main.daily"): ([1, 1], None)}
+    assert found["not_known"]
+
+
 def test_where_the_day_cannot_be_followed_it_says_not_known(shop):
     """The day of a sale is that of the last one so far, which no single row of `raw.sales` tells."""
     late = "cast(max(moment) over (order by moment) at time zone 'UTC' as date) as sold_on"
