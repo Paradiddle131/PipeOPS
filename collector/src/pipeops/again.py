@@ -68,6 +68,7 @@ class Pipelines:
         for step in analysis.night.steps.values():
             if step.parent:
                 self._learn(root(step).name, part_of(step), step)
+        self._shift = cache(self._shift)  # Not on the class: it would keep every analysis for good.
         self.writers: dict[str, set[str]] = defaultdict(set)
         for pipeline, parts in self.writes.items():
             for at in (at for found in parts.values() for at in found):
@@ -93,7 +94,6 @@ class Pipelines:
             shift = -(self._shift(of, to) or timedelta())
         return period and period + shift
 
-    @cache  # noqa: B019
     def _shift(self, reader: str, writer: str) -> timedelta | None:
         """From the period a run handles back to that of the run that wrote what it read."""
         found, everything = [], Redo(reader, None, None)
