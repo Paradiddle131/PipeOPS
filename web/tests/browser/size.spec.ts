@@ -135,3 +135,21 @@ for (const [graph, width, height] of [
     expect(small.name).toBeGreaterThan(8);
     expect(small.clear).toBe(true);
   });
+
+for (const size of ['Large', 'Small'])
+  for (const rest of ['', '&only=-owner:Sales+team'])
+    test(`all layers end above the buttons of a phone at size ${size}${rest && ' with a filter'}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 375, height: 667 });
+      await page.goto(`/#graph=made-up-700${rest}`);
+      await page.waitForFunction(() => window.lineage);
+      if (size !== 'Large') await choose(page, size);
+      const over = () =>
+        page.evaluate(() => {
+          const { boxes, camera } = window.lineage!.scene;
+          const low = Math.max(...boxes.map((b) => (b.y + b.height / 2) * camera.zoom + camera.y));
+          return low - document.querySelector<HTMLElement>('.dock')!.offsetTop;
+        });
+      await expect.poll(over).toBeLessThan(6);
+    });
