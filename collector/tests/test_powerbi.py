@@ -167,3 +167,32 @@ def test_the_tables_behind_a_power_query(query, origins, unclear):
 def test_queries_kept_in_one_document():
     text = 'section Section1;\nshared Sales = let a = "x;y" in a;\nshared #"The till" = 1;'
     assert mquery.section(text) == {"Sales": 'let a = "x;y" in a', "The till": "1"}
+
+
+@pytest.mark.parametrize(
+    ("steps", "plain"),
+    [
+        (
+            'T = S{[Schema="a",Item="b"]}[Data], R = Table.RenameColumns(T, {{"x", "y"}}), '
+            'U = Table.TransformColumnTypes(R, {{"y", Int64.Type}})',
+            True,
+        ),
+        ('T = S{[Schema="a",Item="b"]}[Data], R = Table.SelectRows(T, each [x] > 1)', False),
+        ('T = PostgreSQL.Database("wh", "db", [Query="select y from b where x > 1"])', False),
+        ('R = Value.NativeQuery(S, "select y from a.b where x > 1")', False),
+    ],
+)
+def test_a_step_that_chooses_rows_uses_columns_of_its_own(steps, plain):
+    assert mquery.as_it_is(f'let S = PostgreSQL.Database("wh", "db"), {steps} in R') == plain
+
+
+def test_two_tables_on_a_page_use_the_columns_that_join_them(project):
+    said = "relationship 1\n\tfromColumn: Sales.'Sold on'\n\ttoColumn: Calendar.Date\n"
+    (project / "Shop.SemanticModel/definition/relationships.tmdl").write_text(said)
+    visual = project / "Week.Report/definition/pages/b/visuals/1/visual.json"
+    visual.write_text(json.dumps([shown("Calendar", "Date"), shown("Sales", "Avg. price", "Measure")]))
+    graph, _ = datahub.collect(
+        {"powerbi": powerbi.collect([project])}, make_graph({"db.marts.sales": {}}, []), "postgres", Config()
+    )
+    assert {e[1] for e in graph.column_edges if e[0] == "db.marts.sales"} == {"amount", "day"}
+    assert not graph.column_unsure

@@ -1,3 +1,5 @@
+import copy
+
 from conftest import make_graph
 
 from pipeops import readers
@@ -78,5 +80,30 @@ def test_nobody_uses_a_table_when_nothing_after_it_is_read_either():
     readers.add(graph, log(("ann", "stock")), Config())
     assert {at for at, n in graph.nodes.items() if n.get("unused_since")} == {"old", "older"}
     graph = platform()
-    readers.add(graph, log(("ann", "stock")) | {"unsure": ["old"]}, Config())
+    readers.add(graph, log(("ann", "stock")) | {"unsure": [("ann", "old")]}, Config())
     assert not any(n.get("unused_since") for n in graph.nodes.values())
+
+
+def test_what_someone_uses_of_a_table_is_known_from_the_log():
+    graph = platform()
+    graph.nodes["consumer:agent"] = {"id": "consumer:agent", "stage": "output", "kind": "app", "columns": []}
+    graph.link("sales", "consumer:agent", ["yaml"])
+    config = Config(consumers=[{"id": "agent", "name": "Agent", "account": "svc_agent"}])
+    said = log(("ann", "stock"), ("svc_agent", "sales"), ("superset", "sales"))
+    for read, used in zip(said["reads"], ({"day": "filter"}, {}, {"till": "filter"}), strict=True):
+        read |= {"columns": ["net"], "used": used}
+    graph.column_edges = {("sales", "net", "board", "net", "transformation")}
+    short = said | {"reads": [dict(r) for r in said["reads"]], "until": "2026-12-03T00:00:00+00:00"}
+    again = copy.deepcopy(graph)
+    readers.add(graph, said, config)
+    assert {e[1:4] for e in graph.column_edges if e[0] == "stock"} == {
+        ("net", "account:ann", "net"), ("day", "account:ann", "*"), ("*", "account:ann", "*"),
+    }  # fmt: skip
+    # Some dashboard of Superset asks for `till`, and nobody says which, or that its account is a person.
+    assert graph.column_unsure == {("sales", "till", "board")}
+    # In a log of two days a declared reader has not asked for all it needs.
+    readers.add(again, short, config)
+    assert again.column_unsure == {("sales", "till", "board"), ("sales", "*", "consumer:agent")}
+    for node in graph.nodes.values():
+        node |= LEVELS
+    assert "account:ann" not in {e[2] for e in for_audience(graph, "internal").column_edges}

@@ -14,7 +14,20 @@ import { Again } from './again/Again.tsx';
 import { findPlan, planFor, planId, planView } from './again/plans.ts';
 import type { Plan } from './again/types.ts';
 import type { Painter } from './canvas/Painter.ts';
-import { BUTTONS, layout, rowsFor, slotsFor, spread, type Screen } from './canvas/layout.ts';
+import {
+  BUTTONS,
+  EDGE,
+  HEAD,
+  isFlat,
+  isNarrow,
+  layout,
+  rowsFor,
+  slotsFor,
+  spread,
+  TABLET,
+  TALL,
+  type Screen,
+} from './canvas/layout.ts';
 import { pageSlots } from './canvas/phone.ts';
 import { LineageCanvas, mapRoom, TWICE } from './canvas/LineageCanvas.tsx';
 import { PartCard } from './columns/Panels.tsx';
@@ -78,7 +91,7 @@ import { Following } from './live/Following.tsx';
 import { load, said, useLive } from './live/useLive.ts';
 import { runOf } from './trace/load.ts';
 import { useRuns } from './trace/useRuns.ts';
-import { windowSize } from './size.ts';
+import { sides, windowSize } from './size.ts';
 
 interface Source extends Reader {
   id: string;
@@ -117,10 +130,6 @@ const NAMED = 3;
 const NO_RULES: Rule[] = [];
 const NO_IDS: string[] = [];
 const isState = (r: Rule) => r.field === 'status' && !r.not;
-/** From this width on it is a tablet, where a map from left to right has room for its names. */
-const BROAD = 760;
-/** The card is below the map on a phone and on a tablet that is held upright, as `app.css` also has it. */
-const isNarrow = ({ width, height }: Screen) => width < BROAD || (width < 1100 && height >= width);
 /** What the controls leave for a run along time, and for the map of its tables when that is above it. */
 const timeRoom = (size: Screen, high: number, top: number, low: number) => ({
   width: size.width - (isNarrow(size) ? 16 : 48),
@@ -128,12 +137,11 @@ const timeRoom = (size: Screen, high: number, top: number, low: number) => ({
 });
 /** From this width on the rules for what is on show fit beside the counts. */
 const INLINE = 1200;
-const TOP = { alone: 100, below: 40 };
+/** Above the lower half. */
+const BELOW = 40;
 const partRoom = ({ width, height }: Screen) => ({ width: width - 48, height: Math.max(80, height - 116) });
 /** Left free around it there, in pixels. */
 const AIR = 24;
-/** Screens lower than this have no room for two halves. */
-const TALL = 600;
 /** How wide the card is until someone drags it, and between which widths that can go. */
 const CARD = { usual: 306, least: 260, most: 680 };
 /** The map keeps at least this much beside the card. */
@@ -164,6 +172,9 @@ export function App() {
   const [size, setSize] = useState(windowSize);
   const high = size.height;
   const wide = !isNarrow(size);
+  const flat = isFlat(size);
+  const top = flat ? HEAD.flat : HEAD.usual;
+  const { left: safeLeft, right: safeRight } = sides();
   const tall = high > size.width;
 
   useEffect(() => {
@@ -278,7 +289,7 @@ export function App() {
   const [page, setPage] = useState<{ of: string; name: string } | null>(null);
   const [moment, setMoment] = useState<{ run: string; at: number | null }>({ run: '', at: null });
   const head = moment.run === run?.id ? moment.at : null;
-  const roomy = size.width >= BROAD && high >= TALL;
+  const roomy = size.width >= TABLET && high >= TALL;
   const nameOf = useCallback((node: string) => all?.tiles[all.byKey.get(node)!]?.name ?? node, [all]);
   const [planHigh, setPlanHigh] = useState(0);
   // a run that only tests has no tables of its own to put on a map
@@ -462,7 +473,8 @@ export function App() {
     const kept = live && drawn.of === looking ? drawn.order : undefined;
     return (pinned: string[]) => {
       const room: Room = { slots, opened: cells, first: filter, before: kept, pinned };
-      if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
+      if (column)
+        return number ? valuePath(all, number, columns, room) : columnPath(all, columns!, column, room);
       if (passage) return stepByStep(all, passage, [centre!, other!], room);
       if (follow) return followView(all, centre!, before, after, room);
       const arranged = { ...room, double: !wide, order: sort ? ORDERS[sort] : undefined, shut };
@@ -482,14 +494,14 @@ export function App() {
   const taken = table && wide ? cardWide + 6 : 0;
   const line = useMemo(() => {
     if (!along) return null;
-    const free = { ...size, width: size.width - taken };
+    const free = { ...size, width: size.width - taken - safeLeft - safeRight };
     const room = both
-      ? timeRoom(free, high * (1 - share), TOP.below, low)
-      : timeRoom(free, high, TOP.alone, low);
+      ? timeRoom(free, high * (1 - share), BELOW, low)
+      : timeRoom(free, high, HEAD.usual, low);
     const began = trace!.causes.flatMap((c) => c.node ?? []);
     const build = (pinned: string[]) => timeline(trace!, all!, room, cells, [...began, ...pinned]);
     return { build, plain: build([]) };
-  }, [along, both, both && share, trace, all, size, low, cells, taken]);
+  }, [along, both, both && share, trace, all, size, low, cells, taken, safeLeft, safeRight]);
   const folded = table && line?.plain.view.tiles.some((t) => t.more?.keys.includes(table)) ? table : null;
   const timed = useMemo(
     () => (line && folded ? line.build([folded]) : (line?.plain ?? null)),
@@ -743,7 +755,9 @@ export function App() {
   const covered = aside && !wide ? cardHigh + 16 : 0;
   const [deep, setDeep] = useState(false);
   const pull = usePull(deep, setDeep, () => (card ? pick(null) : show(rules.filter((r) => r !== guarding))));
-  const beside = aside && wide ? asideWide + 30 : 24;
+  /** On a small screen a card takes the place of what lies over the lower edge. */
+  const roomForBars = !aside || (wide && !flat);
+  const beside = (aside && wide ? asideWide + 30 : 24) + safeRight;
   const holds = useMemo(
     () =>
       holdsOf(
@@ -756,15 +770,16 @@ export function App() {
   const above = held ? holdsHigh : 0;
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
-    const bottom = run || column || barred || plan ? low : BUTTONS + above;
+    const bars = (run || column || barred || plan) && !(flat && aside);
+    const bottom = bars ? low : (flat ? EDGE : BUTTONS) + above;
     const row = under ? 50 : 0;
-    if (both) return { top: TOP.alone, right: beside, bottom: 16, left: 24 };
+    if (both) return { top, right: beside, bottom: 16, left: 24 + safeLeft };
     if (timed)
       return {
-        top: TOP.alone,
+        top: HEAD.usual,
         right: wide ? beside : 8,
         bottom: covered || bottom,
-        left: wide ? 24 : 8,
+        left: wide ? 24 + safeLeft : 8,
       };
     if (!wide)
       return {
@@ -774,11 +789,11 @@ export function App() {
         left: 6,
       };
     return {
-      top: (follow ? 76 : lanes && tall ? 136 : 100) + row,
+      top: (follow ? 76 : lanes && tall ? 136 : top) + row,
       right: beside,
       bottom,
       // beside a card the names of domains lie over the map
-      left: !lanes || tall || aside ? 24 : 134,
+      left: (!lanes || tall || aside ? 24 : 134) + safeLeft,
     };
   }, [
     wide,
@@ -794,16 +809,18 @@ export function App() {
     barred,
     !!plan,
     above,
+    flat,
+    safeLeft,
     aside,
   ]);
   const insetBelow = useMemo(
     () => ({
-      top: TOP.below,
+      top: BELOW,
       right: wide ? beside : 8,
       bottom: covered || low,
-      left: wide ? 24 : 8,
+      left: wide ? 24 + safeLeft : 8,
     }),
-    [wide, beside, covered, low],
+    [wide, beside, covered, low, safeLeft],
   );
 
   const Failed = STATUS_ICON.failed;
@@ -851,6 +868,71 @@ export function App() {
         setSize(windowSize());
       }}
     />
+  );
+  /** Nothing else is open, and there are other places to go. */
+  const leaves = !run && !column && !barred && !plan && !place.runs;
+  const places = (
+    <>
+      {sources.length > 1 && (
+        <Hint
+          tip={all ? `${plural(all.tiles.length, 'table')}. Press to open another platform` : ''}
+          side={flat ? 'bottom' : 'top'}
+        >
+          <span className="pick">
+            <select
+              className="pill"
+              aria-label="Platform"
+              value={wanted}
+              onChange={(e) => {
+                const graph = e.target.value;
+                const rest = { table: null, follow: null, again: null };
+                go({ graph, ...rest, runs: false, only: [], fold: null }, true);
+              }}
+            >
+              {sources.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <ChevronsUpDown size={16} />
+          </span>
+        </Hint>
+      )}
+      {runs.length > 0 && (
+        <Hint
+          tip={
+            <>
+              <b>{plural(runs.length, 'run')}</b>
+              {red.length > 0 && <span>{plural(red.length, 'pipeline')} failed at the last run</span>}
+              {red.slice(0, NAMED).map(({ id, name, cause }) => (
+                <Fragment key={id}>
+                  <span className="state failed">
+                    <Failed size={14} />
+                    {name}
+                  </span>
+                  <Reason cause={cause} problem={problems.get(cause?.problem ?? '')} />
+                </Fragment>
+              ))}
+              {red.length > NAMED && <span>and {red.length - NAMED} more pipelines failed</span>}
+            </>
+          }
+          side={flat ? 'bottom' : 'top'}
+        >
+          <button className="pill" onClick={() => go({ runs: true, table: null }, true)}>
+            <ChartGantt size={18} />
+            Runs
+            {red.length > 0 && (
+              <span
+                className={red.some((r) => isNew(problems.get(r.cause?.problem ?? ''))) ? 'red new' : 'red'}
+              >
+                <Failed size={16} role="img" aria-label="with failures" />
+              </span>
+            )}
+          </button>
+        </Hint>
+      )}
+    </>
   );
   if (problem) return <p className="notice">{problem}</p>;
   return (
@@ -919,7 +1001,7 @@ export function App() {
             <Divider
               {...{ as, share }}
               end={end}
-              right={card && wide ? cardWide + 24 : 0}
+              right={card && wide ? cardWide + 24 + safeRight : 0}
               onShare={(way, share) => {
                 setShare(share);
                 if (way !== as) showAs(way);
@@ -943,7 +1025,9 @@ export function App() {
           gaps={gaps.pipelines}
           key={loaded.id}
           kept={left.get(wanted!) ?? left.set(wanted!, { scroll: 0 }).get(wanted!)!}
-          slots={wide ? Math.max(3, Math.min(8, Math.floor((size.width - 238) / 124))) : 3}
+          slots={
+            wide ? Math.max(3, Math.min(8, Math.floor((size.width - safeLeft - safeRight - 238) / 124))) : 3
+          }
           onRun={(id) => go({ runs: false, run: id, as: 'both' }, true)}
         />
       )}
@@ -1025,6 +1109,12 @@ export function App() {
           />
         )}
         <span className="gap" />
+        {flat && leaves && !follow && (
+          <>
+            {places}
+            <span className="gap" />
+          </>
+        )}
         {live && <Following {...{ live, last }} />}
         {waiting.length > 0 && !run && !follow && !column && !place.runs && (
           <Waiting
@@ -1064,7 +1154,7 @@ export function App() {
             wide
               ? ({
                   width: cardWide,
-                  '--low': `${run || column || barred || plan ? low : 76}px`,
+                  '--low': `${flat ? EDGE : run || column || barred || plan ? low : 76}px`,
                 } as React.CSSProperties)
               : undefined
           }
@@ -1130,9 +1220,15 @@ export function App() {
               onGap={showGap}
               onChange={openChange}
               blame={blame}
-              plan={planFor(plans, all.tiles[all.byKey.get(card.key)!]) ?? null}
+              plan={
+                planFor(
+                  plans,
+                  all.tiles[all.byKey.get(card.key)!],
+                  trace?.causes.find((c) => c.node === card.key)?.problem,
+                ) ?? null
+              }
               onPlan={showPlan}
-              onShowRun={run && !wide ? () => pick(null) : null}
+              onShowRun={run && !roomForBars ? () => pick(null) : null}
               onStep={(key) => go(select(key))}
               onClose={() => pick(null)}
             />
@@ -1145,7 +1241,9 @@ export function App() {
           aria-label="Who reads it"
           key={guarding!.value}
           ref={cardOpens}
-          style={wide ? { width: asideWide } : undefined}
+          style={
+            wide ? ({ width: asideWide, '--low': `${flat ? EDGE : 76}px` } as React.CSSProperties) : undefined
+          }
           {...(!wide && pull)}
         >
           {!wide && <Pull open={deep} onOpen={setDeep} />}
@@ -1169,12 +1267,12 @@ export function App() {
           at={asideWide}
           range={[crowd ? asideLeast : CARD.least, widest]}
           scale={() => -1}
-          style={{ right: asideWide, height: cardHigh }}
+          style={{ right: asideWide + safeRight, height: cardHigh }}
           onTo={setCardWide}
           onReset={() => setCardWide(CARD.usual)}
         />
       )}
-      {run && (wide || !card) && (
+      {run && roomForBars && (
         <Strip
           {...{ run, problems, as, tall: roomy, head, stageOf }}
           causes={trace?.causes ?? []}
@@ -1191,7 +1289,7 @@ export function App() {
           onClose={() => go({ run: null, as: 'map' })}
         />
       )}
-      {column && (wide || !card) && (
+      {column && roomForBars && (
         <Way
           sized={waySized}
           column={partOf(column)[1]}
@@ -1221,7 +1319,7 @@ export function App() {
           onClose={() => go({ column: null, value: null, table: null }, true)}
         />
       )}
-      {barred && (wide || !card) && (
+      {barred && roomForBars && (
         <Bar
           {...{ change: change!, nameOf }}
           first={runs.find((r) => r.id === change!.first_run?.trace)}
@@ -1237,7 +1335,7 @@ export function App() {
           onClose={() => showChange(null)}
         />
       )}
-      {plan && (wide || !card) && !place.runs && (
+      {plan && roomForBars && !place.runs && (
         <Again
           key={planId(plan)}
           {...{ plan, problems, runs, nameOf }}
@@ -1255,69 +1353,9 @@ export function App() {
           onHold={showHold}
         />
       )}
-      {!run && !column && !barred && !plan && !place.runs && (wide || !aside) && (
+      {leaves && !flat && roomForBars && (
         <div className="dock">
-          {sources.length > 1 && (
-            <Hint
-              tip={all ? `${plural(all.tiles.length, 'table')}. Press to open another platform` : ''}
-              side="top"
-            >
-              <span className="pick">
-                <select
-                  className="pill"
-                  aria-label="Platform"
-                  value={wanted}
-                  onChange={(e) => {
-                    const graph = e.target.value;
-                    const rest = { table: null, follow: null, again: null };
-                    go({ graph, ...rest, runs: false, only: [], fold: null }, true);
-                  }}
-                >
-                  {sources.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronsUpDown size={16} />
-              </span>
-            </Hint>
-          )}
-          {runs.length > 0 && (
-            <Hint
-              tip={
-                <>
-                  <b>{plural(runs.length, 'run')}</b>
-                  {red.length > 0 && <span>{plural(red.length, 'pipeline')} failed at the last run</span>}
-                  {red.slice(0, NAMED).map(({ id, name, cause }) => (
-                    <Fragment key={id}>
-                      <span className="state failed">
-                        <Failed size={14} />
-                        {name}
-                      </span>
-                      <Reason cause={cause} problem={problems.get(cause?.problem ?? '')} />
-                    </Fragment>
-                  ))}
-                  {red.length > NAMED && <span>and {red.length - NAMED} more pipelines failed</span>}
-                </>
-              }
-              side="top"
-            >
-              <button className="pill" onClick={() => go({ runs: true, table: null }, true)}>
-                <ChartGantt size={18} />
-                Runs
-                {red.length > 0 && (
-                  <span
-                    className={
-                      red.some((r) => isNew(problems.get(r.cause?.problem ?? ''))) ? 'red new' : 'red'
-                    }
-                  >
-                    <Failed size={16} role="img" aria-label="with failures" />
-                  </span>
-                )}
-              </button>
-            </Hint>
-          )}
+          {places}
           {!wide && views}
           {!wide && fit}
           {!wide && settings}

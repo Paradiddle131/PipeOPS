@@ -1,6 +1,6 @@
 import type { Tile } from '../graph/types.ts';
 import { plural } from '../panels/Tips.tsx';
-import type { Against, Asked, Beside, Cell, How, Part, Parting, Step, ValueFile } from './types.ts';
+import type { Against, Asked, Beside, Cell, How, Part, Parting, Step, Takes, ValueFile } from './types.ts';
 
 const HOW: Record<How, string> = {
   identity: 'Copied as it is',
@@ -23,6 +23,10 @@ export const howOf = ({ how, step, steers, unknown }: Part): string =>
         : step?.ends === 'source'
           ? 'As it was loaded'
           : 'Where it comes in';
+
+/** What someone uses it as, in a few words. */
+export const takenAs = ({ names: [first, ...rest], unsure }: Takes) =>
+  unsure ? 'not known' : !first ? 'to choose rows' : rest.length ? `${first} and ${rest.length} more` : first;
 
 /** `10743.06` reads as `10,743.06`. Anything that is not a number stays as it is. */
 export function neat(value?: string | null): string {

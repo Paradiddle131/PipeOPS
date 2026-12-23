@@ -68,6 +68,8 @@ def write_columns(folder: Path, graph: Graph, platform: str, now: datetime, audi
         tables.setdefault(to, {}).setdefault("from", {}).setdefault(name, []).append([table, column, how])
     for to, name in sorted(graph.column_gaps):
         tables.setdefault(to, {}).setdefault("restricted", []).append(name)
+    for table, column, to in sorted(graph.column_unsure):
+        tables.setdefault(to, {}).setdefault("unsure", []).append([table, column])
     folder.mkdir(parents=True, exist_ok=True)
     doc = {**_head(platform, now, audience), "tables": tables}
     replace(folder / "columns.json", dump(doc, "columns"))

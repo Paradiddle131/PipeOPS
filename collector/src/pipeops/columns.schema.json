@@ -41,6 +41,16 @@
             "type": "array",
             "items": { "type": "string" },
             "description": "Columns that partly come from something this audience may not open"
+          },
+          "unsure": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "[table, column] that it may use too, with `*` for any column of that table, because nobody could tell. Of a table it reads that is in neither list nothing is known"
           }
         },
         "additionalProperties": false

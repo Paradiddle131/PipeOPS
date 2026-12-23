@@ -1,9 +1,24 @@
+/* with a type, so that a script reads them in pixels */
+@property --safe-left {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --safe-right {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 :root {
   color-scheme: dark;
   /* the window as the app sees it, which is larger when everything is drawn smaller */
   --size: 1;
   --wide: calc(100vw / var(--size));
   --high: calc(100dvh / var(--size));
+  --safe-left: calc(env(safe-area-inset-left, 0px) / var(--size));
+  --safe-right: calc(env(safe-area-inset-right, 0px) / var(--size));
+  /* without what a phone held sideways hides */
+  --free: calc(var(--wide) - var(--safe-left) - var(--safe-right));
   --safe-top: calc(env(safe-area-inset-top, 0px) / var(--size));
   --safe-bottom: calc(env(safe-area-inset-bottom, 0px) / var(--size));
 }
@@ -269,7 +284,7 @@ main {
   display: grid;
   gap: 4px;
   width: max-content;
-  max-width: min(290px, calc(var(--wide) - 16px));
+  max-width: min(290px, calc(var(--free) - 16px));
   padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -389,13 +404,13 @@ select.pill {
 }
 .top {
   position: absolute;
-  inset: calc(10px + var(--safe-top)) 12px auto;
+  inset: calc(10px + var(--safe-top)) calc(12px + var(--safe-right)) auto calc(12px + var(--safe-left));
   display: flex;
   align-items: center;
   gap: 8px;
   pointer-events: none;
 }
-.top button,
+.top :is(button, select),
 .steps {
   pointer-events: auto;
 }
@@ -477,12 +492,12 @@ select.pill {
   translate: -50% 0;
   display: flex;
   gap: 8px;
-  max-width: calc(var(--wide) - 16px);
+  max-width: calc(var(--free) - 16px);
 }
 .card {
   position: absolute;
   top: calc(66px + var(--safe-top));
-  right: 12px;
+  right: calc(12px + var(--safe-right));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1301,7 +1316,7 @@ select.pill {
   translate: -50% 0;
   display: flex;
   flex-direction: column;
-  width: min(520px, calc(var(--wide) - 20px));
+  width: min(520px, calc(var(--free) - 20px));
   max-height: calc(var(--high) - 2 * max(0.09 * var(--high), 12px + var(--safe-top)));
   overflow: hidden;
   border: 1px solid var(--line);
@@ -1379,7 +1394,7 @@ select.pill {
 .arrange {
   display: grid;
   gap: 8px;
-  width: min(330px, calc(var(--wide) - 16px));
+  width: min(330px, calc(var(--free) - 16px));
   max-height: calc(var(--available-height) / var(--size));
   overflow: auto;
   padding: 14px;
@@ -1470,7 +1485,7 @@ select.pill {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(var(--wide) - 16px);
+  max-width: calc(var(--free) - 16px);
   padding: 4px 6px 4px 18px;
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -1492,7 +1507,7 @@ select.pill {
 .dock .pick {
   min-width: 0;
 }
-.dock select {
+select.pill {
   /* as wide as what is chosen, not as the longest one */
   field-sizing: content;
   max-width: 100%;
@@ -1544,7 +1559,7 @@ select.pill {
   color: var(--ink-2);
 }
 
-@container (max-width: 759px) or ((max-width: 1099px) and (max-aspect-ratio: 1/1)) {
+@container (max-width: 599px) or ((max-width: 759px) and (min-height: 600px)) or ((max-width: 1099px) and (max-aspect-ratio: 1/1)) {
   .top {
     inset-inline: 8px;
     gap: 6px;
@@ -1612,6 +1627,21 @@ select.pill {
     height: 30px;
   }
 }
+@container (min-width: 600px) and (max-width: 899px) and (max-height: 599px) {
+  .top {
+    gap: 6px;
+  }
+  .top .pill:not(.square, .pick *) {
+    padding-inline: 11px;
+  }
+}
+/* a phone held sideways has its buttons at the top */
+@container (min-width: 600px) and (max-height: 599px) {
+  .strip.holds,
+  .lost {
+    bottom: calc(12px + var(--safe-bottom));
+  }
+}
 @container (max-width: 380px) {
   .back span {
     display: none;
@@ -1628,7 +1658,7 @@ select.pill {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  width: min(980px, calc(var(--wide) - 24px));
+  width: min(980px, calc(var(--free) - 24px));
   padding: 9px 10px 9px 6px;
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -2076,7 +2106,7 @@ button.redo:hover {
   gap: 18px;
   overflow: auto;
   isolation: isolate;
-  padding: 0 24px calc(24px + var(--safe-bottom));
+  padding: 0 calc(24px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(24px + var(--safe-left));
   /* rows never pass under the buttons at the top */
   border-top: calc(74px + var(--safe-top)) solid var(--ground);
   background: var(--ground);
@@ -2312,7 +2342,7 @@ button.reason[aria-expanded='true'] svg {
   overflow-wrap: anywhere;
 }
 
-@container (max-width: 759px) or ((max-width: 1099px) and (max-aspect-ratio: 1/1)) {
+@container (max-width: 599px) or ((max-width: 759px) and (min-height: 600px)) or ((max-width: 1099px) and (max-aspect-ratio: 1/1)) {
   .why {
     height: 48px;
     padding-inline: 12px;
@@ -2323,7 +2353,7 @@ button.reason[aria-expanded='true'] svg {
   }
   .strip {
     bottom: calc(10px + var(--safe-bottom));
-    width: calc(var(--wide) - 16px);
+    width: calc(var(--free) - 16px);
     padding: 6px 8px 10px;
   }
   .which {
