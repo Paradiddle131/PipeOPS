@@ -8,6 +8,7 @@ import glob
 import gzip
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -20,9 +21,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
-from . import airflow, dbt, deliveries, record
+from . import actions, airflow, dbt, deliveries, record
 from . import files as saved
 from .asking import Refused
+from .config import Config
 from .graph import ConfigError, parse_time
 from .output import replace
 from .past import Past
@@ -36,6 +38,8 @@ READERS = {"dbt": "dbt", "events": "OpenLineage", "otel": "OpenTelemetry", "pods
 SEEN_AS = {"dbt": "dbt", "events": "openlineage", "otel": "otel", "pods": "kubernetes"}
 HERE = ("127.0.0.1", "::1", "localhost")
 MOST_ASKED = 10_000  # Bytes in a question.
+REPOSITORY = re.compile(r"[\w-]+/[\w.-]+(?<!\.json)(?<!\.gz)")
+MINUTE = 60  # GitHub answers only so many questions an hour, and nothing there is over in seconds.
 GRACE = timedelta(minutes=2)  # A report may come this long after its run ended.
 
 Collect = Callable[..., list[dict[str, Any]]]
@@ -85,18 +89,42 @@ class AirflowSource:
         return "Airflow's scheduler has stopped" if self.stopped else None
 
 
+class GitHubSource:
+    """The runs of GitHub Actions, kept in a file like Airflow's records."""
+
+    def __init__(self, repository: str, args: Namespace):
+        self.repository, self.args = repository, args
+        self.path: Path = args.state / f"actions-{repository.replace('/', '-')}.json"
+        self.known = json.loads(self.path.read_text()) if self.path.exists() else None
+        self.heard = parse_time(self.known["asked_at"]) if self.known else None
+        self.problem: str | None = None
+
+    def ask(self) -> None:
+        since = datetime.now(UTC) - timedelta(days=self.args.days)
+        try:
+            config = Config.load(self.args.config)
+            found = actions.fetch(self.repository, f"{since:%Y-%m-%d}", config, known=self.known)
+        except Exception as error:  # Whatever is wrong with an answer, it is no answer.
+            self.problem = "GitHub does not answer"
+            print(f"pipeops: {self.problem}: {error}", file=sys.stderr)
+            return
+        self.problem, self.known, self.heard = None, found, parse_time(found["asked_at"])
+        replace(self.path, json.dumps(found))
+
+
 class Live:
     def __init__(self, args: Namespace, collect: Collect):
         self.args, self.collect = args, collect
         self.state: Path = args.state
         self.state.mkdir(parents=True, exist_ok=True)
-        self.given = {
-            k: getattr(args, k) or [] for k in ("runs", "events", "actions", "otel", "pods", "datahub")
-        }
+        self.given = {k: getattr(args, k) or [] for k in ("runs", "events", "otel", "pods", "datahub")}
         self.given["runs"] = self.given["runs"] or dbt.usual_runs(args.dbt)
         asked = [a for a in args.airflow if a.startswith("http")]
         self.airflow = [AirflowSource(url, args.state, args.days) for url in asked]
         self.records = [Path(a) for a in args.airflow if a not in asked]
+        asked = [a for a in args.actions if REPOSITORY.fullmatch(a)]
+        self.github = [GitHubSource(name, args) for name in asked]
+        self.given["actions"] = [a for a in args.actions if a not in asked]
         self.latest = dbt.Latest()
         self.past = Past(args.state / "runs", args.days)
         self.files: dict[str, list[Path]] = {}
@@ -156,6 +184,7 @@ class Live:
             found[kind] = paths
         found["dbt"] = [p for p in self.args.dbt.glob("*.json") if p.name != "run_results.json"]
         found["airflow"] = self.records + [s.path for s in self.airflow if s.path.exists()]
+        found["actions"] += [s.path for s in self.github if s.path.exists()]
         listings = [deliveries.path_of(f) for f in self.args.files]
         single = self.args.config, self.args.github, self.args.versions
         found["config"] = [p for p in (*single, *self.args.queries, *listings) if p]
@@ -168,11 +197,12 @@ class Live:
     def _tell(self) -> None:
         sources = [
             {
-                "name": "Airflow",
+                "name": name,
                 "heard": s.heard and s.heard.isoformat(),
                 "problem": s.problem,
             }
-            for s in self.airflow
+            for name, its in (("Airflow", self.airflow), ("GitHub", self.github))
+            for s in its
         ]
         for kind, name in READERS.items():
             paths = self.files.get("runs" if kind == "dbt" else kind, [])
@@ -238,9 +268,12 @@ def follow(args: Namespace, collect: Collect) -> int:
         print(f"http://{host or 'localhost'}:{port}")
     # Each asks at its own pace: one that hangs does not hold up the others.
     tell = [lambda: args.teller.send(datetime.now(UTC))] if args.teller else []
-    for ask in [s.ask for s in live.airflow] + [live.fetch] * bool(args.fetch) + tell:
-        ask()
-        threading.Thread(target=_again, args=(ask, args.every), daemon=True).start()
+    often = [s.ask for s in live.airflow] + [live.fetch] * bool(args.fetch) + tell
+    paces = [(ask, args.every) for ask in often]
+    paces += [(s.ask, max(args.every, MINUTE)) for s in live.github]
+    for pace in paces:
+        pace[0]()
+        threading.Thread(target=_again, args=pace, daemon=True).start()
     try:
         while True:
             live.turn()

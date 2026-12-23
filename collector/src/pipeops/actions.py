@@ -10,11 +10,14 @@ import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
+from croniter import croniter
 
 from . import dbt, dbtlog, dbttext, github, logs
 from .config import Config
@@ -38,6 +41,8 @@ COPY = re.compile(r"(.+) \((.+)\)")  # One job of a matrix: `load (orders)`.
 STAMP = re.compile(r"^\ufeff?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?)\d*Z ?")
 EXIT = re.compile(r"^Process completed with exit code \d+")
 
+PATIENCE = timedelta(hours=1)  # GitHub promises no time. Being an hour late is common.
+
 RUN_FIELDS = ("id", "event", "status", "conclusion", "created_at", "updated_at", "run_attempt")
 JOB_FIELDS = ("id", "name", "run_attempt", "status", "conclusion", "created_at", "started_at", "completed_at")
 STEP_FIELDS = ("name", "status", "conclusion", "started_at", "completed_at")
@@ -47,12 +52,13 @@ def collect(files: list[Path], target: Path) -> tuple[list[Job], list[Record], l
     """Runs and jobs, dbt's results in them, and the workflows left out because they fill other tables."""
     if not files:
         return [], [], []
-    find = _finder(target)
+    nodes = json.loads((target / "manifest.json").read_text())["nodes"]
+    find = _finder(nodes)
     jobs: list[Job] = []
     results: list[Record] = []
     kept: Counter[str] = Counter()
     for saved in documents(files):
-        by_hand = {w["name"]: w["by_hand"] for w in saved["workflows"]}
+        by_hand = {w["dag_id"]: w["by_hand"] for w in saved["pipelines"]}
         for run in saved["runs"]:
             found = [doc for job in run["jobs"] for doc in _results(job, find)]
             asked, built = (any(doc[k] for doc in found) for k in ("tables", "built"))
@@ -62,15 +68,18 @@ def collect(files: list[Path], target: Path) -> tuple[list[Job], list[Record], l
             kept[run["workflow"]] += 1
             results += [doc for doc in found if doc["results"]]
             home = {"github.repository": saved["repository"], "github.branch": saved["branch"]}
-            jobs += _jobs(run, found, {**home, "github.by_hand": by_hand.get(run["workflow"], False)})
+            home["github.by_hand"] = by_hand.get(run["workflow"], False)
+            for job in _jobs(run, found, home):
+                its = {key for doc in found if doc["within"] == job.run_id for key in doc["built"]}
+                job.outputs = {dbt.address(nodes[key]) for key in its}
+                jobs.append(job)
     return sorted(jobs, key=lambda j: j.start), results, sorted(name for name, n in kept.items() if not n)
 
 
-def _finder(target: Path) -> Callable[[Record], str | None]:
+def _finder(nodes: dict[str, Record]) -> Callable[[Record], str | None]:
     """The dbt id of what a result is about. A table of the same name in another schema is not it: someone
     tried something out there.
     """
-    nodes = json.loads((target / "manifest.json").read_text())["nodes"]
     ids = {}
     for key, node in nodes.items():
         if node["resource_type"] in dbt.TABLES:
@@ -89,7 +98,7 @@ def _results(job: Record, find: Callable[[Record], str | None]) -> Iterator[Reco
     for doc in job.get("dbt", []):
         found = [{**r, "unique_id": key} for r in doc["results"] if (key := find(r))]
         tables = any("." in r.get("called", "") for r in doc["results"])
-        built = any(r["unique_id"].split(".")[0] in dbt.TABLES for r in found)
+        built = {r["unique_id"] for r in found if r["unique_id"].split(".")[0] in dbt.TABLES}
         yield {**doc, "results": found, "tables": tables, "built": built, "pod": None, "within": job["key"]}
 
 
@@ -125,9 +134,18 @@ def _began(job: Record) -> bool:
 def _blocked(records: list[Record]) -> set[str]:
     """Jobs that did not run because one they need failed. GitHub just says skipped."""
     lost: set[str] = set()
-    bad = {j["job"] for j in records if j["last"] and STATES.get(j["conclusion"]) in ("FAIL", "ABORT")}
-    needs = {j["job"]: j["needs"] for j in records if j["conclusion"] in ("skipped", "cancelled")}
-    while more := {at for at, above in needs.items() if (bad | lost) & set(above)} - lost:
+
+    def failed(name: str, attempt: int) -> bool:
+        """By then, because it may be tried again since."""
+        tries = [j for j in records if j["job"] == name and j["run_attempt"] <= attempt]
+        last = [j for j in tries if j["run_attempt"] == max(t["run_attempt"] for t in tries)]
+        return name in lost or any(STATES.get(j["conclusion"]) in ("FAIL", "ABORT") for j in last)
+
+    idle = [j for j in records if j["conclusion"] in ("skipped", "cancelled")]
+    while (
+        more := {j["job"] for j in idle if any(failed(above, j["run_attempt"]) for above in j["needs"])}
+        - lost
+    ):
         lost |= more
     return lost
 
@@ -194,39 +212,83 @@ def fetch(
     """Every run since then of the workflows that matter. `known` is what an earlier call returned: only runs
     that changed after it are asked for again.
     """
-    home = f"/repos/{repository}"
+    home, now = f"/repos/{repository}", datetime.now(UTC)
     branch = branch or github.get(home)["default_branch"]
-    before = {run["id"]: run for run in (known or {}).get("runs", [])}
+    commit = github.get(f"{home}/commits/{quote(branch, safe='')}")["sha"]
+    known = known or {}
+    before = {run["id"]: run for run in known.get("runs", [])}
+    read = known["files"] if known.get("commit") == commit else {}  # Files change only with a commit.
     found = github.every(f"{home}/actions/workflows", {}, "workflows")
-    workflows, left_out, runs = [], [], []
+    files, workflows, left_out, runs = {}, [], [], []
     names = Counter(w["name"] for w in found)
     for workflow in found:
-        text = _text(home, workflow["path"], branch)
-        name = workflow["name"] if names[workflow["name"]] == 1 else Path(workflow["path"]).stem
-        if name == workflow["path"]:  # It has no name of its own.
-            name = Path(workflow["path"]).stem
-        if not matters(name, text, config):
+        at, name = workflow["path"], workflow["name"]
+        plan = files[at] = read.get(at) or _plan(_text(home, at, branch))
+        if name == at or names[name] > 1:  # It has no name, or not one of its own.
+            name = Path(at).stem
+        if not (plan["builds"] or _named(name, config)):
             left_out.append(name)
             continue
-        plan = _plan(text)
-        asked = {"branch": branch, "created": f">={since}"}
-        workflows.append({"name": name, "path": workflow["path"], "state": workflow["state"], **plan["on"]})
-        for run in github.every(f"{home}/actions/workflows/{workflow['id']}/runs", asked, "workflow_runs"):
+        asked, place = {"branch": branch}, f"{home}/actions/workflows/{workflow['id']}/runs"
+        its = github.every(place, {**asked, "created": f">={since}"}, "workflow_runs")
+        if plan["schedule"]:  # The last one by the clock can be older, and says when the next is due.
+            last = github.get(place, {**asked, "event": "schedule", "per_page": 1})["workflow_runs"]
+            its += [r for r in last if r["id"] not in {x["id"] for x in its}]
+        starts = [parse_time(r["created_at"]) for r in its if r["event"] == "schedule"]
+        workflows.append(
+            {
+                "dag_id": name, "by_hand": plan["by_hand"], "asked_at": now.isoformat(), "tool": "GitHub",
+                "is_off": workflow["state"] == "disabled_manually",
+                "is_idle": workflow["state"] == "disabled_inactivity", **_next(plan["schedule"], starts),
+            }
+        )  # fmt: skip
+        for run in its:
             if run["event"] in NOT_REAL:
                 continue
             old = before.get(run["id"])
             same = old and all(old.get(k) == run.get(k) for k in ("status", "updated_at", "run_attempt"))
             runs.append(old if same else _run(home, name, run, plan["jobs"], old))
     return {
-        "repository": repository, "branch": branch, "workflows": workflows, "left_out": sorted(left_out),
+        "repository": repository, "branch": branch, "commit": commit, "asked_at": now.isoformat(),
+        "files": files, "pipelines": workflows, "left_out": sorted(left_out),
         "runs": sorted(runs, key=lambda r: r["created_at"]),
     }  # fmt: skip
 
 
-def matters(name: str, text: str, config: Config) -> bool:
-    code = re.sub(r"^\s*#.*", "", text, flags=re.MULTILINE)
+def _next(clocks: list[Record], starts: list[datetime]) -> Record:
+    """When it is due after its last start by the clock, and how long to wait for it. GitHub starts late when
+    it is busy, sometimes by hours, and may leave a run out.
+    """
+    crons = [c for c in clocks if croniter.is_valid(c.get("cron", ""))]
+    if not crons or not starts:
+        return {}
+
+    def due(at: datetime, way: str) -> list[datetime]:
+        found = [croniter(c["cron"], at.astimezone(_zone(c))) for c in crons]
+        return [getattr(cron, way)(datetime).astimezone(UTC) for cron in found]
+
+    last = sorted(starts)[-10:]
+    late = max((at - max(due(at, "get_prev")) for at in last), default=PATIENCE)
+    return {
+        "next_dagrun_run_after": min(due(last[-1], "get_next")).isoformat(),
+        "grace_s": max(late, PATIENCE).total_seconds(),
+    }
+
+
+def _zone(clock: Record) -> ZoneInfo:
+    try:
+        return ZoneInfo(clock.get("timezone") or "UTC")
+    except (ValueError, ZoneInfoNotFoundError):
+        return ZoneInfo("UTC")
+
+
+def runs_dbt(text: str) -> bool:
+    return bool(BUILDS.search(re.sub(r"^\s*#.*", "", text, flags=re.MULTILINE)))
+
+
+def _named(name: str, config: Config) -> bool:
     rules = (rule["task"].rpartition(".")[0] for rule in config.jobs)
-    return bool(BUILDS.search(code)) or any(shaped(rule).fullmatch(name) for rule in rules if rule)
+    return any(shaped(rule).fullmatch(name) for rule in rules if rule)
 
 
 def _text(home: str, path: str, branch: str) -> str:
@@ -251,7 +313,7 @@ def _plan(text: str) -> Record:
         for at, job in (said.get("jobs") or {}).items()
         if isinstance(needs := job.get("needs") or [], str | list)
     }
-    return {"on": {"schedule": clocks, "by_hand": by_hand}, "jobs": jobs}
+    return {"builds": runs_dbt(text), "schedule": clocks, "by_hand": by_hand, "jobs": jobs}
 
 
 def _run(home: str, name: str, run: Record, plan: Record, old: Record | None) -> Record:
@@ -263,16 +325,12 @@ def _run(home: str, name: str, run: Record, plan: Record, old: Record | None) ->
     for job in records:
         if job.get("copy") and job["copy"] not in copies[job["task"]]:
             copies[job["task"]].append(job["copy"])
-    last = max((j["run_attempt"] for j in records), default=1)
     tries: Counter[str] = Counter()
     for job in sorted(records, key=lambda j: j["run_attempt"]):
         at = f"[{sorted(copies[job['task']]).index(job['copy'])}]" if job.get("copy") else ""
         within = f"{key}/{_plain(job['task'])}{at}"
         tries[within] += 1
         job |= {"key": f"{within}#{tries[within]}"}
-    newest = {j["key"].partition("#")[0]: j["key"] for j in sorted(records, key=lambda j: j["run_attempt"])}
-    for job in records:
-        job["last"] = newest[job["key"].partition("#")[0]] == job["key"] or job["run_attempt"] == last
     return {
         **{k: run.get(k) for k in RUN_FIELDS},
         "workflow": name, "file": Path(run["path"]).name, "key": key, "url": run["html_url"], "jobs": records,

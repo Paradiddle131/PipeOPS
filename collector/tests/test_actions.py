@@ -1,5 +1,6 @@
 import base64
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from conftest import EXAMPLE, NOW
@@ -8,6 +9,7 @@ from test_dbtlog import log
 from pipeops import actions, dbttext, github
 from pipeops.cli import build, main
 from pipeops.config import Config
+from pipeops.timetable import plans
 from pipeops.traces import from_dbt
 
 NIGHTLY = """
@@ -90,22 +92,26 @@ class GitHub:
             "updated_at": "2026-12-22T04:20:18Z", "html_url": "https://ci/runs/7",
             "display_title": "Someone's work", "actor": {"login": "someone"},
         }  # fmt: skip
-        self.asked = []
+        self.asked, self.commit, self.state = [], "c1", "active"
 
     def get(self, path, asked=None):
         self.asked.append(path)
         last = path.rpartition("/")[2]
+        if path.endswith("/commits/main"):
+            return {"sha": self.commit}
         if path == "/repos/shop/data":
             return {"default_branch": "main"}
         if last == "workflows":
             names = {"nightly.yml": "Shop nightly", "ci.yml": ".github/workflows/ci.yml"}
             return {"workflows": [
-                {"id": f, "name": n, "path": f".github/workflows/{f}", "state": "active"}
+                {"id": f, "name": n, "path": f".github/workflows/{f}", "state": self.state}
                 for f, n in names.items()
             ]}  # fmt: skip
         if "/contents/" in path:
             return {"content": base64.b64encode(self.files[last].encode()).decode()}
         if last == "runs":
+            if asked.get("event") == "schedule":
+                return {"workflow_runs": [self.run]}
             tried_out = {**self.run, "id": 8, "event": "pull_request"}
             return {"workflow_runs": [self.run, tried_out]}
         return {"jobs": self.jobs}
@@ -188,6 +194,11 @@ def test_a_build_of_other_tables_is_not_of_this_platform(hub, tmp_path, capsys):
 
 
 def test_a_job_tried_again_is_one_task_with_two_tries(hub, tmp_path):
+    hub.jobs.append(job(23, "Build the tables", "30:00", None, step("dbt", "30:01", None), attempt=2))
+    hub.jobs[-1]["conclusion"] = None
+    _, ran = collected(tmp_path, fetch())
+    assert by_step(ran)["publish"]["status"] == "blocked"  # Still, as far as anyone knows.
+    hub.jobs.pop()
     again = job(23, "Build the tables", "30:00", "31:00", step("dbt", "30:01", "30:59"), attempt=2)
     copies = [{**j, "id": j["id"] + 10, "run_attempt": 2} for j in LOADS]  # As GitHub lists what went well.
     published = job(24, "publish", "31:05", "31:09", step("Publish", "31:06", "31:08"), attempt=2)
@@ -216,7 +227,10 @@ def test_only_what_changed_is_asked_for_again(hub):
     saved = fetch()
     hub.asked.clear()
     assert fetch(saved)["runs"] == saved["runs"]
-    assert not any("/jobs" in path for path in hub.asked)
+    assert not any("/jobs" in path or "/contents/" in path for path in hub.asked)
+    hub.commit = "c2"
+    fetch(saved)
+    assert sum("/contents/" in path for path in hub.asked) == 2
 
 
 def test_a_workflow_without_dbt_counts_when_a_rule_names_it(hub, tmp_path):
@@ -246,7 +260,7 @@ def test_a_workflow_without_dbt_counts_when_a_rule_names_it(hub, tmp_path):
     ],
 )
 def test_which_workflows_build(text, builds):
-    assert actions.matters("x", text, Config()) is builds
+    assert actions.runs_dbt(text) is builds
 
 
 def test_a_stopped_dbt_says_so_and_keeps_what_it_built():
@@ -263,6 +277,64 @@ def test_dbt_can_also_print_json():
 def test_results_come_with_the_job_they_ran_in():
     doc = {"metadata": {"invocation_id": "a", "generated_at": "2026-12-22T04:20:17Z"}, "results": []}
     assert from_dbt(EXAMPLE / "dbt", [{**doc, "pod": None, "within": "job"}])["dbt:a"]["parent"] == "job"
+
+
+def planned(tmp_path, saved):
+    path = tmp_path / "planned.json"
+    path.write_text(json.dumps(saved))
+    return plans([path])[0].get("Shop nightly")
+
+
+def test_the_next_run_is_due_after_the_last_one_and_as_late_as_github_was_before(hub, tmp_path):
+    hub.run["created_at"] = "2026-12-22T07:17:00Z"  # Three hours late.
+    plan = planned(tmp_path, fetch())
+    assert (plan.next.isoformat(), plan.grace) == ("2026-12-23T04:17:00+00:00", timedelta(hours=3))
+    hub.commit = "c2"
+    hub.files["nightly.yml"] = NIGHTLY.replace('* *"}', '* *", timezone: Europe/Amsterdam}')
+    assert planned(tmp_path, fetch()).next.isoformat() == "2026-12-23T03:17:00+00:00"
+    hub.commit = "c3"
+    hub.files["nightly.yml"] = NIGHTLY.replace("schedule:", "schedules:")
+    assert planned(tmp_path, fetch()) is None
+
+
+@pytest.mark.parametrize(
+    ("asked_after", "now_after", "expected"),
+    [
+        (2, 2, ("stale", "Shop nightly should have started 2 h ago")),
+        (0.5, 0.5, ("ok", None)),  # GitHub is often late.
+        (0.5, 3, ("unknown", "due again since GitHub was last heard")),
+    ],
+)
+def test_a_table_is_late_when_its_workflow_did_not_start(hub, tmp_path, asked_after, now_after, expected):
+    hub.logs[13] = BUILD.replace("ERROR creating", "OK created").replace("[31mERROR", "[32mSELECT 9")
+    saved = fetch()
+    due = datetime(2026, 12, 23, 4, 17, tzinfo=UTC)
+    for pipeline in saved["pipelines"]:
+        pipeline["asked_at"] = (due + timedelta(hours=asked_after)).isoformat()
+    path = tmp_path / "actions.json"
+    path.write_text(json.dumps(saved))
+    now = due + timedelta(hours=now_after)
+    graph, _ = build(EXAMPLE / "dbt", [], [], Config(), now, workflows=[path])
+    table = next(n for n in graph.nodes.values() if n["name"] == "int_paid_orders")
+    assert (table["status"], table["status_reason"]) == expected
+
+
+def test_a_workflow_that_github_switched_off_says_so(hub, tmp_path):
+    hub.state = "disabled_inactivity"
+    assert "no activity for 60 days" in planned(tmp_path, fetch()).stopped
+
+
+def test_live_asks_github_and_says_when_it_is_silent(hub, follow, monkeypatch):
+    following = follow("--actions", "shop/data")
+    source = following.github[0]
+    source.ask()
+    following.turn()
+    assert following.files["actions"] == [source.path] and following.trouble is None
+    monkeypatch.setattr(github, "get", lambda *_: 1 / 0)
+    source.ask()
+    following._tell()
+    told = json.loads((following.args.out.with_suffix("") / "live.json").read_text())["sources"]
+    assert {"name": "GitHub", "problem": "GitHub does not answer"}.items() <= told[0].items()
 
 
 def test_how_to_run_it_again(hub, tmp_path, monkeypatch):
