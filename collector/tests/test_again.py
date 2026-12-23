@@ -164,6 +164,23 @@ def test_a_thin_load_begins_with_what_brings_the_rows():
     assert lines(plan) == ["shop again load 10", "report again report 10"]
 
 
+def test_a_load_that_is_done_does_not_come_again_by_itself():
+    going = loaded(9, 100)
+    going["summary"]["status"] = going["spans"][0]["status"] = going["spans"][-1]["status"] = "running"
+    (plan,) = advice(*(loaded(day, 1000) for day in range(9)), going)
+    assert lines(plan) == ["shop again load 10"]
+
+
+def test_a_reader_that_is_still_trying_comes_after_what_it_reads():
+    days = [r for day in range(9) for r in (loaded(day, 1000), report(day))]
+    trying = report(9)
+    trying["summary"]["status"] = trying["spans"][0]["status"] = "running"
+    for span, status in zip(trying["spans"][2:], ("running", "queued"), strict=True):
+        span["status"] = status
+    (plan,) = advice(*days, loaded(9, 100), trying)
+    assert lines(plan) == ["shop again load 10", "report wait report 10"]
+
+
 def test_what_was_built_before_a_load_was_repeated_is_built_again():
     (plan,) = advice(loaded(0, 100, "load", "build"), report(0))
     assert plan["for"] == [{"rows": "raw.orders"}] and "first" not in plan
