@@ -3,7 +3,7 @@ import { ownOf } from '../../src/changes/Last.tsx';
 import type { Change, Changed } from '../../src/changes/types.ts';
 import { withAdded } from '../../src/changes/added.ts';
 import { withChanges } from '../../src/changes/useChanges.ts';
-import { doing, firstWith, sayRule, titleOf } from '../../src/changes/words.ts';
+import { doing, firstWith, sayRule, settle, titleOf } from '../../src/changes/words.ts';
 import { choices, narrow } from '../../src/graph/filter.ts';
 import type { Run } from '../../src/trace/types.ts';
 import { graph } from './helpers.ts';
@@ -59,6 +59,13 @@ test('a change is called by its number and title', () => {
   expect(sayRule({ field: 'change', value: 'new' }, shop)).toBe('#7 New');
   expect(titleOf(change('x', '', { title: 'feat!: drop it' }))).toBe('Drop it');
   expect(titleOf(change('x', '', { title: undefined }))).toMatch(/may not see/);
+});
+
+test('a link to a pull request still finds it once it is merged, and one to an unknown change is dropped', () => {
+  const landed = [change('a1b2', '2026-01-03T00:00:00Z', { number: 7 })];
+  const rule = (value: string) => ({ field: 'change' as const, value });
+  expect(settle([rule('pull-7')], landed)).toEqual({ rules: [rule('a1b2')], gone: false });
+  expect(settle([rule('pull-8')], landed)).toEqual({ rules: [], gone: true });
 });
 
 test('a guess about a change says so', () => {

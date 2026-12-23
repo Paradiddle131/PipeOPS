@@ -33,7 +33,24 @@ export function sayRule(rule: Rule, all: View): string {
 }
 
 export function changeOf(all: View, id: string): Change | undefined {
-  for (const t of all.tiles) for (const { change } of t.changes ?? []) if (change.id === id) return change;
+  return find(
+    all.tiles.flatMap((t) => t.changes?.map((c) => c.change) ?? []),
+    id,
+  );
+}
+
+/** Once it is merged a pull request has the id of its commit, but links to it stay good. */
+const find = (changes: Change[], id: string) =>
+  changes.find((c) => c.id === id) ?? changes.find((c) => c.number && id === `pull-${c.number}`);
+
+/** Rules from an address, without those on a change that is not on this map. `gone` when there was one. */
+export function settle(rules: Rule[], changes: Change[]): { rules: Rule[]; gone: boolean } {
+  const left = rules.flatMap((rule) => {
+    if (rule.field !== 'change') return rule;
+    const change = find(changes, rule.value);
+    return change ? { ...rule, value: change.id } : [];
+  });
+  return { rules: left, gone: left.length < rules.length };
 }
 
 /** Which runs of a table were the first with a change that can alter its data, or that is `blamed` for a failure. */
