@@ -1,3 +1,4 @@
+import { FlaskConical } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { initials, type Group } from '../graph/arrange.ts';
 import { STAGE_LABEL, STAGES, type Stage, type View } from '../graph/types.ts';
@@ -25,6 +26,9 @@ interface Props {
   /** Without a width the stage is as wide as it is by itself. */
   onWidth: (stage: Stage, width?: number) => void;
 }
+/** So many names are still quicker to read than a number. */
+const FEW = 3;
+const LIST = new Intl.ListFormat('en');
 const LANE = { x: 8, width: 116, small: 32, line: 16 };
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
@@ -165,6 +169,9 @@ export function Labels({
           const tiles = view.tiles.filter((t) => t.stage === stage);
           const folded = tiles.filter((t) => t.more);
           const more = folded.some((t) => t.more!.keys.length);
+          const whole = inside.filter((t) => t.stage === stage);
+          const real = whole.filter((t) => !t.node?.stand_in);
+          const staged = whole.length - real.length;
           const what = more ? 'Press to show more of each group' : 'Press to show fewer';
           return (
             <Hint
@@ -173,13 +180,24 @@ export function Labels({
               tip={
                 <>
                   <b>{STAGE_LABEL[stage]}</b>
-                  <Counts tiles={inside.filter((t) => t.stage === stage)} />
+                  <Counts tiles={whole} />
+                  {staged > 0 && (
+                    <span className="state">
+                      <FlaskConical size={14} />
+                      <span>
+                        {real.length > 0 && real.length <= FEW
+                          ? `Made up, all or in part, except ${LIST.format(real.map((t) => t.name))}`
+                          : `${staged} of ${whole.length} made up, all or in part`}
+                      </span>
+                    </span>
+                  )}
                   {folded.length > 0 && <small>{what}</small>}
                 </>
               }
             >
               <button style={{ color: HUE[stage] }} onClick={() => onStage(STAGES.indexOf(stage))}>
-                {STAGE_LABEL[stage]}
+                {STAGE_LABEL[stage]}{' '}
+                {staged > 0 && <FlaskConical role="img" aria-label="with made-up parts" />}
               </button>
             </Hint>
           );

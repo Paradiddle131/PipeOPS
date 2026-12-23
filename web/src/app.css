@@ -170,6 +170,12 @@ main,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.stages svg {
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: 0.3em;
+  vertical-align: -0.05em;
+}
 .stages button {
   min-height: 30px;
   padding: 0 4px;
@@ -1816,7 +1822,12 @@ button.reason[aria-expanded='true'] svg {
   margin-top: -6px;
 }
 .holds .hit {
-  gap: 5px;
+  gap: 8px;
+}
+.holds .hit span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .reason {
   min-height: 24px;

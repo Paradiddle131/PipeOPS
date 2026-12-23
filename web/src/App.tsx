@@ -353,14 +353,14 @@ export function App() {
     const last = new Map([...runs].reverse().map((r) => [r.name, r]));
     return [...last.values()].filter((r) => r.status === 'failed');
   }, [runs]);
-  /** Pipelines, or tables where no runs are known. The tab says it, also from behind another one. */
-  const failing = red.length || (all?.tiles.filter((t) => t.status === 'failed').length ?? 0);
+  const failing = all?.tiles.filter((t) => t.status === 'failed').length ?? 0;
   const title = [
-    failing && `${failing} failed`,
+    failing ? `${failing} failed` : red.length > 0 && `${plural(red.length, 'run')} failed`,
     live?.silent[0] && `${live.silent[0].name} silent`,
     source?.name,
     'PipeOPS',
   ];
+  // the tab says it too, from behind another one
   useEffect(() => void (document.title = title.filter(Boolean).join(' · ')), [title.join()]);
   /** Of every lane its largest group, and its largest with a table that says what went wrong. */
   const [largest, telling] = useMemo(() => {
@@ -1047,6 +1047,7 @@ export function App() {
               tip={
                 <>
                   <b>{plural(runs.length, 'run')}</b>
+                  {red.length > 0 && <span>{plural(red.length, 'pipeline')} failed at the last run</span>}
                   {red.slice(0, NAMED).map(({ id, name, cause }) => (
                     <Fragment key={id}>
                       <span className="state failed">
@@ -1070,8 +1071,7 @@ export function App() {
                       red.some((r) => isNew(problems.get(r.cause?.problem ?? ''))) ? 'red new' : 'red'
                     }
                   >
-                    <Failed size={16} />
-                    {red.length}
+                    <Failed size={16} role="img" aria-label="with failures" />
                   </span>
                 )}
               </button>

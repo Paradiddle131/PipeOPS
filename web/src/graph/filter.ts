@@ -56,7 +56,7 @@ export function valuesOf(t: Tile, field: Field): string[] {
       t.warnedTests && 'a test warns',
       lacks(t) && 'built on data that looks wrong',
       n?.columns?.some((c) => c.unwatched) && 'gaps nobody would notice',
-      n?.stand_in && 'stand-in',
+      n?.stand_in && 'partly made up',
       n?.source_unknown && 'source not known',
       isUnused(n) ? UNUSED : n?.reader_unknown && 'no known reader',
       !n?.owner && 'no owner',

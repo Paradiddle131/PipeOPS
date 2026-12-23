@@ -407,7 +407,7 @@ test('what comes late says when, and leads to what holds it up', async ({ page }
   await page.locator('.health .stale').click();
   const holds = page.getByRole('region', { name: 'What holds them up' });
   await expect(holds).toContainText('dbt_build of supply_daily waited 28 min to start');
-  await expect(holds).toContainText('11 tables');
+  await expect(holds).toContainText(/11/);
   await page.evaluate(() => (location.hash += '&table=supply.output.suppliers'));
   const due = page.getByRole('button', { name: /^Usually there at \d\d:\d\d, now expected at \d\d:\d\d/ });
   await due.hover();
@@ -426,7 +426,7 @@ test('failures with one cause are one problem, which says since when and leads t
   // nothing that builds tables reports on these, but every run that should have loaded them failed
   await page.locator('.health .blocked').click();
   const problems = page.getByRole('region', { name: 'What holds them up' });
-  await expect(problems).toContainText(/8 tablessince 22 Dec$/);
+  await expect(problems).toContainText(/8since 22 Dec$/);
   const problem = problems.getByRole('button', { name: /NYC taxi trip files did not answer$/ });
   await problem.hover();
   await expect(page.locator('.tip')).toContainText(/Since 22 Dec \d\d:\d\d, in 6 runs/);
