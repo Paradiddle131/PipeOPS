@@ -12,12 +12,16 @@ STAGES = ("source", "raw", "staging", "intermediate", "mart", "output")
 
 DEFAULT_STAGES = {
     "raw": "raw",
+    "landing": "raw",
+    "seeds": "raw",
+    "base": "staging",
     "bronze": "staging",
     "staging": "staging",
     "snapshots": "staging",
     "silver": "intermediate",
     "intermediate": "intermediate",
     "gold": "mart",
+    "mart": "mart",
     "marts": "mart",
 }
 

@@ -55,6 +55,17 @@ test('data flows right on a wide screen and down on a tall one', () => {
   expect(tall[1].y).toBeGreaterThan(tall[0].y);
 });
 
+test('tables of one stage that feed each other also flow right', () => {
+  const nodes = ['c', 'b', 'a', 'd', 'e'].map((id) => ({ id, stage: 'mart' as const }));
+  const g = graph([{ id: 'raw', stage: 'raw' }, ...nodes], ['raw>a', 'a>b', 'b>c', 'raw>d', 'raw>e']);
+  const view = platformView(g, room(10));
+  const { boxes, regions } = layout(view, SCREENS.desktop);
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => boxes[view.byKey.get(id)!].x);
+  expect(a).toBeLessThan(b);
+  expect(b).toBeLessThan(c);
+  expect(regions).toHaveLength(2);
+});
+
 test('a loop still gets a picture', () => {
   const g = graph(
     [

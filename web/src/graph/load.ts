@@ -29,6 +29,7 @@ function statusOf({ id, status }: GraphNode, late?: LateFile, problem?: Problem)
 function toTile(
   n: GraphNode,
   index: number,
+  labelled: boolean,
   { late, runs, gap, problem }: { late?: LateFile; runs?: Run[]; gap?: Gap; problem?: Problem },
 ): Tile {
   return {
@@ -42,7 +43,7 @@ function toTile(
     status: statusOf(n, late, problem),
     guarded:
       !!n.restricted ||
-      GUARDED.has(n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity),
+      (labelled && GUARDED.has(n.sensitivity === 'unclassified' ? n.sensitivity_inherited : n.sensitivity)),
     tests: n.tests_run ?? 0,
     failedTests: n.tests_failed ?? 0,
     runs: (
@@ -105,9 +106,11 @@ export function readGraph(
   problems = new Map<string, Problem>(),
 ): View {
   const [history, wrong] = [historyOf(runs), problemsOf(problems.values())];
+  // where nobody labelled anything, a lock on every table would say nothing
+  const labelled = file.nodes.some((n) => n.sensitivity !== 'unclassified');
   const tiles = file.nodes.map((n, i) => {
     const of = { late: late.get(n.id), runs: history.get(n.id), gap: gaps.get(n.id) };
-    return toTile(n, i, { ...of, problem: wrong.get(n.id) });
+    return toTile(n, i, labelled, { ...of, problem: wrong.get(n.id) });
   });
   const at = new Map(tiles.map((t) => [t.key, t.index]));
   const links: Link[] = [];
