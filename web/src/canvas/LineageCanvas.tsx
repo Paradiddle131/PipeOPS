@@ -276,13 +276,14 @@ export function LineageCanvas(props: Props) {
   }, [hits && [...hits].map((i) => view.tiles[i].key).join(), inset.bottom, !picture, painter]);
   useEffect(() => {
     setTip(null);
-    if (!fitted) return;
+    // a map that opens later was not asked
+    if (!fitted || !painter) return;
     // two presses also give every layer its usual width
     const twice = performance.now() - lastFit.current < 1000 && Object.keys(widths).length > 0;
     lastFit.current = performance.now();
     if (picture?.pages) setWhole(!whole);
     else if (twice) setWidths({});
-    else painter!.fit(inset, false);
+    else painter.fit(inset, false);
   }, [fitted]);
 
   useEffect(() => void (painter && (painter.onWhole = goTo)));
