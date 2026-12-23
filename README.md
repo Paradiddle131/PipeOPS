@@ -56,7 +56,7 @@ late_after_hours: 26                    # without a schedule
 accounts: [loader]                      # pipelines, not readers
 
 systems:
-  - {id: crm, name: CRM, kind: saas, owner: Sales, address: "postgres://crm:5432"} # joins events
+  - {id: crm, name: CRM, kind: saas, owner: Sales, address: "postgres://crm:5432"} # joins events, and names it when it is silent
   - {id: till, name: Shop till, feeds: [ds:raw.till_export]}
 consumers:
   - {id: agency, name: Mailing agency, reads: [exposure.corner_shop.file_mailing_list]}

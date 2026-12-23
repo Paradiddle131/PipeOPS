@@ -29,6 +29,7 @@ MOST_PARTS = 12
 MOST_CHANGES = 8
 MOST_SUSPECTS = 5
 QUOTE = 300
+HOST = re.compile(r"(?:[\w+]+://)?(?:[^/@]*@)?([\w.-]+)")
 
 SAID = {  # With the table where it began, and without one.
     "unreachable": ("{table} could not be loaded: its source did not answer", "{step} got no answer"),
@@ -190,7 +191,7 @@ def _problem(analysis: Analysis, problem: Problem) -> dict[str, Any]:
     said = last.cause.said or last.cause.step
     text = sentence(analysis.graph, replace(last.cause, by_hand=False))
     if len({f.cause.step.name for f in latest.failures}) > 1 and what.who:
-        who = re.sub(r"\.[\w-]+\.svc\b.*", "", what.who)  # Kubernetes adds where in the cluster it is.
+        who = _named(analysis.graph, what.who)
         text = f"{who} {'did not answer' if what.kind == 'unreachable' else 'was refused access'}"
     failed = dict.fromkeys(at for f in latest.failures for at in tables(f.cause.step))
     # Of a step that failed night after night, the last one says what is still held up.
@@ -203,6 +204,15 @@ def _problem(analysis: Analysis, problem: Problem) -> dict[str, Any]:
         "failed": list(failed), "held_up": list(held), **_suspects(latest.failures[0].cause),
         "times": [_time(spell) for spell in problem.spells],
     }  # fmt: skip
+
+
+def _named(graph: Graph, who: str) -> str:
+    """A source by its name, when `pipeops.yml` says that this host is its address."""
+    for node in graph.nodes.values():
+        at = HOST.match(node.get("address") or node.get("url") or "")
+        if at and at[1] == who and node["stage"] == "source":
+            return node["name"]
+    return re.sub(r"\.[\w-]+\.svc\b.*", "", who)  # Kubernetes adds where in the cluster it is.
 
 
 def _time(spell: Spell) -> dict[str, Any]:

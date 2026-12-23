@@ -350,6 +350,20 @@ def test_everything_that_asks_the_same_silent_service_is_one_problem():
     }  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    "clearance, said",
+    [("secret", "Tax office did not answer"), ("internal", "files.tax.example did not answer")],
+)
+def test_a_source_that_does_not_answer_has_its_name_where_that_may_be_seen(clearance, said):
+    why = {"kind": "task", "status": "failed", "status_reason": "Timed out: https://files.tax.example/rates"}
+    runs = [
+        night(0, [span(2, f"load {n}", 0, 1, **why)], 1, name=n, status="failed") for n in ("sales", "stock")
+    ]
+    office = {"stage": "source", "name": "Tax office", "sensitivity": "confidential"}
+    tables = {**TABLES, "system:tax": office | {"address": "https://files.tax.example/rates"}}
+    assert [p["text"] for p in problems(*runs, tables=tables, clearance=clearance)] == [said]
+
+
 @pytest.mark.parametrize("said", [
     'connection to server at "db" failed: FATAL:  password authentication failed for user "loader"',
     'FATAL:  role "loader" does not exist',
