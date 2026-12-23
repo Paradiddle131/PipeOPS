@@ -6,6 +6,8 @@ export type State = 'ok' | 'failed' | 'blocked' | 'skipped' | 'queued' | 'runnin
 export interface SummaryFile {
   id: string;
   name: string;
+  /** What Airflow calls it. */
+  run_id?: string;
   status: State;
   status_reason?: string;
   queued_at?: string;
@@ -229,6 +231,8 @@ export interface Past {
 export interface Run {
   id: string;
   name: string;
+  /** What Airflow calls it. */
+  runId?: string;
   status: State;
   reason?: string;
   trigger?: string;

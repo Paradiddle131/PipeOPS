@@ -11,6 +11,9 @@ import type { Way } from './phone.ts';
 import { Labels } from './Labels.tsx';
 import {
   BUTTONS,
+  EDGE,
+  HEAD,
+  isFlat,
   layout,
   renew,
   type Block,
@@ -21,7 +24,7 @@ import {
 } from './layout.ts';
 import type { Scene } from './paint.ts';
 import { indexOf, Painter, type Inset } from './Painter.ts';
-import { scale } from '../size.ts';
+import { scale, sides } from '../size.ts';
 
 interface Props {
   view: View;
@@ -72,10 +75,15 @@ const GUTTER = 106;
 const scopeOn = (scope: string, { width, height }: Screen, way?: Way) => `${scope}|${width}|${height}|${way}`;
 
 /** What the floating controls leave of the screen. */
-export const mapRoom = ({ width, height }: Screen): Screen => ({
-  width: Math.max(200, width - (width >= height ? 158 : 16)),
-  height: Math.max(200, height - 198),
-});
+export const mapRoom = (screen: Screen): Screen => {
+  const { width, height } = screen;
+  const { left, right } = sides();
+  const taken = isFlat(screen) ? HEAD.flat + EDGE : HEAD.usual + BUTTONS;
+  return {
+    width: Math.max(200, width - (width >= height ? 158 : 16) - left - right),
+    height: Math.max(200, height - taken - 22),
+  };
+};
 
 /** Pan, pinch and zoom come from d3-zoom, and the picture is painted. */
 export function LineageCanvas(props: Props) {
@@ -112,6 +120,8 @@ export function LineageCanvas(props: Props) {
   const press = useRef({ timer: 0, x: 0, y: 0, held: false });
   const pointer = useRef({ x: 0, y: 0 });
   const returnTo = useRef<Scene['camera'] | null>(null);
+  /** The run the camera went to, and where it was there before a table was chosen. */
+  const within = useRef<{ run: string; from?: Scene['camera'] } | null>(null);
   /** Where the camera was before it made room for what lies over the lower edge. */
   const lifted = useRef<Scene['camera'] | null>(null);
   const shown = useRef('');
@@ -179,9 +189,11 @@ export function LineageCanvas(props: Props) {
     shown.current = now;
     if (!same) {
       returnTo.current = went.current = null;
+      if (within.current) within.current.from = undefined;
       const before = cameras.current.get(now);
       if (before) painter.fly(before, 0);
       else {
+        within.current = null;
         const waits = (t: Tile) => t.why?.waits ?? 0;
         const began = view.tiles
           .filter((t) => t.why || t.status === 'failed')
@@ -215,6 +227,19 @@ export function LineageCanvas(props: Props) {
     }),
   );
 
+  /** Brings an open run into view, by what failed in it. */
+  const goToRun = (run: OnMap) => {
+    const part = view.tiles.filter((t) => !markOf(run, t).absent);
+    const main = part.find((t) => markOf(run, t).status === 'failed') ?? part[0];
+    if (!main) return;
+    within.current = { run: run.run.id };
+    returnTo.current ??= painter!.bound;
+    painter!.frame(
+      part.map((t) => t.index),
+      inset,
+      main.index,
+    );
+  };
   // the card is beside the map or below it, and can be given more room there
   const covered = `${inset.right} ${inset.bottom}`;
   // a tap frames the lit path in the space that is left, and letting go returns to where you were
@@ -230,11 +255,17 @@ export function LineageCanvas(props: Props) {
       else if (!arrived) painter.reveal(selected, inset);
     } else if (selected !== null) {
       returnTo.current ??= painter.bound;
+      if (within.current) within.current.from ??= painter.bound;
       const { key } = view.tiles[selected];
       // when only the room beside the card changed, the map takes back what it gave
       if (went.current?.to !== key || painter.moved) went.current = { to: key, from: painter.bound };
       if (wide && lit) painter.frame(lit, inset, selected, went.current.from);
       else painter.reveal(selected, inset);
+    } else if (run) {
+      // a link can open a table of a run, and nobody has seen the run itself then
+      if (within.current?.run !== run.run.id) goToRun(run);
+      else if (within.current.from) painter.fly(within.current.from);
+      if (within.current) within.current.from = undefined;
     } else if (returnTo.current) {
       painter.fly(returnTo.current);
       returnTo.current = null;
@@ -250,17 +281,10 @@ export function LineageCanvas(props: Props) {
   }, [selected === null ? null : view.tiles[selected].key, covered, !picture, time?.trace.run.id, painter]);
   // a run opened on the map comes into view, and closing it returns to where you were
   useEffect(() => {
+    if (!run) within.current = null;
     if (!picture || !painter || time || selected !== null || view.kind === 'follow') return;
     if (run) {
-      const part = view.tiles.filter((t) => !markOf(run, t).absent);
-      const main = part.find((t) => markOf(run, t).status === 'failed') ?? part[0];
-      if (!main) return;
-      returnTo.current ??= painter.bound;
-      painter.frame(
-        part.map((t) => t.index),
-        inset,
-        main.index,
-      );
+      if (within.current?.run !== run.run.id) goToRun(run);
     } else if (returnTo.current) {
       painter.fly(returnTo.current);
       returnTo.current = null;

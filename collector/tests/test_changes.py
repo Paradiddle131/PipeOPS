@@ -222,8 +222,10 @@ def test_columns_that_go_come_or_get_another_name_and_who_reads_them(repo: Shop)
     for at in (report, account, "report:2"):
         repo.graph.nodes[at] = {"id": at, "stage": "output"}
         repo.graph.link("w.s.orders", at, ["bi"])
-    repo.graph.column_edges = {("w.s.orders", "note", report, "*", "identity")}
-    repo.graph.access = {"reads": [{"who": "Ann", "table": "w.s.orders", "columns": ["amount"]}]}
+    repo.graph.column_edges = {
+        ("w.s.orders", "note", report, "*", "identity"),
+        ("w.s.orders", "amount", account, "amount", "identity"),
+    }
     [change] = repo.reader().collect()
     orders = {"node": "w.s.orders"}
     unsure = ["report:2", "w.s.terms"]

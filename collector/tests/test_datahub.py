@@ -62,6 +62,36 @@ def test_a_dashboard_reads_the_table_behind_the_tool_s_own_dataset(read):
     }
 
 
+def test_columns_a_tool_does_not_name_are_not_known(read):
+    field = "urn:li:schemaField:({},{})"
+
+    def copied(to: str, *names: str) -> list[dict]:
+        source = SHOP.format("db.marts.sales")
+        return [{"upstreams": [field.format(source, n)], "downstreams": [field.format(to, n)]} for n in names]
+
+    def uses(number: int, of: str, *names: str) -> dict:
+        fields = [{"schemaFieldUrn": field.format(of, n)} for n in names]
+        return fact(f"urn:li:chart:(superset,{number})", "inputFields", {"fields": fields})
+
+    plain, own = BI.format("sales"), BI.format("Good sales")
+    filtered = chart(1, "Per day", plain)
+    filtered["aspect"]["json"]["customProperties"] = {"Filters": "WHERE country == NL"}
+    graph, _ = read(
+        lineage(plain, SHOP.format("db.marts.sales"), fineGrainedLineages=copied(plain, "amount", "country")),
+        lineage(own, SHOP.format("db.marts.sales"), fineGrainedLineages=copied(own, "amount")),
+        filtered,
+        uses(1, plain, "amount", "count"),
+        chart(2, "SQL of its own", own),
+        uses(2, own, "amount"),
+        chart(3, "A saved sum", plain),
+        uses(3, plain, "Net margin"),
+        *(dashboard(n, f"Board {n}", n) for n in (1, 2, 3)),
+    )
+    [table], ends = {e[0] for e in graph.column_edges}, "dashboard:superset:"
+    assert (table, "country", f"{ends}1", "*", "filter") in graph.column_edges
+    assert graph.column_unsure == {(table, "*", f"{ends}2"), (table, "*", f"{ends}3")}
+
+
 def test_what_a_dashboard_shows_from_an_unknown_place_is_said(read):
     graph, left_out = read(
         lineage(BI.format("sales"), SHOP.format("db.marts.sales")),

@@ -491,6 +491,29 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('button', { name: 'Both', exact: true })).toHaveCount(0);
   });
 
+  test('closing the card behind a message stays at the failure', async ({ page }) => {
+    const { problems } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
+    // the map opens on another domain than this one
+    const { failed, times } = problems.find((p: { began: string[] }) =>
+      p.began.includes('warehouse.silver.bookings'),
+    );
+    await open(page, `#graph=pplk8s&run=${times[0].runs[0]}&table=${failed[0]}`);
+    await page.locator('.card').getByRole('button', { name: 'Close', exact: true }).click();
+    const strip = page.getByRole('region', { name: 'Open run' });
+    await expect(strip).toBeVisible();
+    await settle(page);
+    const { x, y } = await spot(page, failed[0]);
+    expect(x > 0 && x < 390 && y > 90 && y < (await strip.boundingBox())!.y).toBe(true);
+  });
+
+  test('the card where it began leads to what broke', async ({ page }) => {
+    const { problems } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
+    const { began, times } = problems.find((p: { text: string }) => p.text.includes('customer_id'));
+    await open(page, `#graph=pplk8s&run=${times[0].runs[0]}&table=${began[0]}`);
+    await page.locator('.times').getByRole('button', { name: 'slv_orders', exact: true }).click();
+    await expect.poll(async () => (await look(page)).name).toBe('slv_orders');
+  });
+
   test('a press at the moment a run appears opens what is there now', async ({ page }) => {
     await page.route(/traces\/.*json/, async (route) => {
       await new Promise((later) => setTimeout(later, 500));
@@ -734,6 +757,20 @@ test('a table that lacks days says so on the map, and leads to where its runs st
   await expect(page.locator('.tip')).toContainText('returns_file_arrival did not run');
   await page.goBack();
   await expect(card).toContainText('partner_returns');
+});
+
+test('a link from Airflow opens its run, or says that it is not here', async ({ page }) => {
+  const path = '/graphs/pplk8s/traces.json';
+  const list = await (await page.request.get(path)).json();
+  const wanted = list.traces[3];
+  await page.route(`**${path}*`, (r) => r.fulfill({ json: list }));
+  const link = `/?graph=pplk8s&dag=${wanted.name}&dag_run=a%2Bb`;
+  await page.goto(link);
+  await expect(page.getByRole('status').filter({ hasText: 'not on this map' })).toBeVisible();
+  wanted.run_id = 'a+b';
+  await page.goto(link);
+  await expect(page).toHaveURL(new RegExp(`#graph=pplk8s&run=${wanted.id}&both=1$`));
+  await expect(page.getByText('not on this map')).toHaveCount(0);
 });
 
 test('a run that only tests opens along time, as there is no table to put on a map', async ({ page }) => {

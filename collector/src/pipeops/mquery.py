@@ -383,6 +383,19 @@ def _short(where: str, place: str) -> str:
     return re.sub(r"^\w+://(?:[^@/]*@)?|[?#].*$", "", where).rstrip("/")
 
 
+# These name every column they drop or change, or leave what is in them alone.
+PLAIN = re.compile(r"Table\.(RenameColumns|SelectColumns|RemoveColumns|ReorderColumns|TransformColumnTypes)$")
+
+
+def as_it_is(expression: str) -> bool:
+    """Whether it only opens a table: no SQL, and no step that chooses, joins or adds rows."""
+    names = [said for kind, said in _tokens(expression) if kind == "name"]
+    opened = [m[2] for name in names if (m := OPENS.fullmatch(name))]
+    steps = [n for n in names if "." in n and not OPENS.fullmatch(n) and not n.endswith(".Type")]
+    sql = "Query" in opened or "Query" in names  # The second is an option, as in `[Query="select …"]`.
+    return len(opened) == 1 and not sql and all(map(PLAIN.match, steps))
+
+
 def renamed(expression: str) -> dict[str, str]:
     """The new name of every column a query renames, with the old one."""
     pairs: dict[str, Any] = {}

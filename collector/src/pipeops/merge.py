@@ -98,6 +98,8 @@ def merge(dbt: Graph, events: Events, config: Config, found: Graph | None = None
     seen = events.graph.column_edges | found.column_edges | dbt.column_edges
     columns = {(place(a), b, place(c), *rest) for a, b, c, *rest in seen}
     out.column_edges = {c for c in columns if c[0] in out.nodes and c[2] in out.nodes}
+    unsure = {(place(a), column, place(b)) for a, column, b in found.column_unsure}
+    out.column_unsure = {u for u in unsure if u[0] in out.nodes and u[2] in out.nodes}
     _show_metrics(out, dbt.metrics, config)
     return out
 

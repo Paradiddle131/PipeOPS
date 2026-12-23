@@ -673,4 +673,6 @@ def summarise(about: dict[str, Any], spans: list[Span]) -> dict[str, Any]:
         "steps": [{k: s[k] for k in ("name", "kind", "status", "start", "end") if k in s} for s in steps],
         "tables": list(tables.values()),
     }
+    if own := root.get("attributes", {}).get("airflow.dag_run.run_id"):
+        summary["run_id"] = own
     return {"summary": summary, "spans": spans}

@@ -12,13 +12,15 @@ from pathlib import Path
 from typing import Any
 
 from .config import Config
-from .graph import Graph, table_address, uri_address
+from .graph import ROWS, Graph, table_address, uri_address
 
 DATASET = re.compile(r"urn:li:dataset:\(urn:li:dataPlatform:([^,]+),(.*),\w+\)")
 FIELD = re.compile(r"urn:li:schemaField:\((urn:li:.*\)),([^()]*(?:\([^()]*\)[^()]*)*)\)")
 FILES = {"file", "folder", "web", "sharepoint", "s3", "gcs", "abs"}
 # How a tool's sync is usually called differs from how the platform is.
 PLACES = {"file": "Files on a computer", "folder": "Folders on a computer", "web": "Web pages"}
+WORDS = re.compile(r"\w+")
+COUNTS = ("count", "count(*)")  # What tools call the number of rows.
 WAREHOUSES = {"postgres": {"postgres", "redshift"}, "databricks": {"databricks", "unity-catalog", "hive"}}
 
 
@@ -212,16 +214,25 @@ class Reader:
     def _output(self, urn: str, info: dict[str, Any], charts: list[str], datasets: list[str]) -> bool:
         tool, kind = _tool(urn), "chart" if urn.startswith("urn:li:chart:") else "dashboard"
         parts, origins, columns = [], set(), defaultdict(set)
+        filters, unsure = set(), set()
         for chart in charts:
             about = self.records.get(chart, "chartInfo")
             reads = set()
             for source in _urns(about.get("inputs")) + _urns(about.get("inputEdges")):
                 reads |= self.origins(source)
+                if not self._as_it_is(source):
+                    unsure |= {(table, ROWS) for table in self._tables(source)}
             parts.append((about.get("title") or _name(chart), about, reads))
             origins |= reads
             for used in self.records.get(chart, "inputFields").get("fields") or []:
                 if field := _field(used["schemaFieldUrn"]):
-                    columns[field[1]] |= self.field_origins(field)
+                    columns[field[1]] |= (found := self.field_origins(field))
+                    if not found and self.field_up.get(field) != set() and field[1] not in COUNTS:
+                        unsure |= {(table, ROWS) for table in self._tables(field[0])}
+            # In words, such as `WHERE country == NL`.
+            words = WORDS.findall((about.get("customProperties") or {}).get("Filters", "").lower())
+            for source in _urns(about.get("inputs")) + _urns(about.get("inputEdges")):
+                filters |= set().union(*(self.field_origins((source, word)) for word in words))
         for source in datasets:
             origins |= self.origins(source)
         # What lives inside the tool itself, such as an uploaded sheet, has no known source.
@@ -248,7 +259,20 @@ class Reader:
         if gaps:
             node["source_unknown"] = True
         self._link_columns(node, columns)
+        self.graph.column_edges |= {(*origin, node["id"], ROWS, "filter") for origin in filters}
+        self.graph.column_unsure |= {(*place, node["id"]) for place in unsure}
         return True
+
+    def _tables(self, urn: str) -> set[str]:
+        return {table for origin in self.origins(urn) if (table := self.table(origin))}
+
+    def _as_it_is(self, urn: str) -> bool:
+        """The tool reads this table without SQL of its own, which can use columns that it doesn't show."""
+        if self.table(urn) or self.records.about[urn].get("asItIs"):
+            return True
+        match, tables = DATASET.fullmatch(urn), self._tables(urn)
+        named = table_address(*match[2].split(".")[-2:]) if match else ""
+        return any(at.split(".", 1)[-1] == named for at in tables) and len(tables) == 1
 
     def _part(self, name: str, about: dict[str, Any], reads: set[str], tool: str) -> dict[str, Any]:
         part: dict[str, Any] = {"name": name}

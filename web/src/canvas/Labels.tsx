@@ -10,6 +10,7 @@ import { BUTTONS, THIN, type Picture } from './layout.ts';
 import { domainIcon, HUE, ownIcon } from './look.ts';
 import { asBlocks } from './paint.ts';
 import type { Painter } from './Painter.ts';
+import { sides } from '../size.ts';
 
 interface Props {
   all: View;
@@ -78,6 +79,9 @@ export function Labels({
       el.style.transform = `translate(${x}px, ${y}px)`;
       el.style.visibility = visible ? '' : 'hidden';
     };
+    // beside the camera of a phone held sideways
+    const { left } = sides();
+    const start = LANE.x + left;
     return painter.onFrame((scene) => {
       const { width, height } = scene;
       const { x: cx, y: cy, zoom } = scene.camera;
@@ -85,7 +89,7 @@ export function Labels({
       const overTables = (i: number) => {
         const { x, width } = picture.boxes[i];
         const [from, to] = [(x - width / 2) * zoom + cx, (x + width / 2) * zoom + cx];
-        return from < LANE.x + LANE.width && to > LANE.x;
+        return from < start + LANE.width && to > start;
       };
       // the map goes away under the names at the top
       const edge = vertical ? top - 26 : top - 2;
@@ -103,16 +107,17 @@ export function Labels({
         if (!(el instanceof HTMLElement)) return;
         const middle = at * zoom + (vertical ? cx : cy);
         const all = size * zoom;
-        const room = Math.min(vertical ? 110 : 60, all);
+        // a pixel less than there is, because a name that is as low as it can be reaches over the next one
+        const room = Math.min(vertical ? 110 : 58, all - 1);
         const high = vertical ? row : slim ? LANE.slim : Math.max(24, room);
         el.style.width = slim ? '' : `${vertical ? room : grid ? LANE.grid : LANE.width}px`;
         el.style.height = `${high}px`;
         if (vertical) return place(el, middle - room / 2, top - row - 24, middle > 0 && middle < width);
         // a narrow screen has the strip of a run below them from edge to edge, but buttons leave the side free
-        const most = height - (width < 1100 && end > BUTTONS ? end + high / 2 : 30);
+        const most = height - (width < 1100 && end > BUTTONS ? end + high / 2 : end < BUTTONS ? 16 : 30);
         if (!slim) {
           el.style.setProperty('--lines', `${Math.max(1, Math.floor(high / LANE.line))}`);
-          return place(el, LANE.x, middle - high / 2, middle > top && middle < most);
+          return place(el, start, middle - high / 2, middle > top && middle < most);
         }
         // it stays at the top while its tables pass, just under the names of the stages
         const [from, to] = [middle - all / 2 - high / 2, middle + all / 2 - 1.5 * high];
@@ -126,7 +131,7 @@ export function Labels({
         const free = ![...(scene.lit ?? [])].some(hides);
         const seen = free && y <= Math.max(from, to) && y + high / 2 < most;
         if (seen) last = y;
-        place(el, LANE.x, y, seen);
+        place(el, start, y, seen);
       });
       // one size, because a larger name looks like a layer that matters more
       const narrow = Math.min(...picture.regions.map((r) => r.width)) * zoom;
@@ -159,8 +164,8 @@ export function Labels({
               Math.abs(b.y * zoom + cy - high - 13) < (b.height * zoom) / 2 + 9
             );
           });
-        const seen = high < free && right > 50 && x < width - 20 && !covers;
-        place(el, Math.max(x, 2), high, seen);
+        const seen = high < free && right > left + 50 && x < width - 20 && !covers;
+        place(el, Math.max(x, left + 2), high, seen);
         place(edges.current?.children[i], right - 12, high + 1, seen && right < width);
       });
     });

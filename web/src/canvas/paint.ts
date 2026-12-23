@@ -433,7 +433,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const words = live ? alpha : strength * ASIDE;
   const full = height > SLIM + 10;
   /** A run that failed for something else says so in its own way. */
-  const why = full && !t.part && (!mark || (failed && ranInto(t, scene.run!))) ? t.why : undefined;
+  const detailed = !t.more && !!(t.part || t.takes);
+  const why = full && !detailed && (!mark || (failed && ranInto(t, scene.run!))) ? t.why : undefined;
   const path = scene.view.kind === 'path';
   const facts = full && !path && !why && !t.more && t.runs.length > 0;
   const inset = t.stage === 'source' || t.stage === 'output' ? 18 : 12;
@@ -451,16 +452,20 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
       : 'Show fewer';
   const text = t.more ? rest : label;
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
-  const { gap, odd } = mark ? { odd: mark.odd } : marked(t);
+  // here its name matters, and what it does with the column
+  const signs = !t.takes;
+  const { gap, odd } = !signs ? {} : mark ? { odd: mark.odd } : marked(t);
   const clock = status === 'stale' || !!late || (!mark && !!t.late?.ahead);
   /** It shows more than its label says. */
-  const loose = !!t.node?.carries;
+  const loose = signs && !!t.node?.carries;
+  const guarded = signs && (t.guarded || loose);
+  const warns = signs && !!t.warnedTests && !mark;
   const marks =
     Number(failed || broken || clock) +
     Number(!!gap) +
     Number(!!odd) +
-    Number(!!t.warnedTests && !mark) +
-    Number(t.guarded || loose) +
+    Number(warns) +
+    Number(guarded) +
     Number(!!t.turned);
   const pictured = !t.more && (!!t.nth || !look.isPlain(t));
   const free = to - from - (pictured ? 29 : 0) - marks * 27 - (t.nth ? 12 * (t.nth.length - 1) : 0);
@@ -477,9 +482,11 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   // the lower edge says when it ran, so in a run the reason has one line for itself
   const waits = why?.waits && !mark ? pen.measureText(String(why.waits)).width + 33 : 0;
   const lines =
-    full && !t.part && !(why && height < FULL) ? wrap(pen, text, room, room - waits) : [cut(pen, text, room)];
+    full && !detailed && !(why && height < FULL)
+      ? wrap(pen, text, room, room - waits)
+      : [cut(pen, text, room)];
   const top =
-    facts || why || (full && t.part)
+    facts || why || (full && detailed)
       ? (height < FULL ? 17 : 20) - height / 2
       : ((lines.length - 1) * -LINE) / 2;
   pen.globalAlpha = words;
@@ -507,9 +514,9 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
   else if (clock) sign(CLOCK, ink);
   if (gap) sign(LEFT_OUT, ink);
-  if (t.warnedTests && !mark) sign(WARNS, ink);
+  if (warns) sign(WARNS, ink);
   if (odd) sign({ none: NONE, fewer: FEWER, more: MORE }[compared(odd)], ink);
-  if (t.guarded || loose) sign(loose ? OPEN : LOCK, ink);
+  if (guarded) sign(loose ? OPEN : LOCK, ink);
 
   if (named) {
     pen.globalAlpha = words * named;
@@ -519,8 +526,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     lines.forEach((line, i) => pen.fillText(line, from, top + 1.5 + i * LINE));
   }
   pen.globalAlpha = alpha;
-  if (named && full && t.part)
-    paintPart(pen, t, scene.nameOf(t.part.table), { width, height, inset, ink, pixel });
+  if (named && full && detailed)
+    paintPart(pen, t, t.part ? scene.nameOf(t.part.table) : '', { width, height, inset, ink, pixel });
   // too faint to read, it would only be in the way
   if (named && why && live) {
     // beside the second line of the name, or else beside the last line of the reason

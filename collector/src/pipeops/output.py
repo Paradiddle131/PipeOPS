@@ -12,6 +12,7 @@ from typing import Any
 import jsonschema
 
 from .graph import SENSITIVITY, Graph
+from .joins import by_table
 from .values import personal_columns
 
 SCHEMA_VERSION = "1"
@@ -32,9 +33,14 @@ def replace(path: Path, text: str) -> None:
 
 
 def document(graph: Graph, platform: str, now: datetime, audience: str) -> dict[str, Any]:
+    joined = by_table(graph)
     nodes = [
-        {k: v for k, v in node.items() if v is not None and k not in INTERNAL_FIELDS}
-        for node in graph.nodes.values()
+        {
+            k: v
+            for k, v in (node | {"joins": joined.get(at)}).items()
+            if v is not None and k not in INTERNAL_FIELDS
+        }
+        for at, node in graph.nodes.items()
     ]
     counts = {f"by_{k}": dict(Counter(n[k] for n in nodes)) for k in ("stage", "status", "sensitivity")}
     return {
@@ -62,6 +68,8 @@ def write_columns(folder: Path, graph: Graph, platform: str, now: datetime, audi
         tables.setdefault(to, {}).setdefault("from", {}).setdefault(name, []).append([table, column, how])
     for to, name in sorted(graph.column_gaps):
         tables.setdefault(to, {}).setdefault("restricted", []).append(name)
+    for table, column, to in sorted(graph.column_unsure):
+        tables.setdefault(to, {}).setdefault("unsure", []).append([table, column])
     folder.mkdir(parents=True, exist_ok=True)
     doc = {**_head(platform, now, audience), "tables": tables}
     replace(folder / "columns.json", dump(doc, "columns"))
