@@ -53,12 +53,90 @@
           "type": "array",
           "description": "One per table and column, each before those it was made from. The first holds the value asked about",
           "items": { "$ref": "#/$defs/step" }
-        }
+        },
+        "against": { "$ref": "#/$defs/against" }
       },
       "required": ["id", "asked", "steps"]
     }
   ],
   "$defs": {
+    "against": {
+      "type": "object",
+      "description": "The same number on another day, once someone compared the two. Of every pair, this number comes first",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "row": { "$ref": "#/$defs/row" },
+        "value": { "type": "string" },
+        "steps": {
+          "type": "array",
+          "description": "What both are made of. A step is missing when not all its rows were followed",
+          "items": {
+            "type": "object",
+            "properties": {
+              "table": { "type": "string" },
+              "column": { "type": "string" },
+              "rows": { "$ref": "#/$defs/pair" },
+              "into": {
+                "type": "array",
+                "description": "The columns made from it, for steps that only the other number has",
+                "items": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 }
+              },
+              "totals": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 }
+            },
+            "required": ["table", "column", "rows", "into"],
+            "additionalProperties": false
+          }
+        },
+        "parted": {
+          "type": "array",
+          "description": "Where they can part, from the sources to the number. What all of it adds makes the number, if everything has `adds`",
+          "items": {
+            "type": "object",
+            "properties": {
+              "how": {
+                "enum": ["came_in", "lost", "left_out", "repeated", "not_built"],
+                "description": "came_in: rows a source had. lost: rows of that day in `from` that are not in `table`. left_out: rows that the SQL of `table` read and did not take. repeated: rows it used more than once. not_built: `table` no longer holds what its SQL gives"
+              },
+              "table": { "type": "string" },
+              "from": { "type": "string" },
+              "rows": { "$ref": "#/$defs/pair" },
+              "adds": {
+                "type": "array",
+                "description": "To each of the numbers. For rows that are not in it an estimate, unless every row counts for what it holds",
+                "items": { "type": "string" }, "minItems": 2, "maxItems": 2
+              },
+              "holds": { "type": "array", "description": "What these rows hold, in the column of `from` that makes the number", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
+              "wider": { "const": true, "description": "Only the day of these rows is known, not whether they belong to this number" },
+              "cells": {
+                "type": "array",
+                "description": "A few of the rows of this number",
+                "items": {
+                  "type": "object",
+                  "properties": { "row": { "$ref": "#/$defs/row" }, "value": { "type": "string" } },
+                  "required": ["row"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["how", "table"],
+            "additionalProperties": false
+          }
+        },
+        "not_known": {
+          "type": "array",
+          "description": "Between these, nothing tells whether rows were lost",
+          "items": {
+            "type": "object",
+            "properties": { "table": { "type": "string" }, "from": { "type": "string" } },
+            "required": ["table", "from"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["id", "row", "steps", "parted", "not_known"],
+      "additionalProperties": false
+    },
+    "pair": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
     "id": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
     "row": {
       "type": "object",

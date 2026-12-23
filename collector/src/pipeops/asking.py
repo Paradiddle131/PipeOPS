@@ -9,22 +9,26 @@ import sys
 import threading
 from argparse import Namespace
 from collections import OrderedDict
+from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 from . import record, warehouse
 from .columns import Project
+from .comparing import NoOtherDay, compare
 from .finding import Hit, find
 from .graph import ConfigError, Graph
 from .origins import CannotFollow
-from .output import LISTED, write_value
+from .output import LISTED, listed_values, write_value
 from .values import Trail
 from .warehouse import CannotAsk, TooDear
 
 TO_FIND = 10  # Seconds for one table.
 REMEMBERED = 1000
+WEEK = 7  # Days back, to compare a Monday with a Monday.
 LONGEST = 100
 
 
@@ -45,19 +49,25 @@ class Asking:
         self.latest = graph, project, runs, older
 
     def answer(self, question: dict[str, Any], reader: str | None = None) -> dict[str, Any]:
-        texts = [question.get(k) for k in ("text", "in", "column", "hit")]
+        texts = [question.get(k) for k in ("text", "in", "column", "hit", "beside")]
         if any(not isinstance(t, str | None) or len(t or "") > 10 * LONGEST for t in texts):
             raise Refused("That is not a question")
-        typed, within, column, hit = texts
+        typed, within, column, hit, beside = texts
+        days = question.get("days")
+        if days not in (None, WEEK):
+            raise Refused("That is not a question")
         if self.latest is None:
             raise Refused("Still reading the platform, try again in a moment")
         if not self.one.acquire(timeout=warehouse.SECONDS):
             raise Refused("Somebody else's question is taking long")
         try:
+            if beside:
+                return self._compare(beside, days, reader)
             return self._follow(hit, reader) if hit else self._find((typed or "")[:LONGEST], within, column)
         except (CannotAsk, CannotFollow, ConfigError) as error:
             print(f"pipeops: {error}", file=sys.stderr)
             told = "The warehouse gave no answer" if isinstance(error, CannotAsk) else "That row is gone"
+            told = "There is no such number on that day" if isinstance(error, NoOtherDay) else told
             dear = "This would cost more than one question may"
             raise Refused(dear if isinstance(error, TooDear) else told) from None
         finally:
@@ -80,23 +90,52 @@ class Asking:
         if token not in self.hits:
             raise Refused("Too long ago, search again")
         hit, through = place = self.hits[token]
+
+        def walk(new: Callable[[], Trail]) -> list[dict[str, Any]]:
+            found = new().follow_row(hit.table, hit.column, hit.key, through)
+            return [found | {"id": self.ids.setdefault(place, found["id"])}]  # Links to it stay good.
+
+        return self._walked(walk, reader)
+
+    def _compare(self, of: str, days: int | None, reader: str | None) -> dict[str, Any]:
+        """A number that was followed, once more, and next to it that of another day."""
+        listed = next((v for v in listed_values(self.folder) if v["id"] == of), None)
+        if listed is None:
+            raise Refused("Too long ago, search again")
+
+        def walk(new: Callable[[], Trail]) -> list[dict[str, Any]]:
+            now, then = new(), new()
+            asked = (listed["table"], listed["column"], listed["row"], listed.get("through"))
+            found = now.follow(*asked) | {"id": of}
+            against, other = compare(now, then, days), then.answer
+            same = (v["id"] for v in listed_values(self.folder) if other["asked"].items() <= v.items())
+            other["id"] = against["id"] = next(same, other["id"])
+            return [other, found | {"against": against}]
+
+        return self._walked(walk, reader)
+
+    def _walked(
+        self, walk: Callable[[Callable[[], Trail]], list[dict[str, Any]]], reader: str | None
+    ) -> dict[str, Any]:
+        """Writes down what the walk brings back, and tells about the last of it."""
         while True:
             graph, project, runs, older = latest = self.latest
             runs = runs + [t for at in older if (t := self._run(at))]
             with warehouse.connect(self.args.warehouse) as ask:
-                trail = Trail(project, graph, ask, self.args.audience, runs, self.args.repo)
-                found = trail.follow_row(hit.table, hit.column, hit.key, through)
-            found["id"] = self.ids.get(place, found["id"])  # Links to it stay good.
+                new = partial(Trail, project, graph, ask, self.args.audience, runs, self.args.repo)
+                answers = walk(new)
             now = datetime.now(UTC)
             with LISTED:
                 if self.latest is not latest:  # Something may have become secret meanwhile.
                     continue
-                path = write_value(self.folder, found, self.args.platform, now, self.args.audience)
-            self.ids[place] = found["id"]
-            about = {k: found["asked"][k] for k in ("table", "column", "through") if k in found["asked"]}
-            given = {"platform": self.args.platform, "audience": self.args.audience, "file": str(path)}
-            given |= {"reader": reader} if reader else {}
-            record.add(self.args.log, "value", **given, **about, asked_on="canvas")
+                paths = [
+                    write_value(self.folder, a, self.args.platform, now, self.args.audience) for a in answers
+                ]
+            for found, path in zip(answers, paths, strict=True):
+                about = {k: found["asked"][k] for k in ("table", "column", "through") if k in found["asked"]}
+                given = {"platform": self.args.platform, "audience": self.args.audience, "file": str(path)}
+                given |= {"reader": reader} if reader else {}
+                record.add(self.args.log, "value", **given, **about, asked_on="canvas")
             return {"id": found["id"], "at": now.isoformat(), **found["asked"]}
 
     def _run(self, at: str) -> dict[str, Any] | None:
