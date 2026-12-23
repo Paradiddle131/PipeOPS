@@ -1,14 +1,21 @@
 import { ChevronRight, TriangleAlert } from 'lucide-react';
 import { Fragment, useMemo } from 'react';
-import type { Problem } from '../trace/types.ts';
+import { Reason } from '../trace/Runs.tsx';
+import type { Problem, Run } from '../trace/types.ts';
 import { STATUS_LABEL, type Tile } from '../graph/types.ts';
 import { isIn, PICKS, watch, type Picked } from '../trace/words.ts';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
+import { plural } from './Tips.tsx';
 
 interface Props {
   tiles: Tile[];
+  /** Pipelines that failed although no table did, and whether some of these tables wait for them. */
+  stopped: { run: Run; holds: boolean }[];
+  problems: ReadonlyMap<string, Problem>;
+  /** To where they went wrong. */
+  onStopped: () => void;
   chosen: ReadonlySet<Picked>;
   /** Whether it went wrong since the last visit. */
   isNew: (problem?: Problem) => boolean;
@@ -43,28 +50,106 @@ const NAMED = 4;
 /**
  * How many tables need someone. A press brings those to the front and dims everything else. What is healthy or not
  * known is only counted when that is all there is, or when someone came here for it. What waits
- * for a failure is counted with that failure.
+ * for a failure is counted with that failure, also when that is a pipeline that failed before any table.
  */
-export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
+export function Health({ tiles, stopped, problems, onStopped, chosen, isNew, onChange, at, onGo }: Props) {
   const by = useMemo(() => {
     const most = [...tiles].sort((a, b) => b.feeds - a.feeds);
     return new Map(PICKS.map((p) => [p, most.filter((t) => isIn(t, new Set([p])))]));
   }, [tiles]);
-  const calm = !PICKS.some((s) => !CALM.has(s) && by.get(s)!.length);
+  const calm = !stopped.length && !PICKS.some((s) => !CALM.has(s) && by.get(s)!.length);
   const waiting = by.get('blocked')!.length;
+  const behind = new Set(stopped.map(({ run }) => run.cause?.problem));
+  const explained = !!stopped.length && by.get('blocked')!.every((t) => behind.has(t.problem?.id));
+  /** Pressing it picks out what waits, and that says why. */
+  const picks = explained && waiting > 0 && stopped.every(({ holds }) => holds);
   const counts = (s: Picked) => {
     if (!by.get(s)!.length) return false;
+    if (s === 'blocked' && explained) return false;
     if (chosen.has(s)) return true;
     return s === 'blocked' ? !by.get('failed')!.length : calm || !CALM.has(s);
   };
+  const toggle = (s: Picked) => {
+    const next = new Set(chosen);
+    if (!next.delete(s)) next.add(s);
+    onChange(next);
+  };
+  const further = (s: Picked) => {
+    const list = by.get(s)!;
+    const now = list.findIndex((t) => t.key === at);
+    const next = list[(now + 1) % list.length];
+    if (!chosen.has(s) || next.key === at) return null;
+    return (
+      <Hint
+        tip={
+          <>
+            <b>{next.name}</b>
+            <small>
+              Press to go there, {((now + 1) % list.length) + 1} of {list.length.toLocaleString('en')}
+            </small>
+          </>
+        }
+      >
+        <button
+          className="pill square"
+          aria-label={`Next ${s === 'look' ? 'table to look at' : `${LABEL[s].toLowerCase()} table`}`}
+          onClick={() => onGo(next.key)}
+        >
+          <ChevronRight size={18} />
+        </button>
+      </Hint>
+    );
+  };
+  const problemOf = (run: Run) => problems.get(run.cause?.problem ?? '');
+  const recent = stopped.some(({ run }) => isNew(problemOf(run)));
   return (
     <div className="health" role="group" aria-label="Show only">
+      {stopped.length > 0 && (
+        <>
+          <Hint
+            tip={
+              <>
+                <b>{plural(stopped.length, 'pipeline')} failed</b>
+                {stopped.slice(0, NAMED).map(({ run }) => (
+                  <Fragment key={run.id}>
+                    <span className="state failed">
+                      <ICON.failed size={14} />
+                      {run.name}
+                    </span>
+                    <Reason cause={run.cause} problem={problemOf(run)} />
+                  </Fragment>
+                ))}
+                {stopped.length > NAMED && <span>and {stopped.length - NAMED} more</span>}
+                {explained && waiting > 0 && (
+                  <span>{plural(waiting, 'table')} did not run because of it</span>
+                )}
+                {!picks && <small>Press to see {stopped.length > 1 ? 'the runs' : 'where'}</small>}
+                {picks && (
+                  <small>
+                    {chosen.has('blocked') ? 'Press to show everything' : 'Press to show what waits'}
+                  </small>
+                )}
+              </>
+            }
+          >
+            <button
+              className={`pill failed${recent ? ' new' : ''}`}
+              aria-pressed={picks ? chosen.has('blocked') : undefined}
+              onClick={() => (picks ? toggle('blocked') : onStopped())}
+              aria-label={`${plural(stopped.length, 'pipeline')} failed`}
+            >
+              <ICON.failed size={17} />
+              {stopped.length}{' '}
+              <span className="word">{stopped.length > 1 ? 'pipelines' : 'pipeline'} failed</span>
+            </button>
+          </Hint>
+          {picks && further('blocked')}
+        </>
+      )}
       {PICKS.filter(counts).map((s) => {
         const Icon = ICON[s];
         const list = by.get(s)!;
         const count = list.length.toLocaleString('en');
-        const now = list.findIndex((t) => t.key === at);
-        const next = list[(now + 1) % list.length];
         const fresh = s === 'failed' ? list.filter((t) => isNew(t.problem)).length : 0;
         return (
           <Fragment key={s}>
@@ -95,36 +180,13 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
                 className={`pill ${s}${fresh ? ' new' : ''}`}
                 aria-pressed={chosen.has(s)}
                 aria-label={`${count} ${LABEL[s]}`}
-                onClick={() => {
-                  const next = new Set(chosen);
-                  if (!next.delete(s)) next.add(s);
-                  onChange(next);
-                }}
+                onClick={() => toggle(s)}
               >
                 <Icon size={17} />
                 {count} <span className="word">{WORD[s]}</span>
               </button>
             </Hint>
-            {chosen.has(s) && next.key !== at && (
-              <Hint
-                tip={
-                  <>
-                    <b>{next.name}</b>
-                    <small>
-                      Press to go there, {((now + 1) % list.length) + 1} of {count}
-                    </small>
-                  </>
-                }
-              >
-                <button
-                  className="pill square"
-                  aria-label={`Next ${s === 'look' ? 'table to look at' : `${LABEL[s].toLowerCase()} table`}`}
-                  onClick={() => onGo(next.key)}
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </Hint>
-            )}
+            {further(s)}
           </Fragment>
         );
       })}
