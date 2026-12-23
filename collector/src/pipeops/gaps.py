@@ -6,6 +6,7 @@ one that handles day after day should have had the days in between too.
 
 from calendar import monthrange
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from itertools import pairwise
 from statistics import mode
@@ -18,11 +19,11 @@ DAY = timedelta(days=1)
 MONTH = (28 * DAY, 31 * DAY)
 
 
-def find_gaps(traces: list[dict[str, Any]], graph: Graph) -> list[dict[str, Any]]:
+def find_gaps(summaries: Iterable[dict[str, Any]], graph: Graph) -> list[dict[str, Any]]:
     """Per pipeline, the periods without a run and the tables that lack some, the most missed in front."""
     runs, had, lost, unclear = defaultdict(set), defaultdict(set), defaultdict(set), set()
     writes = defaultdict(set)
-    for run in (t["summary"] for t in traces):
+    for run in summaries:
         at = parse_time(run["data_from"]) if "data_from" in run else None
         if at:
             runs[run["name"]].add(at)
@@ -39,7 +40,8 @@ def find_gaps(traces: list[dict[str, Any]], graph: Graph) -> list[dict[str, Any]
         if not (rhythm := Rhythm.of(periods)):
             continue
         none, lacking = rhythm.left_out(), []
-        for node in sorted(at for at in writes[name] - unclear if had[at] and adds_up(graph.nodes[at])):
+        known = {at for at in writes[name] - unclear if had[at] and at in graph.nodes}  # Others were dropped.
+        for node in sorted(at for at in known if adds_up(graph.nodes[at])):
             first, last = max(min(had[node]), rhythm.periods[0]), max(had[node])
             if lacks := [at for at in sorted({*none, *lost[node]} - had[node]) if first < at < last]:
                 lacking.append({"node": node, "lacks": [at.isoformat() for at in lacks]})

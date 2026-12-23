@@ -51,6 +51,7 @@ from .output import (
     document,
     dump,
     keep_values,
+    published,
     replace,
     write_access,
     write_changes,
@@ -386,27 +387,32 @@ def _write(
     if not past and asked and asked < now:  # What happened after that is not in the file.
         heard = asked
     full, runs_seen, project = _build(args, now, heard)
-    runs, older = past.join(runs_seen) if past else (runs_seen, set())
+    gone = {plan.name for plan in planned.values() if plan.gone}
+    runs, older = past.join(runs_seen, gone) if past else (runs_seen, set())
     changed, codes = _changes(args, full, runs_seen, past) if args.repo else (None, {})
     shelves = live.shelves(args)
     if past:  # One that nobody reads for a while misses runs.
         past.shown_to = {a: known for a, known in past.shown_to.items() if a in {s.audience for s in shelves}}
 
-    def cut(audience: str, runs: list[dict[str, Any]]) -> tuple:
+    def cut(audience: str, runs: list[dict[str, Any]], earlier: list[dict[str, Any]]) -> tuple:
         graph, shown = for_audience(full, audience), traces_for_audience(runs, full, audience)
         domains.infer(graph)
         its = None if changed is None else changes_for_audience(changed, runs, full, audience)
         suspects = Suspects(its or [], codes, graph)
-        return graph, shown, its, add_answers(shown, graph, heard or now, suspects, planned)
+        found = add_answers(shown, graph, heard or now, suspects, planned, earlier)
+        if past:
+            past.lasts(found, audience)
+        return graph, shown, its, found
 
     for shelf in shelves:
         hidden = above_clearance(full, shelf.audience)
         shown, stay = past.show(runs, older, hidden, shelf.audience) if past else (runs, older)
-        _publish(shelf, full, project, cut(shelf.audience, shown), hidden, stay, past, now)
+        earlier = published(shelf.out.with_suffix(""), stay)
+        _publish(shelf, full, project, cut(shelf.audience, shown, earlier), hidden, earlier, past, now)
         if past:  # Only now: had it stopped halfway, older runs could still show what is hidden since.
             past.shown_to[shelf.audience] = hidden
     if teller := getattr(args, "teller", None):
-        graph, shown, _, found = cut(teller.audience, runs)
+        graph, shown, _, found = cut(teller.audience, runs, [])
         teller.learn(graph, shown, found)
     return runs_seen
 
@@ -417,7 +423,7 @@ def _publish(
     project: columns.Project,
     cut: tuple,
     hidden: set[str],
-    stay: set[str],
+    earlier: list[dict[str, Any]],
     past: Past | None,
     now: datetime,
 ) -> None:
@@ -426,9 +432,9 @@ def _publish(
     doc = document(graph, *about)
     replace(args.out, dump(doc))
     write_columns(folder, graph, *about)
-    write_traces(folder, runs_shown, found, *about, stay)
+    write_traces(folder, runs_shown, found, *about, earlier)
     if asking := getattr(args, "asking", None):  # Before old answers are looked through, so none slips by.
-        asking.learn(full, project, runs_shown, stay)
+        asking.learn(full, project, runs_shown, {s["id"] for s in earlier})
     keep_values(folder, graph, *about, bool(asking))
     write_access(folder, full.access | {"closed": closed(full)}, *about)
     write_changes(folder, changed, *about)

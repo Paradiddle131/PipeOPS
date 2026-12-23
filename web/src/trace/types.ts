@@ -108,6 +108,8 @@ export interface LateFile {
   latest?: string;
   /** Not due yet, so the table is still as new as it should be. */
   ahead?: true;
+  /** The run that never started. */
+  missing?: { pipeline: string; due: string; since: string };
   /** The run and the step that hold it up, if that run started. */
   trace?: string;
   span?: string;

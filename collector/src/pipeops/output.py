@@ -3,7 +3,7 @@
 import json
 import threading
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Set
 from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
@@ -67,6 +67,13 @@ def write_columns(folder: Path, graph: Graph, platform: str, now: datetime, audi
     replace(folder / "columns.json", dump(doc, "columns"))
 
 
+def published(folder: Path, runs: Set[str]) -> list[dict[str, Any]]:
+    """What traces.json says of these runs."""
+    if not runs:
+        return []
+    return [s for s in json.loads((folder / "traces.json").read_text())["traces"] if s["id"] in runs]
+
+
 def write_traces(
     folder: Path,
     traces: list[dict[str, Any]],
@@ -74,18 +81,15 @@ def write_traces(
     platform: str,
     now: datetime,
     audience: str,
-    stay: Iterable[str] = (),
+    earlier: Iterable[dict[str, Any]] = (),
 ) -> None:
     """The list of runs in traces.json and each run in its own file, so a page loads only what it shows.
 
-    `found` is what `add_answers` says of them together. Of all runs written before, those in `stay` stay:
-    an earlier audience may have seen more.
+    `found` is what `add_answers` says of them together. Of all runs written before, only those in `earlier`
+    stay: an earlier audience may have seen more.
     """
     head = _head(platform, now, audience)
-    summaries, stay = [t["summary"] for t in traces], set(stay)
-    if stay:
-        before = json.loads((folder / "traces.json").read_text())["traces"]
-        summaries += [s for s in before if s["id"] in stay]
+    summaries = [*(t["summary"] for t in traces), *earlier]
     for trace in traces:
         path = folder / "traces" / f"{trace['summary']['id']}.json"
         if trace["summary"]["status"] == "running" or not _says(path, head, trace):

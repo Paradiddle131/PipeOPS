@@ -60,7 +60,12 @@ def collect(
             span[side] = [at for at in span.get(side, []) if at in known]
     traces = _trees(spans)
     _link(spans)
-    return [_trace(root, members) for root, members in traces]
+    return [_trace(root, members) for root, members in traces if len(members) > 1 or not _did_nothing(root)]
+
+
+def _did_nothing(root: Span) -> bool:
+    """dbt had nothing to build, and nobody says which run that was in."""
+    return root["kind"] == "command" and root["tool"] == "dbt" and root["status"] == "ok"
 
 
 def from_jobs(jobs: list[Job]) -> Spans:

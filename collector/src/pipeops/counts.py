@@ -22,6 +22,7 @@ LASTING = 4  # So many odd counts in a row are how it is now.
 NEAREST = 8  # of the tables it is made of
 MARGIN = 2.0  # times the worst guess so far
 DAY = 86400.0
+WEEK = 6.9 * DAY  # Before that nobody knows what a weekend looks like.
 
 Guess = tuple["Table | None", float | None]  # What one way expects, and the table that it follows.
 
@@ -77,9 +78,12 @@ class Table:
             guesses = self._guesses(good, i, theirs)
             worst, (above, usual) = _best(guesses, wrong[-JUDGED_BY:])
             rows = self.rows[i]
-            far = usual is not None and not _fits(rows, usual, worst)
+            known = self.times[i] - self.times[0] >= WEEK
+            far = known and usual is not None and not _fits(rows, usual, worst)
             if far and any(table.had_moved(step.start) for table in made_of):  # It may follow that, or not.
                 far = not any(_fits(rows, guess, worst) for _, guess in guesses)
+            if far and (before := self._before(i, 7)) is not None:  # Weekends may be quiet.
+                far = not _fits(rows, self.rows[before], worst)
             if far:
                 found[step.trace] = Odd(round(max(usual, 0)), above and above.at)
                 if i - (good[-1] if good else -1) == LASTING:
@@ -100,10 +104,8 @@ class Table:
         added = [b - a for a, b in pairwise(rows)]
         out: list[Guess] = [(None, median(rows)), (None, rows[-1]), (None, rows[-1] + median(added))]
         for days in (1, 7):  # As many as at this time of an earlier day.
-            then = self.times[i] - days * DAY
-            j = self._latest(then + days * DAY / 14)
-            near = j in good and self.times[j] > then - days * DAY / 14
-            out.append((None, self.rows[j] if near else None))
+            j = self._before(i, days)
+            out.append((None, self.rows[j] if j in good else None))
         for table, seen in theirs:
             above = [None if seen[j] is None else table.rows[seen[j]] + 1 for j in (*last, i)]
             if None in above:
@@ -113,6 +115,13 @@ class Table:
             more = median(r / a for r, a in zip(added, above[1:], strict=False))
             out += [(table, share * above[-1]), (table, rows[-1] + more * above[-1])]
         return out
+
+    def _before(self, i: int, days: int) -> int | None:
+        """Its write nearest to the same time of an earlier day."""
+        then = self.times[i] - days * DAY
+        after = bisect_right(self.times, then)
+        j = min(range(max(after - 1, 0), after + 1), key=lambda j: abs(self.times[j] - then))
+        return j if abs(self.times[j] - then) < days * DAY / 14 else None
 
     def had_moved(self, time: float) -> bool:
         last = self._latest(time)
