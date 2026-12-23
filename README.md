@@ -14,7 +14,7 @@ uv run pipeops live --serve 8000 --dbt ~/your/dbt/project
 
 `dbt parse` gives a map, `dbt build` adds runs and columns.
 The [canvas](web/README.md) follows; `collect` runs once.
-`--tell <webhook>` messages when a problem starts and ends.
+[Share it](docs/sharing.md) with a sign-in, or get messages about problems.
 Folders (`staging/payments`) name layers and domains.
 
 `../examples/corner_shop` is an invented shop: `dbt`, `--events`, `--powerbi`, `--config`.
@@ -27,7 +27,7 @@ uv run pipeops value --dbt … ds:marts.daily_sales web --row sale_date=2026-12-
 
 Finds rows, loads, commits (`--repo`), no personal values.
 `live --warehouse …` asks on the canvas.
-`bigquery://project?gib=1` bills at most 1 GiB per question.
+`bigquery://project?gib=1` limits what one question bills.
 
 ## What it reads
 
@@ -35,12 +35,12 @@ Finds rows, loads, commits (`--repo`), no personal values.
 | --- | --- |
 | dbt files | models, tests, columns, results, owners, exposures |
 | dbt's log (`--log-format-file json`) | results while dbt runs |
-| OpenLineage events | loads from source systems, file deliveries |
-| Airflow's API (`--airflow`) | every try and wait: its address |
+| OpenLineage events | loads from sources, file deliveries |
+| Airflow's API (`--airflow`) | tries, waits, schedules: its address |
 | OpenTelemetry (`--otel`) | requests, queries, dbt's steps |
-| Kubernetes (`--pods`) | why pods waited or died: `kubectl get pods -w -o json`, then `events` |
+| Kubernetes (`--pods`) | why pods wait or die: `kubectl get pods -w -o json`, then `events` |
 | Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog, BigQuery's `JOBS` |
-| Lists of files (`--files`) | which deliveries arrived: JSON from `gcloud`, `aws` or `rclone` |
+| Lists of files (`--files`) | arrived deliveries: JSON from `gcloud`, `aws` or `rclone` |
 | [DataHub](https://docs.datahub.com/integrations) (`--datahub`) | Superset, Tableau, Fivetran: `datahub ingest` with a `file` sink |
 | Power BI (`--powerbi`) | pages and measures: `.pbix`, `.pbit`, `.pbip` folders |
 | Git, GitHub | what changed a table: `--repo`, `--github` |
@@ -68,11 +68,10 @@ Label models in dbt: `meta: {sensitivity: secret}`, or `public`, `internal` or `
 Without one, a table takes the strictest level it is built from.
 `collect` names tables that show more.
 
-`--audience internal` writes a graph for people without clearance:
+`--audience internal` writes for people without clearance:
 
 - Confidential tables keep name, owner and state, not contents.
 - Secret tables disappear, also from text. Paths through them stay, `restricted`.
 
 Without it, files hold everything: don't publish.
-Messages: `internal` (`--tell-audience`).
 `pipeops log` shows what was made for whom.

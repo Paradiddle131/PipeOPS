@@ -34,6 +34,8 @@ import {
   took,
 } from '../trace/words.ts';
 import { Warned } from '../trace/Warned.tsx';
+import { Whom } from '../trace/Whom.tsx';
+import { whomOf } from '../trace/whom.ts';
 import { Visits, Work } from '../trace/Work.tsx';
 import { Hint } from './Hint.tsx';
 import { instead, oddIcon, STATUS_ICON, wrongIcon } from './icons.ts';
@@ -87,6 +89,8 @@ interface TableProps {
   onChange: (id: string) => void;
   /** The changes to the code that may be behind a failure. */
   blame: (ids?: string[]) => ReactNode;
+  /** Someone came here to know why it failed. */
+  why: boolean;
   /** Back to the open run, which this card hides on a phone. */
   onShowRun: (() => void) | null;
   onFollow: () => void;
@@ -95,8 +99,22 @@ interface TableProps {
 }
 
 export function TableCard(props: TableProps) {
-  const { tile, room, all, following, runs, run, trace, onRun, onPast, onHold, onFollow, onStep, onClose } =
-    props;
+  const {
+    tile,
+    room,
+    all,
+    why,
+    following,
+    runs,
+    run,
+    trace,
+    onRun,
+    onPast,
+    onHold,
+    onFollow,
+    onStep,
+    onClose,
+  } = props;
   const visit = run?.visits.get(tile.key);
   const status = visit && visit.status in STATUS_LABEL ? (visit.status as Status) : tile.status;
   const odd = run ? visit && oddIn(run, trace?.changes, visit) : tile.odd;
@@ -268,6 +286,7 @@ export function TableCard(props: TableProps) {
                   <>
                     <b>{SURE[problem.sure] + problem.text}</b>
                     <span>{lasting(problem)}</span>
+                    <Whom {...whomOf(all, [tile])} />
                     <small>Press to go to where it went wrong</small>
                   </>
                 }
@@ -349,7 +368,7 @@ export function TableCard(props: TableProps) {
             {own.length > 0 && <Last key={tile.key} {...{ own }} onChange={props.onChange} />}
           </div>
         )}
-        {trace && visit && <Work trace={trace} node={tile.key} hue={HUE[tile.stage]} />}
+        {trace && visit && <Work {...{ trace, why }} node={tile.key} hue={HUE[tile.stage]} />}
         {room >= NAMED && tile.fed + tile.feeds > 0 && (
           <div className="beside">
             <Neighbours tiles={tile.in.map((i) => all.tiles[i])} onStep={onStep} />
@@ -357,7 +376,7 @@ export function TableCard(props: TableProps) {
             <Neighbours tiles={tile.out.map((i) => all.tiles[i])} onStep={onStep} />
           </div>
         )}
-        <Parts tile={tile} open={props.part} nameOf={props.nameOf} onPart={props.onPart} />
+        <Parts now={!run} tile={tile} open={props.part} nameOf={props.nameOf} onPart={props.onPart} />
         {!run && tile.access && <Readers reads={tile.access.reads} onReader={props.onReader} />}
         {!run && tile.access && <Queries key={tile.key} queries={tile.access.queries} />}
         {!run && (

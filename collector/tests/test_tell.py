@@ -10,7 +10,7 @@ import pytest
 from conftest import make_graph
 
 from pipeops import record
-from pipeops.tell import MOST, Item, Teller, items
+from pipeops.tell import MOST, Item, Teller, items, missed
 
 NOW = datetime(2026, 12, 23, 3, tzinfo=UTC)
 LATER = timedelta(minutes=2)
@@ -192,3 +192,26 @@ def test_what_someone_stopped_is_left_out_and_dashboards_come_first():
     problems = [{"id": "1", "kind": "stopped", **said}, {"id": "2", "kind": "unknown", **said}]
     [item] = items(problems, traces, graph)
     assert (item.id, item.text, item.holds, item.ended) == ("2", "a failed (probably)", ["board", "b"], True)
+
+
+def test_a_run_that_never_came_is_one_message_until_its_tables_are_built(start, receiver):
+    graph = make_graph({"a": {}, "b": {}, "board": {"stage": "output"}}, [])
+    teller = start(link=None)
+
+    def late(due, **more):
+        run = {"pipeline": "nightly", "due": due.isoformat(), "since": "2026-12-20T00:00:00+00:00"}
+        text = f"nightly was due at {due:%d}"
+        return missed([{"node": at, "text": text, "missing": run, **more} for at in ("a", "board")], graph)
+
+    look(teller, NOW, *late(NOW, ahead=True))
+    look(teller, NOW + LATER, *late(NOW, ahead=True))
+    assert receiver.got == []
+    for days in range(3):  # A paused one is due anew every day.
+        for wait in (LATER, 2 * LATER):
+            look(teller, NOW + timedelta(days=days) + wait, *late(NOW + timedelta(days=days)))
+    assert [m["text"] for m in receiver.got] == ["Shop: nightly was due at 23\nHolds up board, a"]
+    look(teller, NOW + timedelta(days=3))  # It runs, and has built nothing yet.
+    assert len(receiver.got) == 1
+    teller.built = {"a": NOW + timedelta(days=3), "board": NOW + timedelta(days=3)}
+    look(teller, NOW + timedelta(days=3, minutes=1))
+    assert receiver.got[1]["text"] == "Shop: over after 3 days: nightly was due at 25"

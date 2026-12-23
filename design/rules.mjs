@@ -39,7 +39,7 @@ export function measure({ colors, families, minText, maxRows, words, parts, grap
       const t = s.overflowX === 'visible' ? range.getBoundingClientRect() : el.getBoundingClientRect(); const b = box.getBoundingClientRect()
       if (t.right > b.right + 1.5 || t.left < b.left - 1.5 || (t.bottom > b.bottom + 1.5 && getComputedStyle(box).overflowY === 'visible')) add('text-escapes-its-box', el, `runs ${Math.round(Math.max(t.right - b.right, b.left - t.left, t.bottom - b.bottom))}px outside`)
     }
-    if (words?.test(el.textContent) && !el.closest('[title]')) add('word-not-in-vocabulary', el, `"${el.textContent.match(words)[0]}" has a fixed name in DESIGN.md, use that`)
+    if (words?.test(el.textContent) && !el.closest('[title], pre')) add('word-not-in-vocabulary', el, `"${el.textContent.match(words)[0]}" has a fixed name in DESIGN.md, use that`)
   }
 
   // Tokens as rendered, whichever way the value got there

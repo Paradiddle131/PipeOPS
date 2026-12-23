@@ -232,7 +232,8 @@ def test_the_log_of_a_pod_is_told_apart_from_airflows_own():
     error = "AirflowException: Pod dbt-1 returned a failure."
     assert airflow.last_words(log) == {
         "error": error,
-        "log_tail": ["Database Error", "  relation x does not exist", error],
+        "log_tail": ["Database Error", "  relation x does not exist"],
+        "log_of": 8,
         "pod": "dbt-1",
     }
 

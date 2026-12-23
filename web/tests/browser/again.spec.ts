@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.ts';
 
 const numbers = () =>
   Object.fromEntries(window.lineage!.scene.view.tiles.map((t) => [t.name, t.nth ?? 'none']));

@@ -31,7 +31,7 @@ export interface Journey {
 const landed = (w: Write) => w.status === 'ok' && w.start !== undefined && w.end !== undefined;
 
 /** Every time a run worked on a table, in the order they ended. */
-export function writesOf(runs: Run[], node: string): Write[] {
+function writesOf(runs: Run[], node: string): Write[] {
   const writes = runs.flatMap((run): Write[] => {
     const visit = run.visits.get(node);
     return visit ? [{ ...visit, run, ended: visit.end ?? visit.start ?? run.start }] : [];

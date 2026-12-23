@@ -14,12 +14,12 @@ export interface Box {
   height: number;
 }
 /** A ribbon's own place on the edge of the plates it joins. */
-export interface Port {
+interface Port {
   width: number;
   from: number;
   to: number;
 }
-export interface Region {
+interface Region {
   stage: Stage;
   x: number;
   y: number;
@@ -44,7 +44,7 @@ export interface Picture {
   /** Beside each region: how wide its plates are, how many are side by side, and how wide they would hold every name. */
   layers?: Layer[];
 }
-export interface Layer {
+interface Layer {
   stage: Stage;
   width: number;
   beside: number;
@@ -137,7 +137,7 @@ function tracks(sizes: number[], gap: number): number[] {
 }
 
 /** Domains that exchange many links go next to each other, starting from the largest. */
-export function domainOrder(tiles: Tile[], links: Link[]): string[] {
+function domainOrder(tiles: Tile[], links: Link[]): string[] {
   const size = new Map<string, number>();
   for (const t of tiles) size.set(t.domain, (size.get(t.domain) ?? 0) + (t.more ? t.more.keys.length : 1));
   const shared = new Map<string, number>();

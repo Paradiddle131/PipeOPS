@@ -1,5 +1,5 @@
 import { ribbonWidth } from '../design/shapes';
-import { carry } from '../trace/carried.ts';
+import { carry, waiting } from '../trace/carried.ts';
 import { reasons } from '../trace/holds.ts';
 import type { Carried, Gap, LateFile, OddRows, Problem, Run as Traced, Warning } from '../trace/types.ts';
 import type { GraphFile, GraphNode, Link, Run, Status, Tile, View } from './types.ts';
@@ -19,13 +19,13 @@ export const tidy = (domain: string) => {
 };
 
 /** It will not come until someone does something. */
-const stuck = (late: LateFile) => !late.expected && !late.earliest;
+const stuck = (late: LateFile) => !late.ahead && !late.expected && !late.earliest;
 
 /** Only tools that build tables report on them. A load that failed, and what waits for it, is known from the runs. */
 function statusOf({ id, status }: GraphNode, late?: LateFile, problem?: Problem): Status {
   if (status === 'failed' || problem?.failed.includes(id)) return 'failed';
   if (status === 'blocked' || problem || (late && stuck(late))) return 'blocked';
-  return late ? 'stale' : status;
+  return late && !late.ahead ? 'stale' : status;
 }
 
 function toTile(
@@ -86,7 +86,7 @@ export function connect(kind: View['kind'], tiles: Tile[], links: Link[]): View 
   return { kind, tiles, links, byKey: new Map(tiles.map((t) => [t.key, t.index])) };
 }
 
-export const stopsFlow = (t: Tile) => t.status === 'failed' || t.status === 'blocked';
+const stopsFlow = (t: Tile) => t.status === 'failed' || t.status === 'blocked';
 
 /** How much of what usually flows on is there. */
 const filled = (odd?: OddRows) => (odd ? Math.min(1, odd.rows / (odd.usual ?? 1)) : 1);
@@ -170,6 +170,7 @@ export function readGraph(
       t.out.some((i) => tiles[i].status === 'ok' || tiles[i].status === 'stale');
   }
   for (const [t, why] of reasons(tiles)) t.why = why;
+  for (const t of tiles) t.waits = waiting(t, tiles, view.byKey);
   if (carried) carry(tiles, carried);
   return view;
 }

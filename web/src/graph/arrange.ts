@@ -52,7 +52,7 @@ export const sortsFor = (all: View, on: Sort | null = null) => {
 
 const LEVELS = ['public', 'internal', 'confidential', 'secret'];
 
-export const groupOf = (t: Tile, by: Group): string => {
+const groupOf = (t: Tile, by: Group): string => {
   if (by === 'domain') return t.domain;
   if (by === 'none') return '';
   const [value] = valuesOf(t, by);

@@ -104,6 +104,8 @@ export interface LateFile {
   expected?: string;
   earliest?: string;
   latest?: string;
+  /** Not due yet, so the table is still as new as it should be. */
+  ahead?: true;
   /** The run and the step that hold it up, if that run started. */
   trace?: string;
   span?: string;
@@ -130,7 +132,7 @@ export interface SpanFile {
   checks?: string[];
   rows?: number;
   after?: LinkFile[];
-  log?: { url?: string; tail?: string[] };
+  log?: { url?: string; tail?: string[]; of?: number };
 }
 /** Why a run failed, or what a run that is going waits for: the span that did, and the table where it began, often further upstream. */
 export interface Cause {

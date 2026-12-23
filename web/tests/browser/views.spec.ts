@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
+import { expect, test } from './test.ts';
 
 const PAYROLL = 'demo.raw_people__payroll';
 /** A small platform with one secret table, or without it, as for someone who is not cleared. */

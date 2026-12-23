@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './test.ts';
 import type {} from '../../src/canvas/Painter.ts';
 
 const DASHBOARD = 'exposure.pplk8s.finance_dashboard';
@@ -34,14 +35,6 @@ async function open(page: Page, hash: string) {
   await page.goto(`/#graph=pplk8s${hash}`);
   await page.waitForFunction(() => window.lineage);
 }
-
-let problems: string[];
-test.beforeEach(({ page }) => {
-  problems = [];
-  page.on('pageerror', (e) => problems.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
-});
-test.afterEach(() => expect(problems).toEqual([]));
 
 test('from a number on a dashboard to the rows that came too late for it, and to their run', async ({
   page,

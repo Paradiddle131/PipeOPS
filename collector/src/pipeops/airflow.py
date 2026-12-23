@@ -10,13 +10,14 @@ import re
 import urllib.error
 import urllib.request
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from . import logs
 from .files import documents
 from .graph import parse_time, uri_address
 from .openlineage import Job
@@ -91,8 +92,9 @@ RUN_FIELDS = (
 TASK_FIELDS = (
     "dag_id", "dag_run_id", "task_id", "map_index", "rendered_map_index", "try_number", "state",
     "operator_name", "scheduled_when", "queued_when", "start_date", "end_date", "pool", "log_url",
-    "log_tail", "error", "pod", "delivered",
+    "log_tail", "log_of", "error", "pod", "delivered",
 )  # fmt: skip
+PLAN_FIELDS = ("dag_id", "is_paused", "is_stale", "has_import_errors", "next_dagrun_run_after")
 EVENT_FIELDS = ("source_dag_id", "source_run_id", "source_task_id", "source_map_index", "timestamp")
 
 
@@ -111,30 +113,16 @@ def _delivered(record: dict[str, Any]) -> str | None:
 
 LATE_WRITES = timedelta(seconds=30)  # Airflow dates a change before it is there to read.
 
-CHATTER = ("py.warnings", "openlineage", "airflow.providers.openlineage", "airflow.dag_processing")
-COLOURS = re.compile(r"\x1b\[[\d;]*m")
-FROM_POD = re.compile(r"^\[[\w-]+\] ")
 ITS_POD = re.compile(r"Building pod (\S+)")
 
 
-def last_words(log: list[dict[str, Any]]) -> dict[str, Any]:
-    """What a failed task said about itself: its error, and its last lines without Airflow's own."""
-    said, error, own = [], None, False
-    for line in log:
-        text = COLOURS.sub("", str(line.get("event") or "")).rstrip()
-        if text.startswith(("::group::", "::endgroup::")):
-            own = text.endswith(("Pre Execute", "Post Execute", "source details"))
-        if text.startswith("::") or own or (line.get("logger") or "").startswith(CHATTER):
-            continue
-        for problem in line.get("error_detail") or []:
-            text = error = f"{problem['exc_type']}: {problem['exc_value']}".split("\n")[0][:300]
-        if re.search(r"\w", FROM_POD.sub("", text)):
-            said.append((text[:300], line.get("level") in ("error", "critical")))
-    if any(FROM_POD.match(text) for text, _ in said):  # The rest is Airflow talking about the pod.
-        said = [(FROM_POD.sub("", text), bad) for text, bad in said if bad or FROM_POD.match(text)]
-    lines = list(dict.fromkeys(text for text, _ in reversed(said)))  # A lost connection repeats them.
+def last_words(log: list[dict[str, Any]], good: Callable[[], list[dict[str, Any]]] = list) -> dict[str, Any]:
+    """What a failed task said about itself: its error, and the lines of its log that say why."""
+    problems = [p for line in log for p in line.get("error_detail") or []]
+    error = next((f"{p['exc_type']}: {p['exc_value']}".split("\n")[0][:300] for p in problems[::-1]), None)
     pod = next((m[1] for line in log if (m := ITS_POD.match(str(line.get("event"))))), None)
-    return {"error": error, "log_tail": lines[11::-1], "pod": pod}
+    found = logs.pick(log, good)
+    return {"error": error, "log_tail": found["lines"], "log_of": found["of"], "pod": pod}
 
 
 class Api:
@@ -185,6 +173,9 @@ class Api:
             seen += len(page)
 
 
+Records = dict[tuple[str, ...], dict[int, list[dict[str, Any]]]]  # The tries of each copy of a task.
+
+
 def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str, Any]:
     """Every run that changed since then, with its tasks and all their tries.
 
@@ -195,7 +186,7 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
     changed = {"updated_at_gte": known.get("asked_at") or since, "order_by": "id"}
     asked_at = (api.now() - LATE_WRITES).isoformat()
     runs = {(r["dag_id"], r["dag_run_id"]): r for r in known["dag_runs"]}
-    records: dict[tuple[str, ...], dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+    records: Records = defaultdict(lambda: defaultdict(list))
     for record in known["task_instances"]:
         records[_task(record)][record["map_index"]].append(record)
     tasks = dict(known["tasks"])
@@ -215,12 +206,16 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
         copies = records[_task(record)]
         if record["map_index"] >= 0:  # Until Airflow knew the copies of this task, one record stood for all.
             copies.pop(-1, None)
-        copies[record["map_index"]] = list(_tries(api, record))
+        copies[record["map_index"]] = list(_tries(api, record, records))
     return {
         "asked_at": asked_at,
         "dag_runs": sorted(runs.values(), key=lambda r: r.get("start_date") or "~"),
         "task_instances": [r for copies in records.values() for tries in copies.values() for r in tries],
         "tasks": tasks,
+        "pipelines": [
+            _only(PLAN_FIELDS, dag)
+            for dag in api.every("dags", "dags", exclude_stale="false", order_by="dag_id")
+        ],
     }
 
 
@@ -244,7 +239,21 @@ def _place(record: dict[str, Any]) -> str:
     return f"dags/{quote(record['dag_id'])}/dagRuns/{quote(record['dag_run_id'], safe='')}"
 
 
-def _tries(api: Api, record: dict[str, Any]) -> Iterator[dict[str, Any]]:
+def _good_log(api: Api, record: dict[str, Any], records: Records) -> list[dict[str, Any]]:
+    """Of the last time that this task went well."""
+    dag, _, task = _task(record)
+    found = [
+        tries[0]
+        for (other, _, name), copies in records.items() if (other, name) == (dag, task)
+        for tries in copies.values() if tries[0].get("state") == "success"
+    ]  # fmt: skip
+    if not found:
+        return []
+    last = max(found, key=lambda r: r.get("start_date") or "")
+    return api.log(f"{_place(last)}/taskInstances/{quote(task)}/logs/{last['try_number']}", last["map_index"])
+
+
+def _tries(api: Api, record: dict[str, Any], records: Records) -> Iterator[dict[str, Any]]:
     """A task as it is now, and what went wrong in its earlier tries."""
     here, dag, name = _place(record), quote(record["dag_id"]), quote(record["dag_run_id"], safe="")
     task = quote(record["task_id"]) + (f"/{record['map_index']}" if record["map_index"] >= 0 else "")
@@ -259,7 +268,9 @@ def _tries(api: Api, record: dict[str, Any]) -> Iterator[dict[str, Any]]:
             attempt["log_url"] = f"{page}/{mapped}?try_number={attempt['try_number']}"
         if attempt.get("state") in ("failed", "up_for_retry"):
             where = f"{here}/taskInstances/{quote(record['task_id'])}/logs/{attempt['try_number']}"
-            attempt |= last_words(api.log(where, record["map_index"]))
+            attempt |= last_words(
+                api.log(where, record["map_index"]), lambda: _good_log(api, record, records)
+            )
         elif attempt is record and "Pod" in (record.get("operator_name") or ""):
             attempt["pod"] = api.pod(f"{here}/taskInstances/{quote(record['task_id'])}", record)
         attempt["delivered"] = _delivered(attempt)

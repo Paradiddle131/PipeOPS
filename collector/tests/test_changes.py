@@ -6,9 +6,10 @@ import pytest
 from conftest import make_graph
 
 from pipeops.audience import changes_for_audience
-from pipeops.changes import Changes, Sources, first_runs, reach
+from pipeops.changes import Changes, Sources, first_runs
 from pipeops.config import Config
 from pipeops.keys import code_name
+from pipeops.reach import tables, uses
 from pipeops.repo import Repo
 
 ORDERS = "select id, amount, {{ day('at') }} as day from {{ source('raw', 'orders') }}"
@@ -215,8 +216,8 @@ def test_reach_follows_only_the_changed_columns():
     graph.column_edges = {
         ("a", "x", "b", "x", "identity"), ("a", "y", "c", "y", "identity"), ("b", "x", "d", "*", "filter"),
     }  # fmt: skip
-    assert reach(graph, {"a": ["x"]}) == ["a", "b", "d"]
-    assert sorted(reach(graph, {"a": ["*"]})) == ["a", "b", "c", "d"]
+    assert tables(uses(graph), {"a": ["x"]}) == ["a", "b", "d"]
+    assert sorted(tables(uses(graph), {"a": ["*"]})) == ["a", "b", "c", "d"]
 
 
 def ran(number: int, minute: int, sql: str) -> dict:

@@ -1,4 +1,4 @@
-import { ChartGantt, Hourglass, Pencil, X } from 'lucide-react';
+import { ChartGantt, ChevronDown, ExternalLink, Hourglass, Pencil, X } from 'lucide-react';
 import { useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
 import type { Change } from '../changes/types.ts';
@@ -6,6 +6,7 @@ import { short, titleOf } from '../changes/words.ts';
 import type { Box } from '../canvas/layout.ts';
 import type { Status, Tile } from '../graph/types.ts';
 import { Beside, Counts, Name, plural, State } from '../panels/Tips.tsx';
+import { logOf, type Log } from './log.ts';
 import { triesOf } from './timeline.ts';
 import type { Run, Span, Trace, Visit } from './types.ts';
 import { about, clock, gist, RAN, took, unusual } from './words.ts';
@@ -94,13 +95,26 @@ function reasonOf(trace: Trace, span: Span): string | undefined {
 }
 
 /** What happened to one table in the open run, piece by piece along its own time. */
-export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: string }) {
+export function Work({
+  trace,
+  node,
+  hue,
+  why,
+}: {
+  trace: Trace;
+  node: string;
+  hue: string;
+  /** Someone came here to know why it failed. */
+  why: boolean;
+}) {
   const visit = trace.run.visits.get(node);
   const main = visit && trace.byId.get(visit.span);
   if (!main) return null;
   const tests = trace.tests.get(node) ?? [];
   const broken = [main, ...tests, ...main.children].find((s) => s.status === 'failed' && s.reason);
-  const reason = broken && reasonOf(trace, broken);
+  // a failure further on can have begun here
+  const began = broken ? undefined : trace.causes.find((c) => c.node === node && !c.trace);
+  const reason = broken ? reasonOf(trace, broken) : began?.quote;
   if (main.start === undefined) return null;
   const tries = main.children.filter((s) => s.kind === 'attempt');
   const parts = [...(tries.length ? tries : [main]), ...tests].filter((s) => s.start !== undefined);
@@ -151,20 +165,59 @@ export function Work({ trace, node, hue }: { trace: Trace; node: string; hue: st
           </div>
         ))}
       </div>
-      {reason && <Reason text={reason} />}
+      <Reason
+        key={main.id}
+        text={reason}
+        log={logOf(broken ?? trace.byId.get(began?.span ?? '') ?? main)}
+        open={why}
+      />
     </>
   );
 }
 
-/** Why it failed. What a program says at length is cut short until someone presses it. */
-function Reason({ text }: { text: string }) {
-  const [whole, setWhole] = useState(false);
+/** Why it failed. A press shows what the log says about it, or all of a long message. */
+function Reason({ text, log, open }: { text?: string; log: Log | null; open: boolean }) {
+  const [whole, setWhole] = useState(open);
+  const link = log?.url && (
+    <Hint side="top" tip={`Opens the log of ${log.step}`}>
+      <a href={log.url} target="_blank" rel="noreferrer">
+        Log
+        <ExternalLink size={13} />
+      </a>
+    </Hint>
+  );
+  if (!text) return link && <p className="log">{link}</p>;
+  const lines = log?.lines ?? [];
   const short = gist(text);
-  if (short === text) return <p className="reason">{text}</p>;
+  if (short === text && !lines.length)
+    return (
+      <>
+        <p className="reason">{text}</p>
+        {link && <p className="log">{link}</p>}
+      </>
+    );
   return (
-    <button className="reason" aria-expanded={whole} onClick={() => setWhole(!whole)}>
-      {whole ? text : short}
-    </button>
+    <>
+      <button className="reason" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+        {whole && !lines.length ? text : short}
+        <ChevronDown size={16} />
+      </button>
+      {whole && (
+        <div className="log">
+          {lines.length > 0 && (
+            <pre tabIndex={0} aria-label={`From the log of ${log!.step}`}>
+              {lines.join('\n')}
+            </pre>
+          )}
+          <p>
+            {lines.length > 0 && log!.of && (
+              <span>{`${lines.length} of ${log!.of.toLocaleString('en')} lines`}</span>
+            )}
+            {link}
+          </p>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -176,12 +229,15 @@ export function StepCard({
   trace,
   id,
   runs,
+  why,
   onRun,
   onClose,
 }: {
   trace: Trace;
   id: string;
   runs: Run[];
+  /** Someone came here to know why it failed. */
+  why: boolean;
   onRun: (id: string) => void;
   onClose: () => void;
 }) {
@@ -234,7 +290,7 @@ export function StepCard({
           ))}
         </div>
       )}
-      {reason && <Reason text={reason} />}
+      <Reason key={id} text={reason} log={logOf(span)} open={why} />
       {odd.map((text) => (
         <p className="facts" key={text}>
           {text}

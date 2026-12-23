@@ -137,6 +137,10 @@ export const looks = (tile: Tile) => {
     .join(', ');
 };
 
+/** The same, and what will keep its next run away. Its rows are fine until then. */
+export const watch = (tile: Tile) =>
+  [tile.late?.ahead && tile.late.text, looks(tile)].filter(Boolean).join(', ');
+
 /** What was not as usual, in a few words. */
 export function unusual({ what, usual, now, text, sure }: Change): string | undefined {
   if (what === 'code') return 'Its code is not the one of the runs before';

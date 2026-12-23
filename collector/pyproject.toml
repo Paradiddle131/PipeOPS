@@ -15,12 +15,13 @@ dependencies = [
 postgres = ["psycopg[binary]>=3.2"]  # Only to follow single values, like the next one.
 bigquery = ["google-cloud-bigquery>=3.30"]
 pbix = ["pbixray>=0.15"]  # Only to open the data model in .pbix files.
+readers = ["pyjwt[crypto]>=2.10"]  # Only for a canvas that people sign in to.
 
 [project.scripts]
 pipeops = "pipeops.cli:main"
 
 [dependency-groups]
-dev = ["duckdb>=1.2", "google-cloud-bigquery>=3.30", "pytest>=8", "ruff>=0.6"]
+dev = ["duckdb>=1.2", "google-cloud-bigquery>=3.30", "pyjwt[crypto]>=2.10", "pytest>=8", "ruff>=0.6"]
 
 [build-system]
 requires = ["hatchling"]

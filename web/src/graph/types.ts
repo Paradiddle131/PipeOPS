@@ -1,7 +1,7 @@
 import type { Access } from '../access/types.ts';
 import type { Changed } from '../changes/types.ts';
 import type { Part } from '../columns/types.ts';
-import type { Touch } from '../trace/carried.ts';
+import type { Some, Touch } from '../trace/carried.ts';
 import type { Gap, LateFile, OddRows, Problem, Warning } from '../trace/types.ts';
 import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
 
@@ -79,7 +79,7 @@ export interface Inside {
   source_unknown?: true;
 }
 
-export interface Column {
+interface Column {
   name: string;
   type?: string;
   description?: string;
@@ -157,6 +157,8 @@ export interface Tile {
   warnings?: Warning[];
   /** The tables further up that something is wrong with, and where that ends up in this one. */
   touched?: Touch[];
+  /** What of it waits for a failure or is late, if not all of it. */
+  waits?: Some;
   /** The dashboards and files that hold what is wrong here. */
   spoils?: Tile[];
   /** What changed its code or its data, newest first. */
@@ -168,7 +170,7 @@ export interface Tile {
   part?: Part;
 }
 
-export interface More {
+interface More {
   /** Tables it stands for. Once everything is shown there are none left, and it folds the cell again. */
   keys: string[];
   statuses: Map<Status, number>;

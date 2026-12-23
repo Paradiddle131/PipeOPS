@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './test.ts';
 import type {} from '../../src/canvas/Painter.ts';
 
 const look = (page: Page) =>
@@ -51,14 +52,6 @@ async function openRun(page: Page, graph: string) {
   await open(page, `#graph=${graph}&run=${run.id}&time=1`);
   return run.id as string;
 }
-
-let problems: string[];
-test.beforeEach(({ page }) => {
-  problems = [];
-  page.on('pageerror', (e) => problems.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
-});
-test.afterEach(() => expect(problems).toEqual([]));
 
 test('from a table to its run, along time, and back to the same place on the map', async ({ page }) => {
   await open(page, '#graph=made-up-130');
@@ -294,12 +287,15 @@ test('the list of runs is left as it was after a look at one of them', async ({ 
   await open(page, '#graph=pplk8s&runs=1');
   const list = page.getByRole('region', { name: 'Runs' });
   await page.locator('.unfold').first().click();
-  await list.evaluate((el) => (el.scrollTop = 60));
-  await list.locator('.run').nth(1).click();
+  const run = list.locator('.run').last();
+  await run.scrollIntoViewIfNeeded();
+  const far = await list.evaluate((el) => el.scrollTop);
+  expect(far).toBeGreaterThan(100);
+  await run.click();
   await expect(list).toHaveCount(0);
   await page.goBack();
   await expect(page.locator('.unfold').first()).toHaveAttribute('aria-expanded', 'true');
-  expect(await list.evaluate((el) => el.scrollTop)).toBe(60);
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(far);
 });
 
 test('Escape closes one thing at a time, and opens nothing again', async ({ page }) => {
@@ -486,6 +482,10 @@ test('a dashboard says which of its figures can be used', async ({ page }) => {
   await expect(card.locator('.head')).toContainText('8 days missing in 1 of 3 charts');
   await expect(card.getByRole('button', { name: 'Returned value' }).getByRole('img')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Orders per day' }).getByRole('img')).toHaveCount(0);
+  // the same after a failure: one of its charts is old, the other is not
+  await page.goto('/#graph=made-up-130&table=finance.output.ledger_entries');
+  await expect(card.locator('.head')).toContainText('Waiting on a failure in 1 of 2 charts');
+  await expect(card.getByRole('img', { name: 'Waiting on a failure' })).toHaveCount(1);
 });
 
 test('a table that lacks days says so on the map, and leads to where its runs stopped', async ({ page }) => {

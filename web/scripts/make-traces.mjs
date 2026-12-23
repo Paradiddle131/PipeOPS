@@ -1,4 +1,6 @@
 // Invents the last runs of an invented platform, in the format of a real collector. Same platform, same runs.
+import { randomFrom as seeded } from './random.mjs';
+
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const DAY = 24 * 60 * MINUTE;
@@ -28,15 +30,14 @@ const REASONS = [
   },
 ];
 
-function randomFrom(text) {
-  let s = [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** What the log of a dbt step says about it. */
+const logFor = ({ name, file = `models/${name}.sql` }, { quote }) => ({
+  tail: [`  Database Error in model ${name} (${file})`, `  ${quote}`],
+  of: 140 + name.length * 9,
+});
+
+const randomFrom = (text) =>
+  seeded([...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261));
 const hex = (random, length) => Array.from({ length }, () => Math.floor(random() * 16).toString(16)).join('');
 
 /** A large platform runs as one nightly build, a smaller one as a pipeline per domain. */
@@ -324,6 +325,7 @@ function simulate({ name, nodes, graph, start, random, usual, usually, odd, back
         const first = add(span, 'attempt 1', 'attempt', {
           status: 'failed',
           status_reason: reason.quote,
+          log: logFor(node, reason),
           start: at,
           end: cut,
         });
@@ -332,6 +334,7 @@ function simulate({ name, nodes, graph, start, random, usual, usually, odd, back
         const retry = [{ span: first.id, why: 'retry' }];
         add(span, 'attempt 2', 'attempt', {
           status,
+          ...(fails && { log: logFor(node, reason) }),
           queued_at: cut,
           start: at,
           end: at + took,
