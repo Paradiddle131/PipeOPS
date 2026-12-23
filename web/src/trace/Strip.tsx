@@ -9,7 +9,19 @@ import type { Cause, Problem, Run, Spent } from './types.ts';
 import { SpentBar } from './Spent.tsx';
 import { lineOf } from './timeline.ts';
 import { Wall } from './Wall.tsx';
-import { about, clock, day, fixed, lasting, missing, origin, SURE, took, when } from './words.ts';
+import {
+  about,
+  clock,
+  day,
+  fixed,
+  lasting,
+  missing,
+  origin,
+  took,
+  UNKNOWN,
+  wentWrong,
+  when,
+} from './words.ts';
 
 interface Props {
   run: Run;
@@ -219,6 +231,7 @@ function Why({
         tip={
           <>
             <b>{cause?.quote ?? text}</b>
+            {sure === 'guess' && <span>{UNKNOWN}</span>}
             {problem && <span>{lasting(problem)}</span>}
             <small>Press to go to where it began</small>
           </>
@@ -226,10 +239,7 @@ function Why({
       >
         <button onClick={() => cause && onCause(cause)}>
           {!failed && <Waiting size={15} />}
-          <span title={text}>
-            {SURE[sure]}
-            {text}
-          </span>
+          <span title={text}>{wentWrong({ sure, text })}</span>
         </button>
       </Hint>
       {blame(cause?.changes)}

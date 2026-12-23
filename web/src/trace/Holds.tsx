@@ -12,7 +12,7 @@ import { Whom } from './Whom.tsx';
 import type { Whom as Found } from './whom.ts';
 import type { Hold } from './holds.ts';
 import type { LateFile, Problem } from './types.ts';
-import { hour, lasting, sinceShort, SURE } from './words.ts';
+import { hour, lasting, sinceShort, SURE, UNKNOWN, wentWrong } from './words.ts';
 
 const NAMED = 5;
 /** Up to this many are all on show. Of more only the first is, because every line lies over the map. */
@@ -42,7 +42,7 @@ export function Holds({ holds, sized, isNew, plans, onPlan, onHold, whom, blame 
     <section ref={sized} className="strip holds" aria-label="What holds them up">
       {holds.slice(0, folded ? 1 : undefined).map(({ id, problem, late, tiles }) => {
         const { sure, text, trace } = problem ?? late;
-        const said = SURE[sure] + text;
+        const said = problem ? wentWrong(problem) : SURE[sure] + text;
         const plan = planFor(plans, tiles[0]);
         const hit = whom(tiles);
         return (
@@ -52,6 +52,7 @@ export function Holds({ holds, sized, isNew, plans, onPlan, onHold, whom, blame 
               tip={
                 <>
                   <b>{said}</b>
+                  {problem?.sure === 'guess' && <span>{UNKNOWN}</span>}
                   {problem && <span>{lasting(problem)}</span>}
                   {tiles.slice(0, NAMED).map((t) => (
                     <span className="state" key={t.key}>

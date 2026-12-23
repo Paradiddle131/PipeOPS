@@ -63,6 +63,8 @@ interface Props {
   paged?: boolean;
 }
 
+/** Two presses within this many milliseconds are one double press. */
+export const TWICE = 380;
 const LONG_PRESS = 420;
 /** The names of domains beside their numbers, on a phone. */
 const GUTTER = 106;
@@ -300,7 +302,7 @@ export function LineageCanvas(props: Props) {
     const now = performance.now();
     const { key, x, y, at } = lastTap.current;
     // the first press may have moved the map, and the second is still meant for the same table
-    const again = key && now - at < 380 && Math.hypot(e.clientX - x, e.clientY - y) < 12;
+    const again = key && now - at < TWICE && Math.hypot(e.clientX - x, e.clientY - y) < 12;
     const index = again ? (view.byKey.get(key) ?? null) : painter!.tileAt(e.clientX, e.clientY);
     if (index === null || !view.tiles[index].more) setTip(null);
     const task = index === null && selected === null && painter!.frameAt(e.clientX, e.clientY);
