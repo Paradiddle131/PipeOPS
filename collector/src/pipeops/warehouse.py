@@ -17,6 +17,10 @@ class CannotAsk(Exception):
     """The warehouse refused a query or took too long. Its message can quote data, so keep it out of files."""
 
 
+class TooDear(CannotAsk):
+    """It would bill more than allowed, so it was not run."""
+
+
 def connect(url: str, seconds: int = SECONDS) -> AbstractContextManager[Ask]:
     """`postgresql://user@host/database`, or `bigquery://project` with the project that pays."""
     if url.startswith(("postgres://", "postgresql://")):
@@ -87,7 +91,8 @@ def _bigquery(url: str, seconds: int) -> Iterator[Ask]:
             job = client.query(OURS + sql, job_config=config, retry=retry, job_retry=None, timeout=seconds)
             rows = [row.values() for row in job.result(retry=retry, job_retry=None, timeout=seconds)]
         except failures as error:
-            raise CannotAsk(str(error)) from error
+            kind = TooDear if "limit for bytes billed" in str(error) else CannotAsk
+            raise kind(str(error)) from error
         left -= job.total_bytes_billed or 0
         return rows
 
