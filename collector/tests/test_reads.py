@@ -14,7 +14,7 @@ COLUMNS = {
 
 
 class Project:
-    dialect, ephemeral, types = "postgres", {}, COLUMNS
+    dialect, ephemeral, files, types = "postgres", {}, {}, COLUMNS
     columns = {at: list(names) for at, names in COLUMNS.items()}
 
 

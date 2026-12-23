@@ -218,6 +218,58 @@ def test_what_cannot_be_followed_is_not_known(tmp_path, sql):
     assert graph.nodes["db.shop.odd"]["columns_unknown"] is True
 
 
+def on_files(tmp_path, places, *models):
+    """The same project on DuckDB, with its sources read straight from files."""
+    project(tmp_path, *models)
+    manifest = json.loads((path := tmp_path / "manifest.json").read_text())
+    manifest["metadata"]["adapter_type"] = "duckdb"
+    for name, place in places.items():
+        manifest["sources"][f"source.shop.{name}"]["relation_name"] = place
+    path.write_text(json.dumps(manifest))
+    return Project(tmp_path)
+
+
+@pytest.mark.parametrize("place", [
+    "read_parquet('/landing/orders')",
+    "read_csv_auto('/landing/orders/*.csv', header = true)",
+    "'orders.parquet'",
+    "'s3://landing/orders.parquet'",
+])  # fmt: skip
+def test_a_file_that_a_source_names_is_that_source(tmp_path, place):
+    sql = f"with o as (select * from {place}) select o.amount - o.tax as net from o join {place} x using (id)"
+    shop = on_files(tmp_path, {"orders": place, "customers": "'customers.csv'"}, ("total", sql))
+    assert origins(shop, "total", "net") == {
+        "orders.amount": "transformation",
+        "orders.tax": "transformation",
+    }
+
+
+@pytest.mark.parametrize("places", [
+    {},
+    {"orders": "read_parquet('/landing/order')"},
+    dict.fromkeys(RAW, "read_parquet('/landing/orders')"),
+])  # fmt: skip
+def test_a_file_that_no_source_names_for_certain_is_not_known(tmp_path, places):
+    shop = on_files(tmp_path, places, ("total", "select amount from read_parquet('/landing/orders')"))
+    graph = make_graph({at: {} for at in shop.items}, [])
+    assert "read_parquet('/landing/orders')" in follow(graph, shop)["db.shop.total"].lower()
+    assert graph.nodes["db.shop.total"]["columns_unknown"] is True
+
+
+def test_a_file_beside_a_table_keeps_the_name_it_has_in_the_query(tmp_path):
+    place = "read_parquet('/landing/orders')"
+    sql = f"select o.amount, c.name from {place} as o left join db.raw.customers as c on c.id = o.customer"
+    shop = on_files(tmp_path, {"orders": place}, ("total", sql))
+    del shop.columns["db.raw.orders"], shop.columns["db.raw.customers"]
+    assert origins(shop, "total", "amount") == {"orders.amount": "identity"}
+    assert origins(shop, "total", "name") == {"customers.name": "identity"}
+
+
+def test_rows_made_on_the_spot_are_no_file(tmp_path):
+    shop = on_files(tmp_path, {}, ("total", "select n from generate_series(1, 9) as t(n)"))
+    assert origins(shop, "total", "n") == {}
+
+
 def test_a_column_made_of_something_above_clearance_says_so_and_no_more():
     team = {"name": "team", "formula": "UPPER(team)"}
     salary = {"name": "average", "formula": "AVG(salary)"}
