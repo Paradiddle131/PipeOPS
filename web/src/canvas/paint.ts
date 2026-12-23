@@ -671,7 +671,7 @@ function breaks(pen: Pen, scene: Scene, marks: Mark[] | null) {
     // tables of one stage can stand close together, so on the way in it lies on the edge, and never on another name
     const down = picture.vertical && view.kind === 'follow';
     const half = (down ? box.height : box.width) / 2;
-    const ahead = before ? -half : half + 12 + arm;
+    const ahead = before ? -half - arm / 2 : half + 12 + arm;
     const [x, y] = down ? [box.x, box.y + ahead] : [box.x + ahead, box.y];
     pen.globalAlpha = 1;
     pen.lineWidth = arm * 0.7;

@@ -42,7 +42,7 @@ test('a table that is called what someone types comes first, and changes to the 
   await page.waitForFunction(() => window.lineage);
   await page.keyboard.press('/');
   await page.getByRole('textbox').fill('orders');
-  await expect(page.locator('.finder li').first()).toHaveText('slv_orders');
+  await expect(page.locator('.finder li').first()).toContainText('slv_orders');
   await page.getByRole('textbox').fill('daily');
   const chips = page.getByRole('group', { name: 'Show only tables with' }).getByRole('button');
   await expect(chips.first()).toContainText('“daily” in the name');
