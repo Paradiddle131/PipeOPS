@@ -7,19 +7,6 @@ export interface AccessFile {
   /** Reports and files that can show personal data. */
   given: { node: string; personal: [table: string, column: string][]; to: string[] }[];
   reads: Read[];
-  /** The heaviest first. */
-  queries?: Query[];
-}
-
-/** The same question asked again counts as one, whatever values it asked for. */
-export interface Query {
-  sql: string;
-  who: string[];
-  tables: string[];
-  times: number;
-  seconds: number;
-  bytes?: number;
-  last: string;
 }
 
 /** What one account read from one table. */
@@ -44,7 +31,6 @@ export interface Access {
   closed: { to: string; hidden: boolean }[];
   /** The last one to read it comes first. */
   reads: Read[];
-  queries: Query[];
   /** Personal columns that a report or file can show. */
   gives: [table: string, column: string][];
 }

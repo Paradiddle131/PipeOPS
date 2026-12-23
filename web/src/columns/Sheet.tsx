@@ -3,6 +3,7 @@ import {
   Braces,
   CalendarDays,
   ChevronDown,
+  Columns3,
   KeyRound,
   Link2,
   List,
@@ -55,6 +56,7 @@ export function Sheet({ tile, open, onOpen, nameOf, onColumn }: Props) {
   if (!description && !columns.length) return null;
   // a question mark in every row says less than none
   const typed = columns.some((c) => c.type);
+  const size = plural(columns.length, 'column');
   const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
   return (
     <div className="sheet">
@@ -63,17 +65,26 @@ export function Sheet({ tile, open, onOpen, nameOf, onColumn }: Props) {
         tip={
           open ? (
             'Fold it away'
-          ) : description ? (
-            <span>
-              <Prose text={description} />
-            </span>
           ) : (
-            'Show its columns'
+            <>
+              {description && (
+                <span>
+                  <Prose text={description} />
+                </span>
+              )}
+              <small>{columns.length ? `Press for its ${size}` : 'Press to unfold it'}</small>
+            </>
           )
         }
       >
         <button className="about" aria-expanded={open} onClick={() => onOpen(!open)}>
-          <span>{description ? <Prose text={description} /> : plural(columns.length, 'column')}</span>
+          <span>{description ? <Prose text={description} /> : size}</span>
+          {description && columns.length > 0 && (
+            <small>
+              <Columns3 size={15} role="img" aria-label="Columns" />
+              {columns.length}
+            </small>
+          )}
           <ChevronDown size={16} />
         </button>
       </Hint>
