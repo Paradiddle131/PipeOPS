@@ -13,6 +13,7 @@ from operator import itemgetter
 from statistics import median
 from typing import Any
 
+from . import replies
 from .again import plans
 from .analysis import (
     ENOUGH_RUNS,
@@ -88,7 +89,7 @@ def add_answers(
 
     Returns what the runs say together: the `problems`, what will probably be `late`, the `counts` of rows
     that look wrong, the `gaps` in what pipelines handled, what is built on those (`carried`), and what to
-    run `again`.
+    run `again`. `answered` names people, so it goes in access.json.
     """
     analysis = Analysis(traces, graph, now.timestamp(), suspects)
     failures: list[Failure] = []
@@ -115,7 +116,12 @@ def add_answers(
     cuts, warnings = find_cuts(analysis.night, graph), _warnings(analysis)
     left_out = {c.node: _cut(analysis, c) for c in cuts if not c.until}
     counts = [*left_out.values(), *(c for c in _counts(analysis) if c["node"] not in left_out)]
-    carried = _carried(analysis, counts, warnings, gaps, cuts)
+    carried = _carried(graph, *_flaws(analysis, counts, warnings, gaps, cuts))
+    carried = [c for c in carried if analysis.reported(c["node"])]
+    # What a test only warns of was let through on purpose.
+    flaws, over, written = _flaws(analysis, counts, [], gaps, cuts)
+    flaws += [flaw for some, _ in over for flaw in some]
+    answered = replies.wrong(graph, graph.replies, flaws, written)
     return {
         "problems": [_problem(analysis, p) for p in problems],
         "late": sorted(late.values(), key=itemgetter("usual")),
@@ -124,6 +130,7 @@ def add_answers(
         "gaps": gaps,
         "carried": carried,
         "again": plans(analysis, traces, problems, gaps, counts, carried),
+        "answered": answered,
     }
 
 
@@ -424,13 +431,26 @@ def _cut(analysis: Analysis, cut: Cut) -> dict[str, Any]:
 
 
 def _carried(
+    graph: Graph, flaws: list[Flaw], over: list[tuple[list[Flaw], dict]], written: dict[str, list[float]]
+) -> list[dict[str, Any]]:
+    """What is built on all of these."""
+    found = {(c["node"], c["from"]): c for c in carry(graph, flaws, written)}
+    wrong = {at for at, _ in found} | {flaw.node for flaw in flaws}
+    for some, was in over:  # Put right since, but not in what was built on it.
+        still = (c for c in carry(graph, some, written) if "cut" not in was or c["node"] not in wrong)
+        found |= {(c["node"], c["from"]): c | was for c in still}
+    return [found[key] for key in sorted(found)]
+
+
+def _flaws(
     analysis: Analysis,
     counts: list[dict],
     warnings: list[tuple[dict, str | None]],
     gaps: list[dict],
     cuts: list[Cut],
-) -> list[dict[str, Any]]:
-    """What is built on all of these. A view shows what its tables hold now, however old it is."""
+) -> tuple[list[Flaw], list[tuple[list[Flaw], dict]], dict[str, list[float]]]:
+    """What is wrong now, what was and is not any more, and when each table was written. A view shows what its
+    tables hold now, however old it is."""
     written: dict[str, list[float]] = defaultdict(list)
     for step in analysis.night.steps.values():
         if step.span["status"] == "ok" and step.start:
@@ -453,24 +473,19 @@ def _carried(
     for times in written.values():
         times.sort()
     flaws += [Flaw(c.node, since=c.since, lacks=frozenset(LACKS[c.how])) for c in cuts if not c.until]
-    found = {(c["node"], c["from"]): c for c in carry(analysis.graph, flaws, written)}
-    wrong = {at for at, _ in found} | {flaw.node for flaw in flaws}
-    for how in LACKS:  # Put right since, but not in what was built on it.
-        was = [
-            Flaw(c.node, since=c.since, until=c.until, lacks=frozenset(["then"]))
-            for c in cuts
-            if c.until and c.how == how
-        ]
-        still = (c for c in carry(analysis.graph, was, written) if c["node"] not in wrong)
-        found |= {(c["node"], c["from"]): c | {"cut": how} for c in still}
+    over = []
+    for how in LACKS:
+        was = [c for c in cuts if c.until and c.how == how]
+        then = frozenset(["then"])
+        over.append(([Flaw(c.node, since=c.since, until=c.until, lacks=then) for c in was], {"cut": how}))
     for at, table in analysis.counted.items():
         if any(flaw.node == at for flaw in flaws):
             continue
         for old, new in table.replaced:
             was = {"rows": old.span["rows"], "now": new.span["rows"]}
-            flaw = Flaw(at, since=old.start, until=new.start, lacks=frozenset([] if was["rows"] else ["all"]))
-            found |= {(c["node"], at): c | was for c in carry(analysis.graph, [flaw], written)}
-    return [found[key] for key in sorted(found) if analysis.reported(key[0])]
+            lacks = frozenset([] if was["rows"] else ["all"])
+            over.append(([Flaw(at, since=old.start, until=new.start, lacks=lacks)], was))
+    return flaws, over, written
 
 
 def _warnings(analysis: Analysis) -> list[tuple[dict[str, Any], str | None]]:

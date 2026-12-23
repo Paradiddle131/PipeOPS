@@ -37,6 +37,7 @@ from . import (
     readers,
     reads,
     record,
+    replies,
     status,
     tell,
     timetable,
@@ -93,6 +94,7 @@ def build(
     heard: datetime | None = None,
     workflows: list[Path] = (),
     marked: list[Path] = (),
+    replied: list[Path] = (),
     rights: Path | None = None,
     clocks: Clocks | None = None,
 ) -> tuple[Graph, list[dict[str, Any]]]:
@@ -121,6 +123,7 @@ def build(
     _tell(columns.follow(graph, project))
     if missing := marks.add(graph, marked):
         _say(f"marked as personal, but not on the map: {_few(missing)}")
+    graph.replies = replies.collect(replied, graph)
     graph.access = reads.collect(queries, graph, project, config.accounts)
     ran = jobs.connect(observed.jobs + recorded, graph, config)
     written = list(reads.writes(queries))
@@ -362,6 +365,14 @@ def _add_readers(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--grants", type=Path, help="who may read what: the file `pipeops grants` saved")
     parser.add_argument(
+        "--answers",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="what an agent asked of dbt's metrics, one JSON object per call with called_at, metrics and "
+        'arguments: psql -Atc "select row_to_json(q) from ops.agent_queries q" > answers.jsonl',
+    )
+    parser.add_argument(
         "--files",
         nargs="*",
         default=[],
@@ -400,7 +411,7 @@ def _build(
     full, ran = build(
         args.dbt, docs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
         getattr(args, "queries", []), args.powerbi, getattr(args, "files", []), heard, args.actions,
-        args.marks, getattr(args, "grants", None), clocks,
+        args.marks, getattr(args, "answers", []), getattr(args, "grants", None), clocks,
     )  # fmt: skip
     for path in sorted(files.damaged):
         _say(f"{path} is damaged. What could be read of it counts")
@@ -477,6 +488,8 @@ def _write(
 
     def cut(audience: str, runs: list[dict[str, Any]], earlier: list[dict[str, Any]]) -> tuple:
         graph, shown = for_audience(full, audience), traces_for_audience(runs, full, audience)
+        if audience == "secret":
+            graph.replies = full.replies
         domains.infer(graph)
         its = None if changed is None else changes_for_audience(changed, runs, full, audience)
         suspects = Suspects(its or [], codes, graph)
@@ -513,11 +526,12 @@ def _publish(
     doc = document(graph, *about)
     replace(args.out, dump(doc))
     write_columns(folder, graph, *about)
+    answered = found.pop("answered")
     write_traces(folder, runs_shown, found, *about, earlier)
     if asking := getattr(args, "asking", None):  # Before old answers are looked through, so none slips by.
         asking.learn(full, project, runs_shown, {s["id"] for s in earlier})
     keep_values(folder, graph, *about, bool(asking))
-    write_access(folder, full.access | {"closed": closed(full)}, *about)
+    write_access(folder, full.access | {"closed": closed(full), "answered": answered}, *about)
     write_changes(folder, changed, *about)
     tables = set(graph.nodes)
     if past is None or past.given.get(args.audience) != tables:  # Not every few seconds.
