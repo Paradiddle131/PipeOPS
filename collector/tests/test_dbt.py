@@ -54,7 +54,7 @@ def test_a_column_knows_what_its_tests_promise():
         test = {
             "name": f"{name}_orders",
             "attached_node": "orders",
-            "depends_on": {"nodes": ["customers", "orders"]},
+            "depends_on": {"nodes": ["customers", "orders"] if "to" in kwargs else ["orders"]},
         }
         return _promise(test | {"test_metadata": {"name": name, "kwargs": kwargs}}, items, state)
 
@@ -68,6 +68,8 @@ def test_a_column_knows_what_its_tests_promise():
     _add_tests(node, promises)
     status, customer = node["columns"]
     assert status["tests"] == [{"is": "accepted_values", "state": "fail", "values": ["paid", "1"]}]
-    assert customer["tests"] == [{"is": "relationships", "state": "pass", "to": "shop.main.customers"}]
+    assert customer["tests"] == [
+        {"is": "relationships", "state": "pass", "to": "shop.main.customers", "asks": ["shop.main.customers"]}
+    ]
     together = {"is": "unique_combination_of_columns", "state": "warn", "columns": ["day", "shop"]}
     assert node["tests"] == [{"is": "unique", "columns": ["gone"]}, together]

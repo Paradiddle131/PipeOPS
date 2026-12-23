@@ -54,6 +54,17 @@ def test_a_test_against_a_secret_table_is_left_out():
     assert "tests" not in seen
 
 
+def test_a_left_out_test_is_not_counted_either():
+    odd = {"is": "totals_match", "state": "fail", "asks": ["salaries"]}
+    tests = [{"is": "unique", "state": "fail", "asks": ["end"]}, {"is": "not_null", "state": "pass"}, odd]
+    counts = {"tests_run": 3, "tests_failed": 2, "tests_warned": 0, "status_reason": "2 of 3 tests failed"}
+    nodes = {"salaries": SECRET, "end": {**OPEN, **counts, "columns": [], "tests": tests}}
+    seen = view(nodes, []).nodes["end"]
+    assert seen["tests"] == [{"is": "unique", "state": "fail"}, {"is": "not_null", "state": "pass"}]
+    assert (seen["tests_run"], seen["tests_failed"]) == (2, 1)
+    assert seen["status_reason"] == "1 of 2 tests failed"
+
+
 def test_unlabelled_tables_behind_a_secret_one_are_cut_too():
     assert set(view({"salaries": SECRET, "copy": {}}, [("salaries", "copy")]).nodes) == set()
 

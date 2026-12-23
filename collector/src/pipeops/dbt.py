@@ -171,12 +171,13 @@ def _promise(item: dict[str, Any], items: dict[str, Any], state: str | None) -> 
     """What a test says is always so, in the few words that someone who looks the table up needs."""
     about = item.get("test_metadata") or {}
     told, name = about.get("kwargs") or {}, about.get("name") or item["name"]
-    said: dict[str, Any] = {"is": name, "state": "fail" if state == "error" else state}
+    others = [address(items[n]) for n in item["depends_on"]["nodes"] if n in items and n != tested(item)]
+    # `asks` is only for the access levels, which take it out.
+    said: dict[str, Any] = {"is": name, "state": "fail" if state == "error" else state, "asks": others}
     if name == "accepted_values":
         said["values"] = [str(v) for v in told.get("values") or []][:MOST_VALUES]
     elif name == "relationships":
-        others = [n for n in item["depends_on"]["nodes"] if n in items and n != tested(item)]
-        said["to"] = address(items[others[0]]) if others else None
+        said["to"] = others[0] if others else None
     elif together := told.get("combination_of_columns") or told.get("columns"):
         said["columns"] = [str(c).lower() for c in together] if isinstance(together, list) else None
     return {k: v for k, v in said.items() if v}
@@ -284,7 +285,6 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
             "last_success": runs.last_success.get(key),
             "history": runs.history.get(key),
             "built": runs.spent(key, tests[key]),
-            "tests_defined": len(tests[key]),
             "tests_run": len(checked),
             "tests_failed": sum(t["state"] in ("fail", "error") for t in checked),
             "tests_warned": sum(t["state"] == "warn" for t in checked),
