@@ -146,3 +146,14 @@ test('a page with nothing behind it does not offer to look for numbers', async (
   await page.keyboard.type('1,234');
   await expect(page.locator('.finder')).toContainText('No table or column is called that.');
 });
+
+test('a loaded column that could go empty unseen says so, and all of them can be found', async ({ page }) => {
+  await open(page, '&table=warehouse.ds_source.synthetic_ad_spend');
+  const card = page.locator('.card');
+  const sign = { name: 'No test would notice if its values stopped coming' };
+  await expect(card.getByRole('button', { name: /^clicks/ }).getByRole('img', sign)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'spend', exact: true }).getByRole('img')).toHaveCount(0);
+  await open(page, '&only=known:gaps nobody would notice');
+  await expect.poll(async () => (await tiles(page)).keys).toContain('warehouse.ds_source.synthetic_ad_spend');
+  expect((await tiles(page)).keys).not.toContain('warehouse.silver.ad_spend');
+});

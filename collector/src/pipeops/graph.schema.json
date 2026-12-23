@@ -298,6 +298,10 @@
                 "formula": {
                   "type": "string",
                   "description": "How it is calculated. Missing for a copy"
+                },
+                "unwatched": {
+                  "const": true,
+                  "description": "Its values could stop coming without any dbt test noticing, although a dashboard or file is made from them. Only for loaded tables"
                 }
               },
               "required": [

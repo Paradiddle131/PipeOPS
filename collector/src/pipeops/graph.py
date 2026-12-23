@@ -1,6 +1,7 @@
 """The graph every collector returns and the merge combines."""
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -44,6 +45,15 @@ class Graph:
         found: dict[str, list[str]] = {n: [] for n in self.nodes}
         for source, target in self.edges:
             found[target].append(source)
+        return found
+
+    def behind(self, tables: Iterable[str]) -> set[str]:
+        """These, and everything they are made from, near or far."""
+        parents, found, left = self.parents(), set(), list(tables)
+        while left:
+            if (at := left.pop()) not in found:
+                found.add(at)
+                left += parents[at]
         return found
 
 

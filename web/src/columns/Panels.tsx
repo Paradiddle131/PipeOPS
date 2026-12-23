@@ -1,10 +1,10 @@
-import { ChartGantt, Clock, Code, Columns3, Hash, Search, Table2, X } from 'lucide-react';
+import { BellOff, ChartGantt, Clock, Code, Columns3, Hash, Search, Table2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Box } from '../canvas/layout.ts';
 import type { Tile } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { TileIcon } from '../panels/TileIcon.tsx';
-import { Wrong } from '../panels/Wrong.tsx';
+import { UNWATCHED, Wrong } from '../panels/Wrong.tsx';
 import { Beside, Name, plural } from '../panels/Tips.tsx';
 import type { Asked, Cell } from './types.ts';
 import { howOf, neat, rowOf } from './words.ts';
@@ -61,6 +61,7 @@ export function Columns({
               <b>{c.name}</b>
               {c.description && <span>{c.description}</span>}
               {c.formula && <code>{c.formula}</code>}
+              {c.unwatched && <span>{UNWATCHED}</span>}
               <small>Press to follow this column</small>
             </>
           }
@@ -144,6 +145,12 @@ export function PartCard({ tile, table, open, onColumn, onTable, onRun, onClose 
         </button>
       </div>
       {about?.formula ? <code>{about.formula}</code> : <p className="facts">{howOf(part!)}</p>}
+      {about?.unwatched && (
+        <p className="facts state">
+          <BellOff size={14} />
+          {UNWATCHED}
+        </p>
+      )}
       {cells.length > 0 && !step!.personal && (
         <ul className="cells">
           {sorted.slice(0, shown).map((c) => (

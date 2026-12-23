@@ -58,14 +58,7 @@ def _add_up(table: dict[str, Any], count: int, read: dict[str, Any]) -> None:
 
 def _unused(graph: Graph, read: set[str]) -> list[str]:
     """Tables that nobody asked anything, and nothing built from them reaches a reader either."""
-    parents = graph.parents()
-    stack = [at for at, n in graph.nodes.items() if n["stage"] == "output" or at in read]
-    used = set(stack)
-    while stack:
-        for at in parents[stack.pop()]:
-            if at not in used:
-                used.add(at)
-                stack.append(at)
+    used = graph.behind(at for at, n in graph.nodes.items() if n["stage"] == "output" or at in read)
     return [at for at, n in graph.nodes.items() if at not in used and n["stage"] not in ("source", "output")]
 
 
