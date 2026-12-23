@@ -18,9 +18,17 @@ const LANES: Record<string, string> = { owner: 'by owner', level: 'by label', no
 export function nameFor(place: Place, all: View, run?: string): string {
   const [key, column] = (place.column ?? place.follow ?? place.table ?? '').split('|');
   const about = all.tiles[all.byKey.get(key) ?? -1]?.name;
+  const other = place.follow && all.tiles[all.byKey.get(place.to ?? '') ?? -1]?.name;
   const rules = place.only.flatMap((r) => fromText(r) ?? []);
   const said = [
-    about && (column ? `${about}, ${column}` : place.follow ? `Around ${about}` : about),
+    about &&
+      (column
+        ? `${about}, ${column}`
+        : other
+          ? `Between ${about} and ${other}`
+          : place.follow
+            ? `Around ${about}`
+            : about),
     run && place.run && `run of ${run}`,
     ...rules.map((r) => {
       const { text, struck } = saying(r);

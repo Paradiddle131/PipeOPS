@@ -29,6 +29,18 @@ const withWarehouse = async (page) => {
   await page.waitForFunction(() => window.lineage)
 }
 
+/** As if a report were the person who read most personal columns, and with that card open. */
+const openReader = async (page) => {
+  const node = await page.evaluate(() => window.lineage.scene.view.tiles.find((t) => t.stage === 'output' && !t.more).key)
+  await page.route('**/made-up-700/access.json', async (r) => {
+    const access = await (await r.fetch()).json()
+    const { who } = access.reads.find((read) => read.personal && read.exported) ?? access.reads.find((read) => read.personal)
+    await r.fulfill({ json: { ...access, reads: access.reads.map((read) => (read.who === who ? { ...read, node } : read)) } })
+  })
+  await page.evaluate((hash) => { location.hash = hash }, `graph=made-up-700&table=${encodeURIComponent(node)}`)
+  await page.reload()
+}
+
 /** Two tests of one table that did not hold, one of them only warning, and the rows they refuse. */
 const withRefused = async (page) => {
   await page.route('**/graphs/pplk8s.json', async (r) => {
@@ -99,6 +111,9 @@ export default {
     'filter-follow': { path: '#graph=made-up-700', act: async (page) => { await page.locator('.health .failed').click(); await openFailed(page, '&follow=1') } },
     'filter-switch': { path: '#graph=made-up-700', act: async (page) => { await page.locator('.health .failed').click(); await page.locator('select').selectOption('corner-shop') } },
     follow: { low: true, path: '#graph=made-up-700', act: (page) => openFailed(page, '&follow=1') },
+    way: { low: true, path: '#graph=made-up-700&follow=people.output.employees&to=finance.source.invoices' },
+    'way-from-card': { low: true, path: '#graph=pplk8s&follow=exposure.pplk8s.finance_dashboard&before=6&table=warehouse.silver.orders' },
+    'way-found': { path: '#graph=made-up-700&follow=people.output.employees', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('stripe') } },
     find: { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('textbox').fill('orders') } },
     'find-by': { path: '#graph=made-up-700', act: async (page) => { await page.keyboard.press('/'); await page.getByRole('button', { name: 'Owner' }).click() } },
     arrange: { path: '#graph=made-up-700', act: (page) => page.getByRole('button', { name: 'This view' }).click() },
@@ -110,6 +125,10 @@ export default {
     'keep-view': { path: '#graph=made-up-700&only=owner:Sales+team', act: async (page) => { await page.getByRole('button', { name: 'This view' }).click(); await page.getByRole('button', { name: 'Keep', exact: true }).click() } },
     'closed-to': { path: '#graph=made-up-130&only=-closed:internal' },
     'shows-more': { low: true, path: '#graph=made-up-130&only=known:shows+more+than+its+label', act: async (page) => { await page.evaluate(() => { location.hash += '&table=' + encodeURIComponent(window.lineage.scene.view.tiles[0].key) }); await page.locator('.card').waitFor() } },
+    'personal-data': { low: true, path: '#graph=made-up-700&only=known:personal+data' },
+    'saw-hover': { path: '#graph=made-up-700&only=known:personal+data', act: (page) => page.locator('.crowd .did').first().hover() },
+    'open-to-more': { path: '#graph=made-up-130&only=known:open+to+more+than+its+label' },
+    'saw-personal': { low: true, path: '#graph=made-up-700', act: async (page) => { await openReader(page); await page.locator('.card').waitFor(); const pull = page.locator('.card .pull'); if (await pull.count()) await pull.click(); await page.locator('.saw-list').waitFor() } },
     'lost-link': { path: '#graph=corner-shop&table=~gone' },
     silent: { low: true, path: '#graph=corner-shop', act: async (page) => {
       const [at, heard] = [new Date().toISOString(), '2026-01-02T03:04:00Z']
