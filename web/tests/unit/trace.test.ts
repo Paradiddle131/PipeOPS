@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { lengthOf, type Box } from '../../src/canvas/layout.ts';
 import { runView } from '../../src/graph/views.ts';
-import { readRuns, readTrace } from '../../src/trace/load.ts';
+import { readRuns, readTrace, runOf } from '../../src/trace/load.ts';
 import { lineOf, stack, timeline, walkAlong } from '../../src/trace/timeline.ts';
 import type { ListFile, SpanFile, TraceFile } from '../../src/trace/types.ts';
 import { about, brief, gist, ran, unlike, unusual } from '../../src/trace/words.ts';
@@ -426,4 +426,16 @@ test('a run that stood still for long is told by how long it ran', () => {
 
 test('a length in one number does not drop most of an hour', () => {
   expect([48, 117, 3874, 11_880].map((s) => brief(s * 1000))).toEqual(['48 s', '2 min', '65 min', '3.3 h']);
+});
+
+test('a link from Airflow finds its run, or the last one of its pipeline', () => {
+  const like = readRuns(read<ListFile>('made-up-130/traces'))[0];
+  const runs = ['scheduled__2026-12-20T00:00:00+00:00', 'manual'].map((runId, i) => ({
+    ...{ ...like, id: `${i}`, name: 'sales', runId },
+  }));
+  expect(runOf(runs, 'sales', 'scheduled__2026-12-20T00:00:00 00:00')?.id).toBe('0');
+  expect(runOf(runs, 'sales', 'manual')?.id).toBe('1');
+  expect(runOf(runs, 'sales', null)?.id).toBe('0');
+  expect(runOf(runs, 'sales', 'of a table nobody may know')).toBeUndefined();
+  expect(runOf(runs, 'other', 'manual')).toBeUndefined();
 });

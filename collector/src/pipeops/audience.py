@@ -90,6 +90,7 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
     out.column_unsure = {
         u for u in graph.column_unsure | unsure if u[0] not in above and u[2] not in above | people
     }
+    out.joins = {j for j in graph.joins if above.isdisjoint((*j.tables, j.seen_in))}
     out.column_gaps = {e[2:4] for e in into - out.column_edges}
     for at, name in out.column_gaps:  # A formula names the columns it is made of.
         out.nodes[at]["columns"] = [

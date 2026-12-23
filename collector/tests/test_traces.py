@@ -422,3 +422,14 @@ def test_a_cleared_run_goes_on_after_it_had_ended():
     now = about | {"status": "running", "start": "2026-12-21T08:00:00Z", "end": None}
     merged = traces.merge({"r": first | {"seen_by": ["otel"]}}, {"r": now | {"seen_by": ["airflow"]}})["r"]
     assert (merged["status"], merged["end"]) == ("running", None)
+
+
+def test_a_run_says_what_airflow_calls_it_unless_that_names_a_secret_table(collect):
+    trace = collect(Pipeline("shop", 1).task("load", 1, 2, writes=["dwh.raw.orders"]))["shop"]
+    assert trace["summary"]["run_id"] == "run-1"
+    trace["spans"][0]["attributes"]["airflow.dag_run.run_id"] = "again for salaries"
+    labels = {"sensitivity": "public", "sensitivity_inherited": "public"}
+    secret = {"name": "salaries", "sensitivity": "secret", "sensitivity_inherited": "secret"}
+    graph = make_graph({"dwh.raw.orders": labels, "dwh.hr.salaries": secret}, [])
+    (cut,) = traces_for_audience([trace], graph, "internal")
+    assert "salaries" not in json.dumps(cut)

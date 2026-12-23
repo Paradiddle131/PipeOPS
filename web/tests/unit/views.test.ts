@@ -7,7 +7,18 @@ import { isLost, isSecret, tells, veil } from '../../src/views/veil.ts';
 import { example, graph } from './helpers.ts';
 
 const at = (change: Partial<Place>): Place => ({
-  ...{ graph: 'g', table: null, follow: null, to: null, before: 2, after: 2, run: null, as: 'map' },
+  ...{
+    graph: 'g',
+    table: null,
+    follow: null,
+    to: null,
+    before: 2,
+    after: 2,
+    run: null,
+    as: 'map',
+    dag: null,
+    dagRun: null,
+  },
   ...{ column: null, value: null, again: null, runs: false, only: [], by: null, sort: null, fold: null },
   ...change,
 });

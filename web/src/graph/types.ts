@@ -66,6 +66,8 @@ export interface GraphNode {
   columns?: Column[];
   /** What dbt tests say about more than one column. */
   tests?: Promised[];
+  /** The tables it joins, the most used first. */
+  joins?: Joined[];
   /** Its SQL on GitHub, as dbt read it. */
   sql?: string;
   /** Nobody could tell what its columns are made of. */
@@ -104,6 +106,18 @@ export interface Column {
   /** Its values could stop coming, and a dashboard or file be wrong, without a test that notices. */
   unwatched?: true;
   tests?: Promised[];
+}
+
+export interface Joined {
+  /** The other table, or itself. */
+  to: string;
+  /** Its column, and the one of the other table. */
+  on: [mine: string, theirs: string][];
+  declared?: true;
+  /** How many tables join them so in their SQL. */
+  used?: number;
+  /** The condition says more than that. */
+  more?: true;
 }
 
 /** What a dbt test says is always so. */
