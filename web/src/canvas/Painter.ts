@@ -168,14 +168,18 @@ export class Painter {
     const goal = other || time ? null : this.goal;
     const shift = { x: 0, y: 0 };
     if (time) {
-      if (other) this.left = camera;
+      if (other) this.left = this.bound;
       const was = old?.picture as TimePicture;
       const again = !other && old && was.trace.run.id === time.trace.run.id;
       const long = (of: TimePicture) => of.x(of.to, 1) * of.zoom;
       // where someone looks closer, a second keeps its width in another room
       if (again && was.boxes.length)
         stretch = old.stretch > 1 ? Math.max(1, (old.stretch * long(was)) / long(time)) : 1;
-      else camera = { x: inset.left, y: inset.top, zoom: time.zoom };
+      else {
+        camera = { x: inset.left, y: inset.top, zoom: time.zoom };
+        // the map may still be on its way somewhere
+        select(this.stage).interrupt();
+      }
       if (stretch > 1) picture.boxes = time.at(stretch);
     } else if (other && this.left) camera = this.left;
     if (old) {
