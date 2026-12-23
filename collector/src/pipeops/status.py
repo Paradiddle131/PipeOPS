@@ -164,6 +164,8 @@ def _set_status(
         status, reason = "blocked", "reads something that failed"
     elif output and "stale" in above:
         status, reason = "stale", "reads something late"
+    elif not success and freshness.get("state") == "pass" and _long_ago(node.get("checked_at"), config, now):
+        reason = f"last checked {node['checked_at']}"
     elif success or freshness.get("state") == "pass" or (output and above == {"ok"}):
         status = "ok"
 
@@ -173,6 +175,10 @@ def _set_status(
     rows = (success or {}).get("rows")
     if rows or (rows == 0 and node.get("materialized") == "table"):  # Others may just have nothing new.
         node["rows"] = rows
+
+
+def _long_ago(at: str | None, config: Config, now: datetime) -> bool:
+    return bool(at) and parse_time(at) < now - timedelta(hours=config.late_after_hours)
 
 
 def tests_failed(node: dict[str, Any]) -> str:
