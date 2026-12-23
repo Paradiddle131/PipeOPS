@@ -344,7 +344,10 @@ export function App() {
   const [wayHigh, waySized] = useHigh();
   const low = plan
     ? planHigh + 26
-    : Math.max((wide ? 92 : 132) + (more ? (wide ? 34 : 48) : 0), column ? wayHigh + 26 : 0);
+    : Math.max(
+        (wide ? 92 : run && as === 'time' ? 84 : 132) + (more ? (wide ? 34 : 48) : 0),
+        column ? wayHigh + 26 : 0,
+      );
   /** The tables that may be on the map. */
   const base = useMemo(() => {
     if (all && plan) return planView(all, plan);
@@ -1064,6 +1067,7 @@ export function App() {
           slots={
             wide ? Math.max(3, Math.min(8, Math.floor((size.width - safeLeft - safeRight - 238) / 124))) : 3
           }
+          narrow={!wide}
           onRun={(id) => go({ runs: false, run: id, as: 'both' }, true)}
         />
       )}
@@ -1225,6 +1229,7 @@ export function App() {
           ) : (
             <TableCard
               {...{ runs, run, trace, problems }}
+              drawn={!!timed}
               why={why === run?.id}
               room={(wide ? cardWide : Math.min(size.width - 16, 600)) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}

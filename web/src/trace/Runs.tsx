@@ -40,6 +40,8 @@ interface Props {
   stageOf: (node: string) => Stage | undefined;
   /** How many runs of one pipeline fit next to each other. */
   slots: number;
+  /** There is no room for more than runs. The name says how many failed that are not on show. */
+  narrow: boolean;
   onRun: (id: string) => void;
 }
 
@@ -69,7 +71,7 @@ function inOrder(runs: Run[], gap: Gap | undefined): Item[] {
 }
 
 /** Every pipeline with its last runs, newest first. Each run is a picture of itself, on one scale per pipeline. */
-export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Props) {
+export function Runs({ runs, problems, gaps, kept, stageOf, slots, narrow, onRun }: Props) {
   const pipelines = useMemo(() => {
     const by = new Map<string, Run[]>();
     for (const r of runs) by.set(r.name, [...(by.get(r.name) ?? []), r]);
@@ -119,7 +121,7 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
         const count = open.get(name);
         const fit = count ?? slots;
         const gap = gaps.get(name);
-        const row = items.length <= fit ? items : items.slice(0, fit - 1);
+        const row = items.length <= fit ? items : items.slice(0, narrow && !count ? fit : fit - 1);
         const shown = row.filter(isRun);
         const longest = (room = 0) => Math.max(...shown.map((r) => lineOf(r, room).length));
         // a large picture says in its hatching how long nothing worked
@@ -136,6 +138,13 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
         const failed = failures(list);
         const hidden = failed - failures(shown);
         const causes = shown.flatMap((r) => r.cause?.text ?? []);
+        const unseen = hidden > 0 && (
+          <span className="red">
+            <Failed size={14} />
+            {hidden}
+            <span className="unseen">failed</span>
+          </span>
+        );
         // neighbours often fail for one reason, which is said once
         const said = new Map(
           shown.filter((r) => r.cause).map((r, i) => [r.id, unlike(causes[i], causes[i - 1])]),
@@ -170,6 +179,7 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
               >
                 <ChevronRight size={18} />
                 <b>{name}</b>
+                {narrow && !count && unseen}
                 {gap && <Days gap={gap} />}
               </button>
             </Hint>
@@ -217,16 +227,10 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
                   </Hint>
                 ),
               )}
-              {row.length < items.length && (
+              {row.length < items.length && !(narrow && !count) && (
                 <button className="run rest" onClick={() => show(name, fit + OPEN)}>
                   +{list.length - shown.length} more
-                  {hidden > 0 && (
-                    <span className="red">
-                      <Failed size={14} />
-                      {hidden}
-                      <span className="unseen">failed</span>
-                    </span>
-                  )}
+                  {unseen}
                 </button>
               )}
             </div>

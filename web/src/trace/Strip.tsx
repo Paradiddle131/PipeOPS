@@ -105,7 +105,7 @@ export function Strip(props: Props) {
     onHead(next >= run.end ? null : Math.max(run.start, next));
   };
   return (
-    <section className="strip" aria-label="Open run">
+    <section className={as === 'time' ? 'strip timed' : 'strip'} aria-label="Open run">
       {run.past?.behind && (
         <div className="why late">
           <Hint side="top" tip="Press to go to the table with the newer data">

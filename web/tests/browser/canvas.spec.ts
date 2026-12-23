@@ -795,7 +795,7 @@ test('zooming out stops where the whole map is in sight', async ({ page }) => {
 
 test('a table that is partly made up says what is not real about it', async ({ page }) => {
   await open(page, '#graph=pplk8s&table=system:shop');
-  await page.getByText('Partly made up').hover();
+  await page.getByRole('button', { name: 'Partly made up' }).hover();
   await expect(page.locator('.tip')).toContainText('No shop exists.');
 });
 
