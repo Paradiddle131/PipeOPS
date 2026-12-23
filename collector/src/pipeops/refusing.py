@@ -86,8 +86,11 @@ def refused(trail: Trail, at: str, name: str, names: Names | None, skip: int = 0
     out = Refused([], [], [], rows[0][2] if rows else 0)
     for row_key, times, _, *values in rows:
         said = [display(read(v)) for v in values]
+        value = None if column == ROWS else "null"
+        if value and not rule.empty:
+            value = values[[*about.label, *beside].index(column)]
         label = tuple(zip(about.label, said, strict=False))
-        out.hits.append(Hit(at, column, row_key, label))
+        out.hits.append(Hit(at, column, row_key, label, value))
         out.beside.append(dict(zip(beside, said[len(label) :], strict=True)))
         out.times.append(times)
     return out

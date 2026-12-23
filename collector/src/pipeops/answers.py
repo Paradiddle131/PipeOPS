@@ -450,7 +450,7 @@ def _warnings(analysis: Analysis) -> list[tuple[dict[str, Any], str | None]]:
     for step in sorted(analysis.night.steps.values(), key=lambda s: s.start or 0):
         if step.span["kind"] == "test" and step.span["status"] in ("ok", "failed"):
             for at in step.span.get("checks", [])[:1]:
-                tests[at, step.name][step.trace] = step
+                tests[at, step.span["name"]][step.trace] = step
     out = []
     for (at, _), by_run in tests.items():
         *before, last = by_run.values()

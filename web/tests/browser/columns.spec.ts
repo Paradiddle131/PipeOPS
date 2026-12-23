@@ -168,6 +168,62 @@ test('a number goes next to that of the day before, and one press shows where th
   await expect(strip).not.toContainText('10,599.03');
 });
 
+test('a failed test shows the rows it refuses, a few at a time, and one leads to its source', async ({
+  page,
+}) => {
+  await answer(page);
+  const table = 'warehouse.exposed.net_sales_daily';
+  await page.route('**/graphs/pplk8s.json', async (r) => {
+    const file = await (await r.fetch()).json();
+    const node = file.nodes.find((n: { id: string }) => n.id === table);
+    const test = { is: 'unique', state: 'fail', test: 'one_row_a_day' };
+    node.columns.find((c: { name: string }) => c.name === 'order_date').tests = [test];
+    await r.fulfill({ json: file });
+  });
+  const asked: object[] = [];
+  let left = 12;
+  await page.route('**/graphs/pplk8s/ask', async (r) => {
+    const question = r.request().postDataJSON();
+    if (!question.refused) return r.fallback();
+    asked.push(question);
+    const rows = Array.from({ length: Math.min(10, left - question.skip) }, (_, i) => {
+      const day = String(question.skip + i + 1).padStart(2, '0');
+      return {
+        hit: 'its-row',
+        table,
+        column: 'order_date',
+        row: { order_date: `2026-12-${day}` },
+        beside: {},
+        times: 2,
+      };
+    });
+    await r.fulfill({ json: { rows, all: left, most: 100 } });
+  });
+  await open(page, `&table=${table}`);
+  const line = page.locator('.card').getByRole('button', { name: 'Rows with the same order_date' });
+  await line.click();
+  const rows = page.locator('.refused button');
+  await expect(rows).toHaveCount(11);
+  await rows.filter({ hasText: '+2 more' }).click();
+  await expect(rows).toHaveCount(12);
+  const question = { in: table, refused: 'one_row_a_day' };
+  expect(asked).toEqual([
+    { ...question, skip: 0 },
+    { ...question, skip: 10 },
+  ]);
+
+  await line.click();
+  await expect(rows).toHaveCount(0);
+  left = 0;
+  await line.click();
+  await expect(page.locator('.refused')).toHaveText('None any more, as the table is now');
+  left = 1;
+  await line.click();
+  await line.click();
+  await rows.filter({ hasText: '1 Dec' }).click();
+  await expect(page.getByRole('region', { name: 'Open number' })).toContainText('10,599.03');
+});
+
 test('a number that is not on a dashboard says so', async ({ page }) => {
   const asked = await answer(page);
   await open(page, `&table=${DASHBOARD}`);
