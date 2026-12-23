@@ -4,6 +4,7 @@ import gc
 import re
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from conftest import make_graph
 
 from pipeops.analysis import Analysis
@@ -151,11 +152,13 @@ def test_what_was_built_without_the_missing_day_is_built_and_sent_again():
     assert plan["steps"][1]["incremental"] == ["mart.report"]
 
 
-def test_a_run_without_a_date_is_named_to_the_api():
-    runs = [shop(day, by="event") for day in range(8)] + [shop(8, "load", "Connection timed out", by="event")]
+@pytest.mark.parametrize("by", ["event", "manual"])
+def test_a_run_without_a_date_is_named_to_the_api(by):
+    """The name of a run by hand holds a time, also when Airflow gave the run no date to find it by."""
+    runs = [shop(day, by=by) for day in range(8)] + [shop(8, "load", "Connection timed out", by=by)]
     ((command,),) = [s["commands"] for s in advice(*runs)[0]["steps"]]
     assert "/dags/shop/clearTaskInstances" in command
-    assert re.search(r'"dag_run_id": "event__2026-12-09', command)
+    assert re.search(rf'"dag_run_id": "{by}__2026-12-09', command)
 
 
 def test_a_task_whose_name_is_part_of_an_earlier_one_is_named_in_full():

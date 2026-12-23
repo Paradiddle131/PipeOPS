@@ -5,7 +5,6 @@ and what starts or goes on by itself.
 """
 
 import json
-import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -431,11 +430,13 @@ class Plan:
         )
 
     def _logical_date(self, run: Step) -> datetime | None:
-        """The date Airflow's command line knows a run by. A run without one can only be named to its API."""
+        """The date Airflow's command line knows a run by. A run without one can only be named to its API.
+        Since Airflow 3 a run started by hand can lack it, although its name still holds a time.
+        """
         if self.of.analysis.night.started_by.get(run.trace) in BY_THE_CLOCK:
             return self.of.period[run]
-        by_hand = re.fullmatch(r"manual__(\d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d:\d\d)", _id(run))
-        return parse_time(by_hand[1]) if by_hand else None
+        dated = _id(run).startswith("manual__") and run.span.get("logical_date")
+        return parse_time(dated) if dated else None
 
 
 def _on_github(run: Step) -> str:
