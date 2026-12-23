@@ -42,6 +42,8 @@ class Api2(Api):
             return {"dags": [_plan(dag) for dag in found["dags"]]}
         if path == "assets":
             return {"assets": super().get("datasets", **query)["datasets"]}
+        if path == "eventLogs":
+            query["included_events"] = ",".join(query["included_events"])
         if path.endswith("/upstreamAssetEvents"):
             found = super().get(path.replace("Asset", "Dataset"))
             return {"asset_events": found["dataset_events"]}

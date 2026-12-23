@@ -190,7 +190,7 @@ def test_a_run_deleted_while_it_ran_is_gone(monkeypatch):
         asked.append(query.get("updated_at_gte"))
         if path == "dags/sales/dagRuns/r1" and not there:
             raise urllib.error.HTTPError(path, 404, "gone", None, None)
-        return {"dag_runs": [], "task_instances": [], "dags": [], "assets": []}
+        return {k: [] for k in ("dag_runs", "task_instances", "dags", "assets", "event_logs")}
 
     monkeypatch.setattr(airflow.Api, "get", get)
     monkeypatch.setattr(airflow.Api, "now", lambda api: NOW + timedelta(minutes=1))
