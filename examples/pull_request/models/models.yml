@@ -9,4 +9,4 @@ exposures:
     label: Weekly sales
     type: dashboard
     owner: {name: Sales}
-    depends_on: [ref('orders')]
+    depends_on: [ref('customers')]
