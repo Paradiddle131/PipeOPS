@@ -42,6 +42,7 @@ SAID = {  # With the table where it began, and without one.
     "contract": ("{table} no longer has the columns it promises", "{step} broke a contract"),
     "image": ("The image of {step} could not be loaded",) * 2,
     "killed": ("The worker was stopped in the middle of {step}",) * 2,
+    "locked": ("Something else was using the database during {step}",) * 2,
     "lost": ("The connection to the database dropped during {step}",) * 2,
     "missing": (
         "{step} waits for {table}, which has not come",

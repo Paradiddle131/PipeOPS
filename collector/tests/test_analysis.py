@@ -434,6 +434,26 @@ def test_a_login_refused_to_several_pipelines_is_one_problem(said):
     assert (problem["kind"], len(problem["times"][0]["runs"])) == ("permission", 2)
 
 
+@pytest.mark.parametrize(("said", "text"), [
+    # DuckDB
+    ('Binder Error: Referenced column "total" not found in FROM clause!', "total is gone from"),
+    ("Catalog Error: Table with name mart.rates does not exist!", "mart.rates does not exist"),
+    ("Conversion Error: Could not convert string … to INT32", "that a test refuses"),
+    ('IO Error: Could not set lock on file "/data/shop.duckdb": Conflicting lock', "Something else"),
+    # Snowflake
+    ("Object 'mart.rates' does not exist or not authorized.", "mart.rates does not exist"),
+    ("invalid identifier 'total'", "total is gone from"),
+    # Databricks
+    ("The table or view `mart.rates` cannot be found. [TABLE_OR_VIEW_NOT_FOUND]", "rates does not exist"),
+    # BigQuery and Postgres
+    ("Could not serialize access to table shop:mart.sales due to concurrent update", "Something else"),
+    ("canceling statement due to lock timeout", "Something else"),
+])  # fmt: skip
+def test_each_database_has_its_own_words_for_the_same_failure(said, text):
+    (cause,) = last(good(0), good(1), bad(2, said))["causes"]
+    assert text in cause["text"]
+
+
 def test_a_problem_is_over_when_another_pipeline_has_built_all_of_its_tables():
     """As when nothing ties a run of dbt to the Airflow run that started it."""
 
