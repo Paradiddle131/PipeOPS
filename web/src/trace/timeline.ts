@@ -329,17 +329,7 @@ export function timeline(
     const idle = i.idle.reduce((sum, [from, to]) => sum + share(from, to), 0);
     i.solid = idle / whole > 0.1 ? 0 : first ? share(i.start, first.end!) / whole : 1;
   }
-  const need = (zoom: number) => blocks.map((b) => rowsOf(b.items, wideAt(zoom), along));
   const least = READABLE / NAME;
-  const room = (zoom: number, rows: number) =>
-    screen.height / zoom -
-    blocks.reduce(
-      (sum, b) =>
-        sum + (b.span ? TITLE : 0) + ROW * (Number(b.tests.length > 0) + stand(b, zoom).length) + GAP + 8,
-      0,
-    ) -
-    rows * ROW;
-  const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
   /** Rows on screen that no bar needs. */
   let spare = 0;
   /** Lines of tables that never started: side by side, as wide as the task or enough for a few of them. */
@@ -378,21 +368,97 @@ export function timeline(
       );
     return lines;
   }
-  let zoom = [ROOMY, 0.6, 0.52].find((z) => room(z, total(need(z))) >= 0) ?? least;
+  /** From where to where these run, with their names, and the name of their task. */
+  const across = (
+    span: Span | undefined,
+    bars: Bar[],
+    zoom: number,
+    more: number[] = [],
+  ): [number, number] => {
+    const at = (ms: number) => along(ms) * wideAt(zoom);
+    const ends = bars.flatMap((b) => [
+      ...reach(b, at(b.start), at(b.end)),
+      at(b.from),
+      ...[b, ...b.tests].map((s) => at(s.end ?? b.end)),
+    ]);
+    if (span?.start !== undefined) {
+      const title = lengthOf(span.name) * Math.max(1, 14 / zoom / NAME);
+      const from = Math.min(at(span.start) + 12, wideAt(zoom) - title);
+      ends.push(at(span.start), at(span.end!), from, from + title);
+    }
+    return [Math.min(...ends, ...more), Math.max(...ends, ...more)];
+  };
+  /** The same for lines of tables that never started: from the left of the task, or as far left of it as keeps them on the picture. */
+  const aside = ({ held, span }: Block, lines: ReturnType<typeof stand>, zoom: number): [number, number] => {
+    const start = Math.max(run.start, span ? (span.start ?? turn(span)) : held[0].start);
+    const widest = Math.max(...lines.map((l) => l[l.length - 1][1] + l[l.length - 1][2]));
+    const left = Math.min(along(start) * wideAt(zoom) + APART, wideAt(zoom) - widest);
+    return [left, left + widest];
+  };
+  /** The room all tasks take, with so many rows for the bars of each. */
+  const budget = (zoom: number) => {
+    const wanted = blocks.map((b) => rowsOf(b.items, wideAt(zoom), along));
+    const sides = blocks.map((b) => {
+      const lines = stand(b, zoom);
+      return across(b.span, b.items, zoom, lines.length ? aside(b, lines, zoom) : []);
+    });
+    return {
+      wanted,
+      fits: (rows: number[], way: Way) =>
+        place(
+          blocks.map((b, i) => ({
+            sides: sides[i],
+            height:
+              (b.span ? TITLE : 0) +
+              ROW * (rows[i] + Number(b.tests.length > 0) + stand(b, zoom).length) +
+              GAP +
+              4,
+          })),
+          way,
+          screen.height / zoom,
+        ).height <=
+        screen.height / zoom,
+    };
+  };
+  // tasks go down like stairs, and where that is too high they go up again as soon as there is room beside the others
+  const large = [ROOMY, 0.6, 0.52];
+  const ways: [number, Way][] = [
+    ...large.map((zoom): [number, Way] => [zoom, 'stairs']),
+    ...large.flatMap((zoom): [number, Way][] => [
+      [zoom, 'turns'],
+      [zoom, 'tight'],
+    ]),
+    [least, 'stairs'],
+    [least, 'turns'],
+  ];
+  const budgets = new Map<number, ReturnType<typeof budget>>();
+  const [zoom, way] = ways.find(([zoom, way]) => {
+    const { wanted, fits } = budgets.get(zoom) ?? budgets.set(zoom, budget(zoom)).get(zoom)!;
+    return fits(wanted, way);
+  }) ?? [least, 'tight'];
   const wide = wideAt(zoom);
   const x = (ms: number, k: number) => along(ms) * wide * k;
 
   // what does not fit folds: every task gets rows by how many it needs
-  const wanted = need(zoom);
+  const { wanted, fits: room } = budgets.get(zoom)!;
   const rows = wanted.map((n) => Math.min(n, 2));
-  for (let left = Math.floor(room(zoom, total(rows)) / ROW); left > 0; left--) {
-    const next = wanted.reduce((a, n, i) => (n / rows[i] > wanted[a] / rows[a] ? i : a), 0);
-    if (rows[next] < wanted[next]) rows[next]++;
-    else {
-      spare = Math.min(HELD, Math.floor(left / Math.max(1, blocks.filter((b) => b.held.length).length)));
+  const full = new Set<number>();
+  for (;;) {
+    const short = wanted.flatMap((n, i) => (rows[i] < n && !full.has(i) ? [i] : []));
+    if (!short.length) break;
+    const next = short.reduce((a, i) => (wanted[i] / rows[i] > wanted[a] / rows[a] ? i : a));
+    rows[next]++;
+    if (room(rows, way)) continue;
+    rows[next]--;
+    full.add(next);
+  }
+  if (!full.size)
+    while (spare < HELD) {
+      spare++;
+      if (room(rows, way)) continue;
+      spare--;
       break;
     }
-  }
 
   const tiles: Tile[] = [];
   const list: Bar[] = [];
@@ -438,15 +504,13 @@ export function timeline(
     tiles.push({ ...foldTile(rest, cell, column, `${all}${rest.length} ${what}`), index: tiles.length });
     y += ROW;
   };
-  /** Tables that never started, from the left of the task or as far left of it as keeps them on the picture. */
   const hold = (block: Block, column: number) => {
     const lines = stand(block, zoom);
     if (!lines.length) return;
     const { held, span } = block;
     const cell = `held ${column}`;
     const start = Math.max(run.start, span ? (span.start ?? turn(span)) : held[0].start);
-    const widest = Math.max(...lines.map((l) => l[l.length - 1][1] + l[l.length - 1][2]));
-    const over = Math.max(-APART, x(start, 1) + widest - wide);
+    const over = x(start, 1) - aside(block, lines, zoom)[0];
     const shown = new Set(lines.flat().map(([what]) => what));
     for (const line of lines) {
       for (const [what, at, size] of line) {
@@ -461,9 +525,9 @@ export function timeline(
       y += ROW;
     }
   };
-  blocks.forEach((b, column) => {
-    const top = y;
-    if (b.span) y += TITLE;
+  const sizes = blocks.map((b, column): Size => {
+    const from = list.length;
+    y = b.span ? TITLE : 0;
     lay(b.items, `task ${column}`, column, rows[column], wanted[column], 'more');
     hold(b, column);
     if (b.tests.length)
@@ -476,9 +540,12 @@ export function timeline(
         b.tests.length === 1 ? 'test' : 'tests',
       );
     const first = Math.min(...[...b.items, ...b.tests].map((i) => i.from));
-    frames.push({ id: `task ${column}`, span: b.span, y: top, height: y - top + 4, first });
-    y += GAP + 4;
+    frames.push({ id: `task ${column}`, span: b.span, y: 0, height: y + 4, first });
+    return { sides: across(b.span, list.slice(from), zoom), height: y + GAP + 4 };
   });
+  const placed = place(sizes, way, screen.height / zoom);
+  frames.forEach((f, i) => (f.y = placed.tops[i]));
+  tiles.forEach((t, i) => (row[i] += placed.tops[t.column]));
 
   const index = new Map(tiles.map((t) => [t.key, t.index]));
   for (const t of tiles) for (const k of t.more?.keys ?? []) index.set(k, t.index);
@@ -544,12 +611,44 @@ export function timeline(
       joins,
       folds: line.folds,
       still: line.still,
-      height: y,
+      height: placed.height,
       boxes: at(1),
       x,
       at,
     },
   };
+}
+
+interface Size {
+  /** From left to right, with all names. */
+  sides: [number, number];
+  height: number;
+}
+
+/** How tasks stand: each below the one before, up again where the picture ends, or as high as there is room. */
+type Way = 'stairs' | 'turns' | 'tight';
+
+/** How far down each task goes. */
+function place(sizes: Size[], way: Way, limit: number): { tops: number[]; height: number } {
+  const done: (Size & { top: number })[] = [];
+  let next = 0;
+  for (const size of sizes) {
+    const [left, right] = size.sides;
+    const near = done
+      .filter(({ sides }) => way === 'stairs' || (left < sides[1] + APART && right + APART > sides[0]))
+      .sort((a, b) => a.top - b.top);
+    /** The first place from there that nothing is in. */
+    const free = (from: number) =>
+      near.reduce(
+        (top, o) => (top + size.height > o.top && top < o.top + o.height ? o.top + o.height : top),
+        from,
+      );
+    const below = way === 'tight' ? Infinity : free(next);
+    const top = way === 'stairs' || below + size.height <= limit ? below : free(0);
+    done.push({ ...size, top });
+    next = top + size.height;
+  }
+  return { tops: done.map((d) => d.top), height: Math.max(0, ...done.map((d) => d.top + d.height)) };
 }
 
 /** Whether the name can stand on a bar with these edges. */
