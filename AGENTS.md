@@ -1,7 +1,7 @@
 # Working on PipeOPS
 
-PipeOPS shows an entire data platform on one canvas. It reads metadata and runs nothing. Only
-`pipeops value` reads data.
+PipeOPS shows an entire data platform on one canvas. It reads metadata and runs nothing. Only a
+question about a number reads data.
 
 - `graph.json` and `traces.json` are the contract between the collector and the canvas. Change their
   schemas in `collector/src/pipeops/` with the code that needs it.

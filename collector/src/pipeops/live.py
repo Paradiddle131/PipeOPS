@@ -18,10 +18,11 @@ from datetime import UTC, datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from . import airflow, dbt, deliveries
 from . import files as saved
+from .asking import Refused
 from .graph import ConfigError, parse_time
 from .output import replace
 from .past import Past
@@ -31,6 +32,8 @@ SILENT = 30  # Seconds without an answer. Less is a hiccup.
 SLOW_BEAT = 90  # Airflow's scheduler reports every 5 seconds.
 READERS = {"dbt": "dbt", "events": "OpenLineage", "otel": "OpenTelemetry", "pods": "Kubernetes"}
 SEEN_AS = {"dbt": "dbt", "events": "openlineage", "otel": "otel", "pods": "kubernetes"}
+HERE = ("127.0.0.1", "::1", "localhost")
+MOST_ASKED = 10_000  # Bytes in a question.
 GRACE = timedelta(minutes=2)  # A report may come this long after its run ended.
 
 Collect = Callable[..., list[dict[str, Any]]]
@@ -259,6 +262,7 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
             path = urlsplit(self.path).path
             if path == "/graphs/index.json":
                 there = {k: True for k, name in has.items() if (folder / f"{name}.json").exists()}
+                there |= {"values": True, "ask": True} if args.asking else {}
                 about = {"id": args.out.stem, "name": args.platform, "live": True, **there}
                 return self._send(json.dumps([about]).encode())
             if not path.startswith("/graphs/"):
@@ -268,8 +272,37 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
             except OSError:
                 self.send_error(404)
 
-        def _send(self, body: bytes) -> None:
-            self.send_response(200)
+        def do_POST(self) -> None:
+            """A question about a number."""
+            if not args.asking or urlsplit(self.path).path != f"/graphs/{quote(args.out.stem)}/ask":
+                return self.send_error(404)
+            if not self._from_this_page():
+                return self._send(
+                    b'{"error":"Open the canvas at the address that pipeops live printed"}', 403
+                )
+            try:
+                question = json.loads(self.rfile.read(min(int(self.headers["Content-Length"]), MOST_ASKED)))
+                answer, status = args.asking.answer(dict(question)), 200
+            except Refused as error:
+                answer, status = {"error": str(error)}, 409
+            except Exception as error:  # What went wrong can quote data.
+                print(f"pipeops: {type(error).__name__}: {error}", file=sys.stderr)
+                answer, status = {"error": "That did not work"}, 500
+            self._send(json.dumps(answer).encode(), status)
+
+        def _from_this_page(self) -> bool:
+            """Another site someone has open can send questions too, also under a name that leads here."""
+            asked, host = self.headers.get("Origin"), self.headers.get("Host", "")
+            name = urlsplit(f"//{host}").hostname
+            local = self.server.server_address[0] in HERE
+            return (
+                self.headers.get_content_type() == "application/json"
+                and (asked is None or urlsplit(asked).netloc == host)
+                and (not local or name in HERE)
+            )
+
+        def _send(self, body: bytes, status: int = 200) -> None:
+            self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-cache")
             if "gzip" in self.headers.get("Accept-Encoding", ""):

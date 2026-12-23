@@ -85,7 +85,10 @@ class Shop:
 
     def ask(self, sql):
         self.asked.append(sql)
-        return self.db.execute(sql).fetchall()
+        try:
+            return self.db.execute(sql).fetchall()
+        except duckdb.Error as error:
+            raise CannotAsk(str(error)) from error
 
     def follow(self, column, clearance="secret", table="shop.main.daily", traces=(), **where):
         trail = Trail(self.project, self.graph, self.ask, clearance, traces)

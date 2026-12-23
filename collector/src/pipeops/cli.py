@@ -35,6 +35,7 @@ from . import (
     warehouse,
 )
 from .answers import add_answers
+from .asking import Asking
 from .audience import above_clearance, changes_for_audience, closed, for_audience, traces_for_audience
 from .config import Config
 from .graph import ROWS, SENSITIVITY, ConfigError, Graph, parse_time
@@ -136,6 +137,10 @@ def main(argv: list[str] | None = None) -> int:
     follow.add_argument("--serve", metavar="[HOST:]PORT", help="serve the canvas too (host: this machine)")
     follow.add_argument(
         "--page", type=Path, default=PAGE, help="the built canvas, for --serve (default: web/dist here)"
+    )
+    follow.add_argument(
+        "--warehouse",
+        help="let who opens the served canvas ask for numbers: postgresql://user@host/database",
     )
     value = commands.add_parser("value", help="follow one value back to its source rows, for one graph")
     _add_inputs(value)
@@ -269,6 +274,9 @@ def _collect(args: argparse.Namespace) -> int:
 
 
 def _live(args: argparse.Namespace) -> int:
+    if args.warehouse and not args.serve:
+        raise ConfigError("--warehouse is for a canvas that asks, so it needs --serve")
+    args.asking = Asking(args) if args.warehouse else None
     return live.follow(args, _write)
 
 
@@ -277,7 +285,7 @@ def _write(
 ) -> list[dict[str, Any]]:
     """Every file for the canvas. The runs come back with nothing cut, so not to be shown."""
     now = args.now or datetime.now(UTC)
-    full, runs_seen, _ = _build(args, now, heard)
+    full, runs_seen, project = _build(args, now, heard)
     hidden = above_clearance(full, args.audience)
     runs, stay = past.join(runs_seen, hidden, args.audience) if past else (runs_seen, set())
     changed, codes = _changes(args, full, runs_seen, past) if args.repo else (None, {})
@@ -288,11 +296,13 @@ def _write(
     doc = document(graph, args.platform, now, args.audience)
     replace(args.out, dump(doc))
     write_columns(args.out.with_suffix(""), graph, args.platform, now, args.audience)
-    keep_values(args.out.with_suffix(""), graph, args.platform, now, args.audience)
     runs_shown = traces_for_audience(runs, full, args.audience)
     suspects = Suspects(changed or [], codes, graph)
     found = add_answers(runs_shown, graph, heard or now, suspects)
     write_traces(args.out.with_suffix(""), runs_shown, found, args.platform, now, args.audience, stay)
+    if asking := getattr(args, "asking", None):  # Before old answers are looked through, so none slips by.
+        asking.learn(full, project, runs_shown, stay)
+    keep_values(args.out.with_suffix(""), graph, args.platform, now, args.audience, bool(asking))
     seen = full.access | {"closed": closed(full)}
     write_access(args.out.with_suffix(""), seen, args.platform, now, args.audience)
     given = {"platform": args.platform, "audience": args.audience, "file": str(args.out)}
@@ -360,8 +370,9 @@ def _value(args: argparse.Namespace) -> int:
         raise ConfigError("which warehouse? Give --warehouse or PIPEOPS_WAREHOUSE")
     full, runs_seen, project = _build(args, now)
     runs = traces_for_audience(runs_seen, full, audience)
-    trail = values.Trail(project, full, warehouse.connect(url), audience, runs, args.repo)
-    found = trail.follow(args.table, args.column, dict(args.row))
+    with warehouse.connect(url) as ask:
+        trail = values.Trail(project, full, ask, audience, runs, args.repo)
+        found = trail.follow(args.table, args.column, dict(args.row))
     path = write_value(args.out.with_suffix(""), found, platform, now, audience)
     asked = {k: v for k, v in found["asked"].items() if k in ("table", "column", "through")}
     record.add(args.log, "value", platform=platform, audience=audience, file=str(path), **asked)
