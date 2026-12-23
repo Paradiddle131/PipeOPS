@@ -14,7 +14,7 @@ from .text import without_values
 MOST = 6
 LONG = 360  # A nested error has its reason at the end, so a long line loses its middle.
 COLOURS = re.compile(r"\x1b\[[\d;]*m")
-FROM_POD = re.compile(r"^\[[\w-]+\] ")
+FROM_POD = re.compile(r"^\[(?!(?:error|warning)\])[\w-]+\] ")  # The container. dbt 2 puts a level there.
 CHATTER = (
     "py.warnings", "openlineage", "airflow.providers.openlineage", "airflow.dag_processing",
     "cosmos.operators", "cosmos.converter", "cosmos.dbt.graph")  # fmt: skip
@@ -24,7 +24,8 @@ OWN = re.compile(  # What Airflow or a shell is about to do, passwords and all.
 WRAPPER = re.compile(  # Says that something failed, which the red mark on the table says already.
     r"^(Task failed with exception|Command exited with|Container '|Completed with \d+ errors?,"
     r"|(Airflow\w*Exception: )?((Bash|dbt) command failed|Pod \S+ returned)"
-    r"|(\w*Error|\w*Exception): Command .* returned non-zero)"
+    r"|(\w*Error|\w*Exception): Command .* returned non-zero"
+    r"|=+ Errors and Warnings =+|Finished '\w+' with \d|Summary: \d+ total)"  # dbt 2
 )
 CUT_SHORT = re.compile(
     r"^(Command|Container) .*code[ =](-9|-11|-15|124|137|139|143)\b"
@@ -36,7 +37,7 @@ RAISED = re.compile(
     r"[A-Z]\w*(Error|Exception|Interrupt|Exit|Timeout)\b(:|$)"
 )
 LEVEL = r"(ERROR|FATAL|CRITICAL|PANIC|SEVERE)\b"
-LOUD = re.compile(rf"^{CLOCK}\W*{LEVEL}|\b{LEVEL} ?[:\]]")
+LOUD = re.compile(rf"^{CLOCK}\W*{LEVEL}|\b{LEVEL} ?[:\]]|^\[error\] \[")
 BAD = re.compile(
     r"\b(errors?|fail(ed|ure|s)?|fatal|denied|refused|rejected|invalid|not found|no such|cannot|can't"
     r"|could not|unable to|exceeded|timed out|timeout|killed|segmentation fault|out of memory|missing"

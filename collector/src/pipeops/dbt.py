@@ -24,6 +24,7 @@ HOW = {
 # What dbt says about a table or a test. `reused` is still good, so dbt left it as it was.
 WORDS = {w: w for w in ("success", "error", "fail", "pass", "warn", "skipped", "no-op", "reused")}
 WORDS |= {"partial success": "error", "runtime error": "error", None: None}  # None while it runs.
+STOPPED = "dbt stopped. Its results do not say why, or what it had built by then"
 MOST_VALUES = 20  # Of a list that a column takes its values from.
 PREFIXES = {"stg": "staging", "int": "intermediate", "fct": "marts", "dim": "marts"}
 
@@ -58,8 +59,10 @@ def in_order(run_files: list[Path | dict[str, Any]]) -> list[dict[str, Any]]:
     found: dict[str, dict[str, Any]] = {}
     for doc in (d for f in run_files for d in ([_plain(f)] if isinstance(f, dict) else documents(f))):
         known = found.setdefault(doc["metadata"]["invocation_id"], doc)
-        best = doc if "running" in known else known
-        found[doc["metadata"]["invocation_id"]] = {**best, "pod": known["pod"] or doc["pod"]}
+        worse, best = sorted((doc, known), key=_worth)
+        error = next((d["error"] for d in (worse, best) if "running" in d and d["error"]), best.get("error"))
+        pod = known["pod"] or doc["pod"]
+        found[doc["metadata"]["invocation_id"]] = {**best, "pod": pod, "error": error}
     saved = [
         (*_times(d), {r["unique_id"] for r in d["results"]}) for d in found.values() if "printed" not in d
     ]
@@ -72,6 +75,12 @@ def in_order(run_files: list[Path | dict[str, Any]]) -> list[dict[str, Any]]:
 
     docs = [d for d in found.values() if "printed" not in d or not told_again(d)]
     return sorted(docs, key=lambda d: parse_time(d["metadata"]["generated_at"]))
+
+
+def _worth(doc: dict[str, Any]) -> int:
+    """Saved results are the most exact. Where they are empty, the log still says when it began, and why."""
+    saved = "running" not in doc
+    return 2 + saved if doc["results"] else 1 - saved
 
 
 def _times(doc: dict[str, Any]) -> tuple[datetime, datetime]:
@@ -91,13 +100,20 @@ def documents(file: Path) -> list[dict[str, Any]]:
 
 def _plain(doc: dict[str, Any]) -> dict[str, Any]:
     """In the words that PipeOPS knows, whichever version of dbt wrote it."""
-    out = []
-    for result in doc["results"]:
+    out, results = [], doc["results"]
+    if (doc.get("args") or {}).get("which") == "test":  # dbt 2 adds the models whose tests it left out.
+        results = [r for r in results if not r["unique_id"].startswith(tuple(f"{t}." for t in TABLES))]
+    if results and all(r.get("message") == "Compilation Error" for r in results):
+        # When dbt 2 stops, it says this of all it was asked for, built or not, for `dbt retry` to find.
+        doc, results = {**doc, "error": doc.get("error") or STOPPED}, []
+    for result in results:
         said = result.get("status")
         result = {**result, "status": WORDS.get(said, "unknown")}
         result |= {"timing": result.get("timing") or [], "execution_time": result.get("execution_time") or 0}
         if result["status"] == "unknown" and said != "unknown":
-            result["message"] = f"dbt says “{said}”, which PipeOPS does not know"
+            given_up = said in ("cancelled", "canceled")
+            what = f"dbt says “{said}”, which PipeOPS does not know"
+            result["message"] = "dbt cancelled it before it was done" if given_up else what
         out.append(result)
     if not doc.get("error") and not any(r["status"] in ("error", "fail") for r in out):
         for result in out:
@@ -314,7 +330,7 @@ def _table(
         "owner": meta.get("owner") or team,
         "sensitivity": meta.get("sensitivity"),
         "description": item.get("description") or None,
-        "materialized": settings.get("materialized"),
+        "materialized": settings.get("materialized") or ("seed" if item["resource_type"] == "seed" else None),
         "tags": tags,
         "file": file,
         "seen_by": ["dbt"],
@@ -353,12 +369,15 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
         checked = [r for t in tests[key] if (r := runs.last.get(t)) and r["state"] != "unknown"]
         promises = [(manifest["nodes"][t], runs.last.get(t, {}).get("state")) for t in tests[key]]
         _add_tests(node, [(t.get("column_name"), _promise(t, items, state)) for t, state in promises])
+        if node["materialized"] != "ephemeral":  # Never a table.
+            node |= {
+                "run": runs.last.get(key),
+                "kept_at": runs.kept.get(key),
+                "last_success": runs.last_success.get(key),
+                "history": runs.history.get(key),
+                "built": runs.spent(key, tests[key]),
+            }
         node |= {
-            "run": runs.last.get(key) if node.get("materialized") != "ephemeral" else None,  # Never a table.
-            "kept_at": runs.kept.get(key),
-            "last_success": runs.last_success.get(key),
-            "history": runs.history.get(key),
-            "built": runs.spent(key, tests[key]),
             "tests_run": len(checked),
             "tests_failed": sum(t["state"] in ("fail", "error") for t in checked),
             "tests_warned": sum(t["state"] == "warn" for t in checked),
@@ -368,7 +387,7 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
             loaded = result.get("max_loaded_at")
             if loaded and loaded.startswith("0001-"):  # dbt's date for a table without rows
                 loaded = None
-            node["freshness"] = {"state": result["status"]}
+            node["freshness"] = {"state": result["status"].lower()}  # dbt 2 says Warn
             if "max_loaded_at" in result:  # dbt prints only whether it is recent enough.
                 node["freshness"]["loaded_at"] = loaded
         if source:

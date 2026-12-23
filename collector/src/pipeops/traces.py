@@ -265,7 +265,7 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
             "tool": "dbt",
             "status": "running" if going else "failed" if error else ended,
             "status_reason": error,
-            "start": start or first,
+            "start": start or first or about["generated_at"],
             "end": None if going else about["generated_at"],
             "seen_by": ["dbt"],
             "pod": doc["pod"],
