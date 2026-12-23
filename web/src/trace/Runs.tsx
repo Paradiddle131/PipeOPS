@@ -7,7 +7,18 @@ import { plural } from '../panels/Tips.tsx';
 import { lineOf, stack } from './timeline.ts';
 import type { Gap, Problem, Run } from './types.ts';
 import { Days } from './Days.tsx';
-import { about, holes, lacking, lasting, ran, RAN, stretches, SURE, unlike, whenShort } from './words.ts';
+import {
+  about,
+  holes,
+  lacking,
+  lasting,
+  ran,
+  RAN,
+  stretches,
+  unlike,
+  wentWrong,
+  whenShort,
+} from './words.ts';
 import { Wall } from './Wall.tsx';
 
 /** What was open and how far down it was. */
@@ -34,7 +45,7 @@ interface Props {
 export const Reason = ({ cause, problem }: { cause: Run['cause']; problem?: Problem }) =>
   cause && (
     <>
-      <span>{SURE[cause.sure] + cause.text}</span>
+      <span>{wentWrong(cause)}</span>
       {problem && <span>{lasting(problem)}</span>}
     </>
   );

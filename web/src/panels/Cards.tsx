@@ -32,6 +32,7 @@ import {
   origin,
   sinceShort,
   SURE,
+  wentWrong,
   took,
 } from '../trace/words.ts';
 import { Warned } from '../trace/Warned.tsx';
@@ -42,7 +43,7 @@ import { Hint } from './Hint.tsx';
 import { instead, oddIcon, STATUS_ICON, wrongIcon } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
 import { Parts } from './Parts.tsx';
-import { plural, TableFacts, TableName } from './Tips.tsx';
+import { brokenTests, Name, plural, TableFacts, TableName } from './Tips.tsx';
 
 /** Neighbours are shown from this much room on. With less there is none for their names, and the map has them. */
 const NAMED = 300;
@@ -144,7 +145,7 @@ export function TableCard(props: TableProps) {
     .join(' in ');
   const past = useMemo(() => pastOf(all, runs, tile.key), [all, runs, tile]);
   const tallest = Math.max(0.001, ...tile.runs.map((r) => r.size));
-  const visited = runs.some((r) => r.visits.has(tile.key));
+  const visited = runs.filter((r) => r.visits.has(tile.key)).length;
   const bars = Math.floor(room / 27);
   const failedRuns = tile.runs.filter((r) => r.state === 'failed').length;
   const worked = trace?.byId.get(visit?.span ?? '');
@@ -190,7 +191,11 @@ export function TableCard(props: TableProps) {
               : visit?.status === 'skipped'
                 ? 'Not needed'
                 : (wrong?.text ?? STATUS_LABEL[status])}
-            {!run && tile.failedTests > 0 && `, ${tile.failedTests} of ${tile.tests} tests`}
+            {!run && tile.failedTests > 0 && (
+              <>
+                , <Name>{brokenTests(tile)!}</Name>
+              </>
+            )}
             {over ? `, ${over}` : worked?.start !== undefined && `, ${took(worked.end! - worked.start)}`}
           </p>
           <Guard
@@ -211,7 +216,7 @@ export function TableCard(props: TableProps) {
       </div>
       <div className="body">
         {!run && <Sheet key={tile.key} {...{ tile, nameOf: props.nameOf, onColumn: props.onColumn }} />}
-        {visited ? (
+        {visited > 1 ? (
           <Visits
             node={tile.key}
             hue={HUE[tile.stage]}
@@ -222,6 +227,7 @@ export function TableCard(props: TableProps) {
             onRun={onRun}
           />
         ) : (
+          !visited &&
           tile.runs.length > 1 && (
             <div
               className="runs"
@@ -295,7 +301,7 @@ export function TableCard(props: TableProps) {
                 side="top"
                 tip={
                   <>
-                    <b>{SURE[problem.sure] + problem.text}</b>
+                    <b>{wentWrong(problem)}</b>
                     <span>{lasting(problem)}</span>
                     <Whom {...whomOf(all, [tile])} />
                     <small>Press to go to where it went wrong</small>

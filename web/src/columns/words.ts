@@ -55,7 +55,7 @@ export function doubt({ steps }: ValueFile, nameOf: (table: string) => string) {
 /** How many columns are before and after it, in how many tables. */
 export function reachOf(tiles: Tile[]): string {
   const tables = new Set(tiles.flatMap((t) => (t.part ? [t.part.table] : [])));
-  return plural(tables.size, 'table');
+  return tables.size > 1 ? plural(tables.size, 'table') : 'no other column known';
 }
 
 export const areNumbers = (cells: Cell[]) => cells.every((c) => c.value && Number.isFinite(Number(c.value)));
