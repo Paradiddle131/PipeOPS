@@ -228,7 +228,7 @@ def test_a_merge_counts_as_live_only_when_a_run_has_its_code():
               "touches": [{"node": "t", "how": "query"}]}  # fmt: skip
     runs = [ran(1, 0, "old"), ran(2, 20, "old")]
     waiting, live, guessed = dict(change), dict(change), dict(change)
-    codes = {("c", "t"): (code_name("old"), code_name("new"))}
+    codes = {("c", "t"): (code_name("old"), code_name("new"), change["at"])}
     first_runs([waiting], runs, codes)
     assert waiting["not_yet"] and "first_run" not in waiting
     first_runs([live], [*runs, ran(3, 40, "new")], codes)

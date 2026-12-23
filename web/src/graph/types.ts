@@ -122,6 +122,8 @@ export interface Tile {
   access?: Access;
   /** What its place in its group goes by, in a few letters. */
   say?: string;
+  /** A run is working on it. */
+  busy?: boolean;
   /** It will probably come later than usual. */
   late?: LateFile;
   /** Days or other periods that nothing was written to it for. */
@@ -173,6 +175,8 @@ export interface View {
   lanes?: string[];
   /** Tables stay in the order that someone asked for. */
   sorted?: boolean;
+  /** All tables of every cell in their order, folded away or not, for a later picture to keep. */
+  order?: ReadonlyMap<string, readonly string[]>;
   /** Its columns hold tables of several stages, so they get no bands. */
   mixed?: boolean;
 }

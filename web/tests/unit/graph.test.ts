@@ -8,7 +8,7 @@ import {
   reach,
   tilesOf,
 } from '../../src/graph/views.ts';
-import type { Tile } from '../../src/graph/types.ts';
+import type { Tile, View } from '../../src/graph/types.ts';
 import { example, graph, room } from './helpers.ts';
 
 const shop = () =>
@@ -151,4 +151,24 @@ test('one page of a dashboard lights what it reads, and one table of a source wh
   expect([...pathOf(shop(), 'board', ['fct'])].sort()).toEqual(['board', 'db', 'fct', 'raw', 'stg']);
   expect(pathOf(shop(), 'db', ['stg'])).toContain('money');
   expect([...pathOf(shop(), 'board', ['hidden'])]).toEqual(['board']);
+});
+
+test('news keeps every table in its place, and brings new trouble out of the fold', () => {
+  const tables = (failed: string[]) =>
+    graph(
+      ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({
+        id,
+        stage: 'mart' as const,
+        status: failed.includes(id) ? ('failed' as const) : ('ok' as const),
+      })),
+      [],
+    );
+  const shown = (view: View) => view.tiles.filter((t) => !t.more).map((t) => t.key);
+  const first = platformView(tables([]), room(4));
+  expect(shown(first)).toEqual(['a', 'b', 'c']);
+  const next = platformView(tables(['b', 'e']), room(4, { before: first.order }));
+  expect(shown(next)).toEqual(['a', 'b', 'e']);
+  // and it stays when it is well again
+  const last = platformView(tables([]), room(4, { before: next.order }));
+  expect(shown(last)).toEqual(['a', 'b', 'e']);
 });

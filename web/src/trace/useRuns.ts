@@ -1,50 +1,56 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { load, type Live } from '../live/useLive.ts';
 import { readGaps, readLate, readRuns, readTrace } from './load.ts';
-import type { LateFile, Run, Trace } from './types.ts';
+import type { LateFile, ListFile, Run, TraceFile } from './types.ts';
 
-const NONE = {
-  runs: [] as Run[],
-  late: new Map<string, LateFile>(),
-  gaps: readGaps({ generated_at: '', traces: [] }),
-};
+const NO_RUNS: Run[] = [];
+const NOTHING_LATE = new Map<string, LateFile>();
+const NO_GAPS = readGaps({ generated_at: '', traces: [] });
 
-export async function read(path: string) {
-  const answer = await fetch(path);
-  if (!answer.ok) throw new Error(`${path} could not be read.`);
-  return answer.json();
-}
-
-/** The runs of a platform, and every span of the open one. `graph` is empty for a platform without traces. */
-export function useRuns(graph: string | undefined, open: string | null) {
-  const [list, setList] = useState({ graph: '', ...NONE });
-  const [trace, setTrace] = useState<Trace | null>(null);
+/**
+ * The runs of a platform, and every span of the open one. `graph` is empty for a platform without traces. In a live
+ * one, a run that ended stays the same object, so that nothing on screen is drawn again for it.
+ */
+export function useRuns(graph: string | undefined, open: string | null, live: Live | null) {
+  const [list, setList] = useState<{ graph: string; file: ListFile | null } | null>(null);
+  const [trace, setTrace] = useState<TraceFile | null>(null);
+  const known = useRef(new Map()).current;
+  const folder = graph && `./graphs/${encodeURIComponent(graph)}`;
+  const version = live?.files.traces;
   useEffect(() => {
-    if (!graph) return;
-    let current = true;
-    read(`./graphs/${encodeURIComponent(graph)}/traces.json`).then(
-      (file) =>
-        current && setList({ graph, runs: readRuns(file), late: readLate(file), gaps: readGaps(file) }),
-      () => current && setList({ graph, ...NONE }),
-    );
-    return () => void (current = false);
-  }, [graph]);
-  const { runs, late, gaps } = list.graph === graph ? list : NONE;
+    if (graph) return load<ListFile>(`${folder}/traces.json`, version, (file) => setList({ graph, file }));
+  }, [graph, version]);
+  const file = list && list.graph === graph ? list.file : null;
+  const going = file?.traces.some((t) => !t.end);
+  /** Until when a run that is going is known to go on. */
+  const until = going ? live?.until : undefined;
+  const runs = useMemo(() => (file ? readRuns(file, until, known) : NO_RUNS), [file, until]);
+  const late = useMemo(() => (file ? readLate(file) : NOTHING_LATE), [file]);
+  const gaps = useMemo(() => (file ? readGaps(file) : NO_GAPS), [file]);
   const run = runs.find((r) => r.id === open) ?? null;
+  const said = useMemo(() => JSON.stringify(file?.traces.find((t) => t.id === open)), [file, open]);
   useEffect(() => {
-    if (!run) return;
-    let current = true;
-    read(`./graphs/${encodeURIComponent(graph!)}/traces/${run.id}.json`).then(
-      (file) => current && setTrace(readTrace(file)),
-      () => current && setTrace(null),
-    );
-    return () => void (current = false);
-  }, [graph, run]);
+    if (run)
+      return load<TraceFile>(`${folder}/traces/${run.id}.json`, live ? hash(said) : undefined, setTrace);
+  }, [graph, run?.id, said]);
+  const goes = trace && !trace.summary.end;
+  const read = useMemo(
+    () => trace && readTrace(trace, (goes && live?.until) || undefined),
+    [trace, goes && live?.until],
+  );
   return {
     runs,
     late,
     gaps,
-    ready: !graph || list.graph === graph,
+    ready: !graph || list?.graph === graph,
     run,
-    trace: run && trace?.run.id === run.id ? trace : null,
+    trace: run && read?.run.id === run.id ? read : null,
   };
+}
+
+/** Short and different for different texts, which is all that a server has to see. */
+function hash(text: string) {
+  let sum = 0;
+  for (let i = 0; i < text.length; i++) sum = (Math.imul(sum, 31) + text.charCodeAt(i)) | 0;
+  return (sum >>> 0).toString(36);
 }

@@ -251,6 +251,9 @@ function loose(pen: Pen, scene: Scene, strength: number) {
   pen.globalAlpha = 1;
 }
 
+/** How much of a plate runs out while a run is working on its table. */
+const BUSY = 56;
+
 /** The table as a plate with its name on it. */
 function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number, mark?: Mark) {
   const { camera, selected, hovered, lit } = scene;
@@ -284,6 +287,13 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     else if (done === 1) notch(pen, scene.run!, mark.visit, scene.boxes[t.index], hue);
     pen.restore();
   }
+  const busy = !!t.busy && !mark;
+  if (busy) {
+    pen.save();
+    pen.clip(body);
+    unfinished(pen, width / 2 - BUSY, width / 2, 0, height);
+    pen.restore();
+  }
   if (t.more || dry) {
     pen.strokeStyle = t.more
       ? look.fade(hue, 0.7)
@@ -310,7 +320,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const facts = full && !path && !t.more && t.runs.length + t.tests > 0;
   const inset = t.stage === 'source' || t.stage === 'output' ? 18 : 12;
   let from = inset - width / 2;
-  let to = width / 2 - inset;
+  let to = width / 2 - (busy ? BUSY * 0.7 : inset);
   pen.font = `600 ${NAME}px ${look.FONT}`;
   const count = t.more?.keys.length;
   const text = !t.more ? t.label : count ? `+${count} ${t.more.word ?? 'more'}` : 'Show fewer';

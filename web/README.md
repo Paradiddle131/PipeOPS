@@ -14,8 +14,9 @@ Shows a `graph.json` from the [collector](../collector) as one map.
 - `src/trace/`: runs. `timeline.ts` lays one along time; `past.ts` joins every run behind a table into one.
 - `src/columns/`: one column, or one number, back to its source. `path.ts` turns either into a view.
 - `src/access/`, `src/views/`: who read what, and links that name no secret table.
+- `src/live/`: asks `pipeops live` for news.
 - `src/panels/`: everything on top of the map. Every control sits in a `Hint`.
-- `src/design/`: colours and shapes. Change them to try another look.
+- `src/design/`: colours and shapes. Change them for another look.
 - `src/address.ts`: the view is in the address, for example `#graph=corner-shop&table=<id>&follow=<id>`.
 
 **Checks:** `npm run check`, `npm test`, `npm run build`, `npm run e2e`. Browser tests read what is painted from `window.lineage.scene`.

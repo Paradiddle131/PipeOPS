@@ -63,7 +63,7 @@ export function TableFacts({ tile }: { tile: Tile }) {
     node?.rows !== undefined && `${short.format(node.rows)} rows`,
     node?.files?.last_at &&
       `${plural(node.files.count, 'file')}, the newest ${ago(node.files.last_at, Date.now())}`,
-    node?.last_run_at && `ran ${ago(node.last_run_at, Date.now())}`,
+    tile.busy ? 'being written now' : node?.last_run_at && `ran ${ago(node.last_run_at, Date.now())}`,
   ].filter(Boolean);
   return (
     <>

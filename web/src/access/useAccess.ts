@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
 import type { View } from '../graph/types.ts';
-import { read } from '../trace/useRuns.ts';
+import { load, type Live } from '../live/useLive.ts';
 import type { AccessFile } from './types.ts';
 
 /** Who read and may read what. `ready` once it is there, or is known not to be. */
-export function useAccess(graph: string | undefined): { access: AccessFile | null; ready: boolean } {
+export function useAccess(
+  graph: string | undefined,
+  live: Live | null,
+): { access: AccessFile | null; ready: boolean } {
+  const version = live?.files.access;
   const [found, setFound] = useState<{ graph: string; file: AccessFile | null }>({ graph: '', file: null });
   useEffect(() => {
     if (!graph) return;
-    let current = true;
-    const set = (file: AccessFile | null) => current && setFound({ graph, file });
-    read(`./graphs/${encodeURIComponent(graph)}/access.json`).then(set, () => set(null));
-    return () => void (current = false);
-  }, [graph]);
+    const path = `./graphs/${encodeURIComponent(graph)}/access.json`;
+    return load<AccessFile>(path, version, (file) => setFound({ graph, file }));
+  }, [graph, version]);
   const ready = !graph || found.graph === graph;
   return { access: graph && ready ? found.file : null, ready };
 }

@@ -20,13 +20,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from . import airflow, dbt
+from . import airflow, dbt, deliveries
 from .graph import parse_time
 from .output import replace
 from .past import Past
 
 AGAIN = 60  # Seconds after which it collects without news, because things become late by themselves.
-MISSED = 3  # So many questions without an answer are a silence and not a hiccup.
+SILENT = 30  # Seconds without an answer. Less is a hiccup.
 SLOW_BEAT = 90  # Airflow's scheduler reports every 5 seconds.
 READERS = {"dbt": "dbt", "events": "OpenLineage", "otel": "OpenTelemetry", "pods": "Kubernetes"}
 SEEN_AS = {"dbt": "dbt", "events": "openlineage", "otel": "otel", "pods": "kubernetes"}
@@ -42,8 +42,9 @@ class AirflowSource:
         self.url, self.path, self.days = url, state / "airflow.json", days
         self.known = json.loads(self.path.read_text()) if self.path.exists() else None
         self.api: airflow.Api | None = None
-        self.heard: datetime | None = None
-        self.misses, self.problem = 0, None
+        self.heard = parse_time(self.known["asked_at"]) if self.known else None
+        self.answered = time.monotonic()
+        self.stopped = False  # It answers, but its scheduler does not run.
 
     def ask(self) -> None:
         since = datetime.now(UTC) - timedelta(days=self.days)
@@ -51,16 +52,13 @@ class AirflowSource:
             self.api = self.api or airflow.Api(self.url)
             beat = self.api.get("monitor/health")["scheduler"].get("latest_scheduler_heartbeat")
             found = airflow.fetch(self.api, since.isoformat(), self.known)
-        except (OSError, ValueError, KeyError) as error:  # A broken answer is no answer.
+            now = self.api.now()
+        except Exception as error:  # Whatever is wrong with an answer, it is no answer.
             self.api = None  # Sign in again.
-            self.misses += 1
-            self.problem = "Airflow does not answer"
-            print(f"pipeops: {self.problem}: {error}", file=sys.stderr)
+            print(f"pipeops: Airflow does not answer: {error}", file=sys.stderr)
             return
-        self.misses, self.problem, self.heard = 0, None, self.api.now()
-        if beat and self.heard - parse_time(beat) > timedelta(seconds=SLOW_BEAT):
-            self.misses, self.problem = MISSED, "Airflow's scheduler has stopped"
-            self.heard = parse_time(beat)
+        self.stopped = bool(beat) and now - parse_time(beat) > timedelta(seconds=SLOW_BEAT)
+        self.heard, self.answered = parse_time(beat) if self.stopped else now, time.monotonic()
         self._keep(airflow.recent(found, since))
 
     def _keep(self, found: dict[str, Any]) -> None:
@@ -69,8 +67,10 @@ class AirflowSource:
         self.known = found
 
     @property
-    def silent(self) -> bool:
-        return self.misses >= MISSED
+    def problem(self) -> str | None:
+        if time.monotonic() - self.answered > SILENT:
+            return "Airflow does not answer"
+        return "Airflow's scheduler has stopped" if self.stopped else None
 
 
 class Live:
@@ -91,19 +91,11 @@ class Live:
         self.collected = 0.0
         self.took = 0.0
         self.trouble: str | None = None
+        self.unfetched: str | None = None
         self.quiet: dict[str, str] = {}
 
     def turn(self) -> None:
-        self.trouble = None
-        for source in self.airflow:
-            source.ask()
-        try:
-            if self.args.fetch:
-                subprocess.run(
-                    self.args.fetch, shell=True, check=True, timeout=120, stderr=subprocess.PIPE, text=True
-                )
-        except subprocess.SubprocessError as error:
-            self._say("The command that fetches files failed", getattr(error, "stderr", None) or error)
+        self.trouble = self.unfetched
         try:
             self._look()
         except Exception as error:  # Often a file that is half written. Whatever it is, look again soon.
@@ -114,6 +106,16 @@ class Live:
         """Why can hold names that readers of the canvas may not see."""
         self.trouble = trouble
         print(f"pipeops: {trouble}: {str(why).strip()[-500:]}", file=sys.stderr)
+
+    def fetch(self) -> None:
+        try:
+            subprocess.run(
+                self.args.fetch, shell=True, check=True, timeout=120, stderr=subprocess.PIPE, text=True
+            )
+            self.unfetched = None
+        except subprocess.SubprocessError as error:
+            self.unfetched = "The command that fetches files failed"
+            self._say(self.unfetched, getattr(error, "stderr", None) or error)
 
     def _look(self) -> None:
         self.files = files = self._files()
@@ -140,20 +142,21 @@ class Live:
             found[kind] = paths
         found["dbt"] = [p for p in self.args.dbt.glob("*.json") if p.name != "run_results.json"]
         found["airflow"] = self.records + [s.path for s in self.airflow if s.path.exists()]
-        listings = [Path(f if Path(f).exists() else f.rpartition("=")[2]) for f in self.args.files]
-        found["config"] = [p for p in [self.args.config, *self.args.queries, *listings] if p]
+        listings = [deliveries.path_of(f) for f in self.args.files]
+        single = self.args.config, self.args.github, self.args.versions
+        found["config"] = [p for p in (*single, *self.args.queries, *listings) if p]
         found["powerbi"] = [p for f in self.args.powerbi for p in f.rglob("*") if p.is_file()]
         return found
 
     def _silent_since(self) -> datetime | None:
-        return min((s.heard for s in self.airflow if s.silent and s.heard), default=None)
+        return min((s.heard for s in self.airflow if s.problem and s.heard), default=None)
 
     def _tell(self) -> None:
         sources = [
             {
                 "name": "Airflow",
                 "heard": s.heard and s.heard.isoformat(),
-                "problem": s.problem if s.silent else None,
+                "problem": s.problem,
             }
             for s in self.airflow
         ]
@@ -212,6 +215,10 @@ def follow(args: Namespace, collect: Collect) -> int:
         server = ThreadingHTTPServer((host or "127.0.0.1", int(port)), _handler(args))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         print(f"http://{host or 'localhost'}:{port}")
+    # Each asks at its own pace: one that hangs does not hold up the others.
+    for ask in [s.ask for s in live.airflow] + [live.fetch] * bool(args.fetch):
+        ask()
+        threading.Thread(target=_again, args=(ask, args.every), daemon=True).start()
     try:
         while True:
             live.turn()
@@ -220,9 +227,15 @@ def follow(args: Namespace, collect: Collect) -> int:
         return 0
 
 
+def _again(ask: Callable[[], None], every: float) -> None:
+    while True:
+        time.sleep(every)
+        ask()
+
+
 def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
     folder: Path = args.out.with_suffix("")
-    has = {"runs": "traces", "columns": "columns", "values": "values", "changes": "changes"}
+    has = {k: k for k in ("columns", "values", "changes", "access")} | {"runs": "traces"}
 
     class Handler(SimpleHTTPRequestHandler):
         """The page, and in `graphs/` what was collected."""
