@@ -40,6 +40,8 @@ import { isIn, PICKS, type Picked } from './trace/words.ts';
 import { doubt, reachOf, whichOf } from './columns/words.ts';
 import { groupsFor, isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
 import {
+  passes,
+  runOnly,
   asksForLocks,
   OPEN,
   PERSONAL,
@@ -348,10 +350,24 @@ export function App() {
         (wide ? 92 : run && as === 'time' ? 84 : 132) + (more ? (wide ? 34 : 48) : 0),
         column ? wayHigh + 26 : 0,
       );
+  /** What the run on the map worked on or left waiting. Who goes to a table outside of it sees that among all others. */
+  const ran = useMemo(() => {
+    if (!all || !run || !trace || along || follow || column) return null;
+    const began = trace.causes.flatMap((c) => c.node ?? []);
+    const own = new Set([...run.visits.keys(), ...trace.held, ...began].filter((key) => all.byKey.has(key)));
+    // a filter or a table that the run never touched is looked for among all of them
+    if (table && all.byKey.has(table) && !own.has(table)) return null;
+    return all.tiles.some((t) => own.has(t.key) && passes(t, hiding)) ? own : null;
+  }, [all, run, trace, along, follow, !!column, table, hiding]);
+  /** The strip of the run is higher than the buttons that the map leaves room for. */
+  const aboveStrip = (screen: Screen) => {
+    const room = mapRoom(screen);
+    return { ...room, height: room.height - Math.max(0, low - BUTTONS) };
+  };
   /** The tables that may be on the map. */
   const base = useMemo(() => {
     if (all && plan) return planView(all, plan);
-    const some = all && narrow(all, hiding);
+    const some = all && narrow(ran ? runOnly(all, ran) : all, hiding);
     const left =
       some && asksForLocks(hiding)
         ? { ...some, tiles: some.tiles.map((t): Tile => ({ ...t, locked: t.guarded })) }
@@ -365,7 +381,7 @@ export function App() {
       { ...left, tiles: turned },
       shown.find((c) => c.id === about)!,
     );
-  }, [all, hiding, about, plan]);
+  }, [all, hiding, about, plan, ran]);
   const by = isGroup(place.by) ? place.by : 'domain';
   const lanes = useMemo(() => base && regroup(base, by), [base, by]);
   const sort = isSort(place.sort) ? place.sort : null;
@@ -388,6 +404,7 @@ export function App() {
     way ??
       (follow ? (passage ? `${centre} ${other}` : `${centre} ${before} ${after}`) : plan ? planId(plan) : ''),
     wide,
+    ran ? run!.id : '',
     ...hiding.map(asText),
     by,
   ].join('|');
@@ -485,11 +502,11 @@ export function App() {
   const fitting =
     follow ||
     column ||
-    ((hiding.length || plan || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
+    ((hiding.length || plan || ran || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
       : !wide
         ? pageSlots({ ...size, height: size.height - 122 - BUTTONS })
-        : slotsFor(largest, mapRoom(size), telling);
+        : slotsFor(largest, ran ? aboveStrip(size) : mapRoom(size), telling);
   /** What someone looks at stays as it is when there is news: its order, and how much of it is folded away. */
   const looking = `${scope}|${sort}|${states}|${size.width}x${size.height}`;
   const drawn = useRef({ of: '', order: undefined as View['order'], slots: 0 }).current;
@@ -991,7 +1008,7 @@ export function App() {
               scope={both ? `${run!.id} alone` : scope}
               time={both ? null : (timed?.picture ?? null)}
               run={onMap}
-              room={both ? partRoom : undefined}
+              room={both ? partRoom : ran ? aboveStrip : undefined}
               paged={!wide && !both}
               onLoose={setMapLoose}
               onPainter={(map) => setHalves((h) => ({ ...h, map }))}
