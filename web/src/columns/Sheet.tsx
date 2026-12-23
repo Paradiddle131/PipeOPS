@@ -55,10 +55,15 @@ export function Sheet({ tile, open, onOpen, nameOf, onColumn }: Props) {
   const shown = all || columns.length <= FEW + 1 ? columns : columns.slice(0, FEW);
   return (
     <div className="sheet">
-      <button className="about" aria-expanded={open} onClick={() => onOpen(!open)}>
-        <span title={open ? undefined : description}>{description ?? plural(columns.length, 'column')}</span>
-        <ChevronDown size={16} />
-      </button>
+      <Hint
+        side="left"
+        tip={open ? 'Fold it away' : description ? <span>{description}</span> : 'Show its columns'}
+      >
+        <button className="about" aria-expanded={open} onClick={() => onOpen(!open)}>
+          <span>{description ?? plural(columns.length, 'column')}</span>
+          <ChevronDown size={16} />
+        </button>
+      </Hint>
       {open && (
         <ul>
           {shown.map((c) => (
@@ -110,7 +115,7 @@ function Row({
       tip={
         <>
           <b>{c.name}</b>
-          {c.type && <span>{c.type}</span>}
+          <span>{c.type ?? 'Type not known'}</span>
           {c.description && <span>{c.description}</span>}
           {c.formula && <code>{c.formula}</code>}
           {tests.length > 0 && <Promises {...{ tests, nameOf }} />}

@@ -22,13 +22,14 @@ export function Last({ own, onChange }: { own: Changed[]; onChange: (id: string)
       {own.slice(0, shown).map(({ change, touch, breaks }) => {
         const red = change.state === 'open' && change.checks?.state === 'failed';
         const Icon = breaks ? Unlink : iconOf(change);
+        const title = change.number ? `${short(change)} ${titleOf(change)}` : titleOf(change);
         return (
           <Hint
             key={change.id}
             side="top"
             tip={
               <>
-                <b>{titleOf(change)}</b>
+                <b>{title}</b>
                 <span>{stateOf(change)}</span>
                 {breaks && <span>Still reads {breaks}, which it takes away</span>}
                 {touch && doing(touch, change).map((line) => <span key={line}>{line}</span>)}
@@ -40,11 +41,11 @@ export function Last({ own, onChange }: { own: Changed[]; onChange: (id: string)
           >
             <button className={breaks ? 'breaks' : undefined} onClick={() => onChange(change.id)}>
               <Icon size={16} />
-              {short(change)}
+              {change.state === 'open' && short(change)}
               <span className="when">{change.state === 'open' ? 'open' : dateOf(change.at)}</span>
               {red && <OctagonX size={15} />}
               {change.not_yet && <Clock size={15} />}
-              <span className="unseen">{titleOf(change)}</span>
+              <span className="unseen">{title}</span>
             </button>
           </Hint>
         );

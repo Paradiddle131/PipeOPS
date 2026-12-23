@@ -7,13 +7,13 @@ import { brief } from './words.ts';
 type Pen = CanvasRenderingContext2D;
 
 /**
- * A run as a small picture of itself: every table a brick, by when it ran and in the colour of its stage. Long
- * waiting is hatched and says how long it was, where there is room for that.
+ * A run as a small picture of itself: every table a brick, by when it ran and in the colour of its stage. Waiting
+ * is hatched and says how long it was, where there is room for that.
  */
 export function paintWall(
   pen: Pen,
   visits: Piece[],
-  line: Pick<Line, 'folds' | 'at'>,
+  line: Pick<Line, 'still' | 'at'>,
   /** Milliseconds from side to side. */
   span: number,
   width: number,
@@ -23,7 +23,7 @@ export function paintWall(
   steps: Step[] = [],
 ) {
   const x = (ms: number) => (line.at(ms) / Math.max(1, span)) * width;
-  const waits = line.folds.map(({ start, end }) => ({
+  const waits = line.still.map(({ start, end }) => ({
     ...{ left: x(start!), wide: x(end!) - x(start!) - 1 },
     long: brief(end! - start!),
   }));

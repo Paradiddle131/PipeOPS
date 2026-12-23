@@ -22,6 +22,7 @@ function trace(
   lines: string[],
   more: Record<string, Partial<SpanFile>> = {},
   analysis?: TraceFile['analysis'],
+  seconds = 60,
 ) {
   const spans = lines.map((line): SpanFile => {
     const [name, from, to] = line.split(' ');
@@ -37,9 +38,9 @@ function trace(
       ...more[name],
     };
   });
-  const whole = { start: at(0), end: at(60), status: 'ok' as const };
+  const whole = { start: at(0), end: at(seconds), status: 'ok' as const };
   return readTrace({
-    generated_at: at(60),
+    generated_at: at(seconds),
     summary: {
       id: 'run',
       name: 'test',
@@ -155,6 +156,49 @@ test('a long pause between two tries is drawn short, and all else keeps its scal
   expect(picture.folds).toHaveLength(1);
   expect(x(50) - x(2)).toBeLessThan(x(60) - x(50));
   expect((x(2) - x(0)) / 2).toBeCloseTo((x(60) - x(50)) / 10, 5);
+});
+
+/** One task tried three times, with pauses of 40 and 600 seconds, that never got to its last table. */
+function threeTries() {
+  const starts = [0, 50, 660];
+  const spans: Record<string, Partial<SpanFile>> = { load: { parent: 'root', kind: 'task', writes: [] } };
+  const lines = ['load 0 670'];
+  starts.forEach((from, i) => {
+    const [own, status] = [{ parent: `try${i}` }, 'failed' as const];
+    lines.push(`try${i} ${from} ${from + 10}`, `orders${i} ${from + 1} ${from + 2}`);
+    lines.push(`unique${i} ${from + 2} ${from + 3}`, `sales${i} ${from + 4} ${from + 9}`, `board${i}`);
+    spans[`try${i}`] = { parent: 'load', kind: 'attempt', status, writes: [] };
+    spans[`orders${i}`] = { ...own, writes: ['orders'] };
+    spans[`unique${i}`] = { ...own, kind: 'test', writes: [], checks: ['orders'] };
+    spans[`sales${i}`] = { ...own, status, writes: ['sales'], after: [{ span: `unique${i}`, why: 'order' }] };
+    spans[`board${i}`] = { ...own, status: 'blocked', writes: ['board'] };
+  });
+  const run = trace(lines, spans, undefined, 670);
+  run.root.children = run.root.children.filter((s) => s.name === 'load');
+  const tablesOf = ['orders', 'sales', 'board'];
+  run.run.visits = new Map(
+    tablesOf.map((node) => {
+      const span = run.byId.get(`${node}2`)!;
+      return [node, { ...run.run.visits.get(span.id)!, node, span: span.id }];
+    }),
+  );
+  run.run.waited = 640_000;
+  return timeline(run, tables(...tablesOf), SCREENS.desktop, NONE);
+}
+
+test('every try keeps to its own tables, and what none of them got to is there once', () => {
+  const { view, picture } = threeTries();
+  const nameOf = (i: number) => picture.bars[i].span?.name;
+  const links = view.links.map((l) => `${nameOf(l.from)} ${nameOf(l.to)}`);
+  expect(links.sort()).toEqual(['orders0 sales0', 'orders1 sales1', 'orders2 sales2']);
+  expect(view.tiles.filter((t) => t.name === 'board')).toHaveLength(1);
+});
+
+test('next to a pause that is drawn short, a shorter one is not the widest', () => {
+  const { picture } = threeTries();
+  const wide = picture.still.map((p) => picture.x(p.end!, 1) - picture.x(p.start!, 1));
+  expect(wide).toHaveLength(2);
+  expect(wide[0]).toBeCloseTo(wide[1]);
 });
 
 test('a "+350 more" tile opens in place', () => {

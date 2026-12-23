@@ -132,7 +132,7 @@ export function paintTime(pen: Pen, scene: Scene) {
   const x = (ms: number) => picture.x(ms, scene.stretch);
   const pixel = 1 / camera.zoom;
   pen.globalAlpha = scene.arrival;
-  for (const f of picture.folds) skipped(pen, scene, x(f.start!), x(f.end!));
+  for (const f of picture.still) stood(pen, scene, x(f.start!), x(f.end!));
   for (const f of picture.frames) if (f.span) frame(pen, f, x);
   ribbons(pen, scene, picture, x);
   for (const f of picture.frames) if (f.span) title(pen, scene, f, x);
@@ -172,8 +172,8 @@ export function paintTime(pen: Pen, scene: Scene) {
   pen.setTransform(density, 0, 0, density, 0, 0);
 }
 
-/** A long period without work, drawn shorter than it was. */
-function skipped(pen: Pen, { camera, height, top }: Scene, left: number, right: number) {
+/** A period in which nothing of the run ran. */
+function stood(pen: Pen, { camera, height, top }: Scene, left: number, right: number) {
   const pixel = 1 / camera.zoom;
   const [from, to] = [(top - AXIS - camera.y) * pixel, (height - camera.y) * pixel];
   pen.fillStyle = look.hatch(pen, look.mix(look.GROUND, look.DRY, 0.35));
@@ -420,7 +420,7 @@ function fold(pen: Pen, scene: Scene, { trace, bars }: TimePicture, t: Tile, box
   paintWall(
     pen,
     pieces,
-    { folds: [], at: (ms) => ms - start },
+    { still: [], at: (ms) => ms - start },
     end - start,
     x(end, stretch) - x(start, stretch),
     SLIM - 12,

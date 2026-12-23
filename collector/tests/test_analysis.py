@@ -438,7 +438,7 @@ def test_a_login_refused_to_several_pipelines_is_one_problem(said):
     # DuckDB
     ('Binder Error: Referenced column "total" not found in FROM clause!', "total is gone from"),
     ("Catalog Error: Table with name mart.rates does not exist!", "mart.rates does not exist"),
-    ("Conversion Error: Could not convert string … to INT32", "that a test refuses"),
+    ("Conversion Error: Could not convert string … to INT32", "orders stopped on bad data"),
     ('IO Error: Could not set lock on file "/data/shop.duckdb": Conflicting lock', "Something else"),
     # Snowflake
     ("Object 'mart.rates' does not exist or not authorized.", "mart.rates does not exist"),
@@ -446,6 +446,7 @@ def test_a_login_refused_to_several_pipelines_is_one_problem(said):
     # Databricks
     ("The table or view `mart.rates` cannot be found. [TABLE_OR_VIEW_NOT_FOUND]", "rates does not exist"),
     # BigQuery and Postgres
+    ("Bad int64 value: …", "orders stopped on bad data"),
     ("Could not serialize access to table shop:mart.sales due to concurrent update", "Something else"),
     ("canceling statement due to lock timeout", "Something else"),
 ])  # fmt: skip
