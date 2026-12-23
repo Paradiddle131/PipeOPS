@@ -45,6 +45,13 @@ def test_confidential_keeps_its_state_and_loses_its_contents():
     assert "rows" not in pay
 
 
+def test_a_guessed_loader_does_not_hint_at_a_hidden_table():
+    raw = {**OPEN, "loader": {"task": "shop.load", "why": "order"}}
+    assert "loader" in view({"raw": raw}, []).nodes["raw"]
+    assert "loader" not in view({"raw": raw, "salaries": SECRET}, []).nodes["raw"]
+    assert "loader" not in view({"raw": raw | {"sensitivity": "confidential"}}, []).nodes["raw"]
+
+
 def test_a_test_against_a_secret_table_is_left_out():
     tests = [{"is": "relationships", "to": "salaries"}, {"is": "not_null"}, {"is": "hop_salaries_to_end"}]
     end = {**OPEN, "columns": [{"name": "id", "tests": tests}], "tests": tests[:1]}
