@@ -132,7 +132,7 @@ export function lasting({ times }: Problem): string {
   return `${to ? `From ${from} to ${to}` : `Since ${from}`}${often}${again}`;
 }
 
-export const EXACT = new Intl.NumberFormat('en-GB');
+const EXACT = new Intl.NumberFormat('en-GB');
 /** 1.2K. */
 export const SHORT = new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 });
 /** 100 rows, usually 1,000. */
@@ -140,6 +140,9 @@ export function amount({ rows, usual }: Rows, as = EXACT): string {
   const now = rows ? `${as.format(rows)} ${rows === 1 ? 'row' : 'rows'}` : 'no rows';
   return usual === undefined ? now : `${now}, usually ${as.format(usual)}`;
 }
+
+/** 8 rows then, 39 now. */
+export const thenAndNow = ({ rows, usual }: Rows) => `${amount({ rows })} then, ${EXACT.format(usual!)} now`;
 
 /** The same without the numbers, in place of its state. */
 export const oddly = ({ rows, usual = 0 }: Rows) =>
@@ -151,11 +154,13 @@ export const warn = ({ tests, warnedTests: warned }: Tile) =>
 
 /** What looks wrong with a table that ran well, if anything does. */
 export const looks = (tile: Tile) => {
-  const { gap, odd, warnings, warnedTests } = tile;
+  const { gap, odd, warnings, warnedTests, touched } = tile;
+  const early = touched?.find((t) => t.first);
   return [
     gap && lacking(gap),
     odd && (odd.usual === undefined ? 'empty' : amount(odd, SHORT)),
     warnedTests && (warnings?.[0].text ?? warn(tile)),
+    early && `${early.from.name} had ${thenAndNow(early.was!)}`,
   ]
     .filter(Boolean)
     .join(', ');

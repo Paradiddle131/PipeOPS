@@ -32,6 +32,17 @@ test('what is wrong with a table now comes before the days it lacks', () => {
   expect(planFor([OTHER, SHOP], tile('fixed'))).toBeUndefined();
 });
 
+test('a thin load and all that is built on it lead to the same steps', () => {
+  const plan: Plan = { for: [{ rows: 'orders' }], steps: [step('shop')] };
+  const { tiles } = graph(
+    ['orders', 'sales', 'other'].map((id) => ({ id, stage: 'mart' as const })),
+    ['orders>sales'],
+    { carried: new Map([['sales', [{ node: 'sales', from: 'orders', rows: 8, now: 39 }]]]) },
+  );
+  expect(tiles.map((t) => planFor([OTHER, plan], t))).toEqual([plan, plan, undefined]);
+  expect(findPlan([OTHER, plan], 'rows:orders')).toBe(plan);
+});
+
 test('only the tables of the plan stay, with the number of each step', () => {
   const all = graph(
     [

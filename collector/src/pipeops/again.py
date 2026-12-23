@@ -1,4 +1,5 @@
-"""What to run again after a failure, or for days that never ran: which steps, in which order, as commands.
+"""What to run again after a failure, a thin load, or for days that never ran: which steps, in which order,
+as commands.
 
 Nothing here runs anything. A plan is for the state of now: it leaves out what a later run already put right,
 and what starts or goes on by itself.
@@ -117,6 +118,10 @@ class Pipelines:
                 stack += self.next[pipeline][part]
         return found
 
+    def first(self, pipeline: str, parts: set[str]) -> set[str]:
+        """Those that come after no other of them."""
+        return (parts - {later for part in parts for later in self.after(pipeline, [part]) - {part}}) or parts
+
     def tables(self, redo: Redo) -> set[str]:
         return {at for p in self.after(redo.pipeline, redo.parts) for at in self.writes[redo.pipeline][p]}
 
@@ -156,9 +161,8 @@ class Pipelines:
         for cause in (f.cause for f in self.failures[run]):
             if parts := self.loads(run.name, _to_load(cause)):
                 return parts
-        failed = _failed(run)
-        after = {later for part in failed for later in self.after(run.name, [part]) - {part}}
-        return (failed - after) or failed or {name(p) for p in run.children if p.span["status"] in NOT_DONE}
+        failed = self.first(run.name, _failed(run))
+        return failed or {name(p) for p in run.children if p.span["status"] in NOT_DONE}
 
     def every(self, pipeline: str) -> str | None:
         rhythm = Rhythm.of({at for r in self.runs[pipeline] if (at := self.period[r])})
@@ -194,13 +198,26 @@ def name(part: Step) -> str:
 
 
 def plans(
-    analysis: Analysis, traces: list[dict[str, Any]], problems: list[Problem], gaps: list[dict[str, Any]]
+    analysis: Analysis,
+    traces: list[dict[str, Any]],
+    problems: list[Problem],
+    gaps: list[dict[str, Any]],
+    counts: list[dict[str, Any]],
+    carried: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """One for each open problem and for each gap that left a table without data. Equal ones are one."""
+    """One for each open problem, for each gap that left a table without data, and for each load that brought
+    too few rows. Equal ones are one.
+    """
     pipelines = Pipelines(analysis, traces, problems)
     going = [p for p in problems if p.spells[0].over == NEVER]
     asked = [({"problem": p.about.id}, FIRST.get(p.about.kind), _of_problem(pipelines, p)) for p in going]
     asked += [({"gap": g["pipeline"]}, None, _of_gap(pipelines, g)) for g in gaps]
+    asked += [({"rows": c["node"]}, "fix", _of_thin_load(pipelines, c)) for c in counts]
+    holding: dict[str, list[str]] = defaultdict(list)
+    for held in carried:
+        if "now" in held:
+            holding[held["from"]].append(held["node"])
+    asked += [({"rows": at}, None, _of_repeated_load(pipelines, on)) for at, on in holding.items()]
     out: list[dict[str, Any]] = []
     for what, needs, first in asked:
         plan = ({"first": needs} if needs else {}) | {"steps": Plan(pipelines, first, gaps).steps()}
@@ -258,6 +275,25 @@ def _of_gap(pipelines: Pipelines, gap: dict[str, Any]) -> list[Redo]:
     return out
 
 
+def _of_thin_load(pipelines: Pipelines, count: dict[str, Any]) -> list[Redo]:
+    """The run that brought too few rows from outside. What a model makes of its tables is up to its code."""
+    at, above = count["node"], pipelines.analysis.parents.get(count["node"], [])
+    run = pipelines.analysis.night.roots[count["trace"]]
+    if count["rows"] >= count.get("usual", 0) or any(pipelines.writers[p] for p in above):
+        return []
+    period = pipelines.period[run]
+    return [Redo(run.name, period, run, pipelines.loads(run.name, at), {period})]
+
+
+def _of_repeated_load(pipelines: Pipelines, holding: list[str]) -> list[Redo]:
+    """What was built before all rows were there. The run that loads them went well the second time."""
+    last = [(pipelines.runs[name][-1], at) for at in holding for name in sorted(pipelines.writers[at])]
+    return [
+        Redo(run.name, pipelines.period[run], run, pipelines.loads(run.name, at), {pipelines.period[run]})
+        for run, at in last
+    ]
+
+
 class Plan:
     """Everything that has to run again after some runs were done again, and nothing else."""
 
@@ -287,7 +323,7 @@ class Plan:
         known.refresh &= redo.refresh
         more = bool(known.parts) and not redo.parts <= self.of.after(known.pipeline, known.parts)
         if more or (known.parts and not redo.parts):
-            known.parts = redo.parts and known.parts | redo.parts
+            known.parts = redo.parts and self.of.first(known.pipeline, known.parts | redo.parts)
         if more or redo.changes - known.changes:
             known.changes |= redo.changes
             self.queue.append(known)
@@ -332,7 +368,7 @@ class Plan:
         read = [p.start for p in run.children if name(p) in parts and p.start is not None]
         # One that read it before the failure sees the new data next time.
         if not found and max(read, default=run.end or began(run)) >= self.since:
-            begin = self.of.broken(run) or parts
+            begin = self.of.first(pipeline, parts | self.of.broken(run))
             self._add(Redo(pipeline, self.of.period[run], run, begin, periods, refresh=True))
 
     # in words
@@ -386,7 +422,9 @@ class Plan:
     def _how(self, redo: Redo) -> str:
         started_by = self.of.analysis.night.started_by
         if redo.run and redo.run.span["status"] in ("running", "queued"):
-            return "wait"
+            begin = [p.span["status"] for p in redo.run.children if name(p) in redo.parts]
+            if not begin or set(begin) != {"ok"}:  # What is done already does not come again by itself.
+                return "wait"
         kinds = {started_by.get(r.trace) for r in self.of.runs[redo.pipeline][-5:]}
         if kinds <= set(BY_OTHERS) and any(
             self._starts(r.pipeline, redo.pipeline) for r in self.runs.values()

@@ -17,9 +17,10 @@ export interface Redo {
   incremental?: string[];
   commands?: string[];
 }
-/** What puts a problem or missing days right, step by step. */
+/** What puts a problem, missing days or too few rows right, step by step. */
 export interface Plan {
-  for: { problem?: string; gap?: string }[];
+  /** `rows` is the table that was loaded with too few, and with `first` still has them. */
+  for: { problem?: string; gap?: string; rows?: string }[];
   /** What has to happen before any step can go well. */
   first?: 'fix' | 'answer';
   steps: Redo[];

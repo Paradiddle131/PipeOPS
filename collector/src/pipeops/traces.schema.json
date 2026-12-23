@@ -55,7 +55,7 @@
         "again": {
           "type": "array",
           "items": { "$ref": "#/$defs/plan" },
-          "description": "What to run again for each open problem and each gap. Somebody else runs it"
+          "description": "What to run again for each open problem, each gap and each load with too few rows. Somebody else runs it"
         }
       },
       "required": ["schema_version", "platform", "generated_at", "audience", "traces"],
@@ -347,7 +347,11 @@
           "type": "array",
           "items": {
             "type": "object",
-            "properties": { "problem": { "type": "string" }, "gap": { "type": "string", "description": "The pipeline" } },
+            "properties": {
+              "problem": { "type": "string" },
+              "gap": { "type": "string", "description": "The pipeline" },
+              "rows": { "$ref": "#/$defs/node", "description": "A load that brought too few rows. With `first` it still has them, without it only what was built on it does" }
+            },
             "additionalProperties": false
           },
           "description": "What it puts right"

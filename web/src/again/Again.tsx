@@ -1,4 +1,15 @@
-import { CalendarPlus, CalendarX2, Check, Copy, Inbox, ListRestart, RotateCcw, Timer, X } from 'lucide-react';
+import {
+  ArrowDown,
+  CalendarPlus,
+  CalendarX2,
+  Check,
+  Copy,
+  Inbox,
+  ListRestart,
+  RotateCcw,
+  Timer,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
@@ -50,6 +61,7 @@ export function Again({ plan, problems, runs, nameOf, most, onHigh, onProblem, o
   const Failed = STATUS_ICON.failed;
   const wrong = plan.for.flatMap(({ problem }) => problems.get(problem ?? '') ?? []);
   const lacking = plan.for.flatMap(({ gap }) => gap ?? []);
+  const thin = plan.for.flatMap(({ rows }) => (rows ? nameOf(rows) : [])).join(' and ');
   return (
     <section className="strip again" aria-label="What to run again" ref={sized}>
       <header>
@@ -75,10 +87,19 @@ export function Again({ plan, problems, runs, nameOf, most, onHigh, onProblem, o
               </button>
             </Hint>
           ))}
-          {!wrong.length && (
+          {!wrong.length && !!lacking.length && (
             <p>
               <CalendarX2 size={15} />
               <span>Fills what {lacking.join(' and ')} left out</span>
+            </p>
+          )}
+          {!wrong.length && !lacking.length && (
+            <p>
+              <ArrowDown size={15} />
+              <span>
+                {first ? `${thin} got too few rows` : `Brings in the rows that ${thin} got later`}
+                {first && <em>. {FIRST[first]}</em>}
+              </span>
             </p>
           )}
         </div>

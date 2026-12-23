@@ -20,9 +20,9 @@ function code(text: string): string {
 
 export const isSecret = (t: Tile) => !!t.node && labelOf(t) === 'secret';
 
-/** A table, or `table|column`, or a run of `of:table@run`. */
-const PLACES = ['table', 'follow', 'column', 'run'] as const;
-const split = (text: string) => /^(of:)?([^|]*?)(@[^@|]*)?(?:\|(.*))?$/s.exec(text)?.slice(1) ?? [];
+/** A table, or `table|column`, or a run of `of:table@run`, or what to run again for `rows:table`. */
+const PLACES = ['table', 'follow', 'column', 'run', 'again'] as const;
+const split = (text: string) => /^(of:|rows:)?([^|]*?)(@[^@|]*)?(?:\|(.*))?$/s.exec(text)?.slice(1) ?? [];
 
 export interface Veil {
   hide: (place: Place) => Place;
@@ -36,6 +36,7 @@ export function veil(all: View): Veil {
     for (const field of PLACES) {
       const text = place[field];
       if (!text || (field === 'run' && !text.startsWith('of:'))) continue;
+      if (field === 'again' && !text.startsWith('rows:')) continue;
       const [of = '', table = '', run = '', column] = split(text);
       const [there, part] = turn(table, column);
       next[field] = `${of}${there}${run}${part === undefined ? '' : `|${part}`}`;
