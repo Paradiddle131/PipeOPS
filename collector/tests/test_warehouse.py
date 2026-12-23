@@ -6,6 +6,7 @@ import pytest
 from conftest import make_graph
 
 from pipeops import origins, warehouse
+from pipeops.cli import main
 from pipeops.dbt import _columns
 from pipeops.values import personal_columns
 from pipeops.warehouse import GIB, CannotAsk
@@ -27,8 +28,8 @@ def bigquery(monkeypatch):
             self.reply(job)
 
         def do_GET(self):
-            schema = {"fields": [{"name": "n", "type": "INTEGER"}, {"name": "word", "type": "STRING"}]}
-            rows = [{"f": [{"v": "1"}, {"v": "one"}]}, {"f": [{"v": "2"}, {"v": None}]}]
+            schema = {"fields": [{"name": "word", "type": "STRING"}]}
+            rows = [{"f": [{"v": "one"}]}, {"f": [{"v": "two"}]}]
             job = {"projectId": "shop", "jobId": "job", "location": "EU"}
             self.reply(
                 {"jobComplete": True, "jobReference": job, "schema": schema, "rows": rows, "totalRows": "2"}
@@ -52,13 +53,21 @@ def bigquery(monkeypatch):
 
 def test_one_question_can_not_bill_more_than_its_limit(bigquery):
     with warehouse.connect("bigquery://shop") as ask:
-        assert ask("select 1") == [(1, "one"), (2, None)]
+        assert ask("select 1") == [("one",), ("two",)]
         ask("select 2")
         with pytest.raises(CannotAsk, match="exceeded limit"):
             ask("select 3")
     left = [round(int(q["maximumBytesBilled"]) / GIB, 1) for q in bigquery]
     assert left == [1, 0.6, 0.2]
     assert bigquery[0]["query"] == "/* pipeops */ select 1"
+
+
+def test_who_asked_what_is_saved_as_it_comes(bigquery, tmp_path):
+    out = tmp_path / "queries.json"
+    assert main(["bigquery", "shop", "--region", "eu", "--gib", "2", "--out", str(out)]) == 0
+    assert "from `shop`.`region-eu`.INFORMATION_SCHEMA.JOBS" in bigquery[0]["query"]
+    assert int(bigquery[0]["maximumBytesBilled"]) == 2 * GIB
+    assert out.read_text() == "one\ntwo\n"
 
 
 def test_the_limit_can_be_another(bigquery):
