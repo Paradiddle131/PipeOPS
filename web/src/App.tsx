@@ -333,13 +333,20 @@ export function App() {
     'PipeOPS',
   ];
   useEffect(() => void (document.title = title.filter(Boolean).join(' · ')), [title.join()]);
-  const largest = useMemo(() => {
-    const sizes = new Map<string, Map<string, number>>();
-    for (const { domain, stage } of lanes?.tiles ?? []) {
-      const groups = sizes.get(domain) ?? new Map<string, number>();
-      sizes.set(domain, groups.set(stage, (groups.get(stage) ?? 0) + 1));
+  /** Of every lane its largest group, and its largest with a table that says what went wrong. */
+  const [largest, telling] = useMemo(() => {
+    const groups = new Map<string, Tile[]>();
+    for (const t of lanes?.tiles ?? []) {
+      const group = `${t.domain}|${t.stage}`;
+      groups.set(group, [...(groups.get(group) ?? []), t]);
     }
-    return [...sizes.values()].map((groups) => Math.max(...groups.values()));
+    const most = (counts: (group: Tile[]) => boolean) => {
+      const sizes = new Map([...groups.values()].map(([t]) => [t.domain, 0]));
+      for (const group of groups.values())
+        if (counts(group)) sizes.set(group[0].domain, Math.max(sizes.get(group[0].domain)!, group.length));
+      return [...sizes.values()];
+    };
+    return [most(() => true), most((group) => group.some((t) => t.why))];
   }, [lanes]);
   const slots =
     follow ||
@@ -347,7 +354,7 @@ export function App() {
     column ||
     ((hiding.length || plan || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
-      : slotsFor(largest, mapRoom(size));
+      : slotsFor(largest, mapRoom(size), telling);
   /** What someone looks at keeps its order when there is news, and gets a new one when they look at something else. */
   const looking = `${scope}|${sort}|${states}`;
   const drawn = useRef<{ of: string; order: View['order'] }>({ of: '', order: undefined }).current;

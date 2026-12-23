@@ -21,3 +21,22 @@ export function holdsOf(some: Tile[], all: Tile[]): Hold[] {
   return [...by.values()].sort((a, b) => b.tiles.length - a.tiles.length);
 }
 const holding = ({ trace, span, text }: LateFile) => `${trace}|${span}|${text}`;
+
+/** The reason of each problem without what its place on the map says already, for the table where it shows first. */
+export function reasons(all: Tile[]): Map<Tile, NonNullable<Tile['why']>> {
+  const found = new Map<Tile, NonNullable<Tile['why']>>();
+  const wrong = all.filter((t) => t.problem);
+  for (const { problem, tiles } of holdsOf(wrong, all)) {
+    const own = new Set(tiles.map((t) => t.index));
+    const first = tiles.find((t) => !t.in.some((i) => own.has(i))) ?? tiles[0];
+    const at = tiles[0].status === 'failed' ? tiles[0] : first;
+    found.set(at, { text: brief(problem!.text, at.name), waits: tiles.length - 1 });
+  }
+  return found;
+}
+
+function brief(text: string, name: string): string {
+  const code = /^The code of (\S+) changed/.exec(text)?.[1];
+  if (code) return `${code === name ? 'its code' : code} changed`;
+  return text.startsWith(name) ? text.slice(name.length).split(': ').at(-1)!.trim() : text;
+}

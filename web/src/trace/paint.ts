@@ -74,6 +74,9 @@ export function markOf({ run, head, origin, held, behind }: OnMap, t: Tile): Mar
   };
 }
 
+/** Whether this run is one of those that met the problem the table has now. */
+export const ranInto = ({ problem }: Tile, { run }: OnMap) => !!problem?.times[0].runs.includes(run.id);
+
 /** A notch in the lower edge of a plate. The plate is the whole run from left to right, the notch when this table was worked on. */
 export function notch(pen: Pen, { run }: OnMap, visit: Visit, { width, height }: Box, hue: string) {
   const at = (ms: number) => ((ms - run.start) / Math.max(1, run.end - run.start) - 0.5) * width;

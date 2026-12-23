@@ -143,6 +143,8 @@ export interface Tile {
   late?: LateFile;
   /** Why it failed or keeps old data. */
   problem?: Problem;
+  /** On the first table of each problem: the reason in a few words, and how many tables wait for it. */
+  why?: { text: string; waits: number };
   /** Days or other periods that nothing was written to it for. */
   gap?: Gap;
   /** What changed its code or its data, newest first. */
@@ -172,6 +174,8 @@ export interface Link {
   count: number;
   /** Part of them that still carries fresh data, 0 to 1. */
   share: number;
+  /** Both ends have the same problem. */
+  held?: boolean;
   /** The path runs through something this audience may not know about. */
   restricted: boolean;
   /** The path runs through tables that a filter leaves out. */

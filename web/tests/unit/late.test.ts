@@ -25,13 +25,13 @@ const late = (id: string, more: Partial<LateFile> = {}): LateFile => ({
   text: 'The build waited 8 min to start',
   ...more,
 });
-const read = (nodes: GraphNode[], list: LateFile[], problems: Problem[] = []) => {
+const read = (nodes: GraphNode[], list: LateFile[], problems: Problem[] = [], links: string[] = []) => {
   const file: GraphFile = {
     schema_version: '1',
     platform: 'test',
     generated_at: at('02:10'),
     nodes,
-    edges: [],
+    edges: links.map((l) => ({ from: l[0], to: l[1] })),
   };
   return readGraph(
     file,
@@ -41,6 +41,10 @@ const read = (nodes: GraphNode[], list: LateFile[], problems: Problem[] = []) =>
     new Map(problems.map((p) => [p.id, p])),
   );
 };
+const problem = (id: string, failed: string[], held_up: string[], over?: string): Problem => ({
+  ...{ id, failed, held_up, sure: 'known', text: id, trace: 'night', span: 'load', began: failed },
+  times: [{ since: at('02:00'), last: at('02:00'), over, runs: ['night'] }],
+});
 const never = { expected: undefined, span: 'load', text: 'ads could not be loaded' };
 
 test('what will come later than usual counts as late, and what will not come by itself as waiting', () => {
@@ -63,10 +67,6 @@ test('tables held up by the same thing are one entry, the largest in front', () 
 });
 
 test('what an open problem stopped is failed or waiting, whatever the tools that build tables say', () => {
-  const problem = (id: string, failed: string[], held_up: string[], over?: string): Problem => ({
-    ...{ id, failed, held_up, sure: 'known', text: id, trace: 'night', span: 'load', began: failed },
-    times: [{ since: at('02:00'), last: at('02:00'), over, runs: ['night'] }],
-  });
   const problems = [problem('lock', ['c'], [], at('02:05')), problem('login', ['a'], ['b', 'd'])];
   const { tiles } = read([node('a'), node('b', 'unknown'), node('c'), node('d')], [late('d')], problems);
   expect(tiles.map((t) => t.status)).toEqual(['failed', 'blocked', 'ok', 'blocked']);
@@ -82,4 +82,31 @@ test('it says when something usually comes and when it is expected now', () => {
     'Usually there at 02:06, not before 02:30',
   );
   expect(lateness(late('a', never))).toBe('Usually there at 02:06, and will not come by itself');
+});
+
+test('the first table of a problem says why in a few words, and how many wait for it', () => {
+  const said = (text: string, failed: string[], held_up: string[]) => {
+    const tables = ['a', 'b', 'c'].map((id) => ({ ...node(id), name: `raw_${id}` }));
+    const { tiles, links } = read(tables, [], [{ ...problem('p', failed, held_up), text }], ['ab', 'bc']);
+    return [tiles.map((t) => t.why && [t.why.text, t.why.waits]), links.map((l) => l.held)];
+  };
+  expect(said('raw_b ran out of memory', ['b'], ['c'])).toEqual([
+    [undefined, ['ran out of memory', 1], undefined],
+    [false, true],
+  ]);
+  expect(said('raw_b could not be written: the server did not answer', ['b'], [])[0]).toEqual([
+    undefined,
+    ['the server did not answer', 0],
+    undefined,
+  ]);
+  expect(said('The code of raw_a changed, and that broke it', ['b'], ['c'])[0][1]).toEqual([
+    'raw_a changed',
+    1,
+  ]);
+  // nothing on the map failed, so the first one that waits says it
+  expect(said('shop.example did not answer', [], ['c', 'b'])[0]).toEqual([
+    undefined,
+    ['shop.example did not answer', 1],
+    undefined,
+  ]);
 });
