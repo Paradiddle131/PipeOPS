@@ -40,6 +40,9 @@ export interface Sheet {
 /** A plate and the gap below it. */
 const ROW = 42;
 const GAP = 4;
+/** Between two layers, where the label of the lower one goes: this where there is room, and that on a low screen. */
+const LABEL = 72;
+const LOW_LABEL = 60;
 /** Two plates next to each other. */
 const BESIDE = 10;
 /** A domain that shares a page has at least this width. */
@@ -71,7 +74,7 @@ const across = (width: number) => Math.max(2, Math.floor(width / 190));
 /** How many tables of a layer one page shows. */
 export const pageSlots = ({ width, height }: Screen) =>
   across(width) *
-  Math.max(3, Math.min(6, Math.floor(((height * NAME) / READABLE / STAGES.length - 72) / ROW)));
+  Math.max(3, Math.min(6, Math.floor(((height * NAME) / READABLE / STAGES.length - LABEL) / ROW)));
 
 /** Domains next to each other share a page, with a column for each, as long as `fit` says so many of them can. */
 function together(domains: string[], fit: (on: string[]) => boolean) {
@@ -118,8 +121,6 @@ function neighbours({ tiles, links }: View, stages: Stage[], pageOf: (t: Tile) =
 /** One domain fills the screen, with every layer in it, and the next one is a swipe away. */
 export function pages(view: View, screen: Screen): Picture {
   const { cells, order, stages } = inOrder(view);
-  /** The label of a layer goes between the layers. */
-  const least = 72;
   const most = across(screen.width);
   const at = (zoom: number) => {
     const page = screen.width / zoom;
@@ -164,7 +165,7 @@ export function pages(view: View, screen: Screen): Picture {
       }
     });
     const high = stages.map((s) => Math.max(...packs.map((p) => (p.group[0].stage === s ? p.high : 1))));
-    return { zoom, page, inside, places, packs, high, tall: sum(high) * ROW + least * stages.length };
+    return { zoom, page, inside, places, packs, high, tall: sum(high) * ROW + LABEL * stages.length };
   };
   let fit = at(0.62);
   while (fit.zoom > READABLE / NAME && fit.tall * fit.zoom > screen.height)
@@ -207,7 +208,7 @@ export function pages(view: View, screen: Screen): Picture {
     if (lacks[worst] <= 0) break;
     high[worst]++;
   }
-  const gap = Math.max(least, Math.min(120, (screen.height / zoom - sum(high) * ROW) / stages.length));
+  const gap = Math.max(LOW_LABEL, Math.min(120, (screen.height / zoom - sum(high) * ROW) / stages.length));
   const starts = high.map((_, i) => sum(high.slice(0, i)) * ROW + i * gap);
   const stops = Array.from({ length: count }, (_, i) => (i + 0.5) * page);
   const guests = near.map((): Sheet['guests'] => new Map());

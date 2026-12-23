@@ -34,6 +34,10 @@ const TURN = 320;
 const STAYS = 90;
 /** Time can be stretched this far. */
 const MOST = 400;
+/** The closest anyone gets to the map: names are twice as large as in text, and nothing new shows beyond that. */
+const NEAREST = 2;
+/** The most that one notch of a wheel zooms, as a power of two. */
+const NOTCH = 0.4;
 /** To the next page, when a thumb lets go. */
 const SWIPED = 200;
 /** Two fingers that change the zoom by more than this want something else than another page. */
@@ -71,8 +75,13 @@ export class Painter {
     this.stage = stage;
     this.canvas = canvas;
     this.zoom = d3zoom<HTMLElement, unknown>()
-      .scaleExtent([0.02, 3])
+      .scaleExtent([0.02, NEAREST])
       .clickDistance(6)
+      // a mouse wheel with Ctrl counts as a pinch, and one notch of it would go from the whole map to a single table
+      .wheelDelta((e: WheelEvent) => {
+        const turn = -e.deltaY * (e.deltaMode ? 0.05 : 0.002);
+        return e.ctrlKey ? Math.max(-NOTCH, Math.min(NOTCH, turn * 10)) : turn;
+      })
       // names of domains lie over the map and move with it, but an edge that can be dragged goes by itself
       .filter((e) => (e.type === 'wheel' || !e.ctrlKey) && !e.button && !e.target.closest?.('.grip, .pages'))
       .constrain((to) => this.near(to))
@@ -148,7 +157,7 @@ export class Painter {
       height: screen.height - inset.top - inset.bottom,
     };
     // further away than the whole map there is nothing to see
-    this.zoom.scaleExtent(view.kind === 'time' ? [1, MOST] : [spread(picture, free).zoom, 3]);
+    this.zoom.scaleExtent(view.kind === 'time' ? [1, MOST] : [spread(picture, free).zoom, NEAREST]);
     const old = this.scene;
     const time = view.kind === 'time' ? (picture as TimePicture) : null;
     const other = !!old && !!time !== (old.view.kind === 'time');

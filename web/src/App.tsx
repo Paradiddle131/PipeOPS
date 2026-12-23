@@ -417,10 +417,10 @@ export function App() {
       const room: Room = { slots, opened: cells, first: filter, before: kept, pinned };
       if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
       if (follow) return followView(all, centre!, before, after, room);
-      const arranged = { ...room, order: sort ? ORDERS[sort] : undefined, shut };
+      const arranged = { ...room, double: !wide, order: sort ? ORDERS[sort] : undefined, shut };
       return platformView(lanes!, arranged, by !== 'domain');
     };
-  }, [all, lanes, sort, scope, cells, filter, slots, columns, number, shut]);
+  }, [all, lanes, sort, scope, cells, filter, slots, wide, columns, number, shut]);
   const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);

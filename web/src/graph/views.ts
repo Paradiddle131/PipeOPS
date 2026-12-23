@@ -12,6 +12,8 @@ const AT_ONCE = 36;
 /** How much of a cell is shown before the rest folds into one "+23" tile. */
 export interface Room {
   slots: number;
+  /** On a page of a phone a table that says what went wrong takes the place of two. */
+  double?: boolean;
   /** How often someone asked for more, per cell. */
   opened: ReadonlyMap<string, number>;
   /** These states come first, because someone filters on them. */
@@ -138,7 +140,7 @@ export function fold(
   keep: Iterable<number>,
   /** Its cell, and how many of that cell are shown until someone asks for more, when that is less than usual. */
   place: (t: Tile) => [cell: string, column: number, most?: number | undefined],
-  { slots, opened, first, order, before, pinned, ahead }: Room,
+  { slots, double, opened, first, order, before, pinned, ahead }: Room,
   guests = new Set(all.tiles.filter((t) => t.guest).map((t) => t.index)),
 ): View {
   const cells = new Map<string, { column: number; most: number; list: Tile[] }>();
@@ -158,7 +160,8 @@ export function fold(
   const kept = new Map<string, string[]>();
   const tiles: Tile[] = [];
   const at = new Map<number, number>();
-  for (const [cell, { column, most, list }] of cells) {
+  for (const [cell, { column, most: places, list }] of cells) {
+    const most = double && places ? places - Math.min(places / 2, list.filter((t) => t.why).length) : places;
     list.sort(
       (a, b) =>
         Number(guests.has(a.index)) - Number(guests.has(b.index)) ||
