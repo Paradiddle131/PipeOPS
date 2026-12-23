@@ -6,6 +6,7 @@ ever was. So a table that swings a lot may go on doing so, and one that only fol
 """
 
 from bisect import bisect_right
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cached_property
 from itertools import pairwise
@@ -37,9 +38,13 @@ def find_tables(night: Night, graph: Graph) -> "dict[str, Table]":
     """Every table with counts, and the nearest ones it is made of: past a view, which has none."""
     found, parents = {}, graph.parents()
     for at, steps in night.writers.items():
-        last = {s.trace: s for s in steps if s.span["status"] == "ok" and "rows" in s.span}
+        last, redone = {}, []
+        for step in (s for s in steps if s.span["status"] == "ok" and "rows" in s.span):
+            if (old := last.get(step.trace)) and old.name == step.name:
+                redone.append((old, step))
+            last[step.trace] = step
         if last:
-            found[at] = Table(at, sorted(last.values(), key=lambda s: s.start))
+            found[at] = Table(at, sorted(last.values(), key=lambda s: s.start), redone)
     for at, table in found.items():
         seen, queue = {at}, list(parents.get(at, []))
         for above in queue:
@@ -53,8 +58,9 @@ def find_tables(night: Night, graph: Graph) -> "dict[str, Table]":
 
 
 class Table:
-    def __init__(self, at: str, writes: list[Step]):
+    def __init__(self, at: str, writes: list[Step], redone: Iterable[tuple[Step, Step]] = ()):
         self.at, self.writes = at, writes
+        self.redone = redone  # Writes that the same run did again, each with the one that took its place.
         self.made_of: list[Table] = []
         self.times = [s.start for s in writes]
         self.rows = [s.span["rows"] for s in writes]
@@ -122,6 +128,23 @@ class Table:
         after = bisect_right(self.times, then)
         j = min(range(max(after - 1, 0), after + 1), key=lambda j: abs(self.times[j] - then))
         return j if abs(self.times[j] - then) < days * DAY / 14 else None
+
+    @cached_property
+    def far(self) -> list[tuple[Step, Step]]:
+        """Writes with far fewer rows than the same run brought when it was started again. More rows prove
+        nothing: a load that only fetches what is new finds little the second time.
+        """
+
+        def thin(was: int, now: int) -> bool:
+            return was < now and not _fits(was, now, 0)
+
+        return [(old, new) for old, new in self.redone if thin(old.span["rows"], new.span["rows"])]
+
+    @property
+    def replaced(self) -> list[tuple[Step, Step]]:
+        """Those that no table it is made of explains."""
+        above = {old.trace for table in self.made_of for old, _ in table.far}
+        return [(old, new) for old, new in self.far if old.trace not in above]
 
     def had_moved(self, time: float) -> bool:
         last = self._latest(time)

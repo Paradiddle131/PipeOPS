@@ -13,7 +13,7 @@ class Trace:
     """Writes the spans of one trace the way the OpenTelemetry collector does."""
 
     def __init__(self, file):
-        self.file, self.count = file, 0
+        self.file, self.count, self.id = file, 0, "a" * 32
 
     def span(
         self, name, start, end, inside=None, by=AIRFLOW, side=1, scope="", error=None, pod=None, **about
@@ -21,7 +21,7 @@ class Trace:
         self.count += 1
         resource = {"service.name": by} | ({"k8s.pod.name": pod} if pod else {})
         span = {
-            "traceId": "a" * 32, "spanId": f"{self.count:016x}", "parentSpanId": inside or "", "name": name,
+            "traceId": self.id, "spanId": f"{self.count:016x}", "parentSpanId": inside or "", "name": name,
             "kind": side, "startTimeUnixNano": str(int(start * 1e9)), "endTimeUnixNano": str(int(end * 1e9)),
             "attributes": self._list(about), "status": {"code": 2, "message": error} if error else {},
         }  # fmt: skip
@@ -164,6 +164,13 @@ FILLED = f'create table {NEW} (n int); insert into {NEW} select 1 from "db"."raw
 )
 def test_a_statement_in_a_few_words(statement, name, reads, writes):
     assert sql.describe(statement, "db") == (name, reads, writes)
+
+
+def test_a_run_that_was_cleared_keeps_its_id(trace):
+    for trace.id, begin in (("a" * 32, 0), ("b" * 32, 100)):
+        root = trace.span("dag_run.shop", begin, begin + 60, **RUN)
+        trace.task("load", begin + 1, begin + 10, root, attempt=begin // 100 + 1)
+    assert (by_name(trace)["shop"]["trace"], by_name(trace)["load"]["above"]) == ("a" * 32, "shop")
 
 
 def test_a_run_that_has_not_ended_still_holds_its_tasks(trace):

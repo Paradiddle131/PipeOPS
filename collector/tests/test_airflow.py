@@ -202,6 +202,16 @@ def test_the_first_time_a_pipeline_that_runs_seldom_comes_with_its_last_runs(mon
     assert len(kept["dag_runs"]) == airflow.LAST
 
 
+def test_a_task_that_was_cleared_has_not_begun_yet(tmp_path):
+    """Airflow keeps the dates of the time before until it starts again."""
+    before = {"start_date": "2026-12-21T02:00:00Z", "end_date": "2026-12-21T02:00:00Z"}
+    states = {"record": None, "send": "queued", "wait": "deferred"}
+    tasks = [TASK | before | {"task_id": task, "state": state} for task, state in states.items()]
+    (tmp_path / "a.json").write_text(json.dumps({"dag_runs": [], "task_instances": tasks, "tasks": {}}))
+    starts = {j.name: j.start for j in airflow.collect([tmp_path / "a.json"])}
+    assert starts == {"sales.record": "", "sales.send": "", "sales.wait": before["start_date"]}
+
+
 def test_a_state_that_airflow_never_had_before_is_not_known_once_the_task_is_over():
     task = TASK | {"state": "a new word", "start_date": "2026-12-21T02:00:00Z"}
     assert airflow._state(task) == "QUEUED"

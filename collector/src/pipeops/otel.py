@@ -291,6 +291,8 @@ def _together(known: Span, more: Span) -> Span:
     out |= {"start": min(starts, default=None), "end": max(known["end"], more["end"])}
     if more["status"] == "unknown" or (known["kind"] == "task" and known.get("queued_at")):
         out |= {k: known[k] for k in ("id", "status")}
+    if known["kind"] == "pipeline":  # A run that was cleared is still the run that links point to.
+        out |= {k: known[k] for k in ("id", "trace")}
     return out
 
 

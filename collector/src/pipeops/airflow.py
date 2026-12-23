@@ -29,8 +29,7 @@ STATES = {
     "removed": "SKIPPED", "running": None, "up_for_retry": "FAIL",
 }  # fmt: skip
 WAITS = ("queued", "scheduled", "restarting", "deferred", "up_for_reschedule")
-
-
+NOT_BEGUN = (None, "scheduled", "queued")  # What dates it has are from before it was cleared.
 ENOUGH = 3  # Runs that agree about a name.
 
 
@@ -111,10 +110,11 @@ def _dag_job(run: dict[str, Any]) -> Job:
 def _task_job(record: dict[str, Any], needs: dict[tuple[str, str], list[str]], run: dict[str, Any]) -> Job:
     dag, task = record["dag_id"], record["task_id"]
     number = record.get("try_number") or 0
+    begun = record if record.get("state") not in NOT_BEGUN else {}
     return Job(
         run_id=f"airflow:{dag}/{record['dag_run_id']}/{task}/{record['map_index']}#{number}",
         name=f"{dag}.{task}", root=dag, integration="AIRFLOW", label=record.get("rendered_map_index"),
-        start=record.get("start_date", ""), end=record.get("end_date"),
+        start=begun.get("start_date", ""), end=begun.get("end_date"),
         state=_state(record), error=record.get("error"),
         outputs={uri_address(record["delivered"])} if record.get("delivered") else set(),
         facets={

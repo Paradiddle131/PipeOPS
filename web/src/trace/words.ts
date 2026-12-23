@@ -1,5 +1,5 @@
 import { STATUSES, type Status, type Tile } from '../graph/types.ts';
-import type { Cause, Change, Gap, LateFile, OddRows, Past, Problem, Run, Spent, State } from './types.ts';
+import type { Cause, Change, Gap, LateFile, Past, Problem, Rows, Run, Spent, State } from './types.ts';
 
 /** 0.4 s, 48 s, 12 min 5 s, 3 h 20 min. */
 export function took(ms: number): string {
@@ -132,17 +132,17 @@ export function lasting({ times }: Problem): string {
   return `${to ? `From ${from} to ${to}` : `Since ${from}`}${often}${again}`;
 }
 
-const EXACT = new Intl.NumberFormat('en-GB');
+export const EXACT = new Intl.NumberFormat('en-GB');
 /** 1.2K. */
 export const SHORT = new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 });
 /** 100 rows, usually 1,000. */
-export function amount({ rows, usual }: Pick<OddRows, 'rows' | 'usual'>, as = EXACT): string {
+export function amount({ rows, usual }: Rows, as = EXACT): string {
   const now = rows ? `${as.format(rows)} ${rows === 1 ? 'row' : 'rows'}` : 'no rows';
   return usual === undefined ? now : `${now}, usually ${as.format(usual)}`;
 }
 
 /** The same without the numbers, in place of its state. */
-export const oddly = ({ rows, usual = 0 }: OddRows) =>
+export const oddly = ({ rows, usual = 0 }: Rows) =>
   !rows ? 'Empty' : rows < usual ? 'Fewer rows' : 'More rows';
 
 /** 2 of 14 tests warn. */
