@@ -35,7 +35,7 @@ Finds rows, loads, commits (`--repo`), no personal values.
 | dbt files | models, tests, columns, results, owners, exposures |
 | dbt's log (`--log-format-file json`) | results while dbt runs |
 | OpenLineage events | loads from sources, file deliveries |
-| Airflow's API (`--airflow`) | tries, waits, what is due or paused: its address |
+| Airflow's API (`--airflow`) | tries, waits, schedules: its address |
 | OpenTelemetry (`--otel`) | requests, queries, dbt's steps |
 | Kubernetes (`--pods`) | why pods waited or died: `kubectl get pods -w -o json`, then `events` |
 | Query logs (`--queries`) | who read which columns, exports: Postgres's jsonlog, BigQuery's `JOBS` |
