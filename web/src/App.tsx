@@ -852,7 +852,7 @@ export function App() {
           key={loaded.id}
           kept={left.get(wanted!) ?? left.set(wanted!, { scroll: 0 }).get(wanted!)!}
           slots={wide ? Math.max(3, Math.min(8, Math.floor((size.width - 238) / 124))) : 3}
-          onRun={(id) => go({ runs: false, run: id, as: 'time' }, true)}
+          onRun={(id) => go({ runs: false, run: id, as: 'both' }, true)}
         />
       )}
       {all && (gone || isLost(place, all) || (place.again && !findPlan(plans, place.again))) && (
