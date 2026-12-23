@@ -11,9 +11,9 @@ from http.server import ThreadingHTTPServer
 import pytest
 from conftest import EXAMPLE, make_graph
 
-from pipeops import airflow, cli, live, status
+from pipeops import airflow, live, status
 from pipeops.config import Config
-from pipeops.live import Live, quiet
+from pipeops.live import quiet
 from pipeops.past import Past
 
 NOW = datetime.now(UTC)
@@ -23,26 +23,6 @@ def trace(at, ago_h, tools=("dbt",), name="nightly", state="ok"):
     start = NOW - timedelta(hours=ago_h)
     about = {"id": at, "name": name, "status": state, "start": start.isoformat(), "end": start.isoformat()}
     return {"summary": about, "spans": [{"seen_by": list(tools)}]}
-
-
-@pytest.fixture
-def follow(tmp_path, monkeypatch):
-    """The example platform with room for more events, collected on every turn."""
-    shutil.copytree(EXAMPLE / "dbt", tmp_path / "dbt")
-
-    def start(*more):
-        given = {}
-        monkeypatch.setattr(
-            live, "follow", lambda args, collect: given.update(args=args, collect=collect) or 0
-        )
-        files = {
-            "--dbt": tmp_path / "dbt", "--config": EXAMPLE / "pipeops.yml", "--events": tmp_path / "events*",
-            "--out": tmp_path / "out/shop.json", "--state": tmp_path / "state",
-        }  # fmt: skip
-        assert cli.main(["live", *(str(x) for pair in files.items() for x in pair), *more]) == 0
-        return Live(given["args"], given["collect"])
-
-    return start
 
 
 def told(tmp_path):
@@ -154,12 +134,20 @@ def test_a_tool_that_misses_runs_it_used_to_know_is_quiet():
 def test_old_runs_stay_and_are_cut_again_when_more_is_hidden(tmp_path):
     past = Past(tmp_path, days=7)
     old, new = trace("a" * 32, 24 * 10), trace("b" * 32, 1)
-    past.join([old, new], set(), "secret")
-    assert past.join([new], set(), "secret") == ([new], {"a" * 32})
+
+    def show(past, found, hidden, audience):
+        shown = past.show(*past.join(found), hidden, audience)
+        past.shown_to[audience] = hidden
+        return shown
+
+    show(past, [old, new], set(), "secret")
+    assert show(past, [new], set(), "secret") == ([new], {"a" * 32})
+    assert show(past, [new], {"salaries"}, "internal") == ([new, old], set())  # The others still have theirs.
+    assert show(past, [new], set(), "secret") == ([new], {"a" * 32})
     again = Past(tmp_path, days=7)
-    assert again.join([new], {"salaries"}, "internal") == ([new, old], set())
+    assert show(again, [new], {"salaries"}, "internal") == ([new, old], set())
     # one that turned out to be a part of another run is gone
-    assert again.join([], {"salaries"}, "internal") == ([], {"a" * 32})
+    assert show(again, [], {"salaries"}, "internal") == ([], {"a" * 32})
 
 
 def test_messages_name_nothing_their_readers_may_not_know(tmp_path, follow, monkeypatch):

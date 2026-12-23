@@ -20,12 +20,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
-from . import airflow, dbt, deliveries
+from . import airflow, dbt, deliveries, record
 from . import files as saved
 from .asking import Refused
 from .graph import ConfigError, parse_time
 from .output import replace
 from .past import Past
+from .signin import SignIn, Unknown
 from .tell import Teller
 
 AGAIN = 60  # Seconds after which it collects without news, because things become late by themselves.
@@ -38,6 +39,12 @@ MOST_ASKED = 10_000  # Bytes in a question.
 GRACE = timedelta(minutes=2)  # A report may come this long after its run ended.
 
 Collect = Callable[..., list[dict[str, Any]]]
+
+
+def shelves(args: Namespace) -> list[Namespace]:
+    """Where to write for whom: once, or for each level that somebody signs in with."""
+    signin: SignIn | None = getattr(args, "signin", None)
+    return [args.each[level] for level in sorted(signin.levels)] if signin else [args]
 
 
 class AirflowSource:
@@ -83,7 +90,6 @@ class Live:
         self.args, self.collect = args, collect
         self.state: Path = args.state
         self.state.mkdir(parents=True, exist_ok=True)
-        self.folder: Path = args.out.with_suffix("")
         self.given = {k: getattr(args, k) or [] for k in ("runs", "events", "otel", "pods", "datahub")}
         self.given["runs"] = self.given["runs"] or dbt.usual_runs(args.dbt)
         asked = [a for a in args.airflow if a.startswith("http")]
@@ -180,16 +186,17 @@ class Live:
         for trouble in filter(None, (self.trouble, teller and teller.trouble)):
             sources.append({"name": "PipeOPS", "problem": trouble})
         sources = [{k: v for k, v in s.items() if v is not None} for s in sources]
-        versions = {p.stem: _version(p) for p in self.folder.glob("*.json") if p.name != "live.json"}
-        if self.args.out.exists():
-            versions["graph"] = _version(self.args.out)
-        self.folder.mkdir(parents=True, exist_ok=True)
         now = datetime.now(UTC)
         told = {
             "at": now.isoformat(), "until": (self._silent_since() or now).isoformat(),
-            "every": round(self.pause + self.took, 1), "files": versions, "sources": sources,
+            "every": round(self.pause + self.took, 1), "sources": sources,
         }  # fmt: skip
-        replace(self.folder / "live.json", json.dumps(told))
+        for shelf in shelves(self.args):
+            folder: Path = shelf.out.with_suffix("")
+            versions = {p.stem: _version(p) for p in folder.glob("*.json") if p.name != "live.json"}
+            if shelf.out.exists():
+                versions["graph"] = _version(shelf.out)
+            replace(folder / "live.json", json.dumps({**told, "files": versions}))
 
     @property
     def pause(self) -> float:
@@ -247,7 +254,8 @@ def _again(ask: Callable[[], None], every: float) -> None:
 
 
 def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
-    folder: Path = args.out.with_suffix("")
+    signin: SignIn | None = getattr(args, "signin", None)
+    opened: set[tuple[str, ...]] = set()
     has = {k: k for k in ("columns", "values", "changes", "access")} | {"runs": "traces"}
 
     class Handler(SimpleHTTPRequestHandler):
@@ -256,17 +264,44 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
         def __init__(self, *rest: Any):
             super().__init__(*rest, directory=str(args.page))
 
+        def parse_request(self) -> bool:
+            """Whatever is asked for and however, first comes who asks. `own` are the files for them."""
+            if not super().parse_request():
+                return False
+            self.own, self.reader = args, None
+            if signin:
+                try:
+                    self.reader = signin.reader(self.headers)
+                except Unknown as error:
+                    self.close_connection = True  # What else they sent is not read.
+                    self.send_error(error.status, str(error))
+                    return False
+                self.own = args.each[self.reader.audience]
+            return True
+
         def translate_path(self, path: str) -> str:
             path = unquote(urlsplit(path).path)
             if not path.startswith("/graphs/"):
                 return super().translate_path(path)
-            wanted = (args.out.parent / path.removeprefix("/graphs/")).resolve()
-            mine = wanted == args.out.resolve() or wanted.is_relative_to(folder.resolve())
+            out: Path = self.own.out
+            wanted = (out.parent / path.removeprefix("/graphs/")).resolve()
+            mine = wanted == out.resolve() or wanted.is_relative_to(out.with_suffix("").resolve())
             return str(wanted) if mine else ""
+
+        def _record(self) -> None:
+            """Who was shown a graph, once a day."""
+            if not self.reader:
+                return
+            today = (datetime.now(UTC).date().isoformat(), self.reader.name, self.reader.audience)
+            if today not in opened:
+                opened.add(today)
+                about = {"audience": self.reader.audience, "file": str(self.own.out)}
+                record.add(args.log, "open", platform=args.platform, **about, reader=self.reader.name)
 
         def do_GET(self) -> None:
             path = urlsplit(self.path).path
             if path == "/graphs/index.json":
+                folder = self.own.out.with_suffix("")
                 there = {k: True for k, name in has.items() if (folder / f"{name}.json").exists()}
                 there |= {"values": True, "ask": True} if args.asking else {}
                 about = {"id": args.out.stem, "name": args.platform, "live": True, **there}
@@ -274,9 +309,12 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
             if not path.startswith("/graphs/"):
                 return super().do_GET()
             try:
-                self._send(Path(self.translate_path(self.path)).read_bytes())
+                body = Path(self.translate_path(self.path)).read_bytes()
             except OSError:
-                self.send_error(404)
+                return self.send_error(404)
+            if path == f"/graphs/{quote(args.out.name)}":
+                self._record()
+            self._send(body)
 
         def do_POST(self) -> None:
             """A question about a number."""
@@ -288,7 +326,8 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
                 )
             try:
                 question = json.loads(self.rfile.read(min(int(self.headers["Content-Length"]), MOST_ASKED)))
-                answer, status = args.asking.answer(dict(question)), 200
+                reader = self.reader and self.reader.name
+                answer, status = self.own.asking.answer(dict(question), reader), 200
             except Refused as error:
                 answer, status = {"error": str(error)}, 409
             except Exception as error:  # What went wrong can quote data.
@@ -310,7 +349,7 @@ def _handler(args: Namespace) -> type[SimpleHTTPRequestHandler]:
         def _send(self, body: bytes, status: int = 200) -> None:
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "private, no-store" if signin else "no-cache")
             if "gzip" in self.headers.get("Accept-Encoding", ""):
                 body = gzip.compress(body, 1)
                 self.send_header("Content-Encoding", "gzip")

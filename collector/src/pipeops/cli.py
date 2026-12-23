@@ -55,6 +55,7 @@ from .output import (
 )
 from .past import Past
 from .repo import Repo
+from .signin import SignIn
 from .suspects import Suspects
 from .warehouse import CannotAsk
 
@@ -290,6 +291,11 @@ def _live(args: argparse.Namespace) -> int:
     if args.warehouse and not args.serve:
         raise ConfigError("--warehouse is for a canvas that asks, so it needs --serve")
     args.asking = Asking(args) if args.warehouse else None
+    if Config.load(args.config).readers:
+        if not args.serve:
+            raise ConfigError("readers in pipeops.yml are for a canvas that is served, so they need --serve")
+        args.signin = SignIn(args.config, args.audience)
+        args.each = {level: _shelf(args, level) for level in SENSITIVITY}
     args.teller = None
     if args.tell:
         audience = args.tell_audience or min("internal", args.audience, key=SENSITIVITY.__getitem__)
@@ -297,58 +303,87 @@ def _live(args: argparse.Namespace) -> int:
     return live.follow(args, _write)
 
 
+def _shelf(args: argparse.Namespace, level: str) -> argparse.Namespace:
+    """Files of their own for one level of readers."""
+    own = argparse.Namespace(
+        **{**vars(args), "audience": level, "out": args.out.parent / level / args.out.name}
+    )
+    own.asking = Asking(own) if args.warehouse else None
+    return own
+
+
 def _write(
     args: argparse.Namespace, past: Past | None = None, heard: datetime | None = None
 ) -> list[dict[str, Any]]:
-    """Every file for the canvas. The runs come back with nothing cut, so not to be shown."""
+    """Every file, for each audience. The runs come back with nothing cut, so not to be shown."""
     now = args.now or datetime.now(UTC)
     planned, asked = timetable.plans(args.airflow)
     if not past and asked and asked < now:  # What happened after that is not in the file.
         heard = asked
     full, runs_seen, project = _build(args, now, heard)
-    hidden = above_clearance(full, args.audience)
-    runs, stay = past.join(runs_seen, hidden, args.audience) if past else (runs_seen, set())
+    runs, older = past.join(runs_seen) if past else (runs_seen, set())
     changed, codes = _changes(args, full, runs_seen, past) if args.repo else (None, {})
-    if changed is not None:
-        changed = changes_for_audience(changed, full, args.audience, Config.load(args.config).unlabelled)
-    graph = for_audience(full, args.audience)
-    domains.infer(graph)
-    doc = document(graph, args.platform, now, args.audience)
-    replace(args.out, dump(doc))
-    write_columns(args.out.with_suffix(""), graph, args.platform, now, args.audience)
-    runs_shown = traces_for_audience(runs, full, args.audience)
-    suspects = Suspects(changed or [], codes, graph)
-    found = add_answers(runs_shown, graph, heard or now, suspects, planned)
-    write_traces(args.out.with_suffix(""), runs_shown, found, args.platform, now, args.audience, stay)
+    unlabelled = Config.load(args.config).unlabelled
+    shelves = live.shelves(args)
+    if past:  # One that nobody reads for a while misses runs.
+        past.shown_to = {a: known for a, known in past.shown_to.items() if a in {s.audience for s in shelves}}
+
+    def cut(audience: str, runs: list[dict[str, Any]]) -> tuple:
+        graph, shown = for_audience(full, audience), traces_for_audience(runs, full, audience)
+        domains.infer(graph)
+        its = None if changed is None else changes_for_audience(changed, full, audience, unlabelled)
+        suspects = Suspects(its or [], codes, graph)
+        return graph, shown, its, add_answers(shown, graph, heard or now, suspects, planned)
+
+    for shelf in shelves:
+        hidden = above_clearance(full, shelf.audience)
+        shown, stay = past.show(runs, older, hidden, shelf.audience) if past else (runs, older)
+        _publish(shelf, full, project, cut(shelf.audience, shown), hidden, stay, past, now)
+        if past:  # Only now: had it stopped halfway, older runs could still show what is hidden since.
+            past.shown_to[shelf.audience] = hidden
     if teller := getattr(args, "teller", None):
-        seen = graph, runs_shown, found["problems"]
-        if above_clearance(full, teller.audience) != hidden:  # Mostly they may see less than the page shows.
-            less, cut = for_audience(full, teller.audience), traces_for_audience(runs, full, teller.audience)
-            blamed = Suspects(changed or [], codes, less)
-            seen = less, cut, add_answers(cut, less, heard or now, blamed, planned)["problems"]
-        teller.learn(*seen)
+        graph, shown, _, found = cut(teller.audience, runs)
+        teller.learn(graph, shown, found["problems"])
+    return runs_seen
+
+
+def _publish(
+    args: argparse.Namespace,
+    full: Graph,
+    project: columns.Project,
+    cut: tuple,
+    hidden: set[str],
+    stay: set[str],
+    past: Past | None,
+    now: datetime,
+) -> None:
+    graph, runs_shown, changed, found = cut
+    folder, about = args.out.with_suffix(""), (args.platform, now, args.audience)
+    doc = document(graph, *about)
+    replace(args.out, dump(doc))
+    write_columns(folder, graph, *about)
+    write_traces(folder, runs_shown, found, *about, stay)
     if asking := getattr(args, "asking", None):  # Before old answers are looked through, so none slips by.
         asking.learn(full, project, runs_shown, stay)
-    keep_values(args.out.with_suffix(""), graph, args.platform, now, args.audience, bool(asking))
-    seen = full.access | {"closed": closed(full)}
-    write_access(args.out.with_suffix(""), seen, args.platform, now, args.audience)
-    given = {"platform": args.platform, "audience": args.audience, "file": str(args.out)}
-    write_changes(args.out.with_suffix(""), changed, args.platform, now, args.audience)
-    if past is None or past.given != set(graph.nodes):  # Once for each set of tables, not every few seconds.
-        given |= {"sha256": record.fingerprint(args.out), "tables": len(graph.nodes), "cut": len(hidden)}
+    keep_values(folder, graph, *about, bool(asking))
+    write_access(folder, full.access | {"closed": closed(full)}, *about)
+    write_changes(folder, changed, *about)
+    tables = set(graph.nodes)
+    if past is None or past.given.get(args.audience) != tables:  # Not every few seconds.
+        given = {"platform": args.platform, "audience": args.audience, "file": str(args.out)}
+        given |= {"sha256": record.fingerprint(args.out), "tables": len(tables), "cut": len(hidden)}
         record.add(args.log, "collect", **given)
     if past:
-        past.given = set(graph.nodes)
-        return runs_seen
+        past.given[args.audience] = tables
+        return
     if changed is not None:
-        print(f"{args.out.with_suffix('')}/changes.json: {len(changed)} changes")
+        print(f"{folder}/changes.json: {len(changed)} changes")
     by_status = ", ".join(f"{count} {state}" for state, count in sorted(doc["counts"]["by_status"].items()))
     print(f"{args.out}: {doc['counts']['nodes']} nodes, {doc['counts']['edges']} links ({by_status})")
-    print(f"{args.out.with_suffix('')}/: {len(runs_shown)} runs")
+    print(f"{folder}/: {len(runs_shown)} runs")
     if loose := [n["name"] for n in graph.nodes.values() if n.get("carries")]:
         more = f" and {len(loose) - 5} more" if len(loose) > 5 else ""
         print(f"Show more than their label says: {', '.join(loose[:5])}{more}")
-    return runs_seen
 
 
 def _github(args: argparse.Namespace) -> int:
@@ -411,7 +446,8 @@ def _log(args: argparse.Namespace) -> int:
     entries, broken = record.read(args.log)
     for e in entries:
         what = {
-            "value": "{table} {column}", "collect": "{tables} tables, {cut} cut", "tell": "{problems}",
+            "value": "{table} {column}", "collect": "{tables} tables, {cut} cut",
+            "tell": "{problems}", "open": "{reader}",
         }[e["did"]].format(**e)  # fmt: skip
         print(f"{e['at']}  {e['who']}  {e['did']}  {e['platform']} for {e['audience']}: {what}  {e['file']}")
     if broken:

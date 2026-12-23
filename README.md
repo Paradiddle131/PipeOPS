@@ -14,7 +14,7 @@ uv run pipeops live --serve 8000 --dbt ~/your/dbt/project
 
 `dbt parse` gives a map, `dbt build` adds runs and columns.
 The [canvas](web/README.md) follows; `collect` runs once.
-`--tell <webhook>` sends a message when a problem starts and ends.
+[Share it](docs/sharing.md) with a sign-in, or get messages about problems.
 Folders (`staging/payments`) name layers and domains.
 
 `../examples/corner_shop` is an invented shop: `dbt`, `--events`, `--powerbi`, `--config`.
@@ -73,5 +73,4 @@ Without a label, a table takes the strictest level it is built from.
 - Secret tables disappear, also from text. Paths through them stay, `restricted`.
 
 Without it, files hold everything: never publish those.
-Messages: `internal` (`--tell-audience`).
 `pipeops log` shows what was made for whom.
