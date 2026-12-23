@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { passes } from '../../src/graph/filter.ts';
 import type { Gap, OddRows } from '../../src/trace/types.ts';
 import { instead } from '../../src/panels/icons.ts';
-import { holding, lacks } from '../../src/trace/carried.ts';
+import { holding, lacks, looked, marked } from '../../src/trace/carried.ts';
 import { graph } from './helpers.ts';
 
 const gap: Gap = { pipeline: 'shop', every: 'day', due: [1, 2, 3, 4], lacks: new Set([2, 3]) };
@@ -91,6 +91,28 @@ test('a table knows where its fault ends up, and what is built on one can be fou
     passes(t, [{ field: 'known', value: 'built on data that looks wrong' }]),
   );
   expect(found.map((t) => t.name)).toEqual(['daily', 'levels', 'report', 'agent', 'board']);
+});
+
+test('what was built on a load that was done again since says so, the table itself is fine', () => {
+  const then = (node: string) => [node, [{ node, from: 'raw', rows: 8, now: 39 }]] as const;
+  const { tiles } = graph(
+    [
+      { id: 'raw', stage: 'raw' },
+      { id: 'sales', stage: 'mart' },
+      { id: 'file', stage: 'output' },
+      { id: 'agent', stage: 'output' },
+    ],
+    ['raw>sales', 'sales>file', 'sales>agent', 'raw>agent'],
+    { carried: new Map(['sales', 'file', 'agent'].map(then).map(([k, v]) => [k, [...v]])) },
+  );
+  const [raw, sales, file, agent] = tiles;
+  expect(instead('ok', undefined, sales)!.text).toBe('Built on too few rows');
+  expect(looked(sales.touched![0])).toBe('8 rows then, 39 now');
+  expect(marked(file).odd).toEqual({ rows: 8, usual: 39 });
+  // it reads the table itself too, which has all rows now
+  expect(holding(lacks(agent)!)).toBe('Too few rows in 1 of 2 tables');
+  expect(instead('ok', undefined, raw)).toBeUndefined();
+  expect(raw.spoils).toBeUndefined();
 });
 
 test('what waits or is late in a dashboard or an agent, when the rest is as it should be', () => {

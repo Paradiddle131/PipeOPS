@@ -103,3 +103,25 @@ def test_a_table_that_was_built_empty(built, since, usual):
 )
 def test_the_rows_dbt_reports(said, rows):
     assert rows_written({"adapter_response": said}) == rows
+
+
+@pytest.mark.parametrize(
+    ("again", "rebuilt", "holds"),
+    [
+        (1000, [], ["board", "mart.sales", "silver.orders"]),
+        (1000, ["silver.orders"], ["board", "mart.sales"]),
+        (1000, ["silver.orders", "mart.sales"], []),
+        (102, [], []),  # As thin as before.
+        (3, [], []),  # It fetches only what is new, so the first rows are still there.
+    ],
+)
+def test_what_was_built_on_a_thin_load_says_so_until_it_is_built_again(again, rebuilt, holds):
+    """The run is started again from its load on, once everything is built on the first rows it brought."""
+    chain = ["silver.orders", "mart.sales"]
+    first = [span(3 + n, at, 10 + n, 11 + n, writes=[at]) for n, at in enumerate(chain)]
+    second = [span(7 + n, at, 40 + n, 41 + n, writes=[at]) for n, at in enumerate(rebuilt)]
+    load = {"kind": "load", "writes": ["raw.orders"]}
+    twice = [span(2, "load", 0, 5, rows=100, **load), span(6, "load", 30, 35, rows=again, **load)]
+    _, found = answers(night(0, [*twice, *first, *second], 60))
+    assert [c["node"] for c in found["carried"]] == holds
+    assert all((c["from"], c["rows"], c["now"]) == ("raw.orders", 100, 1000) for c in found["carried"])

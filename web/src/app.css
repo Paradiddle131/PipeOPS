@@ -1109,6 +1109,10 @@ select.pill {
   border-radius: 18px;
   white-space: nowrap;
 }
+/* the number of those that are folded away stays beside it */
+.facets .chip:not(:last-child) {
+  max-width: calc(100% - 54px);
+}
 .chip:hover {
   border-color: var(--ink-2);
 }

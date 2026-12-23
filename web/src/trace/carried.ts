@@ -1,6 +1,6 @@
 import type { Tile } from '../graph/types.ts';
-import type { Carried } from './types.ts';
-import { lacking } from './words.ts';
+import type { Carried, Rows } from './types.ts';
+import { amount, EXACT, lacking, looks } from './words.ts';
 
 /** Some of the charts of a dashboard, or else of the columns, or else of the tables it reads. */
 export interface Some {
@@ -12,12 +12,14 @@ export interface Some {
 /** A table that something is wrong with, and where that ends up in another one. */
 export interface Touch extends Some {
   from: Tile;
+  /** What was wrong there when this was built, and is not any more. */
+  was?: Rows;
   /** The columns are not its own, so its card has no other place for them. */
   tell?: true;
 }
 
 const some = (word: string, names: string[] | undefined, of: number): Some =>
-  names && names.length < of ? { in: new Set(names), of: `${of} ${word}s` } : {};
+  names?.length && names.length < of ? { in: new Set(names), of: `${of} ${word}s` } : {};
 
 /** Which charts or tables of something that reads tables hold one of a kind. */
 function reading(t: Tile, tiles: Tile[], is: (table: string) => boolean): Some {
@@ -38,8 +40,19 @@ export function waiting(t: Tile, tiles: Tile[], byKey: ReadonlyMap<string, numbe
   return held.in?.size ? held : undefined;
 }
 
+/** What looks wrong with rows that came without a failure. */
+export interface Marks extends Pick<Tile, 'gap'> {
+  odd?: Rows;
+}
+
 /** Lacking days come first, then rows. What a test only warns of was let through on purpose. */
-const weight = ({ gap, odd }: Tile) => (gap ? 2 : odd ? 1 : 0);
+const weight = (touch: Touch) => {
+  const { gap, odd } = wrongIn(touch);
+  return gap ? 2 : odd ? 1 : 0;
+};
+
+/** What was wrong with the table when this was built on it. */
+export const wrongIn = ({ from, was }: Touch): Marks => (was ? { odd: was } : from);
 
 /** Puts what is wrong further up on everything that is built on it, the worst in front. */
 export function carry(tiles: Tile[], carried: ReadonlyMap<string, Carried[]>) {
@@ -50,31 +63,40 @@ export function carry(tiles: Tile[], carried: ReadonlyMap<string, Carried[]>) {
     // who reads one table and says no more shows the columns of that one
     const [read, ...more] = t.in.map((i) => tiles[i]);
     const only = !columns.length && !more.length ? read?.node!.columns : undefined;
-    const found = (carried.get(t.key) ?? []).flatMap(({ from: key, columns: own }): Touch[] => {
+    const found = (carried.get(t.key) ?? []).flatMap(({ from: key, columns: own, rows, now }): Touch[] => {
       const from = by.get(key);
       if (!from) return [];
-      if (t.stage === 'output') (from.spoils ??= []).push(t);
-      if (columns.length && !parts) return [{ from, ...some('column', own, columns.length) }];
+      const was = rows === undefined ? undefined : { rows, usual: now };
+      if (t.stage === 'output' && !was) (from.spoils ??= []).push(t);
+      if (columns.length && !parts) return [{ from, was, ...some('column', own, columns.length) }];
       if (only?.length && !parts)
-        return [{ from, ...some('column', into(read.key, key)?.columns, only.length), tell: true }];
-      return [{ from, ...reading(t, tiles, (table) => table === key || !!into(table, key)) }];
+        return [{ from, was, ...some('column', into(read.key, key)?.columns, only.length), tell: true }];
+      const holds = (table: string) => (table === key ? !was : !!into(table, key));
+      return [{ from, was, ...reading(t, tiles, holds) }];
     });
-    if (found.length) t.touched = found.sort((a, b) => weight(b.from) - weight(a.from));
+    if (found.length) t.touched = found.sort((a, b) => weight(b) - weight(a));
   }
 }
 
+/** 8 rows then, 39 now. */
+export const looked = ({ from, was }: Touch) =>
+  was ? `${amount({ rows: was.rows })} then, ${EXACT.format(was.usual!)} now` : looks(from);
+
 /** What keeps someone from using all of it, if anything does. */
-export const lacks = ({ touched: [first] = [] }: Tile) => (first && weight(first.from) ? first : undefined);
+export const lacks = ({ touched: [first] = [] }: Tile) => (first && weight(first) ? first : undefined);
 
 /** What its tile shows. Where data is delivered, what is wrong further up counts as well. */
-export function marked(t: Tile): Pick<Tile, 'gap' | 'odd'> {
-  const further = t.stage === 'output' ? lacks(t)?.from : undefined;
+export function marked(t: Tile): Marks {
+  const touch = t.stage === 'output' ? lacks(t) : undefined;
+  const further = touch && wrongIn(touch);
   const gap = t.gap ?? further?.gap;
   return { gap, odd: t.odd ?? (gap ? undefined : further?.odd) };
 }
 
 /** 8 days missing in 3 of 5 columns. */
-export function holding({ from: { gap, odd }, in: held, of }: Touch): string {
+export function holding(touch: Touch): string {
+  const { in: held, of } = touch;
+  const { gap, odd } = wrongIn(touch);
   if (!held) {
     if (gap) return lacking(gap);
     return `Built on ${!odd!.rows ? 'an empty table' : odd!.rows < odd!.usual! ? 'too few rows' : 'too many rows'}`;

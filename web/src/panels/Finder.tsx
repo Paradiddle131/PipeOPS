@@ -5,6 +5,7 @@ import type { Asked } from '../columns/types.ts';
 import { useNumbers, type Ask, type Hit, type Within } from '../columns/useNumbers.ts';
 import { rowOf } from '../columns/words.ts';
 import type { Rule } from '../graph/filter.ts';
+import { briefOf } from '../graph/names.ts';
 import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Tile, type View } from '../graph/types.ts';
 import { reach } from '../graph/views.ts';
 import { fewOf } from '../trace/words.ts';
@@ -76,8 +77,14 @@ export function Finder(props: Props) {
   const named = useMemo((): Found[] => {
     if (!open || within) return [];
     const parts = words.toLowerCase().split(/\s+/).filter(Boolean);
-    /** Words in the name count for more than the name of the domain. */
-    const named = (t: Tile) => Number(parts.every((p) => t.name.toLowerCase().includes(p)));
+    const whole = parts.join(' ');
+    /** The very name comes first, as the map has it too, then its beginning, words in it, and the domain's name. */
+    const named = (t: Tile) => {
+      const names = [t.name, t.label, briefOf(t)].map((name) => name.toLowerCase());
+      if (names.includes(whole)) return 3;
+      if (names.some((name) => name.startsWith(whole))) return 2;
+      return Number(parts.every((p) => names[0].includes(p)));
+    };
     const tables = all.tiles
       .filter((t) => {
         const text = `${t.name} ${t.domain} ${STAGE_LABEL[t.stage]} ${STATUS_LABEL[t.status]}`.toLowerCase();

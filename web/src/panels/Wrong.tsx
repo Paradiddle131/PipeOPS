@@ -1,6 +1,6 @@
 import { BellOff } from 'lucide-react';
 import { STATUS_LABEL, type Tile } from '../graph/types.ts';
-import { looks } from '../trace/words.ts';
+import { looked } from '../trace/carried.ts';
 import { STATUS_ICON, wrongIcon } from './icons.ts';
 
 export const UNWATCHED = 'No test would notice if its values stopped coming';
@@ -16,6 +16,6 @@ export function Wrong({ tile, name }: { tile: Tile; name: string }) {
     return tile.node!.columns?.find((c) => c.name === name)?.unwatched ? (
       <BellOff size={14} aria-label={UNWATCHED} role="img" />
     ) : null;
-  const Icon = wrongIcon(touch.from);
-  return <Icon size={14} aria-label={`${touch.from.name}, ${looks(touch.from)}`} role="img" />;
+  const Icon = wrongIcon(touch);
+  return <Icon size={14} aria-label={`${touch.from.name}, ${looked(touch)}`} role="img" />;
 }

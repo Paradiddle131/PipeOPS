@@ -27,7 +27,6 @@ import {
   lacking,
   lasting,
   lateness,
-  looks,
   missing,
   origin,
   sinceShort,
@@ -35,6 +34,7 @@ import {
   wentWrong,
   took,
 } from '../trace/words.ts';
+import { looked } from '../trace/carried.ts';
 import { Warned } from '../trace/Warned.tsx';
 import { Whom } from '../trace/Whom.tsx';
 import { whomOf } from '../trace/whom.ts';
@@ -136,11 +136,11 @@ export function TableCard(props: TableProps) {
     };
   }, [all, tile]);
   const touched = run ? undefined : tile.touched;
-  const worst = touched?.[0].from ?? tile;
+  const [worst = { from: tile }] = touched ?? [];
   const OriginIcon = wrongIcon(worst);
   const where = [
-    touched && worst.gap && holes(worst.gap),
-    touched?.[0].tell && [...(touched[0].in ?? [])].join(', '),
+    touched && worst.from.gap && holes(worst.from.gap),
+    worst.tell && [...(worst.in ?? [])].join(', '),
   ]
     .filter(Boolean)
     .join(' in ');
@@ -343,21 +343,25 @@ export function TableCard(props: TableProps) {
                 side="top"
                 tip={
                   <>
-                    <b>Built on {touched.length > 1 ? 'tables that look' : 'a table that looks'} wrong</b>
-                    {touched.slice(0, 4).map(({ from }) => (
-                      <span key={from.key}>
-                        {from.name}, {looks(from)}
+                    <b>
+                      {touched.every((t) => t.was)
+                        ? `Built before ${touched.length > 1 ? 'tables were' : 'a table was'} loaded again`
+                        : `Built on ${touched.length > 1 ? 'tables that look' : 'a table that looks'} wrong`}
+                    </b>
+                    {touched.slice(0, 4).map((touch) => (
+                      <span key={touch.from.key}>
+                        {touch.from.name}, {looked(touch)}
                       </span>
                     ))}
                     {touched.length > 4 && <span>and {touched.length - 4} more</span>}
-                    <small>Press to go to {worst.name}</small>
+                    <small>Press to go to {worst.from.name}</small>
                   </>
                 }
               >
-                <button onClick={() => onStep(worst.key)}>
+                <button onClick={() => onStep(worst.from.key)}>
                   <OriginIcon size={16} />
                   <span>
-                    <TableName of={worst} />
+                    <TableName of={worst.from} />
                     {touched.length > 1 && ` +${touched.length - 1}`}
                   </span>
                 </button>

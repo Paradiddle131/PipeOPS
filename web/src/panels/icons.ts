@@ -24,8 +24,8 @@ import {
 } from 'lucide-react';
 import type { Field } from '../graph/filter.ts';
 import { STATUS_LABEL, type Status, type Tile } from '../graph/types.ts';
-import type { OddRows } from '../trace/types.ts';
-import { holding, lacks } from '../trace/carried.ts';
+import type { OddRows, Rows } from '../trace/types.ts';
+import { holding, lacks, type Touch, wrongIn } from '../trace/carried.ts';
 import { lacking, oddly, warn } from '../trace/words.ts';
 
 export const STATUS_ICON: Record<Status, LucideIcon> = {
@@ -37,7 +37,7 @@ export const STATUS_ICON: Record<Status, LucideIcon> = {
 };
 
 /** Fewer rows than usual, more, or none. */
-export const oddIcon = ({ rows, usual = 0 }: OddRows): LucideIcon =>
+export const oddIcon = ({ rows, usual = 0 }: Rows): LucideIcon =>
   !rows ? CircleSlash2 : rows < usual ? ArrowDown : ArrowUp;
 
 /** What takes the place of "Healthy" on a table that ran well when something in it looks wrong. */
@@ -53,12 +53,14 @@ export function instead(status: Status, odd: OddRows | undefined, tile?: Tile) {
   if (odd) return { Icon: oddIcon(odd), text: oddly(odd) };
   if (tile?.warnedTests) return { Icon: TriangleAlert, text: warn(tile) };
   const touch = tile && lacks(tile);
-  return touch && { Icon: wrongIcon(touch.from), text: holding(touch) };
+  return touch && { Icon: wrongIcon(touch), text: holding(touch) };
 }
 
 /** What is wrong with a table that ran well. */
-export const wrongIcon = ({ gap, odd }: Tile): LucideIcon =>
-  gap ? CalendarX2 : odd ? oddIcon(odd) : TriangleAlert;
+export function wrongIcon(touch: Touch): LucideIcon {
+  const { gap, odd } = wrongIn(touch);
+  return gap ? CalendarX2 : odd ? oddIcon(odd) : TriangleAlert;
+}
 
 export const FIELD_ICON: Record<Field, LucideIcon> = {
   status: CircleCheck,
