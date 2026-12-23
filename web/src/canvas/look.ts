@@ -87,8 +87,6 @@ const LOGOS: [RegExp, Icon][] = [
 
 const DRAWN = {
   table: 'M3.5 5.5h17v13h-17z M3.5 10h17 M9.5 10v8.5',
-  view: 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z',
-  layers: 'M12 3 3 7.6l9 4.6 9-4.6z M3 12.2l9 4.6 9-4.6 M3 16.8l9 4.6 9-4.6',
   camera: 'M4 7.5h3.2L9 5h6l1.8 2.5H20v11.5H4z M12 10a3.2 3.2 0 1 0 0 6.4A3.2 3.2 0 0 0 12 10z',
   bars: 'M4 20V11 M9.3 20V4 M14.6 20v-6 M20 20V8',
   file: 'M6 2.8h8l4.5 4.5v14H6z M14 2.8v4.5h4.5 M9 13h6 M9 16.8h6',
@@ -126,8 +124,8 @@ const BY_KIND: Record<string, keyof typeof DRAWN> = {
 const BY_STAGE: Record<Stage, keyof typeof DRAWN> = {
   source: 'drum',
   raw: 'table',
-  staging: 'view',
-  intermediate: 'layers',
+  staging: 'table',
+  intermediate: 'table',
   mart: 'table',
   output: 'bars',
 };
@@ -138,6 +136,9 @@ const BY_HOW: Partial<Record<How, keyof typeof DRAWN>> = {
   transformation: 'calc',
   aggregation: 'sum',
 };
+
+/** A table like most others. On the map that needs no picture, and leaves the room to its name. */
+export const isPlain = (t: Tile) => iconOf(t).path === DRAWN.table;
 
 export function iconOf(t: Tile): Icon {
   if (t.part?.column === '*') return { path: DRAWN.rows };

@@ -369,7 +369,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   /** A run that failed for something else says so in its own way. */
   const why = full && !t.part && (!mark || (failed && ranInto(t, scene.run!))) ? t.why : undefined;
   const path = scene.view.kind === 'path';
-  const facts = full && !path && !why && !t.more && t.runs.length + t.tests > 0;
+  const facts = full && !path && !why && !t.more && t.runs.length > 0;
   const inset = t.stage === 'source' || t.stage === 'output' ? 18 : 12;
   let from = inset - width / 2;
   let to = width / 2 - (busy ? BUSY * 0.7 : inset);
@@ -396,7 +396,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     Number(!!t.warnedTests && !mark) +
     Number(t.guarded || loose) +
     Number(!!t.turned);
-  const free = to - from - (t.more ? 0 : 29) - marks * 27 - (t.nth ? 12 * (t.nth.length - 1) : 0);
+  const pictured = !t.more && (!!t.nth || !look.isPlain(t));
+  const free = to - from - (pictured ? 29 : 0) - marks * 27 - (t.nth ? 12 * (t.nth.length - 1) : 0);
   /** The number that is followed, where there is only one line for it. */
   const amount = t.part && !full && free > 110 ? amountOf(t.part) : null;
   const expected = !mark && t.late?.expected ? hour(t.late.expected) : '';
@@ -415,7 +416,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
       ? (height < FULL ? 17 : 20) - height / 2
       : ((lines.length - 1) * -LINE) / 2;
   pen.globalAlpha = words;
-  if (!t.more) {
+  if (pictured) {
     if (t.nth) from += turn(pen, t.nth, from, top, ink, filled ? hue : look.GROUND);
     else line(pen, look.iconOf(t), from, top - 11, 22 / 24, ink);
     from += 29;
@@ -471,7 +472,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
     const said = single ? [cut(pen, why.text, wide)] : wrap(pen, why.text, wide, wide - waits);
     said.forEach((line, i) => pen.fillText(line, inset - width / 2, top + 1.5 + (lines.length + i) * step));
   }
-  if (facts) runsAndTests(pen, t, width / 2 - inset, height / 2 - 9, ink, failed);
+  if (facts) paintRuns(pen, t, width / 2 - inset, height / 2 - 9, ink, failed);
   pen.restore();
 }
 
@@ -490,8 +491,8 @@ function turn(pen: Pen, text: string, x: number, y: number, ink: string, under: 
   return wide - high;
 }
 
-/** Runs as bars, taller when slower, and tests as dashes, thicker when they found something. */
-function runsAndTests(pen: Pen, t: Tile, side: number, base: number, ink: string, onRed: boolean) {
+/** Runs as bars, taller when slower. */
+function paintRuns(pen: Pen, t: Tile, side: number, base: number, ink: string, onRed: boolean) {
   const runs = t.runs.slice(-7);
   const tallest = Math.max(...runs.map((r) => r.size)) || 1;
   runs.forEach((run, i) => {
@@ -500,13 +501,6 @@ function runsAndTests(pen: Pen, t: Tile, side: number, base: number, ink: string
       run.state !== 'ok' && !onRed ? look.FAILED : i === runs.length - 1 ? ink : look.fade(ink, 0.5);
     pen.fillRect(i * 11 - side, base - height, 8, height);
   });
-  const tests = Math.min(t.tests, 10);
-  for (let i = 0; i < tests; i++) {
-    const failed = i < Math.min(tests, t.failedTests);
-    const bad = i < Math.min(tests, t.failedTests + (t.warnedTests ?? 0));
-    pen.fillStyle = failed && !onRed ? look.FAILED : look.fade(ink, bad ? 1 : 0.6);
-    pen.fillRect(side - (tests - i) * 13 + 3, base - (bad ? 9 : 5), 10, bad ? 9 : 5);
-  }
 }
 
 export function line(
