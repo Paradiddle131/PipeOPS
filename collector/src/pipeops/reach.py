@@ -33,11 +33,15 @@ def uses(graph: Graph, more: bool = False) -> Uses:
     read, linked = {e[2] for e in graph.column_edges}, {(e[0], e[2]) for e in graph.column_edges}
     for (source, target), edge in graph.edges.items():
         # A tool may name the columns of some of the tables that a dashboard shows.
-        whole = graph.nodes[target].get("stage") == "output" and (source, target) not in linked
+        unsure = (source, target) not in linked or (source, ROWS, target) in graph.column_unsure
+        whole = graph.nodes[target].get("stage") == "output" and unsure
         if whole or target not in read:
             found[source, UNREAD].add((target, ROWS))
         elif edge.get("restricted") or graph.nodes[source].get("restricted"):
             found[source, ROWS] |= {gap for gap in graph.column_gaps if gap[0] == target}
+    for table, column, to in graph.column_unsure:
+        if column != ROWS:
+            found[table, column].add((to, ROWS))
     return found
 
 

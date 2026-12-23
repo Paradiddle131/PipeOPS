@@ -35,7 +35,7 @@ export function useColumns(
     live?.files.values,
   );
   const columns = useFile<ColumnsFile>(
-    source?.columns && column ? `${folder}/columns.json` : null,
+    source?.columns && (column || value) ? `${folder}/columns.json` : null,
     live?.files.columns,
   );
   const [own, setOwn] = useState<{ of: string; asked: Asked }[]>([]);

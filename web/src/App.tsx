@@ -478,7 +478,8 @@ export function App() {
     const kept = live && drawn.of === looking ? drawn.order : undefined;
     return (pinned: string[]) => {
       const room: Room = { slots, opened: cells, first: filter, before: kept, pinned };
-      if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
+      if (column)
+        return number ? valuePath(all, number, columns, room) : columnPath(all, columns!, column, room);
       if (passage) return stepByStep(all, passage, [centre!, other!], room);
       if (follow) return followView(all, centre!, before, after, room);
       const arranged = { ...room, double: !wide, order: sort ? ORDERS[sort] : undefined, shut };
@@ -1208,7 +1209,13 @@ export function App() {
               onGap={showGap}
               onChange={openChange}
               blame={blame}
-              plan={planFor(plans, all.tiles[all.byKey.get(card.key)!]) ?? null}
+              plan={
+                planFor(
+                  plans,
+                  all.tiles[all.byKey.get(card.key)!],
+                  trace?.causes.find((c) => c.node === card.key)?.problem,
+                ) ?? null
+              }
               onPlan={showPlan}
               onShowRun={run && !roomForBars ? () => pick(null) : null}
               onStep={(key) => go(select(key))}

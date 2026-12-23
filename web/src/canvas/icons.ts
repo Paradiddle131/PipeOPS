@@ -71,10 +71,10 @@ const BY_KIND: Record<string, keyof typeof DRAWN> = {
   dataset: 'file',
   seed: 'file',
   dashboard: 'bars',
-  metrics: 'sum',
-  snapshot: 'camera',
   account: 'person',
   person: 'person',
+  metrics: 'sum',
+  snapshot: 'camera',
   step: 'step',
   wait: 'wait',
 };
@@ -120,10 +120,7 @@ const DOMAINS: [RegExp, string][] = [
     /sales|order|commerce/i,
     'M2.5 4H5l2.6 11h10.200L20.5 7.500H6 M9 20.300a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.400z M17 20.300a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.400z',
   ],
-  [
-    /customer|learner|identity/i,
-    'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M4.5 20.500c.4-3.8 3.5-6 7.5-6s7.1 2.2 7.5 6',
-  ],
+  [/customer|learner|identity/i, DRAWN.person],
   [
     /people|staff|recruit|team/i,
     'M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M2.5 19.500c.3-3.3 3-5 6.5-5s6.2 1.7 6.5 5 M15.5 5.300a3.5 3.5 0 0 1 0 6.4 M18 15c2 .7 3.3 2.2 3.5 4.5',

@@ -57,6 +57,15 @@ test('from a number on a dashboard to the rows that came too late for it, and to
   await expect.poll(() => tiles(page)).toMatchObject({ kind: 'path' });
 });
 
+test('a card marks the columns that hold personal data', async ({ page }) => {
+  await open(page, '&table=warehouse.silver.customers');
+  await page.locator('.about').click();
+  const marked = page.locator('.sheet li').filter({ has: page.getByLabel('Personal data') });
+  await expect(marked).toHaveText([/name/, /email/]);
+  await marked.last().hover();
+  await expect(page.locator('.tip')).toContainText('Personal data');
+});
+
 test('from a table to one of its columns, on to another, and back to the map', async ({ page }) => {
   await open(page, '&table=warehouse.exposed.net_sales_daily');
   await page.locator('.about').click();
@@ -277,6 +286,25 @@ test('a loaded column that could go empty unseen says so, and all of them can be
   expect((await tiles(page)).keys).not.toContain('warehouse.silver.ad_spend');
 });
 
+test('who uses a column is named, and who may use it apart from them', async ({ page }) => {
+  await open(page, '&column=warehouse.exposed.sales_by_country_daily|orders');
+  await expect.poll(async () => (await tiles(page)).kind).toBe('path');
+  const readers = () =>
+    page.evaluate(() => {
+      const { tiles } = window.lineage!.scene.view;
+      return tiles.filter((t) => t.takes).map((t) => [t.name, t.takes!.unsure ?? t.takes!.names.join()]);
+    });
+  // both dashboards that read this table name their columns, and this is not one of them
+  expect(await readers()).toEqual([]);
+  await open(page, '&column=warehouse.silver.returns|reason');
+  await expect.poll(readers).toContainEqual(['Sales overview', true]);
+  const [x, y] = await middle(page, 'dashboard:superset:1');
+  await page.mouse.move(x, y);
+  await expect(page.locator('.tip')).toContainText('Nobody could tell which ones it reads');
+  await page.mouse.click(x, y);
+  await expect(page.locator('.card')).toContainText('Sales overview');
+});
+
 test('a total of many rows is asked for on its own when single rows fit too', async ({ page }) => {
   const asked = await answer(page);
   const over = { column: 'order_date', from: '2026-12-15', to: '2026-12-21' };
@@ -314,4 +342,14 @@ test('a metric is found by its name, and its card says what it is and lights wha
   await expect(card.locator('.defined')).toBeInViewport();
   // those that lack days come first
   await expect(card.locator('.parts button').first()).toHaveText('Damaged-return share');
+});
+
+test('an agent says which of its answers used figures that were wrong right then', async ({ page }) => {
+  await open(page, '&table=consumer:metrics_agent');
+  const answers = page.getByRole('group', { name: 'Answers with wrong figures' });
+  await expect(answers).toHaveText('4 of 7 answers used wrong figures');
+  await answers.getByRole('button').click();
+  await expect(answers.getByRole('button')).toHaveCount(5);
+  await answers.getByRole('button', { name: 'Return rate' }).click();
+  await expect(page.locator('.defined')).toBeInViewport();
 });

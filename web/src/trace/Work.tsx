@@ -111,11 +111,14 @@ export function Work({
 }) {
   const visit = trace.run.visits.get(node);
   const main = visit && trace.byId.get(visit.span);
-  if (!main) return null;
+  // a failure further on can have begun here
+  const cause = trace.causes.find((c) => c.node === node && !c.trace);
+  const step = trace.byId.get(cause?.span ?? '');
+  if (!main)
+    return cause ? <Reason text={wentWrong(cause)} log={step ? logOf(step) : null} open={why} /> : null;
   const tests = trace.tests.get(node) ?? [];
   const broken = [main, ...tests, ...main.children].find((s) => s.status === 'failed' && s.reason);
-  // a failure further on can have begun here
-  const began = broken ? undefined : trace.causes.find((c) => c.node === node && !c.trace);
+  const began = broken ? undefined : cause;
   const reason = broken ? reasonOf(trace, broken) : began && wentWrong(began);
   if (main.start === undefined) return null;
   const tries = main.children.filter((s) => s.kind === 'attempt');
@@ -167,12 +170,7 @@ export function Work({
           </div>
         ))}
       </div>
-      <Reason
-        key={main.id}
-        text={reason}
-        log={logOf(broken ?? trace.byId.get(began?.span ?? '') ?? main)}
-        open={why}
-      />
+      <Reason key={main.id} text={reason} log={logOf(broken ?? (began && step) ?? main)} open={why} />
     </>
   );
 }

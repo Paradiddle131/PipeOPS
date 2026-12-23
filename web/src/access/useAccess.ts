@@ -20,7 +20,10 @@ export function useAccess(
 }
 
 /** Puts what is known about access on the tables it is about. */
-export function withAccess(all: View, { closed, reads, given, personal, rights, since }: AccessFile): View {
+export function withAccess(
+  all: View,
+  { closed, reads, given, personal, rights, since, answered = [] }: AccessFile,
+): View {
   const tiles = all.tiles.map((t) => ({
     ...t,
     access: { closed: [], reads: [], gives: [], personal: personal[t.key] ?? [], did: [], since } as Access,
@@ -35,6 +38,10 @@ export function withAccess(all: View, { closed, reads, given, personal, rights, 
     if (r.node) at(r.node)?.did.push(r);
   }
   for (const { node, personal } of given) at(node)?.gives.push(...personal);
+  for (const { node, ...said } of answered) {
+    const access = at(node);
+    if (access) access.answered = said;
+  }
   if (rights) allow(tiles, rights);
   return { ...all, tiles };
 }

@@ -1,6 +1,6 @@
 import type { Access } from '../access/types.ts';
 import type { Change, Changed, Turn } from '../changes/types.ts';
-import type { Part } from '../columns/types.ts';
+import type { Part, Takes } from '../columns/types.ts';
 import type { Some, Touch } from '../trace/carried.ts';
 import type { Gap, LateFile, OddRows, Problem, Warning } from '../trace/types.ts';
 import { STAGES as NAMED_STAGES, STATUS_WORD, type Stage, type Status } from '../design/shapes';
@@ -105,6 +105,8 @@ export interface Column {
   formula?: string;
   /** Its values could stop coming, and a dashboard or file be wrong, without a test that notices. */
   unwatched?: true;
+  /** Marked as personal data, in whatever words its owner uses. */
+  pii?: unknown;
   tests?: Promised[];
 }
 
@@ -225,6 +227,8 @@ export interface Tile {
   more?: More;
   /** It stands for one column of its table. */
   part?: Part;
+  /** It uses the column that is followed, or may use it. */
+  takes?: Takes;
 }
 
 interface More {
