@@ -75,6 +75,14 @@ def test_each_rule_gives_the_rows_it_refuses(shop, kind, column, told, expected)
     assert rows(shop) == expected
 
 
+def test_a_row_that_lost_its_name_is_known_by_what_else_is_in_it(shop):
+    shop.db.execute("update main.visits set id = null where id in (1, 3, 4)")
+    add(shop, "not_null", "id")
+    assert rows(shop) == [(None, "2026-12-01", "NL-1", "shop"), (None, "2026-12-02", None, "web"),
+                          (None, "2026-12-03", "XX-9", "fair")]  # fmt: skip
+    assert not any("email" in sql for sql in shop.asked)
+
+
 def test_a_few_at_a_time_and_how_many_there_are(shop):
     shop.db.execute(
         "insert into main.visits select i, '2026-12-05', null, 'shop', 1, null from range(10, 40) r(i)"

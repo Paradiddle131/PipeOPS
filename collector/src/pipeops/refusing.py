@@ -57,7 +57,10 @@ def refused(trail: Trail, at: str, name: str, names: Names | None, skip: int = 0
         raise NotTold
 
     beside = [c for c in dict.fromkeys([*rule.columns, *sorted(used)]) if c in known]
-    beside = [] if rule.empty else [c for c in beside if c not in about.label][:BESIDE]
+    if rule.empty:  # Without what names it, a row is known by whatever else is in it.
+        beside = [c for c in known if c[0] != "_"] if rule.columns[0] in about.label else []
+        beside = [c for c in beside if (at, c) not in trail.personal and not PERSONAL.search(c)]
+    beside = [c for c in beside if c not in about.label][:BESIDE]
 
     def there(column: str) -> str:
         return f"t.{origins.quoted(column, dialect)}"
@@ -70,13 +73,14 @@ def refused(trail: Trail, at: str, name: str, names: Names | None, skip: int = 0
     order = [f"{there(c)} as _o{i}" for i, c in enumerate([*rule.alike, *about.label])]
     ways = [f"_o{i}" + ("" if i < len(rule.alike) else " desc") for i in range(len(order))]
     key = origins.fingerprint("t", about.identity, dialect)
+    one = ", ".join(["_key", *(f"_v{len(about.label) + i}" for i in range(len(beside)))])
     rows = trail.ask(
         f"with bad as (select {', '.join([f'{key} as _key', *shown, *order])} "
         f"from {from_} as t where {rule.fails}), "
-        "one as (select *, count(*) over (partition by _key) as _times, "
-        "row_number() over (partition by _key) as _nth from bad) "
+        f"one as (select *, count(*) over (partition by {one}) as _times, "
+        f"row_number() over (partition by {one}) as _nth from bad) "
         f"select _key, _times, count(*) over () as _all{''.join(f', _v{i}' for i in range(len(shown)))} "
-        f"from one where _nth = 1 order by {', '.join([*ways, '_key'])} limit {MOST} offset {skip}"
+        f"from one where _nth = 1 order by {', '.join([*ways, one])} limit {MOST} offset {skip}"
     )
     column = rule.columns[0] if len(rule.columns) == 1 and rule.columns[0] in known else ROWS
     out = Refused([], [], [], rows[0][2] if rows else 0)
