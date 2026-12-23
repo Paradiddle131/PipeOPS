@@ -15,6 +15,10 @@ export interface Place {
   /** The open run, and how it is shown: on the map, along time, or both, one above the other. */
   run: string | null;
   as: As;
+  /** A run by its pipeline and by what Airflow calls it, until it is found among the runs. Without the second it is
+   * the pipeline's last run. */
+  dag: string | null;
+  dagRun: string | null;
   /** The column whose way is on show, as `table|column`, or one number that was followed. */
   column: string | null;
   value: string | null;
@@ -33,7 +37,7 @@ export interface Place {
 
 /** A link through a sign-in comes with a `?`, because what is after a `#` gets lost on the way. */
 export const throughSignIn = (href: string) => href.replace('#', '?');
-if (!location.hash && new URLSearchParams(location.search).has('graph'))
+if (!location.hash && /[?&](graph|dag)=/.test(location.search))
   history.replaceState(history.state, '', `${location.pathname}#${location.search.slice(1)}`);
 
 function read(): Place {
@@ -51,6 +55,8 @@ function read(): Place {
     after: steps('after'),
     run: q.get('run'),
     as: !q.has('run') ? 'map' : q.has('both') ? 'both' : q.has('time') ? 'time' : 'map',
+    dag: q.get('dag'),
+    dagRun: q.get('dag_run'),
     column: q.get('column'),
     value: q.get('value'),
     again: q.get('again'),
@@ -74,6 +80,8 @@ function write(p: Place): string {
   }
   if (p.run) q.set('run', p.run);
   if (p.run && p.as !== 'map') q.set(p.as, '1');
+  if (p.dag) q.set('dag', p.dag);
+  if (p.dag && p.dagRun) q.set('dag_run', p.dagRun);
   if (p.column) q.set('column', p.column);
   if (p.value) q.set('value', p.value);
   if (p.again) q.set('again', p.again);
@@ -101,7 +109,9 @@ export function usePlace() {
    * one that was followed.
    */
   const go = useCallback((change: Partial<Place>, deeper = false) => {
-    const next = { ...read(), ...('follow' in change && { to: null }), ...change };
+    // who goes elsewhere no longer waits for a run
+    const found = Object.keys(change).length > 0 && { dag: null, dagRun: null };
+    const next = { ...read(), ...found, ...('follow' in change && { to: null }), ...change };
     if (deeper) history.pushState({ depth: depth() + 1 }, '', write(cover.current(next)));
     else history.replaceState({ depth: depth() }, '', write(cover.current(next)));
     setPlace(next);

@@ -66,6 +66,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/trace_id" },
         "name": { "type": "string", "description": "The pipeline, the same in every run" },
+        "run_id": { "type": "string", "description": "What Airflow calls the run, for links from there" },
         "status": { "$ref": "#/$defs/status" },
         "status_reason": { "type": "string" },
         "queued_at": { "$ref": "#/$defs/time" },

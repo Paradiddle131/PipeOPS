@@ -34,4 +34,8 @@ shows its name and owner.
 `--tell https://…` posts `{"text": …}` to a webhook of Slack, Mattermost or Google Chat when a problem starts and
 when it is over, written for `internal` readers. `--link` is the address of the canvas in it.
 
-Let what runs `pipeops live` watch that it runs.
+Let something restart `pipeops live` when it stops.
+
+## In Airflow
+
+[This plugin](../examples/airflow/pipeops_link.py) adds PipeOPS to pipelines, runs and tasks.
