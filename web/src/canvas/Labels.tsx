@@ -1,11 +1,11 @@
-import { FlaskConical } from 'lucide-react';
+import { FlaskConical, FoldHorizontal, FoldVertical } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
-import { initials, type Group } from '../graph/arrange.ts';
+import type { Group } from '../graph/arrange.ts';
 import { STAGE_LABEL, STAGES, type Stage, type View } from '../graph/types.ts';
 import { Grip } from '../panels/Grip.tsx';
 import { Hint } from '../panels/Hint.tsx';
 import { Counts } from '../panels/Tips.tsx';
-import { THIN, type Picture } from './layout.ts';
+import { BUTTONS, THIN, type Picture } from './layout.ts';
 import { domainIcon, HUE } from './look.ts';
 import { asBlocks } from './paint.ts';
 import type { Painter } from './Painter.ts';
@@ -23,13 +23,14 @@ interface Props {
   onDomain: (domain: string) => void;
   by?: Group;
   onStage: (column: number) => void;
+  onFold?: (stage: Stage) => void;
   /** Without a width the stage is as wide as it is by itself. */
   onWidth: (stage: Stage, width?: number) => void;
 }
 /** So many names are still quicker to read than a number. */
 const FEW = 3;
 const LIST = new Intl.ListFormat('en');
-const LANE = { x: 8, width: 116, small: 32, line: 16 };
+const LANE = { x: 8, width: 116, line: 16, slim: 24 };
 
 /** Names of domains and stages. They stay at the edge of the screen while their part of the map is in view. */
 export function Labels({
@@ -43,6 +44,7 @@ export function Labels({
   by = 'domain',
   onDomain,
   onStage,
+  onFold,
   onWidth,
 }: Props) {
   const lanes = useRef<HTMLDivElement>(null);
@@ -50,10 +52,6 @@ export function Labels({
   const edges = useRef<HTMLDivElement>(null);
   const shade = useRef<HTMLDivElement>(null);
   const { vertical } = picture;
-  const letters = useMemo(
-    () => (by === 'domain' ? null : initials(picture.lanes.map((l) => l.domain))),
-    [by, picture],
-  );
   const row = picture.lanes.length && vertical ? 40 : 0;
   const plates = useMemo(
     () =>
@@ -71,8 +69,7 @@ export function Labels({
       const { width, height } = scene;
       const { x: cx, y: cy, zoom } = scene.camera;
       const far = vertical && asBlocks(scene) > 0.5;
-      // over tables there is only room for the icons
-      const over = (i: number) => {
+      const overTables = (i: number) => {
         const { x, width } = picture.boxes[i];
         const [from, to] = [(x - width / 2) * zoom + cx, (x + width / 2) * zoom + cx];
         return from < LANE.x + LANE.width && to > LANE.x;
@@ -84,32 +81,39 @@ export function Labels({
       painter.header = under && edge;
       shade.current!.style.height = `${edge}px`;
       shade.current!.style.opacity = `${under}`;
-      const small = !vertical && plates.some((tiles) => tiles.some(over));
+      // over tables a name is one line, in the gap above its own
+      const slim = !vertical && plates.some((tiles) => tiles.some(overTables));
+      lanes.current!.classList.toggle('slim', slim);
+      let last = -Infinity;
       picture.lanes.forEach(({ at, size }, i) => {
         const el = lanes.current?.children[i];
-        const middle = at * zoom + (vertical ? cx : cy);
-        const room = Math.min(vertical ? 110 : 60, size * zoom);
         if (!(el instanceof HTMLElement)) return;
-        const high = vertical ? row : Math.max(24, Math.min(room, small ? LANE.small : 60));
-        el.lastElementChild!.classList.toggle('unseen', small);
-        el.style.width = `${vertical ? room : small ? LANE.small : LANE.width}px`;
+        const middle = at * zoom + (vertical ? cx : cy);
+        const all = size * zoom;
+        const room = Math.min(vertical ? 110 : 60, all);
+        const high = vertical ? row : slim ? LANE.slim : Math.max(24, room);
+        el.style.width = slim ? '' : `${vertical ? room : LANE.width}px`;
         el.style.height = `${high}px`;
-        if (!vertical) el.style.setProperty('--lines', `${Math.max(1, Math.floor(high / LANE.line))}`);
-        if (vertical) place(el, middle - room / 2, top - row - 24, middle > 0 && middle < width);
-        else {
-          // a table on the selected path comes before the name of its domain
-          const hides = (i: number) => {
-            const { x, y, width, height } = picture.boxes[i];
-            const [far, near] = [Math.abs(y * zoom + cy - middle), (height * zoom + high) / 2];
-            return far < near && (x - width / 2) * zoom + cx < LANE.x + LANE.small && over(i);
-          };
-          const free = !small || !plates[i].some((t) => scene.lit?.has(t) && hides(t));
-          // names of stages stay just above here, and an icon does not go under them
-          const least = small ? top + 8 + high / 2 : top;
-          // a narrow screen has the strip of a run below them from edge to edge
-          const most = height - (width < 1100 ? end + high / 2 : 30);
-          place(el, LANE.x, middle - high / 2, free && middle > least && middle < most);
+        if (vertical) return place(el, middle - room / 2, top - row - 24, middle > 0 && middle < width);
+        // a narrow screen has the strip of a run below them from edge to edge, but buttons leave the side free
+        const most = height - (width < 1100 && end > BUTTONS ? end + high / 2 : 30);
+        if (!slim) {
+          el.style.setProperty('--lines', `${Math.max(1, Math.floor(high / LANE.line))}`);
+          return place(el, LANE.x, middle - high / 2, middle > top && middle < most);
         }
+        // it stays at the top while its tables pass, just under the names of the stages
+        const [from, to] = [middle - all / 2 - high / 2, middle + all / 2 - 1.5 * high];
+        const y = Math.max(from, top + 8, last + high);
+        // a table on the selected path comes before the name of its domain
+        const hides = (i: number) => {
+          const box = picture.boxes[i];
+          const [far, near] = [Math.abs(box.y * zoom + cy - y - high / 2), (box.height * zoom + high) / 2];
+          return far < near - 5 && overTables(i);
+        };
+        const free = ![...(scene.lit ?? [])].some(hides);
+        const seen = free && y <= Math.max(from, to) && y + high / 2 < most;
+        if (seen) last = y;
+        place(el, LANE.x, y, seen);
       });
       picture.regions.forEach((r, i) => {
         const el = stages.current?.children[i];
@@ -118,7 +122,8 @@ export function Labels({
         el.style.fontSize = `${size}px`;
         const [x, y] = [r.x * zoom + cx, r.y * zoom + cy];
         const [right, bottom] = [x + r.width * zoom, y + r.height * zoom];
-        const above = far ? y + r.height * zoom * 0.4 - 25 : y - 32;
+        // the name of the first domain goes between it and the tables
+        const above = far ? y + r.height * zoom * 0.4 - 25 : y - (slim ? 42 : 32);
         const high = Math.max(above, top - 24);
         el.classList.toggle('stuck', high > above + 14);
         const free = Math.min(bottom - (far ? 10 : 40), low ? height - low - 26 : height);
@@ -150,15 +155,11 @@ export function Labels({
             }
           >
             <button onClick={() => onDomain(domain)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                {letters ? (
-                  <text x="12" y="18" textAnchor="middle">
-                    {letters.get(domain)}
-                  </text>
-                ) : (
+              {by === 'domain' && (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={domainIcon(domain)} />
-                )}
-              </svg>
+                </svg>
+              )}
               <span>{domain}</span>
             </button>
           </Hint>
@@ -169,44 +170,65 @@ export function Labels({
           const tiles = view.tiles.filter((t) => t.stage === stage);
           const folded = tiles.filter((t) => t.more);
           const more = folded.some((t) => t.more!.keys.length);
+          const shut = tiles.every((t) => t.more?.all);
           const whole = inside.filter((t) => t.stage === stage);
           const real = whole.filter((t) => !t.node?.stand_in);
           const staged = whole.length - real.length;
           const what = more ? 'Press to show more of each group' : 'Press to show fewer';
           return (
-            <Hint
-              key={stage}
-              side="bottom"
-              tip={
-                <>
-                  <b>{STAGE_LABEL[stage]}</b>
-                  <Counts tiles={whole} />
-                  {staged > 0 && (
-                    <span className="state">
-                      <FlaskConical size={14} />
-                      <span>
-                        {real.length > 0 && real.length <= FEW
-                          ? `Made up, all or in part, except ${LIST.format(real.map((t) => t.name))}`
-                          : `${staged} of ${whole.length} made up, all or in part`}
+            <div key={stage} style={{ color: HUE[stage] }}>
+              <Hint
+                side="bottom"
+                tip={
+                  <>
+                    <b>{STAGE_LABEL[stage]}</b>
+                    <Counts tiles={whole} />
+                    {staged > 0 && (
+                      <span className="state">
+                        <FlaskConical size={14} />
+                        <span>
+                          {real.length > 0 && real.length <= FEW
+                            ? `Made up, all or in part, except ${LIST.format(real.map((t) => t.name))}`
+                            : `${staged} of ${whole.length} made up, all or in part`}
+                        </span>
                       </span>
-                    </span>
+                    )}
+                    {folded.length > 0 && <small>{shut ? 'Press to show its names again' : what}</small>}
+                  </>
+                }
+              >
+                <button onClick={() => onStage(STAGES.indexOf(stage))}>
+                  {STAGE_LABEL[stage]} {/* a few are said by their cards, and by the hover here */}
+                  {staged >= whole.length / 2 && staged > 0 && (
+                    <FlaskConical role="img" aria-label="with made-up parts" />
                   )}
-                  {folded.length > 0 && <small>{what}</small>}
-                </>
-              }
-            >
-              <button style={{ color: HUE[stage] }} onClick={() => onStage(STAGES.indexOf(stage))}>
-                {STAGE_LABEL[stage]} {/* a few are said by their cards, and by the hover here */}
-                {staged >= whole.length / 2 && staged > 0 && (
-                  <FlaskConical role="img" aria-label="with made-up parts" />
-                )}
-              </button>
-            </Hint>
+                </button>
+              </Hint>
+              {onFold && !shut && (
+                <Hint
+                  side="bottom"
+                  tip={
+                    <>
+                      <b>Fold {STAGE_LABEL[stage]} away</b>
+                      <small>The other layers get its room</small>
+                    </>
+                  }
+                >
+                  <button
+                    className="fold"
+                    aria-label={`Fold ${STAGE_LABEL[stage]} away`}
+                    onClick={() => onFold(stage)}
+                  >
+                    {vertical ? <FoldVertical /> : <FoldHorizontal />}
+                  </button>
+                </Hint>
+              )}
+            </div>
           );
         })}
       </div>
       <div className="edges" ref={edges}>
-        {picture.layers?.map(({ stage, width, beside, fits }) => (
+        {picture.layers?.map(({ stage, width, beside, fits, shut }) => (
           <Grip
             key={stage}
             name={`Width of ${STAGE_LABEL[stage]}`}
@@ -219,7 +241,7 @@ export function Labels({
               </>
             }
             axis="x"
-            className=""
+            className={shut ? 'gone' : ''}
             at={width}
             range={[THIN, 640]}
             scale={() => beside * painter.camera.zoom}

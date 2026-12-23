@@ -1,6 +1,7 @@
 import { NAME, SLIM, type Box } from '../canvas/layout.ts';
 import * as look from '../canvas/look.ts';
 import { ASIDE, cut, isLive, line, onScreen, type Pen, type Scene } from '../canvas/paint.ts';
+import { givenOf } from '../graph/names.ts';
 import type { Status, Tile } from '../graph/types.ts';
 import { fits, LEAST, PAD, triesOf, type Bar, type Frame, type Piece, type TimePicture } from './timeline.ts';
 import type { Change, OddRows, Run, State, Visit } from './types.ts';
@@ -346,7 +347,16 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
   pen.font = `600 ${NAME}px ${look.FONT}`;
   pen.textAlign = 'left';
   pen.textBaseline = 'middle';
-  const text = cut(pen, t.label, b.name + 6);
+  const [given, whole] = [givenOf(t), pen.measureText(t.name).width <= b.name + 6];
+  const text = whole ? t.name : cut(pen, t.label, b.name + 6);
+  /** In front of the word that is on the map, the rest of the name is paler. */
+  const say = (from: number) => {
+    const soft = whole && given ? pen.measureText(given).width : 0;
+    pen.fillText(soft ? t.label : text, from + soft, box.y + 1.5);
+    if (!soft) return;
+    pen.globalAlpha = words * SOFT;
+    pen.fillText(given, from, box.y + 1.5);
+  };
   const on = live && ran && inside && !b.waits;
   pen.fillStyle = on ? look.GROUND : ran ? look.mix(look.INK, hue, 0.25) : look.INK_2;
   if (inside || !ran) {
@@ -359,7 +369,7 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
       pen.fillStyle = look.INK_2;
     }
     line(pen, look.iconOf(t), from, box.y - 11, 22 / 24, on ? look.GROUND : look.DRY_INK);
-    pen.fillText(text, from + 29, box.y + 1.5);
+    say(from + 29);
   } else {
     const wide = pen.measureText(text).width;
     const from = b.before ? left - 8 - wide : right + 8;
@@ -369,9 +379,11 @@ function bar(pen: Pen, scene: Scene, b: Bar, t: Tile, box: Box, x: (ms: number) 
     pen.fillRect(from - 3, top + 4, wide + 6, SLIM - 8);
     pen.globalAlpha = words;
     pen.fillStyle = look.mix(look.INK, hue, 0.25);
-    pen.fillText(text, from, box.y + 1.5);
+    say(from);
   }
 }
+
+const SOFT = 0.62;
 
 /** The tables without room for a bar, as a small picture of when they ran. */
 function fold(pen: Pen, scene: Scene, { trace, bars }: TimePicture, t: Tile, box: Box) {

@@ -116,7 +116,7 @@ main,
   content: '';
 }
 .lanes button,
-.stages button {
+.stages > div {
   position: absolute;
   top: 0;
   left: 0;
@@ -124,6 +124,9 @@ main,
     0 0 5px var(--ground),
     0 0 10px var(--ground);
   pointer-events: auto;
+}
+.stages > div {
+  display: flex;
 }
 .lanes button {
   display: flex;
@@ -149,7 +152,27 @@ main,
 .lanes button:hover {
   background: var(--panel);
 }
-.lanes:not(.tall) span:not(.unseen) {
+/* higher for a finger than the eye sees */
+.lanes.slim button {
+  gap: 5px;
+  max-width: 180px;
+  padding: 4px 0;
+  background-clip: content-box;
+  font-size: 12.5px;
+  text-shadow: none;
+  white-space: nowrap;
+}
+.lanes.slim svg {
+  width: 14px;
+  margin-left: 5px;
+}
+.lanes.slim span {
+  margin: 0 7px 0 auto;
+}
+.lanes.slim span:only-child {
+  margin-left: 5px;
+}
+.lanes:not(.tall, .slim) span {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -177,6 +200,7 @@ main,
   vertical-align: -0.05em;
 }
 .stages button {
+  position: relative;
   min-height: 30px;
   padding: 0 4px;
   line-height: 1;
@@ -186,6 +210,30 @@ main,
   padding: 0 10px;
   border-radius: 10px;
   background: var(--ground);
+}
+.stages .stuck button {
+  background: inherit;
+}
+.stages .fold {
+  padding: 0 5px;
+  opacity: 0;
+}
+.stages .fold svg {
+  display: block;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+.stages > :is(:hover, :focus-within) .fold {
+  opacity: 1;
+}
+@media (hover: none) {
+  .stages .fold {
+    opacity: 0.7;
+  }
+}
+.edges .gone {
+  display: none;
 }
 .stages button:hover {
   text-decoration: underline;
@@ -215,6 +263,11 @@ main,
   color: var(--ink);
   font-size: 17px;
   font-weight: 600;
+}
+/* what the map leaves out of a name */
+.given {
+  color: var(--ink-2);
+  font-weight: 500;
 }
 .tip small {
   font-size: 14px;
@@ -1094,16 +1147,6 @@ select.pill {
 }
 .dock > button {
   flex: none;
-}
-/* letters stand in for a name that has no room */
-.lanes button:not(:has(.unseen)) svg:has(text) {
-  display: none;
-}
-.lanes text {
-  fill: var(--ink-2);
-  stroke: none;
-  font-size: 17px;
-  font-weight: 600;
 }
 .finder ul {
   min-height: 100px;

@@ -215,6 +215,20 @@ test.describe('map and time together', () => {
     await expect.poll(() => halves(page)).toMatchObject([{ selected: key }, { selected: key }]);
   });
 
+  test('a map that cannot fill its half leaves the room to the time below it', async ({ page }) => {
+    const { traces } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
+    const heights = [];
+    for (const name of ['sales_elt', 'finance_daily']) {
+      const { id } = traces.find((t: { name: string }) => t.name === name);
+      await page.goto('about:blank');
+      await open(page, `#graph=pplk8s&run=${id}&both=1`);
+      await expect.poll(async () => (await halves(page)).length).toBe(2);
+      heights.push((await halves(page))[0].height);
+    }
+    // the first has three rows of tables, the second one table
+    expect(heights[1]).toBeLessThan(heights[0] - 20);
+  });
+
   test('the divider gives one half more room, and the map comes back where it was', async ({ page }) => {
     const id = await openRun(page, 'made-up-130');
     await open(page, `#graph=made-up-130&run=${id}`);
@@ -353,19 +367,50 @@ test('map and time together open with every table of the run in sight beside a c
   await expect(page.locator('.card')).toBeVisible();
   await settle(page);
   const card = (await page.locator('.card').boundingBox())!;
-  const [top, right] = await page.evaluate(() => {
-    const [{ boxes, camera }] = [...window.lineage!.panes.values()].filter((s) => s.view.kind !== 'time');
-    const { x, y, zoom } = camera;
-    return [
-      Math.min(...boxes.map((b) => (b.y - b.height / 2) * zoom + y)),
-      Math.max(...boxes.map((b) => (b.x + b.width / 2) * zoom + x)),
-    ];
+  const { top, right } = await page.evaluate(() => {
+    const [map, time] = [...window.lineage!.panes.values()].sort((a) => (a.view.kind === 'time' ? 1 : -1));
+    const { y, zoom } = map.camera;
+    return {
+      top: Math.min(...map.boxes.map((b) => (b.y - b.height / 2) * zoom + y)),
+      right: [map, time].map(({ boxes, camera }) =>
+        Math.max(...boxes.map((b) => (b.x + b.width / 2) * camera.zoom + camera.x)),
+      ),
+    };
   });
   const names = await page
     .locator('.stages > *')
     .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
   expect(top).toBeGreaterThan(Math.max(...names));
-  expect(right).toBeLessThan(card.x);
+  expect(Math.max(...right)).toBeLessThan(card.x);
+});
+
+test('a second stays as wide as it was when a card takes its room from a closer look', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await open(page, '#graph=made-up-130');
+  await page.getByRole('button', { name: /Failed$/ }).click();
+  await page.getByText('ran out of memory').first().click();
+  await page.getByRole('button', { name: 'Time', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card')).toBeHidden();
+  await settle(page);
+  const { x, y } = await spot(page);
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -400);
+  await settle(page);
+  const bar = () =>
+    page.evaluate(() => {
+      const { view, boxes, camera, stretch } = window.lineage!.scene;
+      const t = view.tiles.find((t) => t.status === 'failed' && !t.more)!;
+      return { stretch, width: boxes[t.index].width * camera.zoom };
+    });
+  const before = await bar();
+  expect(before.stretch).toBeGreaterThan(1.2);
+  await page.mouse.click(x, y);
+  await expect(page.locator('.card')).toBeVisible();
+  await settle(page);
+  const after = await bar();
+  expect(after.stretch).toBeGreaterThan(before.stretch);
+  expect(Math.abs(after.width - before.width)).toBeLessThan(2);
 });
 
 test('a platform without runs has no way in', async ({ page }) => {

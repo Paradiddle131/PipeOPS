@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { initials, ORDERS, regroup, SORTS, sortsFor } from '../../src/graph/arrange.ts';
+import { ORDERS, regroup, SORTS, sortsFor } from '../../src/graph/arrange.ts';
 import { layout } from '../../src/canvas/layout.ts';
 import { platformView } from '../../src/graph/views.ts';
 import { example, graph, room } from './helpers.ts';
@@ -45,13 +45,6 @@ test('lanes can stand for owners, labels or nothing, and keep every table', () =
   expect(lanes('owner')).toEqual(['lanes', new Set(all.tiles.map((t) => t.node!.owner)).size]);
   expect(lanes('level')[0]).toBe('lanes');
   expect(lanes('none')).toEqual(['tables', 1]);
-});
-
-test('letters tell owners apart, also when all of them end in the same word', () => {
-  const of = (...names: string[]) => [...initials(names).values()];
-  expect(of('Sales team', 'Service team')).toEqual(['Sa', 'Se']);
-  expect(of('Ann Smith', 'Bo Li')).toEqual(['AS', 'BL']);
-  expect(of('finance')).toEqual(['Fi']);
 });
 
 test('labels go from the least to the most strict', () => {

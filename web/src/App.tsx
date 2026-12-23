@@ -12,7 +12,7 @@ import { Again } from './again/Again.tsx';
 import { findPlan, planFor, planId, planView } from './again/plans.ts';
 import type { Plan } from './again/types.ts';
 import type { Painter } from './canvas/Painter.ts';
-import { rowsFor, slotsFor, type Screen } from './canvas/layout.ts';
+import { BUTTONS, layout, rowsFor, slotsFor, spread, type Screen } from './canvas/layout.ts';
 import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
 import { PartCard } from './columns/Panels.tsx';
 import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
@@ -25,7 +25,15 @@ import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
 import { asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
 import { builtTogether } from './graph/spent.ts';
-import { STAGE_LABEL, STAGES, STATUS_LABEL, type GraphFile, type Tile, type View } from './graph/types.ts';
+import {
+  STAGE_LABEL,
+  STAGES,
+  STATUS_LABEL,
+  type GraphFile,
+  type Stage,
+  type Tile,
+  type View,
+} from './graph/types.ts';
 import {
   followView,
   pathOf,
@@ -116,6 +124,8 @@ const timeRoom = ({ width }: Screen, high: number, top: number, low: number) => 
 const INLINE = 1200;
 const TOP = { alone: 100, below: 40 };
 const partRoom = ({ width, height }: Screen) => ({ width: width - 48, height: Math.max(80, height - 116) });
+/** Left free around it there, in pixels. */
+const AIR = 24;
 /** Screens lower than this have no room for two halves. */
 const TALL = 600;
 /** How wide the card is until someone drags it, and between which widths that can go. */
@@ -294,6 +304,7 @@ export function App() {
   const by = isGroup(place.by) ? place.by : 'domain';
   const lanes = useMemo(() => base && regroup(base, by), [base, by]);
   const sort = isSort(place.sort) ? place.sort : null;
+  const shut = useMemo(() => new Set(place.fold?.split(',')), [place.fold]);
   /** What the change on show does to each table that is left. */
   const ofOne = base?.tiles.flatMap((t) => t.changes?.filter((c) => c.change === change) ?? []) ?? [];
   /** The change has the lower edge, unless a run is there. */
@@ -301,8 +312,6 @@ export function App() {
   const under = hiding.length > (barred ? 1 : 0) && size.width < INLINE;
   /** The lower edge of the map without a half below it. */
   const end = high - low + 6;
-  const [wished, setShare] = useKept('map share', EVEN);
-  const share = shareIn(wished, end, high);
   const [halves, setHalves] = useState<{ map: Painter | null; time: Painter | null }>({
     map: null,
     time: null,
@@ -318,6 +327,16 @@ export function App() {
   ].join('|');
   const openedIn = along ? run!.id : scope;
   const { cells, turned } = opened.scope === openedIn ? opened : { cells: NONE, turned: null };
+  const [wished, setShare] = useKept<number | null>('map share', null);
+  /** The time of a run gets the height that the map of its tables can't fill. */
+  const even = useMemo(() => {
+    if (!both || wished) return EVEN;
+    const room = partRoom({ width: size.width, height: high * EVEN });
+    const view = runView(all!, run!.visits, { slots: rowsFor(room), opened: cells });
+    const { all: part, zoom } = spread(layout(view, room), room);
+    return EVEN - Math.max(0, room.height - part.height * zoom - AIR) / high;
+  }, [both, wished, all, run, size, high, cells]);
+  const share = shareIn(wished ?? even, end, high);
 
   const onMap = useMemo((): OnMap | null => {
     if (!run) return null;
@@ -394,25 +413,31 @@ export function App() {
       const room: Room = { slots, opened: cells, first: filter, before: kept, pinned };
       if (column) return number ? valuePath(all, number, room) : columnPath(all, columns!, column, room);
       if (follow) return followView(all, centre!, before, after, room);
-      const arranged = { ...room, order: sort ? ORDERS[sort] : undefined };
+      const arranged = { ...room, order: sort ? ORDERS[sort] : undefined, shut };
       return platformView(lanes!, arranged, by !== 'domain');
     };
-  }, [all, lanes, sort, scope, cells, filter, slots, columns, number]);
+  }, [all, lanes, sort, scope, cells, filter, slots, columns, number, shut]);
   const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
   const lost = column ? null : ([table, ...(onMap?.origin ?? [])].find((key) => key && away(key)) ?? null);
   const map = useMemo(() => (lost ? build!([lost]) : plain), [build, plain, lost]);
   useEffect(() => void (map && Object.assign(drawn, { of: looking, order: map.order, slots })), [map]);
+  const [wideCard, setCardWide] = useKept('card', CARD.usual);
+  const widest = Math.max(CARD.usual, Math.min(CARD.most, size.width - MAP));
+  const cardWide = Math.min(wideCard, widest);
+  /** A run along time ends where the card begins. */
+  const taken = table && wide ? cardWide + 6 : 0;
   const line = useMemo(() => {
     if (!along) return null;
+    const free = { ...size, width: size.width - taken };
     const room = both
-      ? timeRoom(size, high * (1 - share), TOP.below, low)
-      : timeRoom(size, high, TOP.alone, low);
+      ? timeRoom(free, high * (1 - share), TOP.below, low)
+      : timeRoom(free, high, TOP.alone, low);
     const began = trace!.causes.flatMap((c) => c.node ?? []);
     const build = (pinned: string[]) => timeline(trace!, all!, room, cells, [...began, ...pinned]);
     return { build, plain: build([]) };
-  }, [along, both, both && share, trace, all, size, low, cells]);
+  }, [along, both, both && share, trace, all, size, low, cells, taken]);
   const folded = table && line?.plain.view.tiles.some((t) => t.more?.keys.includes(table)) ? table : null;
   const timed = useMemo(
     () => (line && folded ? line.build([folded]) : (line?.plain ?? null)),
@@ -464,7 +489,15 @@ export function App() {
       else next.set(name, (next.get(name) ?? 0) + 1);
     setOpened({ scope: openedIn, cells: next, turned });
   };
+  /** Folds a layer away, or shows it again as it was. */
+  const foldStage = (stage: Stage) => {
+    const next = new Map([...cells].filter(([cell]) => !cell.endsWith(`|${stage}`)));
+    setOpened({ scope: openedIn, cells: next, turned: stage });
+    const after = STAGES.filter((s) => shut.has(s) !== (s === stage));
+    go({ fold: after.join() || null });
+  };
   const turnStage = (column: number) => {
+    if (shut.has(STAGES[column]) && !part) return foldStage(STAGES[column]);
     const folded = (part ?? view!).tiles.filter((t) => t.more && t.column === column);
     const left = folded.filter((t) => t.more!.keys.length);
     turn(
@@ -607,9 +640,6 @@ export function App() {
   const [cardHigh, cardSized] = useHigh();
   const [holdsHigh, holdsSized] = useHigh();
   const covered = card && !wide ? cardHigh + 16 : 0;
-  const [wideCard, setCardWide] = useKept('card', CARD.usual);
-  const widest = Math.max(CARD.usual, Math.min(CARD.most, size.width - MAP));
-  const cardWide = Math.min(wideCard, widest);
   const [deep, setDeep] = useState(false);
   const pull = usePull(deep, setDeep, () => pick(null));
   const beside = card ? cardWide + 30 : 24;
@@ -625,7 +655,7 @@ export function App() {
   const above = held ? holdsHigh : 0;
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
-    const bottom = run || column || barred || plan ? low : 76 + above;
+    const bottom = run || column || barred || plan ? low : BUTTONS + above;
     const row = under ? 50 : 0;
     if (both) return { top: TOP.alone, right: beside, bottom: 16, left: 24 };
     if (timed)
@@ -646,8 +676,8 @@ export function App() {
       top: (follow ? 76 : lanes && tall ? 136 : 100) + row,
       right: beside,
       bottom,
-      // beside a card the names of domains make room, and only their icons stay
-      left: !lanes || tall ? 24 : card ? 46 : 134,
+      // beside a card the names of domains lie over the map
+      left: !lanes || tall || card ? 24 : 134,
     };
   }, [wide, tall, follow, beside, covered, view?.kind, !!run, both, low, under, barred, !!plan, above]);
   const insetBelow = useMemo(() => ({ top: TOP.below, right: beside, bottom: low, left: 24 }), [beside, low]);
@@ -711,6 +741,7 @@ export function App() {
                 show([...rules.filter((r) => r.field !== rule.field || r.not), rule], true);
               }}
               onStage={turnStage}
+              onFold={foldStage}
               onPick={(i) => pick(i === null ? null : view.tiles[i].key)}
               onOpen={(i) => open(view.tiles[i])}
               {...(both && { pointed, onPoint: setPointed })}
@@ -1029,7 +1060,7 @@ export function App() {
                   onChange={(e) => {
                     const graph = e.target.value;
                     const rest = { table: null, follow: null, again: null };
-                    go({ graph, ...rest, runs: false, only: [] }, true);
+                    go({ graph, ...rest, runs: false, only: [], fold: null }, true);
                   }}
                 >
                   {sources.map((s) => (

@@ -10,7 +10,7 @@ import { STAGE_LABEL, STATUS_LABEL, STATUSES, type Tile, type View } from '../gr
 import { reach } from '../graph/views.ts';
 import { fewOf } from '../trace/words.ts';
 import { Facets } from './Facets.tsx';
-import { Name, plural } from './Tips.tsx';
+import { Name, plural, TableName } from './Tips.tsx';
 import { TileIcon } from './TileIcon.tsx';
 
 const SHOWN = 30;
@@ -194,11 +194,19 @@ export function Finder(props: Props) {
                 >
                   <TileIcon tile={tile} size={32} />
                   <span>
-                    <Name>{hit ? rowOf(hit.row) || 'One row' : (column ?? tile.name)}</Name>
+                    {hit || column ? (
+                      <Name>{hit ? rowOf(hit.row) || 'One row' : column!}</Name>
+                    ) : (
+                      <TableName of={tile} />
+                    )}
                     {hit && (
                       <small>{busy === hit.hit ? 'Going to its source' : whereOf(hit, tile, within)}</small>
                     )}
-                    {column && <small>{tile.name}</small>}
+                    {column && (
+                      <small>
+                        <TableName of={tile} />
+                      </small>
+                    )}
                   </span>
                   {!hit && (
                     <>

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PartTip } from '../columns/Panels.tsx';
-import type { View } from '../graph/types.ts';
+import type { Stage, View } from '../graph/types.ts';
 import { markOf, type OnMap } from '../trace/paint.ts';
 import type { Frame, TimePicture } from '../trace/timeline.ts';
 import { TaskTip, WorkTip } from '../trace/Work.tsx';
@@ -48,6 +48,7 @@ interface Props {
   /** Lanes are domains unless this says so. */
   by?: Group;
   onStage: (column: number) => void;
+  onFold?: (stage: Stage) => void;
 }
 
 const LONG_PRESS = 420;
@@ -130,7 +131,7 @@ export function LineageCanvas(props: Props) {
 
   useEffect(() => {
     if (!picture || !screen || !painter) return;
-    const { view: old } = before.current;
+    const { view: old, picture: drew } = before.current;
     setTip((on) =>
       !fresh ? null : typeof on === 'number' ? (indexOf(view, old.tiles[on]?.key) ?? null) : on,
     );
@@ -159,6 +160,10 @@ export function LineageCanvas(props: Props) {
     } else if (!fresh) {
       const cell = view.tiles.filter((t) => t.cell === turned).map((t) => t.index);
       if (cell.length) painter.frame(cell, inset);
+      // the others get what a folded layer leaves
+      const shut = (of?: Picture | null) => of?.layers?.filter((l) => l.shut).length;
+      const at = view.tiles.findIndex((t) => t.stage === turned);
+      if (at >= 0 && shut(picture) !== shut(drew)) painter.frame(view.tiles.keys(), inset, at);
     }
   }, [picture, screen, painter]);
 
@@ -336,6 +341,7 @@ export function LineageCanvas(props: Props) {
           onDomain={props.onDomain}
           by={props.by}
           onStage={props.onStage}
+          onFold={view.kind === 'lanes' ? props.onFold : undefined}
           onWidth={(stage, width) => setWidths({ ...widths, [stage]: width })}
         />
       )}

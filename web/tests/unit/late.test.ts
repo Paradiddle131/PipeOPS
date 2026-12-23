@@ -106,7 +106,7 @@ test('the first table of a problem says why in a few words, and how many wait fo
     undefined,
   ]);
   expect(said('The code of raw_a changed, and that broke it', ['b'], ['c'])[0][1]).toEqual([
-    'raw_a changed',
+    'Gold a changed',
     1,
   ]);
   // nothing on the map failed, so the first one that waits says it

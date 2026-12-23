@@ -100,6 +100,8 @@ const STATUS: Record<Span['status'], Status> = {
   unknown: 'unknown',
 };
 
+/** Letters of a name beside or in its bar. A longer one goes without what the map leaves out of it. */
+const LONG = 26;
 /** Waiting shorter than this share of its task says nothing. */
 const BRIEF = 0.04;
 const waits = (s: Span) => s.kind === 'wait';
@@ -232,6 +234,7 @@ export function timeline(
     const outer = task?.start === undefined ? span : task;
     const start = outer.start ?? turn(span);
     const name = known?.name ?? span.name;
+    const label = known?.label ?? name;
     // what waits for a test waits for the table it checks
     if (!TESTS.has(span.kind)) for (const s of [span, outer]) barOf.set(s, key);
     return {
@@ -250,7 +253,7 @@ export function timeline(
             ],
       waits: waits(span),
       solid: 1,
-      name: Math.min(26, name.length) * 11.4,
+      name: Math.min(LONG, (name.length > LONG ? label : name).length) * 11.4,
       before: false,
       shift: 0,
       urgency: pinned.includes(key)
@@ -265,7 +268,7 @@ export function timeline(
       tile: {
         ...(known ?? step(span)),
         key,
-        label: name,
+        label,
         name,
         status: STATUS[visit?.status ?? span.status],
       },

@@ -1,4 +1,5 @@
 import { STAGES, type Link, type Stage, type Tile, type View } from '../graph/types.ts';
+import { briefOf } from '../graph/names.ts';
 import { ranks } from '../graph/views.ts';
 import { marked } from '../trace/carried.ts';
 
@@ -43,15 +44,26 @@ export interface Picture {
   blocks: Block[];
   /** Beside each region: how wide its plates are, how many are side by side, and how wide they would hold every name. */
   layers?: Layer[];
+  /** Stages without the room for what most of their names start with. */
+  brief?: Set<Stage>;
 }
 interface Layer {
   stage: Stage;
   width: number;
   beside: number;
   fits: number;
+  shut: boolean;
 }
 /** Widths someone gave to stages. */
 export type Widths = Partial<Record<Stage, number>>;
+/** From its left upper corner. */
+interface Extent {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface Screen {
   width: number;
   height: number;
@@ -65,11 +77,17 @@ export const SLIM = 38;
 export const FULL = 98;
 /** How many slim plates high a table is that says what went wrong. */
 const TELLS = 2;
+/** What the buttons below the map take of its height, in pixels. */
+export const BUTTONS = 76;
 /** So many pixels of the margins above and below the map can be used. */
 const MARGINS = 22;
 const CLOSEST = 1.15;
 /** A layer is never narrower than this, for a dozen letters of a name. */
 export const THIN = 190;
+/** And a domain on a tall screen is never wider, for two dozen letters. */
+const BROAD = 330;
+/** And one that is folded away is this wide, for a number and a mark. */
+const SHUT = 84;
 /** Ribbons between two stages need this much to be told apart. */
 const LEAST_GUTTER = 110;
 
@@ -82,7 +100,7 @@ export function layout(view: View, screen: Screen, chosen: Widths = {}): Picture
 }
 
 /** About how wide a plate has to be for the whole name, with its icon, its marks and when it is due. */
-function fitting(t: Tile): number {
+function fitting(t: Tile, label = t.label): number {
   if (t.more) return 0;
   const { gap, odd } = marked(t);
   const marks = [
@@ -92,7 +110,7 @@ function fitting(t: Tile): number {
     t.warnedTests,
     t.guarded || t.node?.carries,
   ];
-  return 53 + t.label.length * 11.4 + marks.filter(Boolean).length * 27 + (t.late?.expected ? 54 : 0);
+  return 53 + label.length * 11.4 + marks.filter(Boolean).length * 27 + (t.late?.expected ? 54 : 0);
 }
 
 /** Shares out a width: no one gets more than they need, and who needs more than an even share gets the same. */
@@ -206,9 +224,18 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
 
   const across = order.map((d) => most((t) => t.domain === d, vertical ? 'wide' : 'high'));
   const along = stages.map((s) => most((t) => t.stage === s, vertical ? 'high' : 'wide'));
-  const fits = stages.map((s) =>
-    clamp(Math.max(...view.tiles.filter((t) => t.stage === s).map(fitting)), THIN, 480),
-  );
+  const widest = (stage: Stage, say: (t: Tile) => string) =>
+    clamp(Math.max(...view.tiles.filter((t) => t.stage === stage).map((t) => fitting(t, say(t)))), THIN, 480);
+  const shut = stages.map((s) => view.tiles.every((t) => t.stage !== s || t.more?.all));
+  const fits = stages.map((s, i) => (shut[i] ? SHUT : widest(s, (t) => t.label)));
+  const brief = new Set<Stage>();
+  /** Finds the stages that are too narrow for names with the same start, and says whether there are more now. */
+  const shorten = () => {
+    const before = brief.size;
+    for (const t of view.tiles)
+      if (t.shared && fitting(t) > plates[stages.indexOf(t.stage)]) brief.add(t.stage);
+    return brief.size > before;
+  };
   let plates = stages.map(() => 236);
   let lane = 20;
   let gutter = 84;
@@ -225,10 +252,18 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     const whole = total(fits.map((fit, i) => fit * along[i])) + gaps * LEAST_GUTTER + 32;
     const zoom = Math.max(READABLE / NAME, Math.min(screen.height / high, screen.width / whole));
     const free = screen.width / zoom - 32;
-    plates = share(fits, along, Math.max(236 * total(along), free - gaps * LEAST_GUTTER));
-    const names = total(plates.map((plate, i) => plate * along[i]));
-    gutter = clamp((free - names) / gaps, LEAST_GUTTER, 460);
-    const long = names + (stages.length - 1) * gutter;
+    const names = Math.max(236 * total(along), free - gaps * LEAST_GUTTER);
+    plates = share(fits, along, names);
+    // what one stage saves by it is there for the others
+    if (shorten())
+      plates = share(
+        stages.map((s, i) => (brief.has(s) ? widest(s, briefOf) : fits[i])),
+        along,
+        names,
+      );
+    const taken = total(plates.map((plate, i) => plate * along[i]));
+    gutter = clamp((free - taken) / gaps, LEAST_GUTTER, 460);
+    const long = taken + (stages.length - 1) * gutter;
     const spare = (long * screen.height) / screen.width - high;
     lane = clamp(lane + spare / order.length, lane, 90);
     // where even the least number of names runs past the edge, lanes move together first
@@ -236,8 +271,20 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     if (over > 0) lane = Math.max(14, lane - over / order.length);
   }
   // the others keep theirs, so that only what comes after it moves
-  if (!vertical) plates = plates.map((plate, i) => Math.max(THIN, chosen[stages[i]] ?? plate));
-  const acrossSizes = across.map((n) => n * (vertical ? plates[0] + 10 : row) + lane - (vertical ? 10 : 4));
+  if (!vertical)
+    plates = plates.map((plate, i) => (shut[i] ? SHUT : Math.max(THIN, chosen[stages[i]] ?? plate)));
+  brief.clear();
+  shorten();
+  // on a tall screen each domain is as wide as its own names
+  const nameOf = (t: Tile) => (brief.has(t.stage) ? briefOf(t) : t.label);
+  const broad = order.map((d) =>
+    clamp(
+      Math.max(...view.tiles.filter((t) => t.domain === d).map((t) => fitting(t, nameOf(t)))),
+      THIN,
+      BROAD,
+    ),
+  );
+  const acrossSizes = across.map((n, i) => n * (vertical ? broad[i] + 10 : row) + lane - (vertical ? 10 : 4));
   const alongSizes = along.map((n, i) => n * (vertical ? row : plates[i] + 10) - (vertical ? 4 : 10));
   const acrossAt = tracks(acrossSizes, 0);
   const alongAt = tracks(alongSizes, gutter);
@@ -253,7 +300,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     };
     const [x, y] = vertical ? [middle.across, middle.along] : [middle.along, middle.across];
     const { wide, high, at } = pack(group);
-    const plate = plates[s];
+    const plate = vertical ? broad[d] : plates[s];
     group.forEach((t, i) => {
       const rows = rowsOf(t);
       boxes[t.index] = {
@@ -273,6 +320,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     vertical,
     boxes,
     blocks,
+    brief,
     ports: ports(view.links, boxes, vertical),
     regions: stages.map((stage, i) =>
       vertical
@@ -286,7 +334,13 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     })),
     layers: vertical
       ? undefined
-      : stages.map((stage, i) => ({ stage, width: plates[i], beside: along[i], fits: fits[i] })),
+      : stages.map((stage, i) => ({
+          stage,
+          width: plates[i],
+          beside: along[i],
+          fits: fits[i],
+          shut: shut[i],
+        })),
   };
 }
 
@@ -497,7 +551,16 @@ function ports(links: Link[], boxes: Box[], vertical: boolean): Port[] {
   return result;
 }
 
-export function extent(boxes: Iterable<Box>): { x: number; y: number; width: number; height: number } {
+/** What a picture covers with the plates of its stages, and how close the camera comes to show all of it. */
+export function spread({ boxes, regions }: Picture, free: Screen): { all: Extent; zoom: number } {
+  const plates = regions.map((r) => ({ ...r, x: r.x + r.width / 2, y: r.y + r.height / 2 }));
+  const all = extent([...boxes, ...plates]);
+  // a table or two would fill the screen
+  const closest = boxes.length < 6 ? 0.9 : 1.3;
+  return { all, zoom: Math.min(closest, free.width / all.width, free.height / all.height) };
+}
+
+export function extent(boxes: Iterable<Box>): Extent {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { x, y, width, height } of boxes) {
     left = Math.min(left, x - width / 2);

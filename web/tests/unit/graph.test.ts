@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { followView, pathOf, pathThrough, platformView, reach, tilesOf } from '../../src/graph/views.ts';
-import type { Tile, View } from '../../src/graph/types.ts';
+import { briefOf, givenOf } from '../../src/graph/names.ts';
+import type { Stage, Tile, View } from '../../src/graph/types.ts';
 import { narrow } from '../../src/graph/filter.ts';
 import { example, graph, room } from './helpers.ts';
 
@@ -156,6 +157,30 @@ test('a name on the map leaves out what its place already says, unless two would
     [],
   );
   expect(platformView(sources, room(10)).tiles.map((t) => t.label)).toEqual(['teams', 'payroll']);
+});
+
+test('letters that stand for a layer go, letters that say something else stay', () => {
+  const of = (stage: Stage, layer: string, ...ids: string[]) => ids.map((id) => ({ id, stage, layer }));
+  const all = [
+    ...of('raw', 'raw', 'raw_materials', 'made_orders', 'made_leads', 'made_spend', 'weather'),
+    ...of('staging', 'bronze', 'brz_made_orders', 'brz_made_leads', 'brz_weather', 'snp_stages'),
+    ...of('mart', 'gold', 'gld_sales', 'gld_leads', 'parity'),
+    ...of('mart', 'exposed', 'exp_sales', 'exp_leads'),
+  ];
+  const { tiles } = platformView(graph(all, []), room(10));
+  const by = new Map(tiles.map((t) => [t.name, t]));
+  const says = (...names: string[]) => names.map((name) => by.get(name)!.label);
+  expect(says('brz_made_orders', 'brz_weather', 'snp_stages')).toEqual([
+    'made_orders',
+    'weather',
+    'snp_stages',
+  ]);
+  // the smaller layer of a column keeps its letters, as nothing else tells the two sales apart
+  expect(says('gld_sales', 'exp_sales', 'parity')).toEqual(['sales', 'exp_sales', 'parity']);
+  expect(givenOf(by.get('brz_made_orders')!)).toBe('brz_');
+  expect(givenOf(by.get('parity')!)).toBe('');
+  expect(briefOf(by.get('made_orders')!)).toBe('orders');
+  expect(briefOf(by.get('weather')!)).toBe('weather');
 });
 
 test('one page of a dashboard lights what it reads, and one table of a source what it fills', () => {
