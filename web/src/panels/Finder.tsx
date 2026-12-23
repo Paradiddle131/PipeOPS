@@ -15,11 +15,15 @@ import { Name, plural, TableName } from './Tips.tsx';
 import { TileIcon } from './TileIcon.tsx';
 
 const SHOWN = 30;
+/** So many more each time someone asks. */
+const MORE = 60;
 
 interface Props {
   open: boolean;
   /** Where the keyboard goes on when nothing was picked. */
   from: RefObject<HTMLElement | null>;
+  /** And where when something was, unless a mouse picked it. */
+  to: () => HTMLElement | null | false;
   onOpenChange: (open: boolean) => void;
   all: View;
   /** Whether something can be left out for whoever looks. */
@@ -52,7 +56,7 @@ interface Found {
 
 /** Finds numbers by what they are, tables by name, domain, layer or state, failures first, columns and metrics by name, and then all by what is said about it. */
 export function Finder(props: Props) {
-  const { open, from, onOpenChange, all, cut, rules, onRules, onFind, onMetric } = props;
+  const { open, from, to, onOpenChange, all, cut, rules, onRules, onFind, onMetric } = props;
   const { onColumn, ask, within, centre, onNumber } = props;
   const place = within && all.tiles[all.byKey.get(within.table)!].name;
   const near = within && [...reach(all, all.byKey.get(within.table)!, 'in').keys()].map((i) => all.tiles[i]);
@@ -175,9 +179,11 @@ export function Finder(props: Props) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step) {
       e.preventDefault();
-      setAt((i) => Math.max(0, Math.min(Math.min(shown, found.length) - 1, i + step)));
+      setAt((i) => Math.max(0, Math.min(Math.min(shown + 1, found.length) - 1, i + step)));
     } else if (e.key === 'Enter') {
       if (numbers.looking) hasty.current = true;
+      // the last one leads to the rest
+      else if (at === shown) setShown(shown + MORE);
       else if (found[at]) choose(found[at]);
     }
   }
@@ -187,13 +193,19 @@ export function Finder(props: Props) {
     if (hasty.current && found[at]) choose(found[at]);
     hasty.current = false;
   }, [numbers.found]);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => void list.current?.children[at]?.scrollIntoView({ block: 'nearest' }), [at]);
+  const line =
+    refused || !found.length || numbers.found?.more
+      ? (refused ?? lastLine(numbers, found.length, place, cut, near ?? all.tiles))
+      : null;
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="veil" />
         <Dialog.Popup
           className="finder"
-          finalFocus={() => (chosen.current ? false : within ? true : from.current)}
+          finalFocus={() => (chosen.current ? to() || false : within ? true : from.current)}
         >
           <Dialog.Title className="unseen">{what}</Dialog.Title>
           <div className="query">
@@ -202,6 +214,11 @@ export function Finder(props: Props) {
               autoFocus
               autoComplete="off"
               aria-label={what}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={found.length > 0}
+              aria-controls="found"
+              aria-activedescendant={found[at] && (at === shown ? 'found-more' : `found-${idOf(found[at])}`)}
               placeholder={!within ? what : within.column ? 'A day, a name or a number' : 'Such as 10,599.03'}
               value={words}
               // the last words are still there, and typing replaces them
@@ -229,69 +246,79 @@ export function Finder(props: Props) {
               }}
             />
           )}
-          <ul>
-            {found.slice(0, shown).map(({ tile, column, metric, hit, said }, i) => (
-              <li key={hit?.hit ?? `${tile.key}|${column}|${metric}`}>
-                <button
-                  aria-current={i === at}
-                  aria-busy={!!hit && busy === hit.hit}
-                  onClick={() => choose({ tile, column, metric, hit })}
-                >
-                  <TileIcon tile={tile} size={32} />
-                  <span>
-                    {hit || column || metric ? (
-                      <Name>{hit ? whichOf(hit) || 'One row' : (column ?? metric)!}</Name>
-                    ) : (
-                      <TableName of={tile} />
-                    )}
-                    {hit && (
-                      <small>{busy === hit.hit ? 'Going to its source' : whereOf(hit, tile, within)}</small>
-                    )}
-                    {(column || metric) && (
-                      <small>
+          <div className="found">
+            <ul id="found" role="listbox" aria-label="Found" ref={list}>
+              {found.slice(0, shown).map(({ tile, column, metric, hit, said }, i) => (
+                <li key={idOf({ tile, column, metric, hit })} role="presentation">
+                  <button
+                    id={`found-${idOf({ tile, column, metric, hit })}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={i === at}
+                    aria-busy={!!hit && busy === hit.hit}
+                    onClick={() => choose({ tile, column, metric, hit })}
+                  >
+                    <TileIcon tile={tile} size={32} />
+                    <span>
+                      {hit || column || metric ? (
+                        <Name>{hit ? whichOf(hit) || 'One row' : (column ?? metric)!}</Name>
+                      ) : (
                         <TableName of={tile} />
-                      </small>
-                    )}
-                    {centre && !hit && !column && !metric && !said && (
-                      <small>{sideOf(all, centre, tile)}</small>
-                    )}
-                    {said && (
-                      <small className="said" title={said}>
-                        {said}
-                      </small>
-                    )}
-                  </span>
-                  {!hit && <span className="unseen">{tile.domain}</span>}
-                </button>
-              </li>
-            ))}
+                      )}
+                      {hit && (
+                        <small>{busy === hit.hit ? 'Going to its source' : whereOf(hit, tile, within)}</small>
+                      )}
+                      {(column || metric) && (
+                        <small>
+                          <TableName of={tile} />
+                        </small>
+                      )}
+                      {centre && !hit && !column && !metric && !said && (
+                        <small>{sideOf(all, centre, tile)}</small>
+                      )}
+                      {said && (
+                        <small className="said" title={said}>
+                          {said}
+                        </small>
+                      )}
+                    </span>
+                    {!hit && <span className="unseen">{tile.domain}</span>}
+                  </button>
+                </li>
+              ))}
+              {found.length > shown && (
+                <li role="presentation">
+                  <button
+                    id="found-more"
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={at === shown}
+                    className="further"
+                    onClick={() => setShown(shown + MORE)}
+                  >
+                    See {(found.length - shown).toLocaleString('en')} more
+                  </button>
+                </li>
+              )}
+            </ul>
             {numbers.addUp && (
-              <li>
-                <button className="further" onClick={numbers.addUp}>
-                  {numbers.looking ? 'Looking' : 'Look for a total of many rows'}
-                </button>
-              </li>
+              <button className="further" onClick={numbers.addUp}>
+                {numbers.looking ? 'Looking' : 'Look for a total of many rows'}
+              </button>
             )}
-            {found.length > shown && (
-              <li>
-                <button className="further" onClick={() => setShown(shown + 60)}>
-                  See {(found.length - shown).toLocaleString('en')} more
-                </button>
-              </li>
-            )}
-            {(refused || !found.length || numbers.found?.more) && (
-              <li className="none">
-                <span role="status">
-                  {refused ?? lastLine(numbers, found.length, place, cut, near ?? all.tiles)}
-                </span>
-              </li>
-            )}
-          </ul>
+            <p role="status" className={line ? 'none' : 'unseen'}>
+              {line ?? `${found.length} found`}
+            </p>
+          </div>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
+
+/** An id for the page, which may have no spaces in it. */
+const idOf = ({ tile, column, metric, hit }: Found) =>
+  encodeURIComponent(hit?.hit ?? `${tile.key}|${column}|${metric}`);
 
 /** The words that were looked for, and a few around them. */
 function around(said: string, at: number) {

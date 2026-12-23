@@ -61,7 +61,7 @@ test('a view of a secret table is kept, and its name is in no link and on no map
   await page.keyboard.press('Escape');
   await expect(page.locator('.views')).toBeHidden();
   await page.keyboard.press('/');
-  await page.getByRole('textbox').fill('payroll');
+  await page.getByRole('combobox').fill('payroll');
   await expect(page.getByText('No table or column is called that')).toBeVisible();
   const said = await page.evaluate(() => document.documentElement.outerHTML);
   expect(said.replace('value="payroll"', '')).not.toContain('payroll');

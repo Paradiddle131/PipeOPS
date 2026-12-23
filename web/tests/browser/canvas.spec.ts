@@ -362,14 +362,14 @@ test('the map can be walked with the keyboard alone', async ({ page }) => {
 test('search finds a table by part of its name and opens where it lives', async ({ page }) => {
   await open(page, '#graph=made-up-700');
   await page.keyboard.press('/');
-  await page.getByRole('textbox', { name: 'Find a table' }).fill('stg shipments');
+  await page.getByRole('combobox', { name: 'Find a table' }).fill('stg shipments');
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await look(page)).selected).toMatch(/^stg_supply__shipments/);
 });
 
 test('search remembers the words and gives the keyboard back', async ({ page }) => {
   await open(page, '#graph=made-up-130');
-  const words = page.getByRole('textbox', { name: 'Find a table' });
+  const words = page.getByRole('combobox', { name: 'Find a table' });
   await page.keyboard.press('/');
   await words.fill('ledger');
   await page.keyboard.press('Escape');
@@ -623,7 +623,7 @@ test.describe('on a phone', () => {
   test('a table in another domain opens on its own page', async ({ page }) => {
     await open(page, '#graph=made-up-700');
     await page.getByRole('button', { name: 'Find a table' }).tap();
-    await page.getByRole('textbox', { name: 'Find a table' }).fill('churn_daily_joined');
+    await page.getByRole('combobox', { name: 'Find a table' }).fill('churn_daily_joined');
     await page.keyboard.press('Enter');
     await expect(page.locator('.card')).toBeVisible();
     await settle(page);
@@ -969,7 +969,7 @@ test('what tables share takes the rest off the map, and the address carries it',
 test('finding a table that a filter leaves out brings it back', async ({ page }) => {
   await open(page, '#graph=made-up-130&only=stage:mart');
   await page.keyboard.press('/');
-  await page.getByRole('textbox').fill('stg_sales');
+  await page.getByRole('combobox').fill('stg_sales');
   await page.keyboard.press('Enter');
   await expect(page.locator('.card')).toBeVisible();
   expect(page.url()).not.toContain('only=');

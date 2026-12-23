@@ -91,7 +91,7 @@ test('from a table to one of its columns, on to another, and back to the map', a
 test('a column is found by its name', async ({ page }) => {
   await open(page, '');
   await page.keyboard.press('/');
-  await page.getByRole('textbox', { name: 'Find a table' }).fill('net_rev');
+  await page.getByRole('combobox', { name: 'Find a table' }).fill('net_rev');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('region', { name: 'Open column' })).toContainText('net_revenue_eur');
 });
@@ -146,8 +146,8 @@ test('a number someone saw leads to its rows, also when Enter comes before the a
 
   // and from there to another row of the same column
   await page.locator('button.which').click();
-  await expect(page.getByRole('textbox', { name: 'Row of net_revenue_eur' })).toBeFocused();
-  await page.getByRole('button', { name: '20 Dec' }).click();
+  await expect(page.getByRole('combobox', { name: 'Row of net_revenue_eur' })).toBeFocused();
+  await page.getByRole('option', { name: '20 Dec' }).click();
   await expect(page.locator('.finder')).toHaveCount(0);
   const column = { in: 'warehouse.exposed.net_sales_daily', column: 'net_revenue_eur' };
   expect(asked.slice(2)).toEqual([{ text: '', ...column }, { hit: 'its-row' }]);
@@ -319,7 +319,7 @@ test('a total of many rows is asked for on its own when single rows fit too', as
   await page.keyboard.press('/');
   await page.keyboard.type('45,695.44');
   await page.getByRole('button', { name: 'Look for a total' }).click();
-  const hit = page.getByRole('button', { name: '15 Dec to 21 Dec' });
+  const hit = page.getByRole('option', { name: '15 Dec to 21 Dec' });
   await expect(hit).toContainText('net_revenue_eur added up in');
   await expect(page.getByRole('button', { name: 'Look for a total' })).toHaveCount(0);
   expect(asked).toEqual([{ text: '45,695.44' }, { text: '45,695.44', sums: true }]);

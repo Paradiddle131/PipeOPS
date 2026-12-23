@@ -27,10 +27,10 @@ test('the search also finds a table and a column by what is said about them, las
   await page.goto('/#graph=pplk8s');
   await page.waitForFunction(() => window.lineage);
   await page.keyboard.press('/');
-  await page.getByRole('textbox').fill('latest load');
+  await page.getByRole('combobox').fill('latest load');
   const found = page.locator('.finder li');
   await expect(found.filter({ hasText: 'One row per order, latest load wins' })).toHaveCount(1);
-  await page.getByRole('textbox').fill('cancelled');
+  await page.getByRole('combobox').fill('cancelled');
   await expect(found.first()).toContainText('Cancelled orders');
   await expect(found.nth(1)).toContainText('orders_cancelled');
   await expect(found.filter({ hasText: 'placed, shipped or cancelled' }).first()).toContainText('status');
@@ -42,9 +42,9 @@ test('a table that is called what someone types comes first, and changes to the 
   await page.goto('/#graph=pplk8s');
   await page.waitForFunction(() => window.lineage);
   await page.keyboard.press('/');
-  await page.getByRole('textbox').fill('orders');
+  await page.getByRole('combobox').fill('orders');
   await expect(page.locator('.finder li').first()).toContainText('slv_orders');
-  await page.getByRole('textbox').fill('daily');
+  await page.getByRole('combobox').fill('daily');
   const chips = page.getByRole('group', { name: 'Show only tables with' }).getByRole('button');
   await expect(chips.first()).toContainText('“daily” in the name');
   await expect(chips).toHaveCount(3);

@@ -15,9 +15,9 @@ test('finding a second table while one is followed shows only what lies between'
   await open(page, '');
   const around = await keys(page);
   await page.keyboard.press('/');
-  await page.getByRole('textbox').fill('stripe invoices');
-  await expect(page.getByRole('button', { name: /^Stripe invoices daily/ })).toContainText('Not connected');
-  const row = page.getByRole('button', { name: /^Stripe invoices ?Before/ });
+  await page.getByRole('combobox').fill('stripe invoices');
+  await expect(page.getByRole('option', { name: /^Stripe invoices daily/ })).toContainText('Not connected');
+  const row = page.getByRole('option', { name: /^Stripe invoices ?Before/ });
   const count = Number(/(\d+) between/.exec((await row.textContent())!)![1]);
   await row.click();
   await expect.poll(async () => (await keys(page)).length).toBe(count + 2);
