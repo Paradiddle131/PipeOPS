@@ -85,6 +85,8 @@ interface Column {
   description?: string;
   /** What its table does to fill it, as SQL. */
   formula?: string;
+  /** Its values could stop coming, and a dashboard or file be wrong, without a test that notices. */
+  unwatched?: true;
 }
 
 export const STAGES = NAMED_STAGES.map(([stage]) => stage);

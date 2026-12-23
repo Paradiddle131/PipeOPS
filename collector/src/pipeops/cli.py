@@ -32,6 +32,7 @@ from . import (
     tell,
     traces,
     undeclared,
+    unwatched,
     values,
     warehouse,
 )
@@ -102,6 +103,7 @@ def build(
     deliveries.add(graph, listings)
     status.apply(graph, ran, config, now, heard)
     labels.check(graph)
+    unwatched.add(graph, project)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
     return graph, traces.collect(ran, target, runs, set(graph.nodes), reported, started)
 

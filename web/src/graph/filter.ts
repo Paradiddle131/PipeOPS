@@ -55,6 +55,7 @@ export function valuesOf(t: Tile, field: Field): string[] {
       t.odd && (t.odd.rows ? 'unusual number of rows' : 'empty'),
       t.warnedTests && 'a test warns',
       lacks(t) && 'built on data that looks wrong',
+      n?.columns?.some((c) => c.unwatched) && 'gaps nobody would notice',
       n?.stand_in && 'stand-in',
       n?.source_unknown && 'source not known',
       isUnused(n) ? UNUSED : n?.reader_unknown && 'no known reader',

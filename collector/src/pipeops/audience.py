@@ -80,6 +80,11 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
             {k: v for k, v in c.items() if k != "formula" or c["name"] != name}
             for c in out.nodes[at]["columns"]
         ]
+    shown = out.behind(at for at, n in out.nodes.items() if n["stage"] == "output")
+    for at in out.nodes.keys() - shown:  # What it says is about a dashboard that is not shown.
+        out.nodes[at]["columns"] = [
+            {k: v for k, v in c.items() if k != "unwatched"} for c in out.nodes[at]["columns"]
+        ]
     return out
 
 

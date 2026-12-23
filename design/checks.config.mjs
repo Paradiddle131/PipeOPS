@@ -127,6 +127,7 @@ export default {
     log: { low: true, path: '#graph=made-up-130', act: async (page) => { await page.locator('.health .failed').click(); await page.locator('.holds .broken button').first().click(); if (await page.locator('.pull').count()) await page.locator('.pull').click(); await page.locator('.log').waitFor() } },
     'change-real': { path: '#graph=pplk8s&only=change:pull-310' },
     'run-going': { path: '#graph=made-up-130&table=supply.output.suppliers', act: async (page) => { await page.locator('.card .due').click(); await page.waitForTimeout(500) } },
+    'nobody-would-notice': { low: true, path: '#graph=pplk8s&table=warehouse.ds_source.synthetic_ad_spend' },
     column: { path: '#graph=pplk8s&column=warehouse.gold.daily_sales|revenue_eur' },
     'column-mixed': { path: '#graph=pplk8s&column=warehouse.ds_source.synthetic_applications|stage_ts' },
     number: { path: '#graph=pplk8s&value=eaf065a98c924341' },

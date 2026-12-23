@@ -25,6 +25,7 @@ EPHEMERAL = "__dbt__cte__"  # dbt writes an ephemeral model into the query of wh
 SNAPSHOT = """select q.*, q.{stamp} as dbt_updated_at, q.{stamp} as dbt_valid_from, q.{stamp} as dbt_valid_to
 from ({sql}) as q"""
 LONGEST_FORMULA = 400
+WORKED = ("success", "pass", "warn", "fail")  # A test that fails did ask its question.
 
 
 class Project:
@@ -41,7 +42,8 @@ class Project:
         self.types: dict[str, dict[str, str]] = {}
         self.built: dict[str, list[str]] = {}  # The columns its SQL gives, once `follow` has read it.
         self.ephemeral: dict[str, str] = {}
-        self.unique = unique_columns(manifest["nodes"].values())
+        self.tests = [n for n in manifest["nodes"].values() if n["resource_type"] == "test"]
+        self.unique = unique_columns(self.tests)
         tables = {k: n for k, n in manifest["nodes"].items() if n["resource_type"] in dbt.TABLES}
         for item in parents_first({**manifest["sources"], **tables}):
             at = dbt.address(item)
@@ -71,7 +73,7 @@ def _compiled(runs: list[dict[str, Any]]) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for doc in reversed(runs):
         for result in doc["results"]:
-            if result["status"] == "success" and (sql := result.get("compiled_code")):
+            if result["status"] in WORKED and (sql := result.get("compiled_code")):
                 known = found.setdefault(result["unique_id"], [])
                 if sql not in known:
                     known.append(sql)
