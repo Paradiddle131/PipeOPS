@@ -1,4 +1,4 @@
-import type { Tile } from '../graph/types.ts';
+import { STAGE_LABEL, type Tile } from '../graph/types.ts';
 import type { LateFile, Problem } from './types.ts';
 
 /** Something that went wrong, or that makes tables late. */
@@ -31,15 +31,18 @@ export function reasons(all: Tile[]): Map<Tile, NonNullable<Tile['why']>> {
     const first = tiles.find((t) => !t.in.some((i) => own.has(i))) ?? tiles[0];
     const at = tiles[0].status === 'failed' ? tiles[0] : first;
     found.set(at, {
-      text: brief(problem!.text, at.name),
+      text: brief(problem!.text, at, all),
       waits: tiles.filter((t) => t.status === 'blocked').length,
     });
   }
   return found;
 }
 
-function brief(text: string, name: string): string {
+function brief(text: string, { name }: Tile, all: Tile[]): string {
   const code = /^The code of (\S+) changed/.exec(text)?.[1];
+  const other = code !== name && all.find((t) => t.name === code);
+  // as the map calls it, and other layers can have a table of that name
+  if (other) return `${STAGE_LABEL[other.stage]} ${other.label} changed`;
   if (code) return `${code === name ? 'its code' : code} changed`;
   // the end of a long line is what gets cut
   const silent = /^(\S+\.\S+) did not answer$/.exec(text)?.[1];

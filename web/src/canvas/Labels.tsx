@@ -5,7 +5,7 @@ import { STAGE_LABEL, STAGES, type Stage, type View } from '../graph/types.ts';
 import { Grip } from '../panels/Grip.tsx';
 import { Hint } from '../panels/Hint.tsx';
 import { Counts } from '../panels/Tips.tsx';
-import { THIN, type Picture } from './layout.ts';
+import { BUTTONS, THIN, type Picture } from './layout.ts';
 import { domainIcon, HUE } from './look.ts';
 import { asBlocks } from './paint.ts';
 import type { Painter } from './Painter.ts';
@@ -84,6 +84,7 @@ export function Labels({
       // over tables a name is one line, in the gap above its own
       const slim = !vertical && plates.some((tiles) => tiles.some(overTables));
       lanes.current!.classList.toggle('slim', slim);
+      let last = -Infinity;
       picture.lanes.forEach(({ at, size }, i) => {
         const el = lanes.current?.children[i];
         if (!(el instanceof HTMLElement)) return;
@@ -94,23 +95,25 @@ export function Labels({
         el.style.width = slim ? '' : `${vertical ? room : LANE.width}px`;
         el.style.height = `${high}px`;
         if (vertical) return place(el, middle - room / 2, top - row - 24, middle > 0 && middle < width);
-        // a narrow screen has the strip of a run below them from edge to edge
-        const most = height - (width < 1100 ? end + high / 2 : 30);
+        // a narrow screen has the strip of a run below them from edge to edge, but buttons leave the side free
+        const most = height - (width < 1100 && end > BUTTONS ? end + high / 2 : 30);
         if (!slim) {
           el.style.setProperty('--lines', `${Math.max(1, Math.floor(high / LANE.line))}`);
           return place(el, LANE.x, middle - high / 2, middle > top && middle < most);
         }
         // it stays at the top while its tables pass, just under the names of the stages
         const [from, to] = [middle - all / 2 - high / 2, middle + all / 2 - 1.5 * high];
-        const y = Math.max(from, top + 8);
+        const y = Math.max(from, top + 8, last + high);
         // a table on the selected path comes before the name of its domain
         const hides = (i: number) => {
           const box = picture.boxes[i];
           const [far, near] = [Math.abs(box.y * zoom + cy - y - high / 2), (box.height * zoom + high) / 2];
-          return far < near - 8 && overTables(i);
+          return far < near - 5 && overTables(i);
         };
-        const free = !plates[i].some((t) => scene.lit?.has(t) && hides(t));
-        place(el, LANE.x, y, free && y <= Math.max(from, to) && y + high / 2 < most);
+        const free = ![...(scene.lit ?? [])].some(hides);
+        const seen = free && y <= Math.max(from, to) && y + high / 2 < most;
+        if (seen) last = y;
+        place(el, LANE.x, y, seen);
       });
       picture.regions.forEach((r, i) => {
         const el = stages.current?.children[i];
@@ -119,7 +122,8 @@ export function Labels({
         el.style.fontSize = `${size}px`;
         const [x, y] = [r.x * zoom + cx, r.y * zoom + cy];
         const [right, bottom] = [x + r.width * zoom, y + r.height * zoom];
-        const above = far ? y + r.height * zoom * 0.4 - 25 : y - 32;
+        // the name of the first domain goes between it and the tables
+        const above = far ? y + r.height * zoom * 0.4 - 25 : y - (slim ? 42 : 32);
         const high = Math.max(above, top - 24);
         el.classList.toggle('stuck', high > above + 14);
         const free = Math.min(bottom - (far ? 10 : 40), low ? height - low - 26 : height);

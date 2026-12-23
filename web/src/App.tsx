@@ -12,7 +12,7 @@ import { Again } from './again/Again.tsx';
 import { findPlan, planFor, planId, planView } from './again/plans.ts';
 import type { Plan } from './again/types.ts';
 import type { Painter } from './canvas/Painter.ts';
-import { layout, rowsFor, slotsFor, spread, type Screen } from './canvas/layout.ts';
+import { BUTTONS, layout, rowsFor, slotsFor, spread, type Screen } from './canvas/layout.ts';
 import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
 import { PartCard } from './columns/Panels.tsx';
 import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
@@ -655,7 +655,7 @@ export function App() {
   const above = held ? holdsHigh : 0;
   const inset = useMemo(() => {
     const lanes = view?.kind === 'lanes';
-    const bottom = run || column || barred || plan ? low : 76 + above;
+    const bottom = run || column || barred || plan ? low : BUTTONS + above;
     const row = under ? 50 : 0;
     if (both) return { top: TOP.alone, right: beside, bottom: 16, left: 24 };
     if (timed)

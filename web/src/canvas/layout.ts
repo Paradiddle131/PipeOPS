@@ -77,6 +77,8 @@ export const SLIM = 38;
 export const FULL = 98;
 /** How many slim plates high a table is that says what went wrong. */
 const TELLS = 2;
+/** What the buttons below the map take of its height, in pixels. */
+export const BUTTONS = 76;
 /** So many pixels of the margins above and below the map can be used. */
 const MARGINS = 22;
 const CLOSEST = 1.15;

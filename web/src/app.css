@@ -200,6 +200,7 @@ main,
   vertical-align: -0.05em;
 }
 .stages button {
+  position: relative;
   min-height: 30px;
   padding: 0 4px;
   line-height: 1;
@@ -209,6 +210,9 @@ main,
   padding: 0 10px;
   border-radius: 10px;
   background: var(--ground);
+}
+.stages .stuck button {
+  background: inherit;
 }
 .stages .fold {
   padding: 0 5px;
