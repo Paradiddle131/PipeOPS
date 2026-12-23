@@ -14,6 +14,7 @@ uv run pipeops live --serve 8000 --dbt ~/your/dbt/project
 
 `dbt parse` gives a map, `dbt build` adds runs and columns.
 The [canvas](web/README.md) follows; `collect` runs once.
+`--tell <webhook>` sends a message when a problem starts and ends.
 Folders (`staging/payments`) name layers and domains.
 
 `../examples/corner_shop` is an invented shop: `dbt`, `--events`, `--powerbi`, `--config`.
@@ -24,7 +25,7 @@ Folders (`staging/payments`) name layers and domains.
 uv run pipeops value --dbt … ds:marts.daily_sales web --row sale_date=2026-12-21 --warehouse postgresql://…
 ```
 
-Finds source rows, loads and (`--repo`) commits, not personal values.
+Finds source rows, loads, commits (`--repo`), no personal values.
 `live --warehouse …` asks on the canvas.
 
 ## What it reads
@@ -64,12 +65,13 @@ consumers:
 
 Label models in dbt: `meta: {sensitivity: secret}`, or `public`, `internal` or `confidential`.
 Without a label, a table takes the strictest level it is built from.
-`collect` names tables showing more than their label admits.
+`collect` names tables showing more than that.
 
 `--audience internal` writes a graph for people without clearance:
 
 - Confidential tables keep their name, owner and state, not their contents.
-- Secret tables disappear, also from other text. Paths through them stay, `restricted`.
+- Secret tables disappear, also from text. Paths through them stay, `restricted`.
 
-Without it, the files hold everything: never publish that.
+Without it, files hold everything: never publish those.
+Messages: `internal` (`--tell-audience`).
 `pipeops log` shows what was made for whom.

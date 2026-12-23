@@ -11,6 +11,7 @@ import {
   type Mark,
   type OnMap,
 } from '../trace/paint.ts';
+import { marked } from '../trace/carried.ts';
 import { hour } from '../trace/words.ts';
 import { FULL, NAME, SLIM, type Block, type Box, type Picture } from './layout.ts';
 import * as look from './look.ts';
@@ -375,12 +376,12 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   const count = t.more?.keys.length;
   const text = !t.more ? t.label : count ? `+${count} ${t.more.word ?? 'more'}` : 'Show fewer';
   const broken = !!t.more && (mark ? status === 'failed' : t.more.statuses.has('failed'));
-  const odd = mark ? mark.odd : t.odd;
+  const { gap, odd } = mark ? { odd: mark.odd } : marked(t);
   /** It shows more than its label says. */
   const loose = !!t.node?.carries;
   const marks =
     Number(failed || status === 'stale' || broken || late || (!mark && t.late?.ahead)) +
-    Number(!!t.gap && !mark) +
+    Number(!!gap) +
     Number(!!odd) +
     Number(!!t.warnedTests && !mark) +
     Number(t.guarded || loose) +
@@ -426,7 +427,7 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   if (t.turned) sign(t.turned.added ? PLUS : t.turned.breaks ? UNLINKED : PENCIL, ink);
   if (failed || broken) sign(CROSS, filled ? ink : look.FAILED);
   else if (status === 'stale' || late || (!mark && t.late?.ahead)) sign(CLOCK, ink);
-  if (t.gap && !mark) sign(LEFT_OUT, ink);
+  if (gap) sign(LEFT_OUT, ink);
   if (t.warnedTests && !mark) sign(WARNS, ink);
   if (odd) sign(!odd.rows ? NONE : odd.rows < odd.usual! ? FEWER : MORE, ink);
   if (t.guarded || loose) sign(loose ? OPEN : LOCK, ink);

@@ -29,6 +29,7 @@ from . import (
     reads,
     record,
     status,
+    tell,
     timetable,
     traces,
     undeclared,
@@ -143,6 +144,17 @@ def main(argv: list[str] | None = None) -> int:
         "--warehouse",
         help="let who opens the served canvas ask for numbers: postgresql://user@host/database",
     )
+    follow.add_argument(
+        "--tell",
+        default=os.environ.get("PIPEOPS_TELL"),
+        help="webhook that gets a message when a problem starts and when it is over (default: $PIPEOPS_TELL)",
+    )
+    follow.add_argument(
+        "--tell-audience",
+        choices=list(SENSITIVITY),
+        help="strictest level the readers of the messages may see (default: internal, or a lower --audience)",
+    )
+    follow.add_argument("--link", help="where readers of the messages open the canvas")
     value = commands.add_parser("value", help="follow one value back to its source rows, for one graph")
     _add_inputs(value)
     value.add_argument("table", help="where the value is: a table, or a dashboard or file made from one")
@@ -278,6 +290,10 @@ def _live(args: argparse.Namespace) -> int:
     if args.warehouse and not args.serve:
         raise ConfigError("--warehouse is for a canvas that asks, so it needs --serve")
     args.asking = Asking(args) if args.warehouse else None
+    args.teller = None
+    if args.tell:
+        audience = args.tell_audience or min("internal", args.audience, key=SENSITIVITY.__getitem__)
+        args.teller = tell.Teller(args.tell, audience, args.link, args)
     return live.follow(args, _write)
 
 
@@ -304,6 +320,13 @@ def _write(
     suspects = Suspects(changed or [], codes, graph)
     found = add_answers(runs_shown, graph, heard or now, suspects, planned)
     write_traces(args.out.with_suffix(""), runs_shown, found, args.platform, now, args.audience, stay)
+    if teller := getattr(args, "teller", None):
+        seen = graph, runs_shown, found["problems"]
+        if above_clearance(full, teller.audience) != hidden:  # Mostly they may see less than the page shows.
+            less, cut = for_audience(full, teller.audience), traces_for_audience(runs, full, teller.audience)
+            blamed = Suspects(changed or [], codes, less)
+            seen = less, cut, add_answers(cut, less, heard or now, blamed, planned)["problems"]
+        teller.learn(*seen)
     if asking := getattr(args, "asking", None):  # Before old answers are looked through, so none slips by.
         asking.learn(full, project, runs_shown, stay)
     keep_values(args.out.with_suffix(""), graph, args.platform, now, args.audience, bool(asking))
@@ -387,9 +410,9 @@ def _value(args: argparse.Namespace) -> int:
 def _log(args: argparse.Namespace) -> int:
     entries, broken = record.read(args.log)
     for e in entries:
-        what = (
-            f"{e['table']} {e['column']}" if e["did"] == "value" else f"{e['tables']} tables, {e['cut']} cut"
-        )
+        what = {
+            "value": "{table} {column}", "collect": "{tables} tables, {cut} cut", "tell": "{problems}",
+        }[e["did"]].format(**e)  # fmt: skip
         print(f"{e['at']}  {e['who']}  {e['did']}  {e['platform']} for {e['audience']}: {what}  {e['file']}")
     if broken:
         print(f"pipeops: line {broken} of {args.log} was changed, or one before it is gone", file=sys.stderr)

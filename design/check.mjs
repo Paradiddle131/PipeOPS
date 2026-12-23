@@ -55,8 +55,15 @@ async function run(c) {
     await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(config.settle ?? 400)
     if (state.act) { await state.act(page); await page.waitForTimeout(config.settle ?? 400) }
     for (const [name, where] of await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).map((a) => [a.animationName ?? 'script', a.effect.target?.className?.baseVal ?? a.effect.target?.className]))) note({ rule: 'moves-on-its-own', where, why: `${name} never stops` }, c)
-    const still = await picture(page); await page.waitForTimeout(300)
-    if (await picture(page) !== still) note({ rule: 'moves-on-its-own', where: 'canvas', why: 'the picture changes while nobody touches it' }, c)
+    // a slow machine may still be settling, so only a picture that goes on changing counts
+    let still = await picture(page), moves = true
+    for (let i = 0; i < 5 && moves; i++) {
+      await page.waitForTimeout(300)
+      const now = await picture(page)
+      moves = now !== still
+      still = now
+    }
+    if (moves) note({ rule: 'moves-on-its-own', where: 'canvas', why: 'the picture changes while nobody touches it' }, c)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const options = { colors: Object.values(design.colors), families: [...new Set(Object.values(design.typography).map((t) => t.fontFamily))], minText: 11, maxRows: 100, parts: config.parts, graphFirst: state.opening ? 0.85 : 0, ...await page.evaluate(config.painted) }
     const words = config.avoid?.length ? `/\\b(${config.avoid.join('|')})\\b/i` : 'undefined'

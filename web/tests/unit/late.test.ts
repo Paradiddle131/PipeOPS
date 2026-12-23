@@ -3,7 +3,7 @@ import { readGraph } from '../../src/graph/load.ts';
 import type { GraphFile, GraphNode } from '../../src/graph/types.ts';
 import { holdsOf } from '../../src/trace/holds.ts';
 import type { LateFile, Problem } from '../../src/trace/types.ts';
-import { lateness, looks } from '../../src/trace/words.ts';
+import { lateness, watch } from '../../src/trace/words.ts';
 
 const node = (id: string, status: GraphNode['status'] = 'ok'): GraphNode => ({
   id,
@@ -47,7 +47,7 @@ const never = { expected: undefined, span: 'load', text: 'ads could not be loade
 test('a table whose next run will not come stays healthy until it is due, and is something to look at', () => {
   const never = { expected: undefined, earliest: undefined, latest: undefined };
   const { tiles } = read([node('a'), node('b')], [late('a', { ...never, ahead: true })]);
-  expect(tiles.map((t) => [t.status, looks(t)])).toEqual([
+  expect(tiles.map((t) => [t.status, watch(t)])).toEqual([
     ['ok', 'The build waited 8 min to start'],
     ['ok', ''],
   ]);

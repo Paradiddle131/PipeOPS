@@ -1,4 +1,5 @@
 import { GitCommitHorizontal, GitPullRequest, GitPullRequestDraft } from 'lucide-react';
+import { fewOf } from '../trace/words.ts';
 import type { View } from '../graph/types.ts';
 import { wordFor, type Rule } from '../graph/filter.ts';
 import type { Run } from '../trace/types.ts';
@@ -60,16 +61,14 @@ const HOW: Record<Touch['how'], string> = {
   new: 'It is new',
   removed: 'It is removed',
 };
-const FEW = 6;
 
 /** What a change does to a table, in one or two lines. */
 export function doing({ how, via, sure, columns }: Touch): string[] {
   const names = columns?.filter((c) => c !== '*') ?? [];
   const rows = columns?.includes('*');
-  const rest = names.length - FEW;
   return [
     `${HOW[how]}${via ? `: ${via}` : ''}`,
-    names.length ? `${names.slice(0, FEW).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}` : '',
+    fewOf(names, 6),
     rows && how !== 'new' && how !== 'removed'
       ? names.length
         ? 'It can have other rows'

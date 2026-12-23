@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowUp,
   Box,
+  CalendarX2,
   CircleCheck,
   CircleDashed,
   CircleQuestionMark,
@@ -24,7 +25,8 @@ import {
 import type { Field } from '../graph/filter.ts';
 import type { Status, Tile } from '../graph/types.ts';
 import type { OddRows } from '../trace/types.ts';
-import { oddly, warn } from '../trace/words.ts';
+import { holding, lacks } from '../trace/carried.ts';
+import { lacking, oddly, warn } from '../trace/words.ts';
 
 export const STATUS_ICON: Record<Status, LucideIcon> = {
   failed: OctagonX,
@@ -39,14 +41,18 @@ export const oddIcon = ({ rows, usual = 0 }: OddRows): LucideIcon =>
   !rows ? CircleSlash2 : rows < usual ? ArrowDown : ArrowUp;
 
 /** What takes the place of "Healthy" on a table that ran well when something in it looks wrong. */
-export const instead = (status: Status, odd: OddRows | undefined, tile?: Tile) =>
-  status !== 'ok'
-    ? undefined
-    : odd
-      ? { Icon: oddIcon(odd), text: oddly(odd) }
-      : tile?.warnedTests
-        ? { Icon: TriangleAlert, text: warn(tile) }
-        : undefined;
+export function instead(status: Status, odd: OddRows | undefined, tile?: Tile) {
+  if (status !== 'ok') return undefined;
+  if (tile?.gap) return { Icon: CalendarX2, text: lacking(tile.gap) };
+  if (odd) return { Icon: oddIcon(odd), text: oddly(odd) };
+  if (tile?.warnedTests) return { Icon: TriangleAlert, text: warn(tile) };
+  const touch = tile && lacks(tile);
+  return touch && { Icon: wrongIcon(touch.from), text: holding(touch) };
+}
+
+/** What is wrong with a table that ran well. */
+export const wrongIcon = ({ gap, odd }: Tile): LucideIcon =>
+  gap ? CalendarX2 : odd ? oddIcon(odd) : TriangleAlert;
 
 export const FIELD_ICON: Record<Field, LucideIcon> = {
   status: CircleCheck,

@@ -61,6 +61,9 @@ export function said(every: Gap['every'], found: number[][]): string {
   const more = found.length - shown.length;
   return shown.map((ends) => ends.map(say).join('–')).join(', ') + (more ? ` and ${more} more times` : '');
 }
+/** a, b, c, d, e and 3 more. */
+export const fewOf = (names: string[], few = 5) =>
+  names.length > few ? `${names.slice(0, few).join(', ')} and ${names.length - few} more` : names.join(', ');
 /** 8 of 32 days missing. */
 export const lacking = ({ every, due, lacks }: Gap) => `${lacks.size} of ${due.length} ${every}s missing`;
 
@@ -124,9 +127,8 @@ export const warn = ({ tests, warnedTests: warned }: Tile) =>
 
 /** What looks wrong with a table that ran well, if anything does. */
 export const looks = (tile: Tile) => {
-  const { gap, odd, late, warnings, warnedTests } = tile;
+  const { gap, odd, warnings, warnedTests } = tile;
   return [
-    late?.ahead && late.text,
     gap && lacking(gap),
     odd && (odd.usual === undefined ? 'empty' : amount(odd, SHORT)),
     warnedTests && (warnings?.[0].text ?? warn(tile)),
@@ -134,6 +136,10 @@ export const looks = (tile: Tile) => {
     .filter(Boolean)
     .join(', ');
 };
+
+/** The same, and what will keep its next run away. Its rows are fine until then. */
+export const watch = (tile: Tile) =>
+  [tile.late?.ahead && tile.late.text, looks(tile)].filter(Boolean).join(', ');
 
 /** What was not as usual, in a few words. */
 export function unusual({ what, usual, now, text, sure }: Change): string | undefined {

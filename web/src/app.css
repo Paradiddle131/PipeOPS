@@ -812,6 +812,12 @@ select.pill {
   flex-wrap: wrap;
   gap: 6px;
 }
+.times .via {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  color: var(--ink-2);
+}
 .times button {
   display: flex;
   align-items: center;
@@ -1743,6 +1749,54 @@ button.redo:hover {
   height: 2px;
   background: var(--line);
 }
+.log p {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.log a,
+button.reason {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.log a {
+  min-height: 24px;
+  color: var(--ink);
+}
+.log a:hover {
+  text-decoration: underline;
+}
+.log pre {
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+button.reason svg {
+  flex: none;
+}
+button.reason[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.holds .rest i {
+  font-style: normal;
+}
+.log {
+  margin-top: -6px;
+}
+.holds .hit {
+  gap: 5px;
+}
 .reason {
   min-height: 24px;
   text-align: start;
@@ -1758,6 +1812,7 @@ button.redo:hover {
     padding-inline: 12px;
   }
   .why button span {
+    overflow-wrap: anywhere;
     -webkit-line-clamp: 2;
   }
   .strip {
@@ -1818,15 +1873,22 @@ button.redo:hover {
   .holds .rest {
     display: grid;
     flex: none;
-    gap: 0;
+    grid-template-columns: 1fr auto;
+    gap: 0 8px;
+    justify-items: end;
     line-height: 1.2;
-    text-align: end;
   }
   .holds .rest button {
     min-height: 24px;
   }
+  .holds .rest button:not(.hit),
+  .holds .rest .hit.none + span {
+    grid-column: 1 / -1;
+  }
   /* the map shows them, and there is room for two lines */
-  .holds .rest button ~ span:not(:last-child) {
+  .holds .all,
+  .holds .rest i,
+  .holds .hit.none {
     display: none;
   }
 }

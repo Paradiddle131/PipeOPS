@@ -289,7 +289,7 @@ export function timeline(
     const idle = i.idle.reduce((sum, [from, to]) => sum + share(from, to), 0);
     i.solid = idle / whole > 0.1 ? 0 : first ? share(i.start, first.end!) / whole : 1;
   }
-  const need = (zoom: number) => blocks.map((b) => pack(b.items, wideAt(zoom), along).rows);
+  const need = (zoom: number) => blocks.map((b) => rowsOf(b.items, wideAt(zoom), along));
   const least = READABLE / NAME;
   const room = (zoom: number, rows: number) =>
     screen.height / zoom -
@@ -431,7 +431,7 @@ export function timeline(
         `tests ${column}`,
         column,
         0,
-        pack(b.tests, wide, along).rows,
+        rowsOf(b.tests, wide, along),
         b.tests.length === 1 ? 'test' : 'tests',
       );
     const first = Math.min(...[...b.items, ...b.tests].map((i) => i.from));
@@ -535,11 +535,8 @@ export function walkAlong(
 
 const EMPTY = { kept: new Map<Item, number>(), rows: 0 };
 
-/**
- * Puts bars in as few rows as possible, each close to what it waited for. With too few rows the ones that failed, that
- * decided the length of the run, or that took longest are kept.
- */
-function pack(items: Item[], wide: number, along: (ms: number) => number, most = Infinity) {
+/** The room each bar takes from left to right, with its name, the wait before it and the tests after it. */
+function sidesOf(items: Item[], wide: number, along: (ms: number) => number) {
   const x = (ms: number) => along(ms) * wide;
   const side = new Map<Item, [number, number]>();
   for (const i of items) {
@@ -549,6 +546,27 @@ function pack(items: Item[], wide: number, along: (ms: number) => number, most =
     const tested = Math.max(i.end, ...i.tests.map((t) => t.end ?? 0));
     side.set(i, [Math.min(left, x(i.from)), Math.max(right, x(tested)) + 12]);
   }
+  return side;
+}
+
+/** How many rows `pack` needs for all of them: the most bars side by side at one moment. */
+function rowsOf(items: Item[], wide: number, along: (ms: number) => number): number {
+  const sides = [...sidesOf(items, wide, along).values()];
+  const [starts, ends] = [0, 1].map((n) => sides.map((s) => s[n]).sort((a, b) => a - b));
+  let [over, most] = [0, 0];
+  starts.forEach((start, i) => {
+    while (ends[over] <= start) over++;
+    most = Math.max(most, i + 1 - over);
+  });
+  return most;
+}
+
+/**
+ * Puts bars in as few rows as possible, each close to what it waited for. With too few rows the ones that failed, that
+ * decided the length of the run, or that took longest are kept.
+ */
+function pack(items: Item[], wide: number, along: (ms: number) => number, most = Infinity) {
+  const side = sidesOf(items, wide, along);
   const place = (list: Item[], beside?: boolean) => {
     const taken: [number, number][][] = [];
     const rows = new Map<Item, number>();

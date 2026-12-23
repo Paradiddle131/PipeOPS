@@ -2,7 +2,7 @@ import { ChevronRight, TriangleAlert } from 'lucide-react';
 import { Fragment, useMemo } from 'react';
 import type { Problem } from '../trace/types.ts';
 import { STATUS_LABEL, STATUSES, type Status, type Tile } from '../graph/types.ts';
-import { looks } from '../trace/words.ts';
+import { watch } from '../trace/words.ts';
 import { Hint } from './Hint.tsx';
 import { STATUS_ICON } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
@@ -38,7 +38,7 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
     for (const list of lists.values()) list.sort((a, b) => b.feeds - a.feeds);
     return lists;
   }, [tiles]);
-  const wrong = useMemo(() => tiles.filter(looks).sort((a, b) => b.feeds - a.feeds), [tiles]);
+  const wrong = useMemo(() => tiles.filter(watch).sort((a, b) => b.feeds - a.feeds), [tiles]);
   const next = wrong[(wrong.findIndex((t) => t.key === at) + 1) % wrong.length];
   return (
     <div className="health" role="group" aria-label="Show only">
@@ -116,7 +116,7 @@ export function Health({ tiles, chosen, isNew, onChange, at, onGo }: Props) {
               {wrong.slice(0, NAMED).map((t) => (
                 <span className="state" key={t.key}>
                   <TileIcon tile={t} size={20} />
-                  {t.name}, {looks(t)}
+                  {t.name}, {watch(t)}
                 </span>
               ))}
               {wrong.length > NAMED && <span>and {(wrong.length - NAMED).toLocaleString('en')} more</span>}

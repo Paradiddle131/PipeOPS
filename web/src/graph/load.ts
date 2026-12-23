@@ -1,6 +1,7 @@
 import { ribbonWidth } from '../design/shapes';
+import { carry } from '../trace/carried.ts';
 import { reasons } from '../trace/holds.ts';
-import type { Gap, LateFile, OddRows, Problem, Run as Traced, Warning } from '../trace/types.ts';
+import type { Carried, Gap, LateFile, OddRows, Problem, Run as Traced, Warning } from '../trace/types.ts';
 import type { GraphFile, GraphNode, Link, Run, Status, Tile, View } from './types.ts';
 
 const RUN_STATE: Record<string, Run['state']> = {
@@ -118,13 +119,14 @@ export interface Said {
   gaps?: Map<string, Gap>;
   odd?: Map<string, OddRows>;
   warnings?: Map<string, Warning[]>;
+  carried?: Map<string, Carried[]>;
   problems?: Map<string, Problem>;
 }
 
 /** graph.json to one tile per table. What will probably come late counts as late already. */
 export function readGraph(
   file: GraphFile,
-  { runs = [], late, gaps, odd, warnings, problems }: Said = {},
+  { runs = [], late, gaps, odd, warnings, carried, problems }: Said = {},
 ): View {
   const [history, wrong] = [historyOf(runs), problemsOf(problems?.values() ?? [])];
   // where nobody labelled anything, a lock on every table would say nothing
@@ -168,5 +170,6 @@ export function readGraph(
       t.out.some((i) => tiles[i].status === 'ok' || tiles[i].status === 'stale');
   }
   for (const [t, why] of reasons(tiles)) t.why = why;
+  if (carried) carry(tiles, carried);
   return view;
 }
