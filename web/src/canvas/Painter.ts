@@ -12,6 +12,7 @@ import {
 import type { View } from '../graph/types.ts';
 import { extent, NAME, READABLE, spread, type Block, type Box, type Picture } from './layout.ts';
 import type { Frame, TimePicture } from '../trace/timeline.ts';
+import * as look from './look.ts';
 import { asBlocks, measureAgain, paint, type Scene } from './paint.ts';
 import { density, scale } from '../size.ts';
 
@@ -109,6 +110,8 @@ export class Painter {
     });
     select(stage).call(this.zoom).on('dblclick.zoom', null);
     document.fonts?.addEventListener('loadingdone', this.letters);
+    // Safari does not say when letters arrive that are only painted, and nothing in the page may have this weight
+    document.fonts?.load(`500 16px ${look.FONT}`).then(this.letters, () => {});
     this.frameId = requestAnimationFrame(this.tick);
   }
 
