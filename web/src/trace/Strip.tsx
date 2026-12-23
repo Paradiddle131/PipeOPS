@@ -1,4 +1,4 @@
-import { ChartGantt, ChevronLeft, ChevronRight, Clock, Map as MapIcon, Rows2, X } from 'lucide-react';
+import { ChartGantt, ChevronLeft, ChevronRight, Clock, Map as MapIcon, Rows2 } from 'lucide-react';
 import { capital } from '../graph/filter.ts';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { As } from '../address.ts';
@@ -48,7 +48,6 @@ interface Props {
   blame: (ids?: string[]) => ReactNode;
   onTable: (node: string) => void;
   onAs: (as: As) => void;
-  onClose: () => void;
 }
 
 const WAYS = [
@@ -82,7 +81,6 @@ export function Strip(props: Props) {
     blame,
     onTable,
     onAs,
-    onClose,
   } = props;
   const at = others.findIndex((r) => r.id === run.id);
   const [older, newer] = [others[at + 1], others[at - 1]];
@@ -186,11 +184,6 @@ export function Strip(props: Props) {
           </Hint>
         ))}
       </div>
-      <Hint side="top" tip="Close this run (Esc)">
-        <button className="step" aria-label="Close this run" onClick={onClose}>
-          <X size={20} />
-        </button>
-      </Hint>
     </section>
   );
 }

@@ -9,6 +9,7 @@ import {
   narrow,
   passes,
   PERSONAL,
+  runOnly,
   valuesOf,
   type Rule,
 } from '../../src/graph/filter.ts';
@@ -120,6 +121,18 @@ test('a value that all tables have is not offered, unless it is what someone ask
   expect(choices(small, [], 'owner')).toHaveLength(2);
 });
 
+test('a tag that only repeats a domain or a layer is not offered, unless it is on', () => {
+  const g = graph(
+    [
+      { id: 'a', stage: 'raw', domain: 'net_sales', tags: ['net-sales', 'raw', 'nightly'] },
+      { id: 'b', stage: 'mart', domain: 'returns', tags: ['Returns'] },
+    ],
+    [],
+  );
+  expect(choices(g, [], 'tag').map((c) => c.rule.value)).toEqual(['nightly']);
+  expect(choices(g, rules('tag:raw'), 'tag').map((c) => c.rule.value)).toContain('raw');
+});
+
 test('a table nobody uses says so, and not that its reader is unknown', () => {
   const spent = { runs: 30, seconds: 150 };
   const g = graph(
@@ -141,4 +154,24 @@ test('locks come onto the map for who looks for labels, and for no other rule', 
   expect(asksForLocks([{ field: 'level', value: 'confidential' }])).toBe(true);
   expect(asksForLocks([{ field: 'known', value: PERSONAL }])).toBe(true);
   expect(asksForLocks([{ field: 'domain', value: 'Sales' }])).toBe(false);
+});
+
+test('a run on the map has its own tables and, as guests, the sources they were loaded from', () => {
+  const all = graph(
+    [
+      { id: 'till', stage: 'source' },
+      { id: 'raw', stage: 'raw' },
+      { id: 'stg', stage: 'staging' },
+      { id: 'fct', stage: 'mart' },
+    ],
+    ['till>raw', 'raw>stg', 'stg>fct'],
+  );
+  const view = runOnly(all, new Set(['raw', 'fct']));
+  expect(view.tiles.map((t) => [t.key, t.guest])).toEqual([
+    ['till', true],
+    ['raw', false],
+    ['fct', false],
+  ]);
+  // the way past a table that is left out is not part of the run
+  expect(view.links.map((l) => [l.from, l.to])).toEqual([[0, 1]]);
 });

@@ -40,6 +40,8 @@ import { isIn, PICKS, type Picked } from './trace/words.ts';
 import { doubt, reachOf, whichOf } from './columns/words.ts';
 import { groupsFor, isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
 import {
+  passes,
+  runOnly,
   asksForLocks,
   OPEN,
   PERSONAL,
@@ -348,10 +350,24 @@ export function App() {
         (wide ? 92 : run && as === 'time' ? 84 : 132) + (more ? (wide ? 34 : 48) : 0),
         column ? wayHigh + 26 : 0,
       );
+  /** What the run on the map worked on or left waiting. Who goes to a table outside of it sees that among all others. */
+  const ran = useMemo(() => {
+    if (!all || !run || !trace || along || follow || column) return null;
+    const began = trace.causes.flatMap((c) => c.node ?? []);
+    const own = new Set([...run.visits.keys(), ...trace.held, ...began].filter((key) => all.byKey.has(key)));
+    // a filter or a table that the run never touched is looked for among all of them
+    if (table && all.byKey.has(table) && !own.has(table)) return null;
+    return all.tiles.some((t) => own.has(t.key) && passes(t, hiding)) ? own : null;
+  }, [all, run, trace, along, follow, !!column, table, hiding]);
+  /** The strip of the run is higher than the buttons that the map leaves room for. */
+  const aboveStrip = (screen: Screen) => {
+    const room = mapRoom(screen);
+    return { ...room, height: room.height - Math.max(0, low - BUTTONS) };
+  };
   /** The tables that may be on the map. */
   const base = useMemo(() => {
     if (all && plan) return planView(all, plan);
-    const some = all && narrow(all, hiding);
+    const some = all && narrow(ran ? runOnly(all, ran) : all, hiding);
     const left =
       some && asksForLocks(hiding)
         ? { ...some, tiles: some.tiles.map((t): Tile => ({ ...t, locked: t.guarded })) }
@@ -365,7 +381,7 @@ export function App() {
       { ...left, tiles: turned },
       shown.find((c) => c.id === about)!,
     );
-  }, [all, hiding, about, plan]);
+  }, [all, hiding, about, plan, ran]);
   const by = isGroup(place.by) ? place.by : 'domain';
   const lanes = useMemo(() => base && regroup(base, by), [base, by]);
   const sort = isSort(place.sort) ? place.sort : null;
@@ -388,6 +404,7 @@ export function App() {
     way ??
       (follow ? (passage ? `${centre} ${other}` : `${centre} ${before} ${after}`) : plan ? planId(plan) : ''),
     wide,
+    ran ? run!.id : '',
     ...hiding.map(asText),
     by,
   ].join('|');
@@ -485,11 +502,11 @@ export function App() {
   const fitting =
     follow ||
     column ||
-    ((hiding.length || plan || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
+    ((hiding.length || plan || ran || by !== 'domain') && lanes && isPlain(lanes, by !== 'domain'))
       ? SLOTS[wide ? 'wide' : 'phone']
       : !wide
         ? pageSlots({ ...size, height: size.height - 122 - BUTTONS })
-        : slotsFor(largest, mapRoom(size), telling);
+        : slotsFor(largest, ran ? aboveStrip(size) : mapRoom(size), telling);
   /** What someone looks at stays as it is when there is news: its order, and how much of it is folded away. */
   const looking = `${scope}|${sort}|${states}|${size.width}x${size.height}`;
   const drawn = useRef({ of: '', order: undefined as View['order'], slots: 0 }).current;
@@ -504,9 +521,11 @@ export function App() {
       if (passage) return stepByStep(all, passage, [centre!, other!], room);
       if (follow) return followView(all, centre!, before, after, room);
       const arranged = { ...room, double: !wide, order: sort ? ORDERS[sort] : undefined, shut };
-      return platformView(lanes!, arranged, by !== 'domain');
+      // someone who chose several domains tells them apart, however few tables those have
+      const several = hiding.filter((r) => r.field === 'domain').length > 1;
+      return platformView(lanes!, arranged, by !== 'domain' || several);
     };
-  }, [all, lanes, sort, scope, cells, filter, slots, wide, columns, number, shut, passage]);
+  }, [all, lanes, hiding, sort, scope, cells, filter, slots, wide, columns, number, shut, passage]);
   const plain = useMemo(() => build && build([]), [build]);
   // a table found by name, or where a failure began, may be folded away, and then takes the last place in its group
   const away = (key: string) => !!plain && !plain.byKey.has(key) && base!.byKey.has(key);
@@ -656,8 +675,8 @@ export function App() {
     }
   }, [sought, timed, trace]);
   /** A step that writes no table is not on the map. */
-  const showAs = (as: As, deeper = false) =>
-    go({ as, table: as === 'map' && card && !all!.byKey.has(card.key) ? null : table }, deeper);
+  const showAs = (as: As) =>
+    go({ as, table: as === 'map' && card && !all!.byKey.has(card.key) ? null : table });
   const pick = (key: string | null) => !isAdded(key) && go({ table: key });
   const open = (t: Tile) => {
     if (t.turned?.added) return;
@@ -858,7 +877,7 @@ export function App() {
   const Failed = STATUS_ICON.failed;
   // where domains are pages, it also turns them into numbers
   const fit = !place.runs && (!wide || mapLoose || timeLoose) && (
-    <Hint tip={<b>Fit all of it on the screen</b>}>
+    <Hint tip={<b>Fit everything</b>}>
       <button className="pill square" aria-label="Fit everything" onClick={() => setFitted((n) => n + 1)}>
         <Maximize size={18} />
       </button>
@@ -879,7 +898,8 @@ export function App() {
     >
       {arranged && (
         <Arrange
-          {...{ by, sort, groups: groupsFor(all!, by), sorts: sortsFor(all!, sort) }}
+          {...{ all: all!, rules, by, sort, groups: groupsFor(all!, by), sorts: sortsFor(all!, sort) }}
+          onRules={(next) => show(next)}
           onBy={(next) => go({ by: next === 'domain' ? null : next, table: null })}
           onSort={(next) => go({ sort: next })}
         />
@@ -889,6 +909,7 @@ export function App() {
   const settings = (
     <Settings
       size={sized}
+      reader={source}
       onSize={(next) => {
         resize(next);
         setSize(windowSize());
@@ -991,7 +1012,7 @@ export function App() {
               scope={both ? `${run!.id} alone` : scope}
               time={both ? null : (timed?.picture ?? null)}
               run={onMap}
-              room={both ? partRoom : undefined}
+              room={both ? partRoom : ran ? aboveStrip : undefined}
               paged={!wide && !both}
               onLoose={setMapLoose}
               onPainter={(map) => setHalves((h) => ({ ...h, map }))}
@@ -1101,11 +1122,11 @@ export function App() {
           </p>
         )}
       <div className={under ? 'top two' : 'top'}>
-        {(follow || place.runs || column || plan) && (
+        {(follow || place.runs || column || plan || run || barred) && (
           <Hint tip="Back to where you came from (Esc)">
             <button className="pill back" onClick={back} aria-label="Back">
               <ArrowLeft size={18} />
-              <span className={follow ? 'wide-only' : ''}>Back</span>
+              <span className={follow || run || barred ? 'wide-only' : ''}>Back</span>
             </button>
           </Hint>
         )}
@@ -1131,6 +1152,7 @@ export function App() {
             onStopped={showStopped}
             chosen={filter}
             listed={held}
+            calm={!run}
             isNew={isNew}
             onChange={setFilter}
             at={table}
@@ -1328,8 +1350,7 @@ export function App() {
           others={run.past ? versions(all!, runs, run.past.node) : runs.filter((r) => r.name === run.name)}
           onHead={(at) => setMoment({ run: run.id, at })}
           onRun={(id) => go({ run: id })}
-          onAs={(next) => showAs(next, true)}
-          onClose={() => go({ run: null, as: 'map' })}
+          onAs={showAs}
         />
       )}
       {column && roomForBars && (
@@ -1359,7 +1380,6 @@ export function App() {
             const there = view!.tiles.find((tile) => tile.part?.table === t);
             if (there) pick(there.key);
           }}
-          onClose={() => go({ column: null, value: null, table: null }, true)}
         />
       )}
       {barred && roomForBars && (
@@ -1375,7 +1395,6 @@ export function App() {
           )}
           onChange={showChange}
           onTable={(key) => go(select(key))}
-          onClose={() => showChange(null)}
         />
       )}
       {plan && roomForBars && !place.runs && (
@@ -1385,7 +1404,6 @@ export function App() {
           most={wide ? 5 : 4}
           onHigh={setPlanHigh}
           onProblem={showHold}
-          onClose={() => go({ again: null })}
         />
       )}
       {held && (

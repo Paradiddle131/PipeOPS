@@ -11,7 +11,6 @@ import {
   Plus,
   Unlink,
   Waypoints,
-  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { Tile } from '../graph/types.ts';
@@ -41,7 +40,6 @@ interface Props {
   nameOf: (node: string) => string;
   onChange: (id: string) => void;
   onTable: (node: string) => void;
-  onClose: () => void;
 }
 
 /** The change that is on the map, at the lower edge of the screen. */
@@ -56,7 +54,6 @@ export function Bar({
   nameOf,
   onChange,
   onTable,
-  onClose,
 }: Props) {
   const at = others.findIndex((c) => c.id === change.id);
   const Icon = iconOf(change);
@@ -212,11 +209,6 @@ export function Bar({
           </Hint>
         )}
       </div>
-      <Hint side="top" tip="Back to the whole map (Esc)">
-        <button className="step" aria-label="Close this change" onClick={onClose}>
-          <X size={20} />
-        </button>
-      </Hint>
     </section>
   );
 }

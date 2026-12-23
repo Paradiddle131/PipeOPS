@@ -1,5 +1,5 @@
 import { Popover } from '@base-ui/react/popover';
-import { Bookmark, Check, Link, Lock, SlidersHorizontal, User, X } from 'lucide-react';
+import { Bookmark, Check, Link, Lock, SlidersHorizontal, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { throughSignIn, type Place } from '../address.ts';
 import { useKept } from './Grip.tsx';
@@ -49,7 +49,7 @@ function picture(): string {
   return small.toDataURL('image/webp', 0.8);
 }
 
-/** Arranges what is on show, keeps it to come back to, and copies a link to it. */
+/** Filters and arranges what is on show, saves it to come back to, and copies a link to it. */
 export function Views({ shelf, name, place, tells, fits, onOpen, reader, children, changed }: Props) {
   const [kept, setKept] = useKept<Kept[]>(`views of ${shelf}`, []);
   const [words, setWords] = useState('');
@@ -77,9 +77,9 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader, childre
     );
   return (
     <Popover.Root onOpenChange={() => setCopied('no')}>
-      <Hint tip={`${children ? 'Group, sort, keep' : 'Keep'} or share this view`}>
+      <Hint tip={`${children ? 'Filter, group, sort, save' : 'Save'} or share this view`}>
         <Popover.Trigger className="pill square" aria-label="This view" aria-pressed={changed}>
-          <SlidersHorizontal size={19} />
+          {children ? <SlidersHorizontal size={19} /> : <Link size={19} />}
         </Popover.Trigger>
       </Hint>
       <Popover.Portal>
@@ -87,7 +87,6 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader, childre
           <Popover.Popup className="arrange views">
             <Popover.Title className="unseen">This view</Popover.Title>
             {children}
-            {children && <small>Keep or share</small>}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -100,10 +99,10 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader, childre
                 value={words}
                 onChange={(e) => setWords(e.target.value)}
               />
-              <Hint tip="Keep it on this device">
+              <Hint tip="Save it on this device">
                 <button className="chip" type="submit">
                   <Bookmark size={16} />
-                  Keep
+                  Save
                 </button>
               </Hint>
               <Hint tip="Copy a link that opens this view. Secret tables are codes in it">
@@ -130,9 +129,9 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader, childre
                       <img src={k.picture} alt="" />
                       <span>{k.name}</span>
                     </Popover.Close>
-                    <Hint tip="Forget this view">
+                    <Hint tip="Delete this view">
                       <button
-                        aria-label={`Forget ${k.name}`}
+                        aria-label={`Delete ${k.name}`}
                         onClick={() => setKept(kept.filter((other) => other !== k))}
                       >
                         <X size={16} />
@@ -146,13 +145,6 @@ export function Views({ shelf, name, place, tells, fits, onOpen, reader, childre
               <button className="chip" onClick={() => setAll(true)}>
                 +{here.length - shown.length} more
               </button>
-            )}
-            {reader?.reader && (
-              <small className="state">
-                <User size={14} />
-                <span>{reader.reader}</span>
-                {reader.sign_out && <a href={reader.sign_out}>Sign out</a>}
-              </small>
             )}
           </Popover.Popup>
         </Popover.Positioner>
