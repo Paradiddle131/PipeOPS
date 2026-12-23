@@ -247,10 +247,10 @@
         "latest": { "$ref": "#/$defs/time" },
         "missing": {
           "type": "object",
-          "properties": { "pipeline": { "type": "string" }, "due": { "$ref": "#/$defs/time" } },
-          "required": ["pipeline", "due"],
+          "properties": { "pipeline": { "type": "string" }, "due": { "$ref": "#/$defs/time" }, "since": { "$ref": "#/$defs/time" } },
+          "required": ["pipeline", "due", "since"],
           "additionalProperties": false,
-          "description": "The run it needs that is not there: the first one that did not start"
+          "description": "The run it needs that is not there, the latest one if there are more. since: when the last run of that pipeline began, the same for as long as none comes"
         },
         "ahead": { "const": true, "description": "It is not due yet, but something keeps its next run from coming. The table is still as new as it should be" },
         "trace": { "$ref": "#/$defs/trace_id", "description": "The run that holds it up, if it started" },

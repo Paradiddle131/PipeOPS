@@ -25,7 +25,7 @@ STOPPED = {  # The first that fits. Each says that no run will come by itself.
 @dataclass
 class Plan:
     name: str
-    next: datetime  # It stays where it is until that run is there.
+    next: datetime  # The last one that did not come, if any: Airflow moves it on while a pipeline is paused.
     stopped: str | None = None
 
     def due(self, now: datetime) -> bool:
@@ -62,7 +62,8 @@ def not_coming(analysis: Analysis, plans: dict[str, Plan], now: datetime) -> lis
             continue
         takes = median(s.end - root(s).start for s in good)
         entry = {"usual": iso(plan.next.timestamp() + takes), "sure": "known", "text": plan.why(now)}
-        entry["missing"] = {"pipeline": plan.name, "due": plan.next.isoformat()}
+        since = iso(max(s.start for s in analysis.night.roots.values() if s.name == plan.name and s.start))
+        entry["missing"] = {"pipeline": plan.name, "due": plan.next.isoformat(), "since": since}
         if not plan.due(now):
             entry["ahead"] = True
         elif not plan.stopped:
