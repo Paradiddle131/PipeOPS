@@ -39,6 +39,7 @@ import { Whom } from '../trace/Whom.tsx';
 import { whomOf } from '../trace/whom.ts';
 import { Visits, Work } from '../trace/Work.tsx';
 import { Hint } from './Hint.tsx';
+import { Loader } from './Loader.tsx';
 import { instead, oddIcon, STATUS_ICON, wrongIcon } from './icons.ts';
 import { TileIcon } from './TileIcon.tsx';
 import { Parts } from './Parts.tsx';
@@ -156,6 +157,7 @@ export function TableCard(props: TableProps) {
   const problem = !run && tile.problem;
   const plan = (!run || (cause && !over)) && props.plan;
   const late = !run && !problem && tile.late;
+  const loader = !run && node.loader;
   const blamed = problem ? problem.changes : undefined;
   const own = useMemo(
     () => (run ? [] : ownOf(tile.changes).filter((c) => !blamed?.includes(c.change.id))),
@@ -282,7 +284,7 @@ export function TableCard(props: TableProps) {
           </Hint>
         )}
         {!run && tile.warnings && <Warned warnings={tile.warnings} onRun={onRun} />}
-        {(came || late || problem || plan || touched || own.length > 0 || props.onShowRun) && (
+        {(came || late || problem || plan || touched || loader || own.length > 0 || props.onShowRun) && (
           <div className="times">
             {props.onShowRun && (
               <button onClick={props.onShowRun}>
@@ -376,6 +378,7 @@ export function TableCard(props: TableProps) {
                 </button>
               </Hint>
             )}
+            {loader && <Loader key={tile.key} {...{ tile, all }} />}
             {own.length > 0 && <Last key={tile.key} {...{ own }} onChange={props.onChange} />}
           </div>
         )}

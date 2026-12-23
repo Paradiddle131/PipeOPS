@@ -40,6 +40,8 @@ class Api2(Api):
             query = {k: v for k, v in query.items() if k != "exclude_stale"} | {"only_active": "false"}
             found = super().get(path, **query)
             return {"dags": [_plan(dag) for dag in found["dags"]]}
+        if path == "assets":
+            return {"assets": super().get("datasets", **query)["datasets"]}
         if path.endswith("/upstreamAssetEvents"):
             found = super().get(path.replace("Asset", "Dataset"))
             return {"asset_events": found["dataset_events"]}

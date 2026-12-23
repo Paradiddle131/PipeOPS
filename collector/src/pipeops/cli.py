@@ -24,6 +24,7 @@ from . import (
     kubernetes,
     labels,
     live,
+    loaders,
     openlineage,
     otel,
     powerbi,
@@ -108,6 +109,8 @@ def build(
     }
     ran = jobs.connect(observed.jobs + recorded, graph, config)
     reported = otel.collect(spans)
+    written = list(reads.writes(queries))
+    loaders.connect(ran, graph, records, written, reported)
     traces.explain_deliveries(graph, traces.merge(reported, traces.from_jobs(ran)))
     readers.add(graph, graph.access, config)
     deliveries.add(graph, listings)
@@ -115,7 +118,19 @@ def build(
     labels.check(graph)
     unwatched.add(graph, project)
     started = kubernetes.collect(pods, {**reported, **traces.from_jobs(ran)})
-    return graph, traces.collect(ran, target, runs, set(graph.nodes), reported, started)
+    found = traces.collect(ran, target, runs, set(graph.nodes), reported, started)
+    loaders.suggest(graph, ran, found, written)
+    if lines := loaders.lines(graph):
+        _say(
+            "\n".join(
+                [
+                    "these tasks probably load raw tables. Where that is right, add to pipeops.yml:",
+                    "jobs:",
+                    *lines,
+                ]
+            )
+        )
+    return graph, found
 
 
 @functools.cache

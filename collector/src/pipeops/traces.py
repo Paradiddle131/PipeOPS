@@ -136,8 +136,8 @@ def _job_span(job: Job, key: str, names: dict[str, str]) -> Span:
     elif task:
         within = key[: key.index("/", key.index("/") + 1)]
         for field in ("upstream", "downstream"):
-            if (names := task.get(f"{field}_task_ids")) is not None:
-                span[field] = [f"{within}/{t}" for t in _names(names)]
+            if (needed := task.get(f"{field}_task_ids")) is not None:
+                span[field] = [f"{within}/{t}" for t in task_names(needed)]
     return span
 
 
@@ -176,7 +176,7 @@ def _bundles_tests(job: Job) -> bool:
     return (job.facets.get("jobType") or {}).get("jobType") == "TEST" and not node.startswith("test.")
 
 
-def _names(written: str | list[str] | None) -> list[str]:
+def task_names(written: str | list[str] | None) -> list[str]:
     """Airflow sends its lists as text: "['extract', 'load']"."""
     return ast.literal_eval(written) if isinstance(written, str) else written or []
 

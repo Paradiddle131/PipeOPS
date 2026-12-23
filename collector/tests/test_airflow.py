@@ -1,6 +1,7 @@
 """Asking Airflow again only for what changed."""
 
 import json
+import urllib.error
 from datetime import UTC, datetime
 
 from conftest import EXAMPLE, make_graph
@@ -19,7 +20,7 @@ class Airflow:
     """Answers as Airflow does, and notes what it was asked."""
 
     def __init__(self, monkeypatch):
-        self.runs, self.tasks, self.earlier, self.asked = [], [], [], []
+        self.runs, self.tasks, self.earlier, self.asked, self.assets = [], [], [], [], []
         monkeypatch.setattr(airflow.Api, "_sign_in", lambda api: None)
         monkeypatch.setattr(airflow.Api, "now", lambda api: NOW)
         monkeypatch.setattr(airflow.Api, "get", self.get)
@@ -34,6 +35,8 @@ class Airflow:
             return {"dag_runs": [] if query["offset"] else self.runs}
         if path.endswith("/tasks"):
             return {"tasks": [{"task_id": "load", "downstream_task_ids": []}]}
+        if path == "assets":
+            return {"assets": [] if query["offset"] else self.assets}
         if path == "dags":
             return {"dags": [] if query["offset"] else [{"dag_id": "shop", "is_paused": False, "tags": []}]}
         return {"content": []}
@@ -137,3 +140,23 @@ def test_a_task_of_cosmos_says_what_its_dbt_did(monkeypatch, tmp_path):
     (tmp_path / "run_results.json").write_text(json.dumps(kept))
     _, ran = build(EXAMPLE / "dbt", [tmp_path / "run_results.json"], [], Config(), NOW, [records])
     assert sum(s["name"] == "dbt build" for t in ran for s in t["spans"]) == 1
+
+
+def test_the_tables_that_tasks_declare_are_kept(monkeypatch):
+    platform = Airflow(monkeypatch)
+    fills = [{"dag_id": "shop", "task_id": "load", "created_at": "2026-12-01T00:00:00Z"}]
+    platform.assets = [{"uri": "raw.orders", "producing_tasks": fills}, {"uri": "x", "producing_tasks": []}]
+    saved = airflow.fetch(airflow.Api("http://airflow"), "2026-12-01T00:00:00Z")
+    assert saved["assets"] == [{"uri": "raw.orders", "producers": [["shop", "load"]]}]
+
+
+def test_an_account_that_may_not_see_assets_gets_everything_else(monkeypatch):
+    platform = Airflow(monkeypatch)
+
+    def get(api, path, **query):
+        if path == "assets":
+            raise urllib.error.HTTPError("http://airflow", 403, "Forbidden", None, None)
+        return platform.get(path, **query)
+
+    monkeypatch.setattr(airflow.Api, "get", get)
+    assert airflow.fetch(airflow.Api("http://airflow"), "2026-12-01T00:00:00Z")["assets"] == []

@@ -292,11 +292,22 @@ def fetch(api: Api, since: str, known: dict[str, Any] | None = None) -> dict[str
         "dag_runs": sorted(runs.values(), key=lambda r: r.get("start_date") or "~"),
         "task_instances": [r for copies in records.values() for tries in copies.values() for r in tries],
         "tasks": tasks,
+        "assets": list(_assets(api)),
         "pipelines": [
             _only(PLAN_FIELDS, dag)
             for dag in api.every("dags", "dags", exclude_stale="false", order_by="dag_id")
         ],
     }
+
+
+def _assets(api: Api) -> Iterator[dict[str, Any]]:
+    """The tables and files that tasks say they fill."""
+    try:
+        for asset in api.every("assets", "assets"):
+            if producers := [[t["dag_id"], t["task_id"]] for t in asset["producing_tasks"]]:
+                yield {"uri": asset["uri"], "producers": producers}
+    except urllib.error.HTTPError:  # An account may not be allowed to see them.
+        return
 
 
 def recent(saved: dict[str, Any], since: datetime) -> dict[str, Any]:
