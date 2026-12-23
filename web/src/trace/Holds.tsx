@@ -3,10 +3,11 @@ import { useState, type ReactNode } from 'react';
 import { ToPlan } from '../again/Again.tsx';
 import { planFor } from '../again/plans.ts';
 import type { Plan } from '../again/types.ts';
+import { STATUS_LABEL, STATUSES } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { STATUS_ICON } from '../panels/icons.ts';
 import { TileIcon } from '../panels/TileIcon.tsx';
-import { plural } from '../panels/Tips.tsx';
+import { Counts, plural } from '../panels/Tips.tsx';
 import { Whom } from './Whom.tsx';
 import type { Whom as Found } from './whom.ts';
 import type { Hold } from './holds.ts';
@@ -72,14 +73,33 @@ export function Holds({ holds, sized, isNew, plans, onPlan, onHold, whom, blame 
             {blame(problem?.changes)}
             <span className="rest">
               {plan && <ToPlan {...{ plan, onPlan }} />}
-              <Hint tells side="top" tip={<Whom {...hit} />}>
+              <Hint
+                tells
+                side="top"
+                tip={
+                  <>
+                    <Counts tiles={tiles} />
+                    <Whom {...hit} />
+                  </>
+                }
+              >
                 <button className={hit.ends.length ? 'hit' : 'hit none'}>
-                  <span className="all">{plural(tiles.length, 'table')}</span>
+                  {STATUSES.map((s) => {
+                    const [Icon, count] = [STATUS_ICON[s], tiles.filter((t) => t.status === s).length];
+                    return (
+                      count > 0 && (
+                        <span className="all" key={s}>
+                          <Icon size={15} role="img" aria-label={STATUS_LABEL[s]} />
+                          {count}
+                        </span>
+                      )
+                    );
+                  })}
                   {hit.ends.length > 0 && (
-                    <>
+                    <span>
                       <Hexagon size={15} role="img" aria-label="reaches" />
                       {hit.ends.length}
-                    </>
+                    </span>
                   )}
                 </button>
               </Hint>

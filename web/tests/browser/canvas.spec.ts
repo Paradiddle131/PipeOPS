@@ -513,9 +513,9 @@ for (const width of [320, 390, 768, 1024, 1440])
     expect(outside).toBe(0);
   });
 
-test('a stand-in says what is not real about it', async ({ page }) => {
+test('a table that is partly made up says what is not real about it', async ({ page }) => {
   await open(page, '#graph=pplk8s&table=system:shop');
-  await page.getByText('Stand-in').hover();
+  await page.getByText('Partly made up').hover();
   await expect(page.locator('.tip')).toContainText('No shop exists.');
 });
 
@@ -681,4 +681,10 @@ test('lanes by owner and the slowest first, kept in the address', async ({ page 
   expect(await said()).toBeGreaterThan(10);
   await page.getByRole('button', { name: 'Finance team' }).click();
   await expect(page.getByRole('button', { name: 'Only Finance team' })).toBeVisible();
+});
+
+test('a layer with made-up parts says so once, and what of it is real', async ({ page }) => {
+  await page.goto('/#graph=pplk8s');
+  await page.getByRole('button', { name: 'Sources with made-up parts' }).hover();
+  await expect(page.locator('.tip')).toContainText('except Open-Meteo and NYC taxi trip files');
 });

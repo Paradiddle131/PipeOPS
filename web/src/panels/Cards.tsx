@@ -202,7 +202,7 @@ export function TableCard(props: TableProps) {
             <Hint side="left" tip={node.stand_in}>
               <p>
                 <FlaskConical size={13} />
-                Stand-in
+                Partly made up
               </p>
             </Hint>
           )}
