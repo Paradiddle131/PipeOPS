@@ -159,6 +159,13 @@ def test_a_task_that_ran_at_every_write_is_suggested_once_it_was_seen_often(grap
     assert suggested(graph, jobs, at([1, 2, 3, 9])) == {ORDERS: {"task": "night.job", "why": "time"}}
 
 
+def test_a_task_that_runs_dbt_is_not_suggested_for_being_busy(graph):
+    jobs = [task("shop.dbt", day=day) for day in (1, 2, 3)]
+    times = [loaders._seconds(f"2026-12-{day:02}T06:05:00+00:00") for day in (1, 2, 3)]
+    late = make_graph({"db.raw.other": {"dbt_id": "source.shop.other"}, "db.stg.orders": {}}, [])
+    assert suggested(late, jobs, [reads.Write("raw.other", at) for at in times]) == {}
+
+
 def test_nothing_is_suggested_where_a_task_is_known(graph):
     load = task("shop.load")
     load.outputs = {ORDERS, STOCK}

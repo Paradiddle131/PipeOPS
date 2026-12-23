@@ -7,7 +7,7 @@ where the real loader was unknown, they pointed at another task just as readily.
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -115,8 +115,12 @@ def suggest(graph: Graph, jobs: list[Job], runs: list[dict[str, Any]], written: 
     tasks = [job for job in jobs if _task(job) and not _waits(job)] if open_ else []
     if not tasks:
         return
-    builders, before = _builders(graph, runs, open_), _before(tasks)
-    dbt = {task for found in builders.values() for task in found}
+    made, before = _built_in(runs), _before(tasks)
+    builders = defaultdict(set)
+    for source, target in graph.edges:
+        if source in open_:
+            builders[source] |= made.get(target, set())
+    dbt = {task for at, found in made.items() if at in graph.nodes and at not in tables for task in found}
     dbt |= {job.name for job in tasks if job.facets["airflow"].get("taskInstance", {}).get("runs_dbt")}
     copied = {job.name for job in tasks if job.label}
     by_name = defaultdict(list)
@@ -129,7 +133,7 @@ def suggest(graph: Graph, jobs: list[Job], runs: list[dict[str, Any]], written: 
         if min(times, default=0) <= write.at <= max(times, default=0):  # Before and after, no task is known.
             moments[write.table].append(write.at)
     for at in open_:
-        above = {n for task in builders.get(at, ()) for n in before(task)}
+        above = {n for task in builders[at] for n in before(task)}
         others = {n for n in by_name if any(_same_name(n, t) for t in tables - {at})}
         free = {n: found for n, found in by_name.items() if n not in others}
         near = [n for n, found in free.items() if found[0].name in above]
@@ -191,22 +195,18 @@ def _before(tasks: list[Job]) -> Any:
     return before
 
 
-def _builders(graph: Graph, runs: list[dict[str, Any]], tables: Iterable[str]) -> dict[str, set[str]]:
-    """For each table, the tasks in which something was built from it."""
-    readers, found = defaultdict(set), defaultdict(set)
-    for source, target in graph.edges:
-        if source in tables:
-            readers[target].add(source)
+def _built_in(runs: list[dict[str, Any]]) -> dict[str, set[str]]:
+    """For each table, the tasks in which it was written."""
+    found = defaultdict(set)
     for run in runs:
         spans = {span["id"]: span for span in run["spans"]}
         for span in run["spans"]:
-            for at in readers.keys() & set(span.get("writes", [])):
-                task = span
-                while task and task["kind"] != "task":
-                    task = spans.get(task.get("parent"))
-                if task:
-                    for source in readers[at]:
-                        found[source].add(f"{run['spans'][0]['name']}.{task['name']}")
+            task = span if span.get("writes") else None
+            while task and task["kind"] != "task":
+                task = spans.get(task.get("parent"))
+            if task:
+                for at in span["writes"]:
+                    found[at].add(f"{run['spans'][0]['name']}.{task['name']}")
     return found
 
 
