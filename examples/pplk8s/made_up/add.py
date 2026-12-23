@@ -1,4 +1,5 @@
 """Add labels nobody gave and a report nobody made to pplk8s, which has neither, to show what they look like.
+answers.jsonl has calls of its metrics agent, for `--answers`: the real answers to questions nobody asked.
 
 Writes a copy of the dbt files and of pipeops.yml. pplk8s itself stays as it is.
 Usage: uv run python add.py <dbt files> <pipeops.yml> <folder for the copies>
@@ -32,7 +33,9 @@ LABELS = {
         "model.pplk8s.exp_sales_by_country_daily",
     ],
 }
+SAID = "Nobody asked these questions. The agent's own tool answered them, from this data."
 PERSONAL = {"secret": ["candidate_id"], "confidential": ["name", "email"], "internal": []}
+AGENT = "consumer:metrics_agent"
 REPORT = "dashboard:powerbi:Customer value"
 
 
@@ -49,6 +52,7 @@ def main(dbt: Path, config: Path, out: Path) -> None:
                 item["columns"].setdefault(column, {"name": column})["meta"] = {"pii": True}
             marks[table] = f"The table is real. Its label, {label}, is made up."
     marks[REPORT] = "Made up. pplk8s has no Power BI."
+    marks[AGENT] = SAID
     (out / "dbt" / "manifest.json").write_text(json.dumps(manifest))
     (out / "pipeops.yml").write_text(yaml.safe_dump(settings, sort_keys=False, allow_unicode=True))
 

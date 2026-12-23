@@ -20,7 +20,7 @@ export function useAccess(
 }
 
 /** Puts what is known about access on the tables it is about. */
-export function withAccess(all: View, { closed, reads, given }: AccessFile): View {
+export function withAccess(all: View, { closed, reads, given, answered = [] }: AccessFile): View {
   const tiles = all.tiles.map((t) => ({
     ...t,
     access: { closed: [], reads: [], gives: [] } as typeof t.access,
@@ -32,5 +32,9 @@ export function withAccess(all: View, { closed, reads, given }: AccessFile): Vie
   }
   for (const r of [...reads].sort((a, b) => b.last.localeCompare(a.last))) at(r.table)?.reads.push(r);
   for (const { node, personal } of given) at(node)?.gives.push(...personal);
+  for (const { node, ...said } of answered) {
+    const access = at(node);
+    if (access) access.answered = said;
+  }
   return { ...all, tiles };
 }

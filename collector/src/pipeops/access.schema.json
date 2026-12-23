@@ -167,6 +167,37 @@
         "additionalProperties": false
       }
     },
+    "answered": {
+      "type": "array",
+      "description": "What agents answered with dbt's metrics",
+      "items": {
+        "type": "object",
+        "properties": {
+          "node": {"type": "string"},
+          "given": {"type": "integer", "minimum": 1},
+          "since": {"type": "string", "format": "date-time"},
+          "until": {"type": "string", "format": "date-time"},
+          "wrong": {"type": "integer", "minimum": 0, "description": "Those with a figure that was wrong when it was given"},
+          "last": {
+            "type": "array",
+            "description": "Of the wrong ones the newest, newest first",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {"type": "string", "format": "date-time"},
+                "metrics": {"type": "array", "items": {"type": "string"}, "description": "The wrong ones, as in `parts` of the node"},
+                "from": {"type": "array", "items": {"type": "string"}, "description": "The tables where it began"},
+                "who": {"type": "string", "description": "As the agent knows them"}
+              },
+              "required": ["at", "metrics", "from"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["node", "given", "since", "until", "wrong", "last"],
+        "additionalProperties": false
+      }
+    },
     "closed": {
       "type": "object",
       "description": "What each narrower audience can't open",

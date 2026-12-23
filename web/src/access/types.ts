@@ -7,6 +7,15 @@ export interface AccessFile {
   /** Reports and files that can show personal data. */
   given: { node: string; personal: [table: string, column: string][]; to: string[] }[];
   reads: Read[];
+  answered?: ({ node: string } & Answered)[];
+}
+
+/** What an agent answered with dbt's metrics, and with which figures that were wrong right then. */
+export interface Answered {
+  given: number;
+  wrong: number;
+  /** Of the wrong ones the newest, newest first. `from` are the tables where it began. */
+  last: { at: string; metrics: string[]; from: string[]; who?: string }[];
 }
 
 /** What one account read from one table. */
@@ -33,4 +42,5 @@ export interface Access {
   reads: Read[];
   /** Personal columns that a report or file can show. */
   gives: [table: string, column: string][];
+  answered?: Answered;
 }

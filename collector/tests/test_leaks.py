@@ -59,6 +59,8 @@ def collect(tmp_path, monkeypatch):
             given / "airflow.json",
             "--queries",
             given / "queries.json",
+            "--answers",
+            given / "answers.json",
         ]
         more += ["--repo", given / "repo", "--github", given / "github.json", "--now", NOW.isoformat()]
         more += ["--marks", given / "contract.yaml", given / "bigquery.json"]
@@ -143,6 +145,8 @@ def _write(folder: Path, loud: bool) -> None:
         for sql in ("select zz_margin from marts.daily_margin", "select * from marts.customer_value")
     ]  # fmt: skip
     (folder / "queries.json").write_text("".join(json.dumps(a) + "\n" for a in asked if loud))
+    answer = {"called_at": "2026-12-22T13:00:00Z", "metrics": ["orders"], "user_id": "zz_ada"}
+    (folder / "answers.json").write_text(json.dumps(answer) if loud else "")
     _marks(folder, loud)
     _repository(folder, loud)
 

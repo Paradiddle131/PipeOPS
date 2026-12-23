@@ -32,6 +32,9 @@ class Graph:
     # Columns, or `*` for the rows, that partly come from something the audience may not open.
     column_gaps: set[tuple[str, str]] = field(default_factory=set)
     access: dict[str, Any] = field(default_factory=dict)  # Who read what, as in access.json.
+    replies: dict[str, list[Any]] = field(
+        default_factory=dict
+    )  # What agents answered, only on the full graph.
     metrics: dict[str, Any] = field(default_factory=dict)  # dbt's, by their dbt id, from `metrics.read`.
 
     def link(self, source: str, target: str, seen_by: list[str], **extra: Any) -> None:
