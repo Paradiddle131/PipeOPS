@@ -57,6 +57,7 @@ export PGOPTIONS="-c default_transaction_read_only=on"
 dbt() { uvx --with-requirements "$lab/dbt/requirements-postgres.txt" --from dbt-core dbt "$@" >>"$kept/dbt.log" 2>&1; }
 # In a copy, and the canvas gets the files only when all are there.
 project() (
+  : >"$kept/dbt.log"
   rm -rf "$kept/dbt" && cp -R "$lab/dbt" "$kept/dbt" && cd "$kept/dbt" && rm -rf target && dbt deps && dbt parse || exit 1
   if open 5433; then
     dbt source freshness || true # It fails when a source is late.
@@ -97,6 +98,8 @@ versions() {
       mkdir "$work/done" && mv "$work/$folder/target/manifest.json" "$work/done/" 2>/dev/null || true
       mv "$work/done" "$kept/versions/$version" && rm -rf "$work"
     done
+  # shellcheck disable=SC2012 # The names are hashes.
+  ls -t "$kept/versions" | tail -n +51 | while read -r version; do rm -rf "$kept/versions/$version"; done
 }
 uv sync --quiet --project "$here/collector" --extra postgres
 seen=$(looks)
@@ -116,12 +119,18 @@ if k get nodes --request-timeout 5s >/dev/null 2>&1; then
 else
   lacks "Kubernetes: no cluster kind-pplk8s" "\`make cluster-up\` in pplk8s starts it."
 fi
-for what in pods events; do keep k get $what -A -w --output-watch-events -o json >>"$kept/$what.json" & done
+# One line for each, with what the canvas needs. Whole they are megabytes a night, and hold settings.
+slim='.object | if .kind == "Pod" then
+  {kind, metadata: (.metadata | {name, namespace, labels, creationTimestamp, deletionTimestamp}),
+   spec: (.spec | {nodeName, containers: [.containers[] | {name, image}]}), status}
+  else {kind, metadata: {creationTimestamp: .metadata.creationTimestamp}, involvedObject, reason, message, eventTime, firstTimestamp, lastTimestamp} end'
+watch() { k get "$1" -A -w --output-watch-events -o json | jq -c --unbuffered "$slim"; }
+for what in pods events; do keep watch $what >>"$kept/$what.jsonl" & done
 
 # pplk8s keeps these only when it runs with tracing.
 fetch() {
   local from=http://localhost:4480/storage/v1/b/dbt-results/o name to
-  curl -sf -m 20 "$from?maxResults=5000" 2>/dev/null | jq -r '.items[]?.name | select(endswith("run_results.json"))' |
+  curl -sf -m 20 "$from?maxResults=100000" 2>/dev/null | jq -r '.items[]?.name | select(endswith("run_results.json"))' |
     while read -r name; do
       to=$results/${name//\//.}
       [ -f "$to" ] || { curl -sfR -o "$to.part" "$from/${name//\//%2F}?alt=media" && mv "$to.part" "$to"; }
@@ -149,5 +158,5 @@ export PIPEOPS_LOG=${PIPEOPS_LOG:-$kept/log.jsonl}
 echo "… Reading the runs. Ctrl+C stops it."
 cd "$here/collector"
 uv run --quiet --extra postgres pipeops live --platform pplk8s --serve "$port" --dbt "$kept/target" --runs "$results/*.json" \
-  --airflow "$airflow" --otel "$spans" --pods "$kept/pods.json" "$kept/events.json" \
+  --airflow "$airflow" --otel "$spans" --pods "$kept/pods.json*" "$kept/events.json*" \
   --config "$here/examples/pplk8s/pipeops.yml" --state "$kept/state" --out "$kept/pplk8s.json" "${more[@]}" "$@"
