@@ -1,4 +1,4 @@
-import { CalendarX2, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Stage } from '../graph/types.ts';
 import { Hint } from '../panels/Hint.tsx';
@@ -118,9 +118,6 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
         const failures = (some: Run[]) => some.filter((r) => r.status === 'failed').length;
         const failed = failures(list);
         const hidden = failed - failures(shown);
-        const unseen = gap
-          ? [...gap.lacks].filter((at) => !row.some((x) => !isRun(x) && x[0] <= at && at <= x.at(-1)!))
-          : [];
         const causes = shown.flatMap((r) => r.cause?.text ?? []);
         // neighbours often fail for one reason, which is said once
         const said = new Map(
@@ -211,13 +208,6 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
                       <Failed size={14} />
                       {hidden}
                       <span className="unseen">failed</span>
-                    </span>
-                  )}
-                  {unseen.length > 0 && (
-                    <span>
-                      <CalendarX2 size={14} />
-                      {unseen.length}
-                      <span className="unseen">{gap!.every}s missing</span>
                     </span>
                   )}
                 </button>

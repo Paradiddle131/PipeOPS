@@ -455,6 +455,26 @@ test('a platform that cannot be read says so', async ({ page, problems }) => {
   problems.length = 0;
 });
 
+test('a view that breaks says so and leads back to the platform', async ({ page, problems }) => {
+  await open(page, '#graph=pplk8s&table=warehouse.silver.orders');
+  await page.evaluate(() => {
+    const { ResizeObserver } = window;
+    window.ResizeObserver = class extends ResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        super(callback);
+        window.ResizeObserver = ResizeObserver;
+        throw new Error('broken on purpose');
+      }
+    };
+  });
+  await page.getByRole('button', { name: /^Runs/ }).click();
+  await page.getByRole('button', { name: 'Show the whole platform' }).click();
+  await settle(page);
+  expect(await look(page)).toMatchObject({ kind: 'lanes', selected: null });
+  expect(page.url()).toMatch(/#graph=pplk8s$/);
+  problems.length = 0;
+});
+
 test.describe('on a phone', () => {
   test.use(PHONE);
 

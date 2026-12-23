@@ -87,8 +87,9 @@ export function Holds({ holds, sized, isNew, plans, onPlan, onHold, whom, blame 
                 <button className={hit.ends.length ? 'hit' : 'hit none'}>
                   {STATUSES.map((s) => {
                     const [Icon, count] = [STATUS_ICON[s], tiles.filter((t) => t.status === s).length];
+                    // one failed is what the line is about
                     return (
-                      count > 0 && (
+                      count > (s === 'failed' && tiles.length > 1 ? 1 : 0) && (
                         <span className="all" key={s}>
                           <Icon size={15} role="img" aria-label={STATUS_LABEL[s]} />
                           {count}
