@@ -89,6 +89,10 @@ export interface Inside {
   /** The tables it reads, or for a source system the ones it fills. */
   tables?: string[];
   source_unknown?: true;
+  /** What dbt calls it, when it is one of dbt's metrics. */
+  metric?: string;
+  description?: string;
+  formula?: string;
 }
 
 export interface Column {
@@ -112,6 +116,8 @@ export interface Promised {
   /** The table that has every value too. */
   to?: string;
   columns?: string[];
+  /** Its name in dbt, when it did not hold and the rows it refuses can be asked for. */
+  test?: string;
 }
 
 export const STAGES = NAMED_STAGES.map(([stage]) => stage);

@@ -734,3 +734,20 @@ test('a table that lacks days says so on the map, and leads to where its runs st
   await page.goBack();
   await expect(card).toContainText('partner_returns');
 });
+
+test('a run that only tests opens along time, as there is no table to put on a map', async ({ page }) => {
+  const { traces } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
+  const { id } = traces.find((t: { status: string }) => t.status === 'failed');
+  await page.route(`**/traces/${id}.json`, async (r) => {
+    const file = await (await r.fetch()).json();
+    for (const span of file.spans) delete span.writes;
+    await r.fulfill({ json: { ...file, summary: { ...file.summary, tables: [] } } });
+  });
+  await page.route('**/pplk8s/traces.json', async (r) => {
+    const file = await (await r.fetch()).json();
+    file.traces.find((t: { id: string }) => t.id === id).tables = [];
+    await r.fulfill({ json: file });
+  });
+  await open(page, `#graph=pplk8s&run=${id}&both=1`);
+  await expect.poll(async () => (await look(page)).kind).toBe('time');
+});

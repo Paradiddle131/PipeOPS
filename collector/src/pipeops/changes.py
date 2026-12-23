@@ -43,7 +43,7 @@ class Changes:
         self.graph, self.pipelines = graph, pipelines
         self.branch = sources.branch or self._main()
         ids = {at: n["dbt_id"].split(".") for at, n in graph.nodes.items() if n.get("dbt_id")}
-        self.places = {name[2]: at for at, name in ids.items() if name[0] != "source"}
+        self.places = {name[2]: at for at, name in ids.items() if name[0] not in ("source", "exposure")}
         self.sources = {".".join(name[2:]): at for at, name in ids.items() if name[0] == "source"}
         self.config = config
         self.rules = [(shaped(rule["file"]), rule) for rule in config.code]
@@ -87,6 +87,13 @@ class Changes:
         head, base = self.repo.commit(pull["head"]), self.repo.commit(pull["base"])
         before = head and self.repo.git("merge-base", base or self.branch, head).strip()
         return (before, head) if before else None
+
+    def between(self, old: str, new: str, before: Path, after: Path) -> dict[str, Any] | None:
+        """What a change that is not merged yet does, given the manifest of both of its ends."""
+        for commit, path in ((old, before), (new, after)):
+            if (folder := self.repo.project(commit, self.project)) is not None:
+                self.compiled[self.repo.version(commit, folder)] = Compiled(path)
+        return self._change({"id": new, "state": "open", "at": ""}, old, new)
 
     def _manifest(self, version: str) -> Path | None:
         path = self.versions / version / "manifest.json" if self.versions else None
@@ -220,6 +227,7 @@ class Changes:
             {"node": at, "from": c["node"], "column": c["column"]}
             for c in columns if c["is"] != "new" and self._still_gone(c, about)
             for at in c.get("readers", []) if at not in self.places.values()
+            and (at not in self.askers or (c["node"], c["column"]) in self._asked_for(after))
         ]  # fmt: skip
         sides = (new, now, after), (old, was, before)
         levels = [
@@ -228,9 +236,51 @@ class Changes:
             for code, compiled in ((self._code(c, folder), made) for c, folder, made in sides)
             if name in code.models or name in code.seeds
         ]
-        elsewhere = max(levels, key=SENSITIVITY.__getitem__, default=None)
         touches = {self.places[n]: t for n, t in found.items() if n in self.places}
+        if before and after:
+            counted, turns, about_them = self._metrics(before, after)
+            touches |= counted
+            columns += turns
+            levels += about_them
+        elsewhere = max(levels, key=SENSITIVITY.__getitem__, default=None)
         return touches, adds, broken, columns, elsewhere
+
+    @cached_property
+    def askers(self) -> dict[str, dict[str, str]]:
+        """Who asks for metrics: what dbt calls each, and what they are called there."""
+        said = {at: {p["metric"]: p["name"] for p in n.get("parts") or [] if "metric" in p}
+                for at, n in self.graph.nodes.items()}  # fmt: skip
+        return {at: names for at, names in said.items() if names}
+
+    def _asked_for(self, after: Compiled) -> set[tuple[str | None, str]]:
+        ways = [uses for m in after.metrics.values() for uses in (m.uses, *m.groups.values())]
+        return {(self.places.get(table), column) for uses in ways for table, column in uses}
+
+    def _metrics(
+        self, before: Compiled, after: Compiled
+    ) -> tuple[dict[str, Touch], list[dict[str, Any]], list[str]]:
+        """Metrics that count in another way, come or go, on whoever asks for them, and how strict each is."""
+        was, now = before.metrics, after.metrics
+        all_of_them = {name for names in self.askers.values() for name in names}
+        touches: dict[str, Touch] = {}
+        turns, levels = [], []
+        for name in sorted(was.keys() | now.keys()):
+            old, new = was.get(name), now.get(name)
+            if old and new and old.meaning == new.meaning:
+                continue
+            tables = {t for m in (old, new) if m for t in m.part.get("tables", [])}
+            nodes = [self.graph.nodes.get(self.places.get(t, ""), {}) for t in tables]
+            levels += [n.get("sensitivity_inherited") or self.config.unlabelled for n in nodes]
+            for at, names in self.askers.items():
+                if name not in names and (name in all_of_them or len(names) < len(all_of_them)):
+                    continue
+                touch = touches.setdefault(at, Touch("metric", "known"))
+                label = names.get(name) or (new or old).part["name"]
+                if old and new:
+                    touch.columns.append(label)
+                else:
+                    turns.append({"node": at, "column": label, "is": "new" if new else "gone"})
+        return touches, turns, levels
 
     @cached_property
     def known(self) -> dict[str, str]:
@@ -275,7 +325,11 @@ class Changes:
                  if r["table"] == at}  # fmt: skip
         read |= {a for a, columns in asked.items() if a in after and column in columns}
         unsure = {a for a in after if a in unread or a not in {*known, *told, *asked}}
-        return {"readers": sorted(read), "unsure": sorted(unsure - read)}
+        metrics = {
+            e[3] for e in self.graph.column_edges
+            if e[:2] == (at, column) and e[3] in self.askers.get(e[2], {}).values()
+        }  # fmt: skip
+        return {"readers": sorted(read), "unsure": sorted(unsure - read), "metrics": sorted(metrics)}
 
     def _still_gone(self, column: dict[str, Any], about: dict[str, Any]) -> bool:
         """A column that went once may be back since."""
@@ -346,6 +400,8 @@ def first_runs(changes: list[dict[str, Any]], traces: list[dict[str, Any]], code
             continue
         first, sure, waits = None, None, False
         for touch in change.get("touches", []):
+            if touch["how"] == "metric":
+                continue  # No run builds one.
             used, certain = _first_use(
                 built[touch["node"]], landed, codes.get((change["commit"], touch["node"]))
             )

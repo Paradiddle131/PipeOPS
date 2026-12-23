@@ -1,0 +1,12 @@
+models:
+  - name: orders
+  - name: customers
+  - name: bonuses
+    config: {meta: {sensitivity: secret}}
+
+exposures:
+  - name: weekly_sales
+    label: Weekly sales
+    type: dashboard
+    owner: {name: Sales}
+    depends_on: [ref('customers')]

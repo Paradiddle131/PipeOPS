@@ -21,13 +21,13 @@ You need [uv](https://docs.astral.sh/uv/), Node 22 and a dbt project.
    uv run pipeops live --serve 8000 --dbt ~/your/dbt/project
    ```
 
-The map follows every later dbt run. No project at hand? Use `--dbt ../examples/corner_shop/dbt`, an invented shop.
+The map follows later runs. No project? Use `--dbt ../examples/corner_shop/dbt`, an invented shop.
 
-For pplk8s there is [one command](examples/pplk8s/README.md).
+For pplk8s: [one command](examples/pplk8s/README.md).
 
 ## Add more
 
-Put what you have behind the same command:
+Add to the same command:
 
 | You have | Add | You see |
 | --- | --- | --- |
@@ -38,6 +38,8 @@ Put what you have behind the same command:
 | Postgres's query log | `--queries postgres.json` | who reads which columns |
 
 [More sources](docs/sources.md): GitHub Actions, BigQuery, Kubernetes, OpenTelemetry, Superset.
+
+[Comment on pull requests](docs/pull-requests.md) what they break.
 
 ## Say what no tool knows
 
@@ -59,8 +61,8 @@ consumers: # who gets it
 ## Follow one number
 
 Add `--warehouse postgresql://…` and type a number from a dashboard into the search.
-PipeOPS shows the rows it was made from, step by step, and hides personal values.
-**Day before** says where on the way two days part.
+It shows the rows behind it and those a failed test refuses, never personal values.
+**Day before** says where two days part.
 `uv run pipeops value --help` does it without the map.
 
 ## Hide confidential and secret tables
