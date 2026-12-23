@@ -414,7 +414,7 @@ test('a card leaves room for the map, and gives back what it took', async ({ pag
   expect((await look(page)).x).toBeCloseTo(before, 0);
   // a smaller window gets a smaller card, and the size someone chose is kept
   for (let i = 0; i < 5; i++) await edge.press('ArrowLeft');
-  await page.setViewportSize({ width: 800, height: 800 });
+  await page.setViewportSize({ width: 800, height: 700 });
   await expect.poll(width).toBeCloseTo(380, 0);
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect.poll(width).toBeCloseTo(586, 0);
@@ -850,6 +850,54 @@ test.describe('a card on a phone', () => {
     await pull(80);
     await expect(page.locator('.card')).toHaveCount(0);
   });
+});
+
+test('a link to a followed table fits it above its card on a phone', async ({ page }) => {
+  await page.setViewportSize(PHONE.viewport);
+  await open(page, '#graph=made-up-700');
+  await page.evaluate(() => (location.hash = 'graph=made-up-700&table=sales.intermediate.quotes&follow=1'));
+  const card = page.locator('.card');
+  await expect(card).toBeVisible();
+  await settle(page);
+  const [left, right, low] = await page.evaluate(() => {
+    const { boxes, camera } = window.lineage!.scene;
+    const on = (edge: (b: (typeof boxes)[number]) => number, at: number) =>
+      boxes.map((b) => edge(b) * camera.zoom + at);
+    return [
+      Math.min(...on((b) => b.x - b.width / 2, camera.x)),
+      Math.max(...on((b) => b.x + b.width / 2, camera.x)),
+      Math.max(...on((b) => b.y + b.height / 2, camera.y)),
+    ];
+  });
+  expect(left).toBeGreaterThan(0);
+  expect(right).toBeLessThan(390);
+  expect(low).toBeLessThan((await card.boundingBox())!.y);
+});
+
+test('a tablet held upright shows whole domains, and its card is below them', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await open(page, '#graph=pplk8s');
+  await settle(page);
+  const { cut, domains, at } = await page.evaluate(() => {
+    const { boxes, camera, picture, view } = window.lineage!.scene;
+    const [left, right] = [-camera.x / camera.zoom, (innerWidth - camera.x) / camera.zoom];
+    const on = view.tiles.filter((t) => boxes[t.index].x > left && boxes[t.index].x < right);
+    const { x, y, width } = boxes[on[0].index];
+    return {
+      cut: on.filter(
+        ({ index: i }) => boxes[i].x - boxes[i].width / 2 < left || boxes[i].x + width / 2 > right,
+      ),
+      domains: new Set(on.map((t) => t.domain)).size,
+      at: [x * camera.zoom + camera.x, y * camera.zoom + camera.y, picture.pages!.stops.length],
+    };
+  });
+  expect(cut).toEqual([]);
+  expect(domains).toBeGreaterThan(1);
+  expect(at[2]).toBeGreaterThan(1);
+  await page.mouse.click(at[0], at[1]);
+  const card = (await page.locator('.card').boundingBox())!;
+  expect(card.width).toBeLessThan(601);
+  expect(card.y).toBeGreaterThan(1180 / 2);
 });
 
 const text = (page: Page) => page.evaluate(() => window.lineage!.scene.view.tiles.map((t) => t.name));

@@ -97,6 +97,17 @@ function curveOf(l: Link, boxes: Box[], { ports, vertical }: Picture): Curve {
       : [ax, ay, ax + out, ay, ax + out, by, ax, by];
   }
   const bend = Math.max(Math.abs(bx - ax) / 2, bx < ax ? 60 : 0);
+  // back to an earlier stage and in the same line: past the side of both, not over their names
+  const [wideA, wideB] = vertical ? [a.width / 2, b.width / 2] : [a.height / 2, b.height / 2];
+  const [midA, midB] = vertical ? [a.x, b.x] : [a.y, b.y];
+  if (bx < ax && Math.abs(midA - midB) < wideA + wideB) {
+    const middle = (ay + by) / 2;
+    const [low, high] = [Math.min(midA - wideA, midB - wideB), Math.max(midA + wideA, midB + wideB)];
+    const past = ((middle - low < high - middle ? low - 12 : high + 12) - middle) / 0.75;
+    return vertical
+      ? [ay, ax, ay + past, ax + bend, by + past, bx - bend, by, bx]
+      : [ax, ay, ax + bend, ay + past, bx - bend, by + past, bx, by];
+  }
   return vertical
     ? [ay, ax, ay, ax + bend, by, bx - bend, by, bx]
     : [ax, ay, ax + bend, ay, bx - bend, by, bx, by];
@@ -375,6 +386,13 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
 
   const filled = !dry && !t.more;
   if (mark?.origin) ring(pen, body);
+  if (aside && live) {
+    // no line shows through its name
+    pen.globalAlpha = strength;
+    pen.fillStyle = look.GROUND;
+    pen.fill(body);
+    pen.globalAlpha = alpha;
+  }
   pen.fillStyle = filled && done === 1 && !aside ? hue : look.mix(look.GROUND, hue, filled ? 0.35 : 0.1);
   pen.fill(body);
   if (filled && mark?.visit) {

@@ -343,11 +343,14 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     plates = plates.map((plate, i) => (shut[i] ? SHUT : Math.max(THIN, chosen[stages[i]] ?? plate)));
   brief.clear();
   shorten();
-  // on a tall screen each domain is as wide as its own names
+  // on a tall screen each domain is as wide as its own name and those of its tables
   const nameOf = (t: Tile) => (brief.has(t.stage) ? briefOf(t) : t.label);
   const broad = order.map((d) =>
     clamp(
-      Math.max(...view.tiles.filter((t) => t.domain === d).map((t) => fitting(t, nameOf(t)))),
+      Math.max(
+        1.25 * lengthOf(d),
+        ...view.tiles.filter((t) => t.domain === d).map((t) => fitting(t, nameOf(t))),
+      ),
       THIN,
       BROAD,
     ),
