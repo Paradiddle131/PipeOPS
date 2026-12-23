@@ -38,7 +38,7 @@ import type { Within } from './columns/useNumbers.ts';
 import { Way } from './columns/Way.tsx';
 import { isIn, PICKS, type Picked } from './trace/words.ts';
 import { doubt, reachOf, whichOf } from './columns/words.ts';
-import { isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
+import { groupsFor, isGroup, isSort, ORDERS, regroup, sortsFor } from './graph/arrange.ts';
 import { OPEN, PERSONAL, asText, fromText, narrow, valuesOf, type Field, type Rule } from './graph/filter.ts';
 import { readGraph } from './graph/load.ts';
 import { builtTogether } from './graph/spent.ts';
@@ -853,7 +853,7 @@ export function App() {
     >
       {arranged && (
         <Arrange
-          {...{ by, sort, sorts: sortsFor(all!, sort) }}
+          {...{ by, sort, groups: groupsFor(all!, by), sorts: sortsFor(all!, sort) }}
           onBy={(next) => go({ by: next === 'domain' ? null : next, table: null })}
           onSort={(next) => go({ sort: next })}
         />
