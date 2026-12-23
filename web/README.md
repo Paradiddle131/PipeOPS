@@ -19,4 +19,4 @@ Shows a `graph.json` from the [collector](../collector) as one map.
 - `src/design/`: colours and shapes, to change for another look.
 - `src/address.ts`: the view is in the address, for example `#graph=corner-shop&table=<id>&follow=<id>`.
 
-**Checks:** `npm run check`, `npm test`, `npm run build`, `npm run e2e`. Browser tests read what is painted from `window.lineage.scene`.
+**Checks:** `npm run check`, `npm test`, `npm run build`, `npm run e2e`. Browser tests read what is painted from `window.lineage.scene`. The invented platforms are as new as the hour they were made in, so a test names no date.

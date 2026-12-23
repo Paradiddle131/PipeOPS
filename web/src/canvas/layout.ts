@@ -52,6 +52,14 @@ interface Layer {
 }
 /** Widths someone gave to stages. */
 export type Widths = Partial<Record<Stage, number>>;
+/** From its left upper corner. */
+interface Extent {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface Screen {
   width: number;
   height: number;
@@ -498,7 +506,16 @@ function ports(links: Link[], boxes: Box[], vertical: boolean): Port[] {
   return result;
 }
 
-export function extent(boxes: Iterable<Box>): { x: number; y: number; width: number; height: number } {
+/** What a picture covers with the plates of its stages, and how close the camera comes to show all of it. */
+export function spread({ boxes, regions }: Picture, free: Screen): { all: Extent; zoom: number } {
+  const plates = regions.map((r) => ({ ...r, x: r.x + r.width / 2, y: r.y + r.height / 2 }));
+  const all = extent([...boxes, ...plates]);
+  // a table or two would fill the screen
+  const closest = boxes.length < 6 ? 0.9 : 1.3;
+  return { all, zoom: Math.min(closest, free.width / all.width, free.height / all.height) };
+}
+
+export function extent(boxes: Iterable<Box>): Extent {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { x, y, width, height } of boxes) {
     left = Math.min(left, x - width / 2);

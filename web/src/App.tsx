@@ -12,7 +12,7 @@ import { Again } from './again/Again.tsx';
 import { findPlan, planFor, planId, planView } from './again/plans.ts';
 import type { Plan } from './again/types.ts';
 import type { Painter } from './canvas/Painter.ts';
-import { rowsFor, slotsFor, type Screen } from './canvas/layout.ts';
+import { layout, rowsFor, slotsFor, spread, type Screen } from './canvas/layout.ts';
 import { LineageCanvas, mapRoom } from './canvas/LineageCanvas.tsx';
 import { PartCard } from './columns/Panels.tsx';
 import { columnPath, keyOf, partOf, valuePath } from './columns/path.ts';
@@ -116,6 +116,8 @@ const timeRoom = ({ width }: Screen, high: number, top: number, low: number) => 
 const INLINE = 1200;
 const TOP = { alone: 100, below: 40 };
 const partRoom = ({ width, height }: Screen) => ({ width: width - 48, height: Math.max(80, height - 116) });
+/** Left free around it there, in pixels. */
+const AIR = 24;
 /** Screens lower than this have no room for two halves. */
 const TALL = 600;
 /** How wide the card is until someone drags it, and between which widths that can go. */
@@ -298,8 +300,6 @@ export function App() {
   const under = hiding.length > (barred ? 1 : 0) && size.width < INLINE;
   /** The lower edge of the map without a half below it. */
   const end = high - low + 6;
-  const [wished, setShare] = useKept('map share', EVEN);
-  const share = shareIn(wished, end, high);
   const [halves, setHalves] = useState<{ map: Painter | null; time: Painter | null }>({
     map: null,
     time: null,
@@ -315,6 +315,16 @@ export function App() {
   ].join('|');
   const openedIn = along ? run!.id : scope;
   const { cells, turned } = opened.scope === openedIn ? opened : { cells: NONE, turned: null };
+  const [wished, setShare] = useKept<number | null>('map share', null);
+  /** The time of a run gets the height that the map of its tables can't fill. */
+  const even = useMemo(() => {
+    if (!both || wished) return EVEN;
+    const room = partRoom({ width: size.width, height: high * EVEN });
+    const view = runView(all!, run!.visits, { slots: rowsFor(room), opened: cells });
+    const { all: part, zoom } = spread(layout(view, room), room);
+    return EVEN - Math.max(0, room.height - part.height * zoom - AIR) / high;
+  }, [both, wished, all, run, size, high, cells]);
+  const share = shareIn(wished ?? even, end, high);
 
   const onMap = useMemo((): OnMap | null => {
     if (!run) return null;

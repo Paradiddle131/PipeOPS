@@ -3,7 +3,7 @@ import type { Painter } from '../canvas/Painter.ts';
 import type { As } from '../address.ts';
 import { Grip } from '../panels/Grip.tsx';
 
-/** How much of the height the map gets, and how far that can go. */
+/** How much of the height the map gets at first when it can fill that, and how far that can go. */
 export const EVEN = 0.46;
 const [LEAST, MOST] = [0.28, 0.7];
 /** The other half has to be worth looking at, in pixels. */
@@ -22,7 +22,8 @@ interface Props {
   end: number;
   /** What a card covers on the right. */
   right: number;
-  onShare: (as: As, share: number) => void;
+  /** Null is as much as the map can fill. */
+  onShare: (as: As, share: number | null) => void;
 }
 
 /** Between the map of a run and its time. At either end one of them has all of the screen. */
@@ -55,7 +56,7 @@ export function Divider({ as, share, end, right, onShare }: Props) {
           : [LEAST / 2, Math.max(most, (end - 48) / innerHeight)];
         onShare(next < low ? 'time' : next > high ? 'map' : 'both', shareIn(next, end, innerHeight));
       }}
-      onReset={() => onShare('both', EVEN)}
+      onReset={() => onShare('both', null)}
     />
   );
 }

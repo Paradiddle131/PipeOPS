@@ -10,7 +10,7 @@ import {
   type ZoomTransform,
 } from 'd3-zoom';
 import type { View } from '../graph/types.ts';
-import { extent, NAME, READABLE, type Block, type Box, type Picture } from './layout.ts';
+import { extent, NAME, READABLE, spread, type Block, type Box, type Picture } from './layout.ts';
 import type { Frame, TimePicture } from '../trace/timeline.ts';
 import { asBlocks, measureAgain, paint, type Scene } from './paint.ts';
 
@@ -267,13 +267,18 @@ export class Painter {
   /** Slides a run along time only as far as it takes to keep a bar out from under the card. */
   uncover(index: number | null, inset: Inset) {
     this.room = inset;
-    const { camera, stretch, width, height } = this.scene!;
+    const { boxes, camera, stretch, width, height } = this.scene!;
     let { x, y } = camera;
     if (index !== null) {
       const at = this.placeOf(this.boxOf(index));
       const [right, low] = [width - inset.right - 12, height - inset.bottom - 24];
       x -= Math.max(0, Math.min(at.x + at.width / 2 - right, at.x - at.width / 2 - inset.left));
-      y -= Math.max(0, at.y - low);
+      // when it has to move at all, what comes after the bar shows too, as far as there is room
+      const end = Math.max(
+        ...boxes.map((_, i) => this.placeOf(this.boxOf(i))).map((b) => b.y + b.height / 2),
+      );
+      if (at.y > low)
+        y -= Math.max(at.y - low, Math.min(end + 12 - (height - inset.bottom), at.y - inset.top - 40));
     }
     this.fly({ x, y, zoom: stretch });
   }
@@ -333,23 +338,9 @@ export class Painter {
   fit(inset: Inset, readable: boolean, wanted: number[] = []) {
     if (this.scene!.view.kind === 'time') return this.fly({ x: inset.left, y: inset.top, zoom: 1 });
     const { picture, width, height } = this.scene!;
-    const all = extent(picture.boxes);
-    for (const r of picture.regions) {
-      const right = Math.max(all.x + all.width, r.x + r.width);
-      const bottom = Math.max(all.y + all.height, r.y + r.height);
-      all.x = Math.min(all.x, r.x);
-      all.y = Math.min(all.y, r.y);
-      all.width = right - all.x;
-      all.height = bottom - all.y;
-    }
     const free = { width: width - inset.left - inset.right, height: height - inset.top - inset.bottom };
-    // a table or two would fill the screen
-    const whole = Math.min(
-      picture.boxes.length < 6 ? 0.9 : 1.3,
-      free.width / all.width,
-      free.height / all.height,
-    );
-    const zoom = readable ? Math.max(whole, READABLE / NAME) : whole;
+    const { all, zoom: far } = spread(picture, free);
+    const zoom = readable ? Math.max(far, READABLE / NAME) : far;
     let x = inset.left + Math.max(0, free.width - all.width * zoom) / 2 - all.x * zoom;
     let y = inset.top + Math.max(0, free.height - all.height * zoom) / 2 - all.y * zoom;
     if (wanted.length) {

@@ -206,6 +206,20 @@ test.describe('map and time together', () => {
     await expect.poll(() => halves(page)).toMatchObject([{ selected: key }, { selected: key }]);
   });
 
+  test('a map that cannot fill its half leaves the room to the time below it', async ({ page }) => {
+    const { traces } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
+    const heights = [];
+    for (const name of ['sales_elt', 'finance_daily']) {
+      const { id } = traces.find((t: { name: string }) => t.name === name);
+      await page.goto('about:blank');
+      await open(page, `#graph=pplk8s&run=${id}&both=1`);
+      await expect.poll(async () => (await halves(page)).length).toBe(2);
+      heights.push((await halves(page))[0].height);
+    }
+    // the first has three rows of tables, the second one table
+    expect(heights[1]).toBeLessThan(heights[0] - 20);
+  });
+
   test('the divider gives one half more room, and the map comes back where it was', async ({ page }) => {
     const id = await openRun(page, 'made-up-130');
     await open(page, `#graph=made-up-130&run=${id}`);
