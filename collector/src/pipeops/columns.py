@@ -259,7 +259,10 @@ class Query:
         self.scope = open_query(sql, project.dialect, project.columns, at, project.files)
         self.names = [s.alias_or_name.lower() for s in self.scope.expression.selects]
         if ROWS in self.names:
-            raise ValueError("it selects *, and only catalog.json says what that is (`dbt docs generate`)")
+            raise ValueError(
+                "it selects *, and only catalog.json says what that is"
+                " (`dbt docs generate`, in dbt 2 `dbt compile --write-catalog`)"
+            )
         self.known: dict[tuple[int, int], Uses] = {}
         self.decided: dict[int, Uses] = {}
         self.asked: set[int] = set()

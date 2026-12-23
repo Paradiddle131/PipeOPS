@@ -5,14 +5,16 @@ Such a log names tables and tests but not their dbt ids, so each result says wha
 
 import re
 from collections.abc import Callable, Iterable, Iterator
+from datetime import timedelta
 from typing import Any
 
 from . import dbt, dbtlog
+from .graph import parse_time
 from .logs import COLOURS
 from .text import without_values
 
 CLOCK = re.compile(r"^\d\d:\d\d:\d\d(?:\.\d+)?(?:\s{1,2}|$)")
-STARTS = re.compile(r"Running with dbt[=:-]")
+STARTS = re.compile(r"Running with dbt[=:-]|\s*dbt 2\.\d+\.\S+$")
 NODE = re.compile(
     r"(\d+) of \d+ (?!START batch|OK batch|ERROR batch)(START|[A-Z][A-Z-]*)\b(.*?)[ .]*\[(.*)\]$"
 )
@@ -21,6 +23,21 @@ PROBLEM = re.compile(r"(?:[\w ]+ Error|Failure|\[ERROR\]:) in \w+ ([\w.-]+) \(")
 TOOK = re.compile(r"(.*?)(?: in ([\d.]+)s)?")
 ROWS = re.compile(r"(?:\(|\b)(\d+)(?:\.0)?(?: rows?\b.*|\)?)$")
 FRESH = "freshness of "
+# dbt 2 prints a line when something is done, with no time of its own.
+DONE = re.compile(
+    r"\s*([A-Z][a-z]+) +(model|seed|snapshot|test|source) +(?:\[\S+\] )?(\S+)(?! \(ephemeral\))(?: .*?)??"
+    r"(?: \[(?:\d+ of \d+)?(?: in )?([\d. hms]*)(?:, ([\d,]+) rows?)?\])?$"
+)
+FAILURES = re.compile(r"Test failed \((\d+) failed row.*?\): (\S+)")
+SECTION = re.compile(r"=+ .* =+$|\[(?:error|warning)\] \[")
+AT = re.compile(r"^\s*--> (?:.*/)?([\w-]+)\.\w+", re.MULTILINE)
+FINISHED = re.compile(r"Finished '(\w+)'(.*)")
+TIME = re.compile(r"([\d.]+)([smh])")
+SECONDS = {"s": 1, "m": 60, "h": 3600}
+WORDS = {
+    "Succeeded": "success", "Passed": "pass", "Warned": "warn", "Failed": "error", "Stale": "error",
+    "Reused": "reused", "Skipped": "skipped",
+}  # fmt: skip
 STATUS = {
     "OK": "success",
     "PASS": "pass",
@@ -42,7 +59,7 @@ def _safe(doc: dict[str, Any]) -> dict[str, Any]:
     results = [{k: v for k, v in r.items() if k != "compiled_code"} for r in doc["results"]]
     for result in results:
         result["message"] = without_values(result.get("message") or "") or None
-    return {**doc, "results": results}
+    return {**doc, "results": results, "error": without_values(doc.get("error") or "") or None}
 
 
 Find = Callable[[dict[str, Any]], str | None]
@@ -72,6 +89,7 @@ def placed(docs: list[dict[str, Any]], find: Find, within: str) -> Iterator[dict
         found = [{**r, "unique_id": key} for r in doc["results"] if (key := find(r))]
         tables = any("." in r.get("called", "") for r in doc["results"])
         built = {r["unique_id"] for r in found if r["unique_id"].split(".")[0] in dbt.TABLES}
+        built = built if dbt.did_build(doc) else set()  # dbt 2 also lists what it only compiled.
         yield {**doc, "results": found, "tables": tables, "built": built, "pod": None, "within": within}
 
 
@@ -82,10 +100,11 @@ def documents(lines: Iterable[tuple[str, str]], job: str) -> list[dict[str, Any]
         text = COLOURS.sub("", line).rstrip()
         said = plain(text)
         if STARTS.match(said):
-            runs.append(Run(f"{job}-{len(runs)}", at))
+            kind = Run if said.startswith("Running") else Run2
+            runs.append(kind(f"{job}-{len(runs)}", at))
         elif runs:
             runs[-1].hear(at, said, own=said != text)
-    return [run.document() for run in runs if run.results]
+    return [run.document() for run in runs if run.results or run.stopped]
 
 
 def plain(line: str) -> str:
@@ -98,6 +117,7 @@ class Run:
         self.name, self.began, self.last, self.over = name, at, at, False
         self.results: dict[str, dict[str, Any]] = {}
         self.kinds: set[str] = set()
+        self.stopped = ""  # Why, when it stopped before it built anything.
         self.about: dict[str, Any] | None = None  # Whose problem the next lines are about.
 
     def hear(self, at: str, said: str, own: bool) -> None:
@@ -158,3 +178,61 @@ class Run:
             "results": list(self.results.values()),
             "error": None if self.over else "dbt was stopped",
         }  # fmt: skip
+
+
+class Run2(Run):
+    """What dbt 2 prints. Why something failed comes at the end, one paragraph for each."""
+
+    def __init__(self, name: str, at: str):
+        super().__init__(name, at)
+        self.told: list[str] = []
+        self.which: str | None = None
+        self.cancelled = False
+
+    def hear(self, at: str, said: str, own: bool) -> None:
+        if self.over:
+            return
+        self.last = at
+        if SECTION.match(said):
+            self._explain()
+            self.told = [dbtlog.CODE.sub("", said)] if dbtlog.CODE.match(said) else []
+        elif self.told:
+            self.told.append(said)
+        elif done := DONE.match(said):
+            self._done(at, *done.groups())
+        elif (failed := FAILURES.match(said)) and (result := self._called(failed[2])):
+            result |= {"status": "fail", "failures": int(failed[1])}
+        if finished := FINISHED.match(said):
+            self.over, self.which = True, {"docs": "generate"}.get(finished[1], finished[1])
+            if self.which not in dbtlog.BUILDS or " error" not in finished[2]:
+                self.stopped = ""
+
+    def _done(self, at: str, word: str, kind: str, name: str, took: str, rows: str) -> None:
+        if word not in WORDS:
+            return
+        self.kinds.add({"model": "run", "source": "freshness"}.get(kind, kind))
+        seconds = sum(float(n) * SECONDS[unit] for n, unit in TIME.findall(took or ""))
+        began = (parse_time(at) - timedelta(seconds=seconds)).isoformat()
+        self.results[f"{kind} {name}"] = {
+            "called": f"{FRESH}{name}" if kind == "source" else name,
+            "status": WORDS[word],
+            "timing": [{"started_at": began, "completed_at": at}] if took else [],
+            "execution_time": seconds,
+            "adapter_response": {"rows_affected": int(rows.replace(",", ""))} if rows else {},
+        }
+
+    def _explain(self) -> None:
+        said = "\n".join(self.told).strip()[:500]
+        self.cancelled = self.cancelled or said == dbtlog.CANCELLED
+        named, places = PROBLEM.search(said), AT.findall(said)
+        name = named[1] if named else places[-1] if places else ""
+        if result := self._called(name):
+            result.setdefault("message", said)
+        elif not self.results:
+            self.stopped = self.stopped or said
+
+    def document(self) -> dict[str, Any]:
+        dbtlog.give_up(self.results.values(), self.cancelled)
+        doc = super().document()
+        which = self.which or doc["args"]["which"]
+        return {**doc, "args": {"which": which}, "error": self.stopped or doc["error"]}

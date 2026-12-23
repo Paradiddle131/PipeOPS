@@ -6,6 +6,7 @@ One log can hold many runs, and lines of other programs. A run without an end is
 """
 
 import json
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -13,6 +14,8 @@ BUILDS = ("build", "run", "test", "seed", "snapshot", "retry", "clone")
 OTHERS = ("compile", "generate", "show")  # They run queries as well, but build nothing.
 ENDS = ("CommandCompleted", "EndOfRunSummary", "MainEncounteredError")
 GOING = ("started", "compiling", "executing")
+CODE = re.compile(r"^\[error\] \[\w+ \(dbt\d+\)\]: ")  # What dbt 2 puts before each error.
+CANCELLED = "Operation cancelled"
 
 
 def documents(lines: Iterable[str]) -> list[dict[str, Any]]:
@@ -29,12 +32,20 @@ def documents(lines: Iterable[str]) -> list[dict[str, Any]]:
     return [run.document() for run in runs.values() if run.command and (run.results or run.error)]
 
 
+def give_up(results: Iterable[dict[str, Any]], stopped: bool) -> None:
+    """With --fail-fast, dbt 2 calls what it cancelled an error too, often without a word on why."""
+    for result in results:
+        why = result.get("message") or ""
+        if result["status"] == "error" and ("Cancelled: " in why or (stopped and not why)):
+            result |= {"status": "cancelled", "message": None}
+
+
 class Run:
     def __init__(self, first: dict[str, Any]):
         self.about, self.last, self.over = first, first["ts"], False
         self.results: dict[str, dict[str, Any]] = {}
         self.error: str | None = None
-        self.errors: dict[str, str] = {}  # dbt 2 says what went wrong in a line of its own.
+        self.errors: dict[str | None, str] = {}  # dbt 2 says what went wrong in a line of its own.
         self.asked = ""
 
     def hear(self, about: dict[str, Any], data: dict[str, Any]) -> None:
@@ -44,17 +55,23 @@ class Run:
             self.error = data.get("exc") or about.get("msg")
         elif name == "MainReportArgs":
             self.asked = data["args"].get("invocation_command") or ""
-        elif not (node := data.get("node_info")) or "batch_index" in data:
-            return  # Of a table built in batches, one says nothing about the whole.
-        elif "node_status" not in node:
+        elif name == "CommandCompleted" and data.get("success") is False and not self._tried():
+            self.error = self.error or self.errors.get(None)
+        elif "node_status" not in (node := data.get("node_info") or {}):
             if about.get("level") == "error":
-                self.errors[node["unique_id"]] = about.get("msg") or ""
+                self.errors.setdefault(node.get("unique_id"), CODE.sub("", about.get("msg") or ""))
+        elif "batch_index" in data:
+            return  # Of a table built in batches, one says nothing about the whole.
         elif node.get("materialized") != "ephemeral":  # Never a table.
             self._result(node, data, about)
 
+    def _tried(self) -> bool:
+        return any(not key.startswith("operation.") for key in self.results)
+
     def _result(self, node: dict[str, Any], data: dict[str, Any], about: dict[str, Any]) -> None:
         key, state, exact = node["unique_id"], node["node_status"], data.get("run_result")
-        new = {"unique_id": key, "status": None, "thread_id": about["thread"]}
+        thread = None if "tokio" in about["thread"] else about["thread"]  # dbt 2 has one name for them all.
+        new = {"unique_id": key, "status": None, "thread_id": thread}
         result = self.results.setdefault(key, new)
         if (place := node.get("node_relation") or {}).get("alias") and not key.startswith("test."):
             result["called"] = f"{place['schema']}.{place['alias']}"
@@ -65,7 +82,7 @@ class Run:
             result |= {
                 "status": exact["status"], "timing": exact.get("timing_info", [ended]),
                 "message": exact.get("message") or result.get("message"),
-                "execution_time": exact["execution_time"], "thread_id": exact.get("thread", about["thread"]),
+                "execution_time": exact["execution_time"], "thread_id": exact.get("thread", thread),
                 "adapter_response": {k: int(v) if isinstance(v, float) else v for k, v in answer.items()},
                 "failures": None if state == "skipped" else exact.get("num_failures"),
             }  # fmt: skip
@@ -90,8 +107,10 @@ class Run:
 
     def document(self) -> dict[str, Any]:
         for key, result in self.results.items():
-            if key in self.errors and result["status"] in ("error", "fail") and not result.get("message"):
-                result["message"] = self.errors[key]
+            why = self.errors.get(None if key.startswith("operation.") else key)
+            if why and result["status"] in ("error", "fail") and not result.get("message"):
+                result["message"] = why
+        give_up(self.results.values(), self.errors.get(None) == CANCELLED)
         return {
             "metadata": {
                 "invocation_id": self.about["invocation_id"],
