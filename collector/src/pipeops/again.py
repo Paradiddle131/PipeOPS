@@ -368,7 +368,7 @@ class Plan:
         read = [p.start for p in run.children if name(p) in parts and p.start is not None]
         # One that read it before the failure sees the new data next time.
         if not found and max(read, default=run.end or began(run)) >= self.since:
-            begin = self.of.broken(run) or parts
+            begin = self.of.first(pipeline, parts | self.of.broken(run))
             self._add(Redo(pipeline, self.of.period[run], run, begin, periods, refresh=True))
 
     # in words
@@ -422,7 +422,9 @@ class Plan:
     def _how(self, redo: Redo) -> str:
         started_by = self.of.analysis.night.started_by
         if redo.run and redo.run.span["status"] in ("running", "queued"):
-            return "wait"
+            begin = [p.span["status"] for p in redo.run.children if name(p) in redo.parts]
+            if not begin or set(begin) != {"ok"}:  # What is done already does not come again by itself.
+                return "wait"
         kinds = {started_by.get(r.trace) for r in self.of.runs[redo.pipeline][-5:]}
         if kinds <= set(BY_OTHERS) and any(
             self._starts(r.pipeline, redo.pipeline) for r in self.runs.values()
