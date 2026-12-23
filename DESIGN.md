@@ -51,9 +51,9 @@ Only "Holds for any look" stays.
 - No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline or end is not known, a closed end not used.
 
 ## Shapes
-- Round ends are a source, pointed ones a delivery. Wider streams carry more rows. Taller tiles show runs as bars, tests as dashes.
+- Round ends are a source, pointed ones a delivery. Wider streams carry more rows. Taller tiles show runs as bars. A plain table has no icon.
 - Marks: cross failed, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, lock restricted, open mislabelled, pencil changed, plus new, broken link lost a column.
-- A delivery carries the marks of what it is built on. A layer's flask: mostly made up.
+- A delivery carries the marks of what it is built on.
 
 ## Components
 - In a run a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.
