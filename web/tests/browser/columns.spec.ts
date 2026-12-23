@@ -56,7 +56,10 @@ test('from a number on a dashboard to the rows that came too late for it, and to
 
 test('from a table to one of its columns, on to another, and back to the map', async ({ page }) => {
   await open(page, '&table=warehouse.exposed.net_sales_daily');
-  await page.locator('.card').getByRole('button', { name: 'net_revenue_eur', exact: true }).click();
+  await page
+    .locator('.card')
+    .getByRole('button', { name: /^net_revenue_eur/ })
+    .click();
   await expect
     .poll(async () => (await tiles(page)).keys)
     .toContain('warehouse.ds_source.partner_returns|amount');

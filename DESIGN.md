@@ -32,7 +32,7 @@ Only "Holds for any look" stays.
 
 ## Holds for any look
 - The graph fills the screen, a phone too: no header, list or text panel before a tap.
-- Nothing glows or moves on its own. Motion only answers a tap, hover or zoom.
+- Nothing glows. Motion only answers a tap, hover or zoom.
 - Hovering says more, a tap on phones.
 - Show state with shape, fill or width, never colour alone.
 - Every table carries its name, at least 11px high, cut in the middle, full on hover.
@@ -41,7 +41,7 @@ Only "Holds for any look" stays.
 - What dims the map is a pressed control. Dimmed names stay readable.
 - Escape only closes. What you press stays put.
 - Too far to read, a group is one block with its count.
-- Wide screens flow right, tall ones down. A long group ends in a "+12" tile.
+- Wide screens flow right, tall ones down. Long groups end in "+12".
 - Say failed, waiting, late. Not known never looks healthy.
 - A new fact goes on an existing mark first. An icon has one meaning.
 
@@ -51,12 +51,12 @@ Only "Holds for any look" stays.
 - No colour means no fresh data: an outlined tile, a hollow ribbon. A dashed outline or end is not known, a closed end not used.
 
 ## Shapes
-- Round ends are a source, pointed ends a delivery.
-- Streams are wider for more rows. Taller tiles add the last seven runs as bars, tests as dashes.
-- Marks: cross failed, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, lock restricted, open mislabelled, flask stand-in, pencil changed, plus new, broken link lost a column.
+- Round ends are a source, pointed ones a delivery. Wider streams carry more rows. Taller tiles add seven runs as bars, tests as dashes.
+- Marks: cross failed, clock late, calendar lacks days, arrow fewer or more rows, crossed circle empty, triangle a test warns, lock restricted, open mislabelled, flask stand-in, pencil changed, plus new, broken link lost a column.
+- A delivery carries the marks of what it is built on.
 
 ## Components
-- A run keeps its colours: a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.
+- In a run a notch says when, a bar's length how long. Hatching is waiting, a red ring where a failure began.
 - A failed tile says why. A light line joins what waits for it.
-- Thick streams decided how long it took. Zooming stretches time.
+- Thick streams decided how long it took.
 - Following a number: an outlined tile only picks rows, a struck number is outdated.

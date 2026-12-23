@@ -5,11 +5,10 @@ import type { Tile } from '../graph/types.ts';
 import { ago } from '../panels/ago.ts';
 import { Hint } from '../panels/Hint.tsx';
 import { plural } from '../panels/Tips.tsx';
+import { fewOf } from '../trace/words.ts';
 import type { Read } from './types.ts';
 
 const FEW = 5;
-const list = (words: string[]) =>
-  words.length > FEW ? `${words.slice(0, FEW).join(', ')} and ${words.length - FEW} more` : words.join(', ');
 
 interface GuardProps {
   tile: Tile;
@@ -110,13 +109,13 @@ function Reading({ who, columns, personal, days, last, through, copied_to, expor
       <b>{who}</b>
       <span>
         {plural(times, 'query', 'queries')}, the last {ago(last, Date.now())}
-        {through && `, with ${list(through)}`}
+        {through && `, with ${fewOf(through)}`}
       </span>
-      <span>{columns.length ? `Saw ${list(columns)}` : 'Saw no values, only counted or was refused'}</span>
+      <span>{columns.length ? `Saw ${fewOf(columns)}` : 'Saw no values, only counted or was refused'}</span>
       {personal && (
         <span className="state">
           <UserRound size={14} />
-          Personal: {list(personal)}
+          Personal: {fewOf(personal)}
         </span>
       )}
       {(exported || copied_to) && (
@@ -124,7 +123,7 @@ function Reading({ who, columns, personal, days, last, through, copied_to, expor
           <Download size={14} />
           {[
             exported && `saved as a file ${plural(exported, 'time')}`,
-            copied_to && `copied to ${list(copied_to)}`,
+            copied_to && `copied to ${fewOf(copied_to)}`,
           ]
             .filter(Boolean)
             .join(', ')}

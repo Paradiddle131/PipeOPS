@@ -1,0 +1,93 @@
+import { expect, test } from 'vitest';
+import { passes } from '../../src/graph/filter.ts';
+import type { Gap, OddRows } from '../../src/trace/types.ts';
+import { holding, lacks } from '../../src/trace/carried.ts';
+import { graph } from './helpers.ts';
+
+const gap: Gap = { pipeline: 'shop', every: 'day', due: [1, 2, 3, 4], lacks: new Set([2, 3]) };
+const empty: OddRows = { node: 'stock', trace: 'run', rows: 0, usual: 9, since: '2026-01-01T00:00:00Z' };
+const columns = ['day', 'sales', 'returns'].map((name) => ({ name }));
+
+/** Returns lack two days, stock is empty, and a test warns about orders. */
+const view = graph(
+  [
+    { id: 'returns', stage: 'raw' },
+    { id: 'stock', stage: 'raw' },
+    { id: 'orders', stage: 'raw', tests_run: 2, tests_warned: 1 },
+    { id: 'daily', stage: 'mart', columns },
+    { id: 'levels', stage: 'mart', columns },
+    { id: 'report', stage: 'output' },
+    { id: 'file', stage: 'output' },
+    { id: 'agent', stage: 'output' },
+    {
+      id: 'board',
+      stage: 'output',
+      parts: [
+        { name: 'Sales', tables: ['orders'] },
+        { name: 'Back', tables: ['daily'] },
+      ],
+    },
+  ],
+  [
+    'returns>daily',
+    'orders>daily',
+    'stock>levels',
+    'daily>report',
+    'orders>file',
+    'daily>agent',
+    'levels>agent',
+  ].concat(['orders>agent', 'orders>board', 'daily>board']),
+  {
+    gaps: new Map([['returns', gap]]),
+    odd: new Map([['stock', empty]]),
+    carried: new Map([
+      [
+        'daily',
+        [
+          { node: 'daily', from: 'orders' },
+          { node: 'daily', from: 'returns', columns: ['returns'] },
+        ],
+      ],
+      ['levels', [{ node: 'levels', from: 'stock' }]],
+      ['report', [{ node: 'report', from: 'returns' }]],
+      ['file', [{ node: 'file', from: 'orders' }]],
+      ['agent', ['stock', 'returns'].map((from) => ({ node: 'agent', from }))],
+      ['board', [{ node: 'board', from: 'returns' }]],
+    ]),
+  },
+);
+const tile = (name: string) => view.tiles.find((t) => t.key === name)!;
+const said = (name: string) => holding(lacks(tile(name))!);
+
+test('a table says in which of its columns something is wrong', () => {
+  expect(said('daily')).toBe('2 days missing in 1 of 3 columns');
+  expect(said('levels')).toBe('Built on an empty table');
+});
+
+test('a report nobody knows more about shows the columns of the one table it reads', () => {
+  expect(said('report')).toBe('2 days missing in 1 of 3 columns');
+  expect([...lacks(tile('report'))!.in!]).toEqual(['returns']);
+});
+
+test('who reads many tables says in how many, missing days before missing rows', () => {
+  expect(said('agent')).toBe('2 days missing in 1 of 3 tables');
+  expect(tile('agent').touched!.map((t) => t.from.name)).toEqual(['returns', 'stock']);
+});
+
+test('a dashboard names the charts', () => {
+  expect(said('board')).toBe('2 days missing in 1 of 2 charts');
+  expect([...lacks(tile('board'))!.in!]).toEqual(['Back']);
+});
+
+test('what a test only warns of keeps nobody from using a file', () => {
+  expect(tile('file').touched).toHaveLength(1);
+  expect(lacks(tile('file'))).toBeUndefined();
+});
+
+test('a table knows where its fault ends up, and what is built on one can be found', () => {
+  expect(tile('returns').spoils!.map((t) => t.name)).toEqual(['report', 'agent', 'board']);
+  const found = view.tiles.filter((t) =>
+    passes(t, [{ field: 'known', value: 'built on data that looks wrong' }]),
+  );
+  expect(found.map((t) => t.name)).toEqual(['daily', 'levels', 'report', 'agent', 'board']);
+});

@@ -61,6 +61,9 @@ export function said(every: Gap['every'], found: number[][]): string {
   const more = found.length - shown.length;
   return shown.map((ends) => ends.map(say).join('–')).join(', ') + (more ? ` and ${more} more times` : '');
 }
+/** a, b, c, d, e and 3 more. */
+export const fewOf = (names: string[], few = 5) =>
+  names.length > few ? `${names.slice(0, few).join(', ')} and ${names.length - few} more` : names.join(', ');
 /** 8 of 32 days missing. */
 export const lacking = ({ every, due, lacks }: Gap) => `${lacks.size} of ${due.length} ${every}s missing`;
 

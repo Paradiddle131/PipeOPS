@@ -30,6 +30,12 @@ const REASONS = [
   },
 ];
 
+/** What the log of a dbt step says about it. */
+const logFor = ({ name, file = `models/${name}.sql` }, { quote }) => ({
+  tail: [`  Database Error in model ${name} (${file})`, `  ${quote}`],
+  of: 140 + name.length * 9,
+});
+
 const randomFrom = (text) =>
   seeded([...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261));
 const hex = (random, length) => Array.from({ length }, () => Math.floor(random() * 16).toString(16)).join('');
@@ -88,7 +94,8 @@ export function makeTraces(graph) {
   const again = againFor(problems, traces, graph);
   const counts = countsOf(list, graph, usually);
   const warnings = warningsOf(traces, graph);
-  return { list: { ...head, traces: list, problems, late, counts, warnings, again }, traces };
+  const carried = carriedFrom([...counts, ...warnings], graph);
+  return { list: { ...head, traces: list, problems, late, counts, warnings, carried, again }, traces };
 }
 
 /** Of usual, what the last run left in a few tables that went well. */
@@ -136,6 +143,21 @@ function countsOf(list, graph, usually) {
     if (status !== 'ok') return [];
     const follows = rows > usual ? graph.edges.find((e) => e.to === node)?.from : undefined;
     return { node, trace: last.id, span, rows, usual, follows, since: start };
+  });
+}
+
+/** Everything built on tables that look wrong, and the columns it ends up in: made up, but the same every time. */
+function carriedFrom(wrong, graph) {
+  return wrong.flatMap(({ node: from }) => {
+    const random = randomFrom(`carried ${from}`);
+    const reached = new Set([from]);
+    for (const at of reached) for (const e of graph.edges) if (e.from === at) reached.add(e.to);
+    return graph.nodes
+      .filter((n) => n.id !== from && reached.has(n.id))
+      .map(({ id: node, columns = [], parts }) => {
+        const some = parts ? [] : columns.filter(() => random() < 0.4).map((c) => c.name);
+        return { node, from, ...(some.length && some.length < columns.length && { columns: some }) };
+      });
   });
 }
 
@@ -303,6 +325,7 @@ function simulate({ name, nodes, graph, start, random, usual, usually, odd, back
         const first = add(span, 'attempt 1', 'attempt', {
           status: 'failed',
           status_reason: reason.quote,
+          log: logFor(node, reason),
           start: at,
           end: cut,
         });
@@ -311,6 +334,7 @@ function simulate({ name, nodes, graph, start, random, usual, usually, odd, back
         const retry = [{ span: first.id, why: 'retry' }];
         add(span, 'attempt 2', 'attempt', {
           status,
+          ...(fails && { log: logFor(node, reason) }),
           queued_at: cut,
           start: at,
           end: at + took,

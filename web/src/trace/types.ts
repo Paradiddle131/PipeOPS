@@ -28,6 +28,7 @@ export interface ListFile {
   gaps?: GapFile[];
   counts?: OddRows[];
   warnings?: Warning[];
+  carried?: Carried[];
   again?: Plan[];
 }
 /** A table that its last write left with fewer or more rows than usual, or with none. */
@@ -51,6 +52,13 @@ export interface Warning {
   since: string;
   /** What it found in its last runs, oldest first. */
   runs: { trace: string; rows: number }[];
+}
+/** It is built on a table that lacks something or holds bad rows, near or far. */
+export interface Carried {
+  node: string;
+  from: string;
+  /** The only columns it can touch. */
+  columns?: string[];
 }
 /** What a pipeline left out, though it handles one period after the other. */
 export interface GapFile {
@@ -122,7 +130,7 @@ export interface SpanFile {
   checks?: string[];
   rows?: number;
   after?: LinkFile[];
-  log?: { url?: string; tail?: string[] };
+  log?: { url?: string; tail?: string[]; of?: number };
 }
 /** Why a run failed, or what a run that is going waits for: the span that did, and the table where it began, often further upstream. */
 export interface Cause {
