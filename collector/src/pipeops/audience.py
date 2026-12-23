@@ -7,7 +7,7 @@ how many steps they hide.
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
 from .analysis import only_machines
@@ -231,6 +231,10 @@ def changes_for_audience(
     for source, target in graph.edges:
         if target in above - secret - people:
             closed_to[source].add(target)
+    asked = {at: {p["name"] for p in n["parts"]} for at, n in graph.nodes.items() if _has_metrics(n)}
+    withheld = _metrics_withheld(graph, above, names)
+    open_ones = {name for at, some in asked.items() if at not in above for name in some
+                 if (at, name) not in withheld}  # fmt: skip
 
     def too_strict(label: str) -> bool:
         return SENSITIVITY[label] > SENSITIVITY[clearance]
@@ -239,15 +243,23 @@ def changes_for_audience(
     for change in changes:
         change = dict(change)
         elsewhere = change.pop("elsewhere", None)
-        about = {t["node"] for t in change.get("touches", [])}
+        about = {t["node"] for t in change.get("touches", []) if t.get("how") != "metric"}
         hidden = bool(about & above) or bool(secret and {*change.get("runs", [])} - pipelines)
         hidden |= bool(elsewhere) and too_strict(elsewhere)
         if hidden:
             change = {k: v for k, v in change.items() if k not in ("title", "url", "number")}
             change["restricted"] = True
+
+        def shows(at: str, name: str, hidden: bool = hidden) -> bool:
+            """A metric that is not on the map may be made of anything, once something is hidden."""
+            if at not in asked or name in open_ones:
+                return True
+            cut = names and names.cut(name) != name
+            return name not in asked[at] and not hidden and not cut
+
         change["touches"] = [
             {k: v for k, v in touch.items() if k in ("node", "how", "sure") or touch["node"] not in above}
-            for touch in change.get("touches", []) if touch["node"] not in secret
+            for touch in _metric_touches(change, shows) if touch["node"] not in secret
         ]  # fmt: skip
         added = [new for new in change.get("adds", []) if not too_strict(new["sensitivity"])]
         shown = {new["name"] for new in added}
@@ -268,16 +280,40 @@ def changes_for_audience(
                 "readers": [at for at in c.get("readers", []) if at not in above | people],
                 "unsure": sorted({*c.get("unsure", []), *closed_to[c["node"]]} - secret - people)
                 if c["is"] != "new" else [],
+                "metrics": [name for name in c.get("metrics", []) if name in open_ones],
             }
-            for c in change.get("columns", []) if c["node"] not in above
+            for c in change.get("columns", []) if c["node"] not in above and shows(c["node"], c["column"])
         ]  # fmt: skip
         change["columns"] = [{k: v for k, v in c.items() if v} for c in change["columns"]]
         change["reaches"] = [at for at in change.get("reaches", []) if at not in secret]
-        ids = ("id", "commit", "node", "from", "column", "columns", "to", "readers", "unsure", "reaches")
+        ids = (
+            "id",
+            "commit",
+            "node",
+            "from",
+            "column",
+            "columns",
+            "to",
+            "readers",
+            "unsure",
+            "metrics",
+            "reaches",
+        )
         change = {k: v for k, v in _scrub(change, names, own=ids).items() if v not in ([], None)}
         if any(k in change for k in ("touches", "runs", "adds")):
             out.append(change)
     return out
+
+
+def _metric_touches(change: dict[str, Any], shows: Callable[[str, str], bool]) -> Iterator[dict[str, Any]]:
+    turned = {c["node"] for c in change.get("columns", []) if shows(c["node"], c["column"])}
+    for touch in change.get("touches", []):
+        if touch.get("how") != "metric":
+            yield touch
+        elif (left := [c for c in touch.get("columns", []) if shows(touch["node"], c)]) or (
+            touch["node"] in turned
+        ):
+            yield {k: v for k, v in (touch | {"columns": left}).items() if v}
 
 
 def _known_runs(traces: list[dict[str, Any]], secret: set[str]) -> tuple[set[str], set[str]]:

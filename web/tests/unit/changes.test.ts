@@ -139,3 +139,14 @@ test('a column that goes says so on its table until a run has used the change', 
   const touch = { node: 'orders', how: 'query' as const, sure: 'known' as const, columns: ['price', 'tax'] };
   expect(doing(touch, one({}))).toEqual(['Its query changes', 'price goes away', 'tax']);
 });
+
+test('a change says which metrics it counts in another way, and which are new', () => {
+  const touch = { node: 'agent', how: 'metric', sure: 'known', columns: ['Orders'] } as const;
+  const columns = [{ node: 'agent', column: 'Signups', is: 'new' }] as const;
+  const change = { id: '1', state: 'merged', at: '2026-01-01T00:00:00Z', columns: [...columns] } as const;
+  expect(doing({ ...touch, columns: ['Orders'] }, { ...change, columns: [...columns] })).toEqual([
+    'Its metrics change',
+    'Signups is new',
+    'Counted in another way: Orders',
+  ]);
+});
