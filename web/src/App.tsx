@@ -1225,6 +1225,7 @@ export function App() {
           ) : (
             <TableCard
               {...{ runs, run, trace, problems }}
+              drawn={!!timed}
               why={why === run?.id}
               room={(wide ? cardWide : Math.min(size.width - 16, 600)) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}
