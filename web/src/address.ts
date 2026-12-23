@@ -29,6 +29,11 @@ export interface Place {
   fold: string | null;
 }
 
+/** A link through a sign-in comes with a `?`, because what is after a `#` gets lost on the way. */
+export const throughSignIn = (href: string) => href.replace('#', '?');
+if (!location.hash && new URLSearchParams(location.search).has('graph'))
+  history.replaceState(history.state, '', `${location.pathname}#${location.search.slice(1)}`);
+
 function read(): Place {
   const q = new URLSearchParams(location.hash.slice(1));
   const follow = q.get('follow');

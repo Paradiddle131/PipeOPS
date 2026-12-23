@@ -1,4 +1,4 @@
-import { Radio, Unplug } from 'lucide-react';
+import { LogIn, Radio, Unplug } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { ago } from '../panels/ago.ts';
 import { Hint } from '../panels/Hint.tsx';
@@ -20,6 +20,15 @@ const clock = (at: string) => {
 
 /** Says that the map follows the platform, and what went silent. */
 export function Following({ live, last }: { live: Live; last: RefObject<LiveFile | null> }) {
+  if (live.shut)
+    return (
+      <Hint tip="This canvas no longer opens for you. Sign in again to follow it">
+        <button className="pill silent" aria-label="Signed out" onClick={() => location.reload()}>
+          <LogIn size={18} />
+          <span>Signed out</span>
+        </button>
+      </Hint>
+    );
   const [worst] = live.silent;
   const Icon = worst && !reading(worst) ? Unplug : Radio;
   const words = worst && said(worst) + (worst.heard ? ` since ${clock(worst.heard)}` : '');

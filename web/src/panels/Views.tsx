@@ -1,7 +1,7 @@
 import { Popover } from '@base-ui/react/popover';
-import { Bookmark, Check, Link, Lock, X } from 'lucide-react';
+import { Bookmark, Check, Link, Lock, User, X } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { Place } from '../address.ts';
+import { throughSignIn, type Place } from '../address.ts';
 import { useKept } from './Grip.tsx';
 import { Hint } from './Hint.tsx';
 
@@ -22,6 +22,12 @@ interface Props {
   /** Whether this map still has what a view is about. */
   fits: (place: Place) => boolean;
   onOpen: (place: Place) => void;
+  /** Who signed in to open this canvas. */
+  reader?: Reader;
+}
+export interface Reader {
+  reader?: string;
+  sign_out?: string | null;
 }
 const SHOWN = 6;
 const SMALL = { width: 192, height: 108 };
@@ -40,7 +46,7 @@ function picture(): string {
 }
 
 /** Keeps what is on show to come back to, and copies a link to it. */
-export function Views({ shelf, name, place, tells, fits, onOpen }: Props) {
+export function Views({ shelf, name, place, tells, fits, onOpen, reader }: Props) {
   const [kept, setKept] = useKept<Kept[]>(`views of ${shelf}`, []);
   const [words, setWords] = useState('');
   const [all, setAll] = useState(false);
@@ -49,13 +55,15 @@ export function Views({ shelf, name, place, tells, fits, onOpen }: Props) {
   const here = kept.filter((k) => fits(k.place));
   const shown = all ? here : here.slice(0, SHOWN);
 
+  const address = reader?.reader ? throughSignIn(location.href) : location.href;
+
   const save = () => {
     const next = { name: words.trim() || name, place, picture: picture() };
     setKept([next, ...kept.filter((k) => k.name !== next.name)]);
     setWords('');
   };
   const copy = () =>
-    navigator.clipboard.writeText(location.href).then(
+    navigator.clipboard.writeText(address).then(
       () => setCopied('yes'),
       () => {
         // a page inside another one may not write to the clipboard
@@ -100,7 +108,7 @@ export function Views({ shelf, name, place, tells, fits, onOpen }: Props) {
               </Hint>
             </form>
             {copied === 'by hand' && (
-              <input ref={link} readOnly aria-label="Link to this view" value={location.href} />
+              <input ref={link} readOnly aria-label="Link to this view" value={address} />
             )}
             {tells.length > 0 && (
               <small className="state">
@@ -132,6 +140,13 @@ export function Views({ shelf, name, place, tells, fits, onOpen }: Props) {
               <button className="chip" onClick={() => setAll(true)}>
                 +{here.length - shown.length} more
               </button>
+            )}
+            {reader?.reader && (
+              <small className="state">
+                <User size={14} />
+                <span>{reader.reader}</span>
+                {reader.sign_out && <a href={reader.sign_out}>Sign out</a>}
+              </small>
             )}
           </Popover.Popup>
         </Popover.Positioner>

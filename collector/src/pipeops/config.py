@@ -30,6 +30,7 @@ IAP = {  # Google's Identity-Aware Proxy
     "header": "x-goog-iap-jwt-assertion",
     "keys": "https://www.gstatic.com/iap/verify/public_key-jwk",
     "issuer": "https://cloud.google.com/iap",
+    "sign_out": "/?gcp-iap-mode=CLEAR_LOGIN_COOKIE",
 }
 
 
@@ -98,6 +99,8 @@ def _check_readers(path: Path, readers: dict[str, Any]) -> None:
     address = urlsplit(readers.get("keys", IAP["keys"]))
     if address.scheme != "https" and address.hostname not in ("127.0.0.1", "localhost"):
         raise ConfigError(f"{path}: the keys of the sign-in have to come from an https address")
+    if not str(readers.get("sign_out", "/")).startswith(("/", "https://")):
+        raise ConfigError(f"{path}: sign_out has to be an address that starts with / or https://")
     for name, level in (readers.get("who") or {}).items():
         if level not in SENSITIVITY or "@" not in str(name):
             raise ConfigError(f"{path}: readers: {name}: {level} is not an address and a level")
