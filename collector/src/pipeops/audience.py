@@ -46,6 +46,7 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
     )
 
     out = Graph()
+    withheld = _metrics_withheld(graph, above, names)
     for at, node in graph.nodes.items():
         if at in secret | people:
             continue
@@ -54,7 +55,8 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
         elif node.get("system") in secret:
             node = {k: v for k, v in node.items() if k != "system"}
         if "parts" in node:
-            node = node | {"parts": _parts(node["parts"], secret, names)}
+            open_ = [p for p in node["parts"] if (at, p["name"]) not in withheld]
+            node = node | {"parts": _parts(open_, secret, names)}
         if carries := [c for c in node.get("carries", []) if above.isdisjoint((c["table"], c["from"][0]))]:
             node = node | {"carries": carries}
         else:
@@ -82,7 +84,11 @@ def for_audience(graph: Graph, clearance: str) -> Graph:
         for end in sorted(_first_visible(target, children, secret)):
             if (source, end) not in graph.edges:
                 out.link(source, end, [], restricted=True)
-    into = {e for e in graph.column_edges if e[2] not in above}
+    layers = {at for at, node in graph.nodes.items() if _has_metrics(node)}
+    into = {
+        e for e in graph.column_edges
+        if e[2] not in above and e[2:4] not in withheld and not (e[2] in layers and e[0] in above)
+    }  # fmt: skip
     out.column_edges = {e for e in into if e[0] not in above}
     out.column_gaps = {e[2:4] for e in into - out.column_edges}
     for at, name in out.column_gaps:  # A formula names the columns it is made of.
@@ -123,6 +129,21 @@ def _without_secret_tests(node: dict[str, Any], secret: set[str], above: set[str
     if node.get("status_reason") == said:
         node["status_reason"] = tests_failed(node)
     return node
+
+
+def _has_metrics(node: dict[str, Any]) -> bool:
+    return any("metric" in part for part in node.get("parts") or [])
+
+
+def _metrics_withheld(graph: Graph, above: set[str], names: Names | None) -> set[tuple[str, str]]:
+    """Those made of a closed table, even in part: a metric says what is in it, as a column does."""
+    return {
+        (at, part["name"])
+        for at, node in graph.nodes.items()
+        for part in node.get("parts") or []
+        if "metric" in part
+        and (above & {*part.get("tables", [])} or names and names.cut(part["name"]) != part["name"])
+    }
 
 
 def _parts(parts: list[dict[str, Any]], secret: set[str], names: Names | None) -> list[dict[str, Any]]:

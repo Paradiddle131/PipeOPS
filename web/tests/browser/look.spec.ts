@@ -50,3 +50,13 @@ test('a table that is called what someone types comes first, and changes to the 
   await chips.last().click();
   await expect(chips).toHaveCount(4);
 });
+
+test('all layers have names of one size', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.goto('/#graph=made-up-700');
+  await page.waitForFunction(() => window.lineage);
+  const names = page.locator('.stages > div');
+  await expect(names).toHaveCount(6);
+  const sizes = await names.evaluateAll((all) => all.map((el) => getComputedStyle(el).fontSize));
+  expect(new Set(sizes).size).toBe(1);
+});

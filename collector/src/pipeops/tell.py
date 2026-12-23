@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import urlencode, urlsplit
 
 from . import record
+from .files import load
 from .graph import ConfigError, Graph, iso, parse_time, spell
 from .output import replace
 from .text import without_values
@@ -130,7 +131,7 @@ class Teller:
         self.signed = bool(getattr(args, "signin", None))
         self.keep = timedelta(days=args.days)
         self.path: Path = args.state / "told.json"
-        kept = json.loads(self.path.read_text()) if self.path.exists() else {}
+        kept = load(self.path)
         # What others were told may be more than these readers may know.
         self.known: dict[str, dict[str, Any]] = kept["told"] if kept.get("audience") == audience else {}
         self.found: list[Item] = []

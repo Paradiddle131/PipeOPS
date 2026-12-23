@@ -403,7 +403,7 @@
           },
           "parts": {
             "type": "array",
-            "description": "The charts of a dashboard, or the tables of a source system",
+            "description": "The charts of a dashboard, the metrics somebody asks dbt for, or the tables of a source system",
             "items": {
               "type": "object",
               "properties": {
@@ -422,7 +422,13 @@
                 },
                 "source_unknown": {
                   "const": true
-                }
+                },
+                "metric": {
+                  "type": "string",
+                  "description": "The name dbt has for it, when it is a metric"
+                },
+                "description": { "type": "string" },
+                "formula": { "type": "string" }
               },
               "required": [
                 "name"

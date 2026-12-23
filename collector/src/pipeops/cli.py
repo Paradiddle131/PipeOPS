@@ -18,6 +18,7 @@ from . import (
     dbt,
     deliveries,
     domains,
+    files,
     github,
     history,
     jobs,
@@ -168,7 +169,9 @@ def main(argv: list[str] | None = None) -> int:
     follow.add_argument("--fetch", help="command to run before each look, if a source has to be copied here")
     follow.add_argument("--every", type=float, default=5, help="seconds between looks (default: 5)")
     follow.add_argument("--days", type=int, default=14, help="collect runs again for this long (default: 14)")
-    follow.add_argument("--state", type=Path, default=Path(".pipeops"), help="what it remembers, nothing cut")
+    follow.add_argument(
+        "--state", type=Path, help="what it remembers, nothing cut (default: .pipeops/<dbt project>)"
+    )
     follow.add_argument("--serve", metavar="[HOST:]PORT", help="serve the canvas too (host: this machine)")
     follow.add_argument(
         "--page", type=Path, default=PAGE, help="the built canvas, for --serve (default: web/dist here)"
@@ -257,12 +260,18 @@ def main(argv: list[str] | None = None) -> int:
         if "dbt" in args:
             args.dbt = dbt.target_folder(args.dbt)
         if "platform" in args and not args.platform:
-            manifest = json.loads((args.dbt / "manifest.json").read_text())
-            args.platform = manifest["metadata"].get("project_name") or "platform"
+            args.platform = _project(args.dbt) or "platform"
         return command[args.command](args)
     except (ConfigError, FileNotFoundError, CannotAsk) as error:
         print(f"pipeops: {error}", file=sys.stderr)
         return 1
+
+
+def _project(target: Path) -> str | None:
+    try:
+        return json.loads((target / "manifest.json").read_text())["metadata"].get("project_name")
+    except ValueError:
+        raise ConfigError(f"{target / 'manifest.json'} is damaged. `dbt parse` writes it again") from None
 
 
 def _add_inputs(parser: argparse.ArgumentParser, file: type = Path) -> None:
@@ -344,17 +353,23 @@ def _build(
 ) -> tuple[Graph, list[dict[str, Any]], columns.Project]:
     runs = args.runs if args.runs is not None else [f for f in dbt.usual_runs(args.dbt) if f.exists()]
     config = Config.load(args.config)
-    project = columns.Project(args.dbt, runs)
+    docs, others = dbt.here(args.dbt, runs)
+    if others:
+        _say(f"left out {len(others)} runs of dbt that built other tables than those in its manifest.json")
+    project = columns.Project(args.dbt, docs)
     full, ran = build(
-        args.dbt, runs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
+        args.dbt, docs, args.events, config, now, args.airflow, args.otel, args.pods, project, args.datahub,
         getattr(args, "queries", []), args.powerbi, getattr(args, "files", []), heard, args.actions,
         args.marks,
     )  # fmt: skip
+    for path in sorted(files.damaged):
+        _say(f"{path} is damaged. What could be read of it counts")
     return full, ran, project
 
 
 def _collect(args: argparse.Namespace) -> int:
-    _write(args)
+    with live.hold(args.out):
+        _write(args)
     return 0
 
 
@@ -363,6 +378,7 @@ def _live(args: argparse.Namespace) -> int:
         raise ConfigError("--warehouse is for a canvas that asks, so it needs --serve")
     if args.warehouse:
         _try_out(args.warehouse)
+    args.state = args.state or Path(".pipeops") / (_project(args.dbt) or "platform")
     args.asking = Asking(args) if args.warehouse else None
     if Config.load(args.config).readers:
         if not args.serve:
@@ -512,8 +528,8 @@ def _changes(
     args: argparse.Namespace, full: Graph, runs_seen: list[dict[str, Any]], past: Past | None
 ) -> tuple[list[dict[str, Any]], dict]:
     """Reading the history takes long, so `live` does it again only when the code moved."""
-    files = [p for p in (args.dbt / "manifest.json", args.github, args.versions) if p]
-    moved = (Repo(args.repo).git("show-ref"), *(p.stat().st_mtime_ns for p in files))
+    paths = [p for p in (args.dbt / "manifest.json", args.github, args.versions) if p]
+    moved = (Repo(args.repo).git("show-ref"), *(p.stat().st_mtime_ns for p in paths))
     if past is None or past.history is None or past.history[0] != moved:
         pipelines = {t["summary"]["name"] for t in runs_seen}
         reader = _reader(args, full, pipelines, Config.load(args.config))

@@ -32,6 +32,7 @@ class Graph:
     # Columns, or `*` for the rows, that partly come from something the audience may not open.
     column_gaps: set[tuple[str, str]] = field(default_factory=set)
     access: dict[str, Any] = field(default_factory=dict)  # Who read what, as in access.json.
+    metrics: dict[str, Any] = field(default_factory=dict)  # dbt's, by their dbt id, from `metrics.read`.
 
     def link(self, source: str, target: str, seen_by: list[str], **extra: Any) -> None:
         """Add an edge, or add to what is known about it. A table that reads itself is not lineage."""
@@ -94,7 +95,9 @@ def day_in(name: str) -> str | None:
 
 
 def parse_time(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    """One without a zone is in UTC, as scripts write that ask Python for it."""
+    time = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return time if time.tzinfo else time.replace(tzinfo=UTC)
 
 
 def find(reference: str, known: set[str], wanted_by: str) -> str:
