@@ -1,8 +1,10 @@
+import shutil
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
+from pipeops import cli, live
 from pipeops.cli import build
 from pipeops.config import Config
 from pipeops.graph import Graph
@@ -26,6 +28,26 @@ def shop() -> Graph:
         Config.load(EXAMPLE / "pipeops.yml"),
         NOW,
     )[0]
+
+
+@pytest.fixture
+def follow(tmp_path, monkeypatch):
+    """The example platform with room for more events, collected on every turn."""
+    shutil.copytree(EXAMPLE / "dbt", tmp_path / "dbt")
+
+    def start(*more):
+        given = {}
+        monkeypatch.setattr(
+            live, "follow", lambda args, collect: given.update(args=args, collect=collect) or 0
+        )
+        files = {
+            "--dbt": tmp_path / "dbt", "--config": EXAMPLE / "pipeops.yml", "--events": tmp_path / "events*",
+            "--out": tmp_path / "out/shop.json", "--state": tmp_path / "state",
+        }  # fmt: skip
+        assert cli.main(["live", *(str(x) for pair in files.items() for x in pair), *more]) == 0
+        return live.Live(given["args"], given["collect"])
+
+    return start
 
 
 def make_graph(nodes: dict[str, dict], edges: list[tuple[str, str]]) -> Graph:

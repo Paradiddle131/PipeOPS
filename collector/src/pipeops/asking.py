@@ -44,7 +44,7 @@ class Asking:
         """What the next answer goes by. `older` are runs that are only in their files."""
         self.latest = graph, project, runs, older
 
-    def answer(self, question: dict[str, Any]) -> dict[str, Any]:
+    def answer(self, question: dict[str, Any], reader: str | None = None) -> dict[str, Any]:
         texts = [question.get(k) for k in ("text", "in", "column", "hit")]
         if any(not isinstance(t, str | None) or len(t or "") > 10 * LONGEST for t in texts):
             raise Refused("That is not a question")
@@ -54,7 +54,7 @@ class Asking:
         if not self.one.acquire(timeout=warehouse.SECONDS):
             raise Refused("Somebody else's question is taking long")
         try:
-            return self._follow(hit) if hit else self._find((typed or "")[:LONGEST], within, column)
+            return self._follow(hit, reader) if hit else self._find((typed or "")[:LONGEST], within, column)
         except (CannotAsk, CannotFollow, ConfigError) as error:
             print(f"pipeops: {error}", file=sys.stderr)
             raise Refused(
@@ -76,7 +76,7 @@ class Asking:
             self.hits.popitem(last=False)
         return {"hits": hits, "more": found.more, "silent": found.silent}
 
-    def _follow(self, token: str) -> dict[str, Any]:
+    def _follow(self, token: str, reader: str | None) -> dict[str, Any]:
         if token not in self.hits:
             raise Refused("Too long ago, search again")
         hit, through = place = self.hits[token]
@@ -95,6 +95,7 @@ class Asking:
             self.ids[place] = found["id"]
             about = {k: found["asked"][k] for k in ("table", "column", "through") if k in found["asked"]}
             given = {"platform": self.args.platform, "audience": self.args.audience, "file": str(path)}
+            given |= {"reader": reader} if reader else {}
             record.add(self.args.log, "value", **given, **about, asked_on="canvas")
             return {"id": found["id"], "at": now.isoformat(), **found["asked"]}
 

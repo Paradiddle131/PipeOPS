@@ -23,12 +23,12 @@ class Past:
         folder.mkdir(parents=True, exist_ok=True)
         self.starts = {p.stem: _start(json.loads(p.read_text())) for p in folder.glob("*.json")}
         self.said: dict[str, str] = {}
-        self.shown_to: str | None = None
-        self.given: set[str] | None = None  # The tables on the canvas when that was last written down.
+        self.shown_to: dict[str, set[str]] = {}  # What each audience may not see.
+        self.given: dict[str, set[str]] = {}  # The tables on each canvas when that was last written down.
         self.history: tuple | None = None  # What changed the code, as `cli` read it from the repository.
 
-    def join(self, collected: list[Trace], hidden: set[str], audience: str) -> tuple[list[Trace], set[str]]:
-        """The runs to publish now, and the older ones that can stay as they were published."""
+    def join(self, collected: list[Trace]) -> tuple[list[Trace], set[str]]:
+        """The runs that tools still know, and which older ones there are."""
         since = (datetime.now(UTC) - timedelta(days=self.days)).isoformat()
         recent = [t for t in collected if _start(t) >= since or t["summary"]["id"] not in self.starts]
         ids = {t["summary"]["id"] for t in recent}
@@ -39,13 +39,16 @@ class Past:
         for at in sorted(self.starts, key=self.starts.__getitem__, reverse=True)[MOST:]:
             self._forget(at)
         recent = [t for t in recent if t["summary"]["id"] in self.starts]
-        older = self.starts.keys() - ids
-        shown_to = f"{audience} {sorted(hidden)}"
-        if shown_to != self.shown_to:  # Cut the older ones anew, for whoever may read them now.
-            self.shown_to = shown_to
-            recent += [json.loads(self._path(at).read_text()) for at in sorted(older)]
-            older = set()
-        return recent, older
+        return recent, self.starts.keys() - ids
+
+    def show(
+        self, recent: list[Trace], older: set[str], hidden: set[str], audience: str
+    ) -> tuple[list[Trace], set[str]]:
+        """The runs to publish now, and the older ones that can stay as they were published."""
+        if self.shown_to.get(audience) == hidden:
+            return recent, older
+        # Cut the older ones anew, for whoever may read them now.
+        return recent + [json.loads(self._path(at).read_text()) for at in sorted(older)], set()
 
     def _path(self, at: str) -> Path:
         return self.folder / f"{at}.json"
