@@ -125,3 +125,13 @@ def test_what_was_built_on_a_thin_load_says_so_until_it_is_built_again(again, re
     _, found = answers(night(0, [*twice, *first, *second], 60))
     assert [c["node"] for c in found["carried"]] == holds
     assert all((c["from"], c["rows"], c["now"]) == ("raw.orders", 100, 1000) for c in found["carried"])
+
+
+def test_how_many_rows_a_closed_table_got_shows_nowhere_else():
+    load = {"kind": "load", "writes": ["raw.orders"]}
+    closed = TABLES | {"raw.orders": {"stage": "raw", "sensitivity": "secret"}}
+    for clearance, says in (("secret", True), ("internal", False)):
+        thin, more = span(2, "load", 0, 5, rows=100, **load), span(6, "load", 30, 35, rows=1000, **load)
+        built = span(3, "orders", 10, 11, writes=["silver.orders"])
+        _, found = answers(night(0, [thin, built, more], 60), tables=closed, clearance=clearance)
+        assert bool(found["carried"]) == bool(found["again"]) == says

@@ -4,14 +4,18 @@ import { said } from '../trace/words.ts';
 import type { Plan, Redo } from './types.ts';
 
 /** How a plan is called in the address: by the first thing it puts right. */
-export const planId = ({ for: [{ problem, gap }] }: Plan) => (problem ? `problem:${problem}` : `gap:${gap}`);
+export const planId = ({ for: [{ problem, gap, rows }] }: Plan) =>
+  problem ? `problem:${problem}` : gap ? `gap:${gap}` : `rows:${rows}`;
 export const findPlan = (plans: Plan[], id: string | null) =>
   plans.find((p) => p.for.some((what) => id && planId({ ...p, for: [what] }) === id));
 
-/** What would put this table right. What is wrong with it now comes before the days it lacks. */
-export const planFor = (plans: Plan[], { problem, gap }: Tile) =>
+/** What would put this table right. What is wrong with it now comes before the days it lacks, then its rows. */
+export const planFor = (plans: Plan[], { key, problem, gap, touched = [] }: Tile) =>
   plans.find((p) => problem && p.for.some((what) => what.problem === problem.id)) ??
-  plans.find((p) => gap && p.for.some((what) => what.gap === gap.pipeline));
+  plans.find((p) => gap && p.for.some((what) => what.gap === gap.pipeline)) ??
+  plans.find((p) =>
+    p.for.some(({ rows }) => rows && [key, ...touched.map((t) => t.from.key)].includes(rows)),
+  );
 
 /** The tables that are written again and nothing else, each with the numbers of its steps. */
 export function planView(all: View, { steps }: Plan): View {
