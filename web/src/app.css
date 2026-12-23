@@ -620,7 +620,7 @@ select.pill {
 .head {
   display: grid;
   grid-template-columns: auto 1fr auto;
-  gap: 12px;
+  gap: 8px;
   align-items: start;
 }
 .head h2 {
@@ -632,7 +632,7 @@ select.pill {
 .head p {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   margin-top: 3px;
   font-size: 15px;
   color: var(--ink-2);
@@ -645,6 +645,8 @@ select.pill {
   display: flex;
   flex-wrap: wrap;
   column-gap: 6px;
+  /* below the cross, which stands beside the name */
+  margin-right: -40px;
 }
 .made-up {
   display: grid;
