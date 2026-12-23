@@ -1,4 +1,4 @@
-import { NAME, READABLE, SLIM, type Box, type Picture, type Screen } from '../canvas/layout.ts';
+import { lengthOf, NAME, READABLE, SLIM, type Box, type Picture, type Screen } from '../canvas/layout.ts';
 import { connect } from '../graph/load.ts';
 import type { Link, Status, Tile, View } from '../graph/types.ts';
 import type { Period, Run, Span, State, Trace } from './types.ts';
@@ -100,8 +100,8 @@ const STATUS: Record<Span['status'], Status> = {
   unknown: 'unknown',
 };
 
-/** Letters of a name beside or in its bar. A longer one goes without what the map leaves out of it. */
-const LONG = 26;
+/** Room for a name beside or in its bar where rows are scarce. A longer one goes without what the map leaves out. */
+const LONG = 300;
 /** Waiting shorter than this share of its task says nothing. */
 const BRIEF = 0.04;
 const waits = (s: Span) => s.kind === 'wait';
@@ -256,7 +256,7 @@ export function timeline(
             ],
       waits: waits(span),
       solid: 1,
-      name: Math.min(LONG, (name.length > LONG ? label : name).length) * 11.4,
+      name: Math.min(LONG, lengthOf(lengthOf(name) > LONG ? label : name)),
       before: false,
       shift: 0,
       urgency: pinned.includes(key)
@@ -374,6 +374,7 @@ export function timeline(
     const folds = rows < whole;
     const fits = folds && most < whole ? most - 1 : most;
     const { kept, rows: used } = fits > 0 ? pack(items, wide, along, fits) : EMPTY;
+    spell(kept, wide, along);
     for (const [item, at] of kept) {
       row.push(y + at * ROW + SLIM / 2);
       list.push(item);
@@ -553,6 +554,23 @@ function sidesOf(items: Item[], wide: number, along: (ms: number) => number) {
     side.set(i, [Math.min(left, x(i.from)), Math.max(right, x(tested)) + 12]);
   }
   return side;
+}
+
+/** Long names are whole where nothing else is in their row. */
+function spell(rows: Map<Item, number>, wide: number, along: (ms: number) => number) {
+  const side = sidesOf([...rows.keys()], wide, along);
+  for (const [i, row] of rows) {
+    const short = i.name;
+    i.name = lengthOf(i.tile.name);
+    if (i.name <= short) continue;
+    const [left, right] = sidesOf([i], wide, along).get(i)!;
+    const near = [...rows].filter(([o, at]) => o !== i && at === row).map(([o]) => side.get(o)!);
+    if (left >= 0 && near.every(([from, to]) => right <= from || left >= to)) side.set(i, [left, right]);
+    else {
+      i.name = short;
+      sidesOf([i], wide, along);
+    }
+  }
 }
 
 /** How many rows `pack` needs for all of them: the most bars side by side at one moment. */

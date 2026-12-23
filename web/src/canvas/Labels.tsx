@@ -7,7 +7,7 @@ import { Hint } from '../panels/Hint.tsx';
 import { Counts } from '../panels/Tips.tsx';
 import { PageNames } from './PageNames.tsx';
 import { BUTTONS, THIN, type Picture } from './layout.ts';
-import { domainIcon, HUE } from './look.ts';
+import { domainIcon, HUE, ownIcon } from './look.ts';
 import { asBlocks } from './paint.ts';
 import type { Painter } from './Painter.ts';
 
@@ -64,6 +64,8 @@ export function Labels({
   /** The whole platform on a phone. */
   const grid = !!picture.pages && !paged;
   const row = picture.lanes.length && vertical ? 40 : 0;
+  // the same picture beside nearly every name says nothing
+  const pictured = picture.lanes.filter(({ domain }) => ownIcon(domain)).length * 2 > picture.lanes.length;
   const plates = useMemo(
     () =>
       picture.lanes.map(({ domain }) => view.tiles.filter((t) => t.domain === domain).map((t) => t.index)),
@@ -176,7 +178,7 @@ export function Labels({
               style={{ fontSize: wordSize(domain, grid ? 13 : 15, grid ? 15 : 12) }}
               onClick={() => (grid ? painter.onWhole!(domain) : onDomain(domain))}
             >
-              {by === 'domain' && !grid && (
+              {by === 'domain' && !grid && pictured && (
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={domainIcon(domain)} />
                 </svg>

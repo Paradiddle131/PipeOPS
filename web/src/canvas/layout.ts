@@ -106,7 +106,7 @@ export function layout(view: View, screen: Screen, chosen: Widths = {}, way?: Wa
 }
 
 /** About how wide a text gets, a little too wide rather than too narrow. */
-const long = (text: string) =>
+export const lengthOf = (text: string) =>
   [...text].reduce((sum, c) => sum + ('mwMW'.includes(c) ? 18.5 : 'fijlrt1. -'.includes(c) ? 7.5 : 12.4), 0);
 
 /** About how wide a plate has to be for the whole name, with its icon, its marks and when it is due. */
@@ -122,7 +122,7 @@ export function fitting(t: Tile, label = t.label): number {
   ];
   // the ends of a system or a delivery are not straight
   const edges = t.stage === 'source' || t.stage === 'output' ? 65 : 53;
-  return edges + long(label) + marks.filter(Boolean).length * 27 + (t.late?.expected ? 54 : 0);
+  return edges + lengthOf(label) + marks.filter(Boolean).length * 27 + (t.late?.expected ? 54 : 0);
 }
 
 /** The same for a high plate, which breaks a name over two lines. */
