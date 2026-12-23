@@ -833,3 +833,18 @@ test('a run that only tests opens along time, as there is no table to put on a m
   await open(page, `#graph=pplk8s&run=${id}&both=1`);
   await expect.poll(async () => (await look(page)).kind).toBe('time');
 });
+
+test('on a phone an open run is drawn once, and Runs counts the failures it leaves out', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  const wall = page.locator('.strip .wall');
+  const id = await openRun(page, 'pplk8s');
+  await expect(page.locator('.strip')).toBeVisible();
+  await expect(wall).toBeHidden();
+  await open(page, '#graph=pplk8s');
+  await open(page, `#graph=pplk8s&run=${id}`);
+  await expect(wall).toBeVisible();
+  await page.goto('/#graph=pplk8s');
+  await page.goto('/#graph=pplk8s&runs=1');
+  await expect(page.locator('.unfold .red').first()).toHaveText(/\d/);
+  await expect(page.getByRole('button', { name: /^\+\d+ more/ })).toHaveCount(0);
+});
