@@ -338,7 +338,7 @@ def _write(
             past.shown_to[shelf.audience] = hidden
     if teller := getattr(args, "teller", None):
         graph, shown, _, found = cut(teller.audience, runs)
-        teller.learn(graph, shown, found["problems"])
+        teller.learn(graph, shown, found)
     return runs_seen
 
 

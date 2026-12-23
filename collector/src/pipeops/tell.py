@@ -7,6 +7,7 @@ import json
 import sys
 import time
 import urllib.request
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -53,15 +54,35 @@ def items(problems: list[dict[str, Any]], traces: list[dict[str, Any]], graph: G
         if p["kind"] == "stopped":  # Whoever did it knows.
             continue
         latest = p["times"][0]
-        held = [graph.nodes[at] for at in p["held_up"] if at in graph.nodes]
-        held.sort(key=lambda n: n["stage"] != "output")
         out.append(Item(
             p["id"], p["text"] if p["sure"] == "known" else f"{p['text']} (probably)",
             parse_time(latest["since"]), parse_time(latest["over"]) if "over" in latest else None,
             not failed.isdisjoint(latest["runs"]), latest["runs"], [*p["began"], *p["failed"]],
-            p["failed"], [n["name"] for n in held],
+            p["failed"], _names(p["held_up"], graph),
         ))  # fmt: skip
     return out
+
+
+def missed(late: list[dict[str, Any]], graph: Graph) -> list[Item]:
+    """A run that never came fails nowhere. It is over when the tables that wait for it are built."""
+    waits: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for entry in late:
+        if (run := entry.get("missing")) and not entry.get("ahead"):  # Paused may be meant, until it is due.
+            waits[run["pipeline"], run["since"]].append(entry)
+    out = []
+    for (pipeline, since), entries in waits.items():
+        tables = [e["node"] for e in entries]
+        out.append(Item(
+            f"run {pipeline} after {since}", entries[0]["text"], parse_time(entries[0]["missing"]["due"]),
+            tables=tables, failed=tables, holds=_names(tables, graph),
+        ))  # fmt: skip
+    return out
+
+
+def _names(tables: list[str], graph: Graph) -> list[str]:
+    """Dashboards and files first."""
+    nodes = [graph.nodes[at] for at in tables if at in graph.nodes]
+    return [n["name"] for n in sorted(nodes, key=lambda n: n["stage"] != "output")]
 
 
 def built(graph: Graph) -> dict[str, datetime]:
@@ -100,9 +121,10 @@ class Teller:
         self.wait, self.again = 0.0, 0.0
         self.trouble: str | None = None
 
-    def learn(self, graph: Graph, traces: list[dict[str, Any]], problems: list[dict[str, Any]]) -> None:
+    def learn(self, graph: Graph, traces: list[dict[str, Any]], found: dict[str, list]) -> None:
         """All of it cut for the audience of the messages."""
-        self.found, self.built = items(problems, traces, graph), built(graph)
+        self.found = items(found["problems"], traces, graph) + missed(found["late"], graph)
+        self.built = built(graph)
 
     def hear(self, told: Iterable[dict[str, Any]], now: datetime) -> None:
         self.heard = [*self.found, *sources(told, now)]
