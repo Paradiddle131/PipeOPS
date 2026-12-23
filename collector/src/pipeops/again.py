@@ -43,6 +43,7 @@ class Redo:
     run: Step | None  # None when it never ran
     parts: set[str] = field(default_factory=set)  # to begin with. Without any, all of it
     changes: set[datetime | None] = field(default_factory=set)  # periods whose data will be other than now
+    anew: bool = False  # some of its tables lack old rows, which only building them in full brings back
     refresh: bool = False  # only there because tables above it change, so any later run would do as well
 
 
@@ -210,14 +211,21 @@ def plans(
     """
     pipelines = Pipelines(analysis, traces, problems)
     going = [p for p in problems if p.spells[0].over == NEVER]
-    asked = [({"problem": p.about.id}, FIRST.get(p.about.kind), _of_problem(pipelines, p)) for p in going]
-    asked += [({"gap": g["pipeline"]}, None, _of_gap(pipelines, g)) for g in gaps]
-    asked += [({"rows": c["node"]}, "fix", _of_thin_load(pipelines, c)) for c in counts]
+    asked = [([{"problem": p.about.id}], FIRST.get(p.about.kind), _of_problem(pipelines, p)) for p in going]
+    asked += [([{"gap": g["pipeline"]}], None, _of_gap(pipelines, g)) for g in gaps]
+    asked += [([{"rows": c["node"]}], "fix", _of_thin_load(pipelines, c)) for c in counts if "cut" not in c]
+    cuts: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for c in (c for c in counts if "cut" in c):
+        cuts[c["trace"]].append(c)
+    asked += [
+        ([{"rows": c["node"], "cut": c["cut"]} for c in some], *_of_cut(pipelines, some))
+        for some in cuts.values()
+    ]
     holding: dict[str, list[str]] = defaultdict(list)
     for held in carried:
         if "now" in held:
             holding[held["from"]].append(held["node"])
-    asked += [({"rows": at}, None, _of_repeated_load(pipelines, on)) for at, on in holding.items()]
+    asked += [([{"rows": at}], None, _of_repeated_load(pipelines, on)) for at, on in holding.items()]
     out: list[dict[str, Any]] = []
     for what, needs, first in asked:
         plan = ({"first": needs} if needs else {}) | {"steps": Plan(pipelines, first, gaps).steps()}
@@ -225,7 +233,7 @@ def plans(
         if plan["steps"] and not same:
             out.append(same := {"for": [], **plan})
         if same:
-            same["for"].append(what)
+            same["for"] += what
     return out
 
 
@@ -283,6 +291,15 @@ def _of_thin_load(pipelines: Pipelines, count: dict[str, Any]) -> list[Redo]:
         return []
     period = pipelines.period[run]
     return [Redo(run.name, period, run, pipelines.loads(run.name, at), {period})]
+
+
+def _of_cut(pipelines: Pipelines, cuts: list[dict[str, Any]]) -> tuple[str | None, list[Redo]]:
+    """What dbt built without its rows. A pipeline that does so would do it again."""
+    run = pipelines.analysis.night.roots[cuts[0]["trace"]]
+    parts = {part for c in cuts for part in pipelines.loads(run.name, c["node"])}
+    redo = Redo(run.name, pipelines.period[run], run, pipelines.first(run.name, parts), {None})
+    redo.anew = any(pipelines.nodes[c["node"]].get("materialized") == "incremental" for c in cuts)
+    return None if run.span.get("tool") == "dbt" else "fix", [redo]
 
 
 def _of_repeated_load(pipelines: Pipelines, holding: list[str]) -> list[Redo]:
@@ -402,7 +419,7 @@ class Plan:
             group = list(some)
             tables = {at for r in group for at in self.of.tables(r)}
             grown = [at for at in tables if self.nodes[at].get("materialized") == "incremental"]
-            older = any(r.changes - {self.of.period[self.of.runs[pipeline][-1]]} for r in group)
+            older = any(r.anew or r.changes - {self.of.period[self.of.runs[pipeline][-1]]} for r in group)
             sent = [
                 at
                 for at in tables

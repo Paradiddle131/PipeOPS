@@ -26,6 +26,14 @@ HOW = {
 # What dbt says about a table or a test. `reused` is still good, so dbt left it as it was.
 WORDS = {w: w for w in ("success", "error", "fail", "pass", "warn", "skipped", "no-op", "reused")}
 WORDS |= {"partial success": "error", "runtime error": "error", None: None}  # None while it runs.
+# What --empty and --sample put around each table that a model reads. dbt 2 writes it down nowhere else.
+CUT = {
+    how: re.compile(rf"\(select \* from (\S+) where {left}\)(?: _dbt_\w+_subq_\w+)?")
+    for how, left in {
+        "empty": "false limit 0",
+        "sample": r".{1,200}? >= '[^']+\+00:00' and .{1,200}? < '[^']+\+00:00'",
+    }.items()
+}
 STOPPED = "dbt stopped. Its results do not say why, or what it had built by then"
 MOST_VALUES = 20  # Of a list that a column takes its values from.
 PREFIXES = {"stg": "staging", "int": "intermediate", "fct": "marts", "dim": "marts"}
@@ -129,12 +137,14 @@ def documents(file: Path) -> list[dict[str, Any]]:
 
 def _plain(doc: dict[str, Any]) -> dict[str, Any]:
     """In the words that PipeOPS knows, whichever version of dbt wrote it."""
-    out, results = [], doc["results"]
-    if (doc.get("args") or {}).get("which") == "test":  # dbt 2 adds the models whose tests it left out.
+    out, results, args = [], doc["results"], doc.get("args") or {}
+    if args.get("which") == "test":  # dbt 2 adds the models whose tests it left out.
         results = [r for r in results if not r["unique_id"].startswith(tuple(f"{t}." for t in TABLES))]
     if results and all(r.get("message") == "Compilation Error" for r in results):
         # When dbt 2 stops, it says this of all it was asked for, built or not, for `dbt retry` to find.
         doc, results = {**doc, "error": doc.get("error") or STOPPED}, []
+    cut, said = _cut(args, results), f"{args.get('invocation_command')} "
+    anew = bool(args.get("full_refresh")) or "--full-refresh " in said or " -f " in said
     for result in results:
         said = result.get("status")
         result = {**result, "status": WORDS.get(said, "unknown")}
@@ -143,12 +153,57 @@ def _plain(doc: dict[str, Any]) -> dict[str, Any]:
             given_up = said in ("cancelled", "canceled")
             what = f"dbt says “{said}”, which PipeOPS does not know"
             result["message"] = "dbt cancelled it before it was done" if given_up else what
+        if "cut" not in result:
+            code = result.get("compiled_code")
+            result |= {
+                "cut": cut if cut == "empty" or not code or uncut(code) != code else None,
+                "anew": anew,
+            }
+            result |= {"compiled_code": uncut(code)} if code else {}
         out.append(result)
     if not doc.get("error") and not any(r["status"] in ("error", "fail") for r in out):
         for result in out:
             if result["status"] == "skipped":  # Behind no failure: dbt 2 had nothing to do for it.
                 result["status"] = "no-op"
     return {**doc, "results": out}
+
+
+def _cut(args: dict[str, Any], results: list[dict[str, Any]]) -> str | None:
+    """Whether dbt was told to leave out all rows, for a quick try of the SQL, or all but the latest."""
+    called = f"{args.get('invocation_command')} ".replace("=", " ")
+    codes = [r.get("compiled_code") or "" for r in results]
+    asked = (h for h in CUT if args.get(h) or f" --{h} " in called or any(map(CUT[h].search, codes)))
+    return next(asked, None)
+
+
+def uncut(sql: str | None) -> str | None:
+    """The SQL as it is without --empty or --sample."""
+    for code in CUT.values():
+        sql = code.sub(r"\1", sql) if sql else sql
+    return sql
+
+
+def told(run_files: list[Path | dict[str, Any]], nodes: dict[str, Any]) -> list[dict[str, Any]]:
+    """The runs that built or tested something, the oldest first, with `cut` only where that did something."""
+    docs = filter(did_build, in_order(run_files))
+    return [
+        {**d, "results": [_touched(r, nodes.get(r["unique_id"], {})) for r in d["results"]]} for d in docs
+    ]
+
+
+def _touched(result: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]:
+    """What reads nothing is whole. A table that only takes new rows got none, so it is as it was."""
+    kind, settings = result["unique_id"].split(".")[0], item.get("config") or {}
+    sees_all = kind == "seed" and result["cut"] == "sample"
+    reads = kind == "seed" or not item or item["depends_on"]["nodes"]
+    if kind not in TABLES or result["status"] != "success" or not reads or sees_all:
+        return {**result, "cut": None}
+    grows = kind == "snapshot" or (settings.get("materialized") == "incremental" and not result["anew"])
+    # Some take away what they do not find.
+    takes = settings.get("incremental_strategy") == "microbatch" or settings.get("invalidate_hard_deletes")
+    if result["cut"] == "empty" and grows and not takes and settings.get("hard_deletes") in (None, "ignore"):
+        return {**result, "cut": None, "status": "no-op"}
+    return result
 
 
 @lru_cache
@@ -182,13 +237,13 @@ def _told(document: dict[str, Any]) -> list[dict[str, Any]]:
 class Runs:
     """The latest result of every model and test, over any number of run_results.json files."""
 
-    def __init__(self, files: list[Path]):
+    def __init__(self, files: list[Path], nodes: dict[str, Any] | None = None):
         self.last: dict[str, dict] = {}
         self.last_success: dict[str, dict] = {}
         self.kept: dict[str, str] = {}  # When dbt last found a table still good and left it.
         self.history: dict[str, list[dict]] = defaultdict(list)
         self.cost: dict[str, Counter[str]] = defaultdict(Counter)
-        for doc in filter(did_build, in_order(files)):
+        for doc in told(files, nodes or {}):
             for result in _told(doc):
                 self._add(result, doc["metadata"]["generated_at"])
 
@@ -385,7 +440,7 @@ def collect(target: Path, run_files: list[Path], config: Config) -> Graph:
         r["unique_id"]: {"checked_at": doc["metadata"].get("generated_at"), **r}
         for doc in checks for r in doc.get("results", [])
     }  # fmt: skip
-    runs = Runs(run_files)
+    runs = Runs(run_files, manifest["nodes"])
 
     tests = defaultdict(list)
     for key, item in manifest["nodes"].items():

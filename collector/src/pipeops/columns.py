@@ -64,7 +64,8 @@ class Project:
         """Its SQL, the last to run first. An incremental table can hold rows of more than one."""
         item = self.items.get(at, {})
         config = item.get("config") or {}
-        found = self.ran.get(item.get("unique_id")) or [item.get("compiled_code") or self._left(item)]
+        code = dbt.uncut(item.get("compiled_code"))
+        found = self.ran.get(item.get("unique_id")) or [code or self._left(item)]
         if config.get("materialized") != "incremental":
             found = found[:1]
         found = [sql for text in found if (sql := text.strip().rstrip(";"))]

@@ -109,7 +109,8 @@ export function connect(kind: View['kind'], tiles: Tile[], links: Link[]): View 
 const stopsFlow = (t: Tile) => t.status === 'failed' || t.status === 'blocked';
 
 /** How much of what usually flows on is there. */
-const filled = (odd?: OddRows) => (odd ? Math.min(1, odd.rows / (odd.usual ?? 1)) : 1);
+const filled = (odd?: OddRows) =>
+  odd?.cut === 'empty' ? 0 : odd?.rows === undefined ? 1 : Math.min(1, odd.rows / (odd.usual ?? 1));
 
 /** What the known runs did to each table, oldest first. */
 function historyOf(runs: Traced[]) {

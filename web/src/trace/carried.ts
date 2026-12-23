@@ -1,6 +1,6 @@
 import type { Tile } from '../graph/types.ts';
 import type { Carried, Rows } from './types.ts';
-import { lacking, looks, thenAndNow } from './words.ts';
+import { compared, lacking, looks, thenAndNow } from './words.ts';
 
 /** Some of the charts of a dashboard, or else of the columns, or else of the tables it reads. */
 export interface Some {
@@ -65,18 +65,20 @@ export function carry(tiles: Tile[], carried: ReadonlyMap<string, Carried[]>) {
     // who reads one table and says no more shows the columns of that one
     const [read, ...more] = t.in.map((i) => tiles[i]);
     const only = !columns.length && !more.length ? read?.node!.columns : undefined;
-    const found = (carried.get(t.key) ?? []).flatMap(({ from: key, columns: own, rows, now }): Touch[] => {
-      const from = by.get(key);
-      if (!from) return [];
-      const was = rows === undefined ? undefined : { rows, usual: now };
-      if (t.stage === 'output' && !was) (from.spoils ??= []).push(t);
-      const about = { from, was, first: !!was && !t.in.some((i) => into(tiles[i].key, key)) };
-      if (columns.length && !parts) return [{ ...about, ...some('column', own, columns.length) }];
-      if (only?.length && !parts)
-        return [{ ...about, ...some('column', into(read.key, key)?.columns, only.length), tell: true }];
-      const holds = (table: string) => (table === key ? !was : !!into(table, key));
-      return [{ ...about, ...reading(t, tiles, holds) }];
-    });
+    const found = (carried.get(t.key) ?? []).flatMap(
+      ({ from: key, columns: own, rows, now, cut }): Touch[] => {
+        const from = by.get(key);
+        if (!from) return [];
+        const was = rows === undefined && !cut ? undefined : { rows, usual: now, cut };
+        if (t.stage === 'output' && !was) (from.spoils ??= []).push(t);
+        const about = { from, was, first: !!was && !t.in.some((i) => into(tiles[i].key, key)) };
+        if (columns.length && !parts) return [{ ...about, ...some('column', own, columns.length) }];
+        if (only?.length && !parts)
+          return [{ ...about, ...some('column', into(read.key, key)?.columns, only.length), tell: true }];
+        const holds = (table: string) => (table === key ? !was : !!into(table, key));
+        return [{ ...about, ...reading(t, tiles, holds) }];
+      },
+    );
     if (found.length) t.touched = found.sort((a, b) => weight(b) - weight(a));
   }
 }
@@ -94,18 +96,19 @@ export function marked(t: Tile): Marks {
   return { gap, odd: t.odd ?? (gap ? undefined : further?.odd) };
 }
 
+const BUILT_ON = { none: 'an empty table', fewer: 'too few rows', more: 'too many rows' };
 /** 8 days missing in 3 of 5 columns. */
 export function holding(touch: Touch): string {
   const { in: held, of } = touch;
   const { gap, odd } = wrongIn(touch);
   if (!held) {
     if (gap) return lacking(gap);
-    return `Built on ${!odd!.rows ? 'an empty table' : odd!.rows < odd!.usual! ? 'too few rows' : 'too many rows'}`;
+    return `Built on ${odd!.cut === 'sample' ? 'a sample' : BUILT_ON[compared(odd!)]}`;
   }
   const what = gap
     ? `${gap.lacks.size} ${gap.every}${gap.lacks.size === 1 ? '' : 's'} missing`
-    : !odd!.rows
-      ? 'No data'
-      : `Too ${odd!.rows < odd!.usual! ? 'few' : 'many'} rows`;
+    : odd!.cut === 'sample'
+      ? 'Only a sample'
+      : { none: 'No data', fewer: 'Too few rows', more: 'Too many rows' }[compared(odd!)];
   return `${what} in ${held.size} of ${of}`;
 }

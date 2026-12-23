@@ -1,4 +1,5 @@
 import { lacks } from '../trace/carried.ts';
+import { CUT } from '../trace/words.ts';
 import { connect } from './load.ts';
 import { isUnused, UNUSED } from './spent.ts';
 import { STAGE_LABEL, STATUS_LABEL, type Link, type Tile, type View } from './types.ts';
@@ -55,7 +56,7 @@ export function valuesOf(t: Tile, field: Field): string[] {
       n?.carries && HARM[0],
       t.access?.gives.length && HARM[1],
       t.gap && `${t.gap.every}s missing`,
-      t.odd && (t.odd.rows ? 'unusual number of rows' : 'empty'),
+      t.odd && (t.odd.cut ? CUT[t.odd.cut] : t.odd.rows ? 'unusual number of rows' : 'empty'),
       t.warnedTests && 'a test warns',
       lacks(t) && 'built on data that looks wrong',
       n?.columns?.some((c) => c.unwatched) && 'gaps nobody would notice',

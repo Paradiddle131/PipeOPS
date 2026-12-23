@@ -12,7 +12,7 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
 from .columns import Origin, Project, Query, table_of
-from .dbt import tested
+from .dbt import tested, uncut
 from .graph import ROWS, Graph
 from .reach import Cell, cells, uses
 
@@ -64,7 +64,7 @@ def _tests(graph: Graph, project: Project) -> list[Test]:
 
 
 def _reads(item: dict[str, Any], project: Project, named: dict[str, str]) -> Read:
-    sql = next(iter(project.ran.get(item["unique_id"], [])), None) or item.get("compiled_code") or ""
+    sql = next(iter(project.ran.get(item["unique_id"], [])), None) or uncut(item.get("compiled_code")) or ""
     # Where the query says nothing, dbt has the name of the column if the test is about one.
     own, column = named.get(tested(item)), (item.get("column_name") or "").lower()
     needs = {named[key] for key in item["depends_on"]["nodes"] if key in named}

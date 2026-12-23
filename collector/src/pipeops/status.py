@@ -17,6 +17,7 @@ from .traces import airflow_key
 
 GOING = ("up_for_retry", "running", "queued", "scheduled", "restarting", "deferred", "up_for_reschedule")
 UNHEARD = timedelta(minutes=10)  # A tool that is asked now and then is silent only after this long.
+WHOLE = ("table", "seed")  # Made anew each time.
 WORST = ("failed", "blocked", "stale")
 
 
@@ -173,7 +174,7 @@ def _set_status(
     node["last_run_at"] = run.get("at") or (job.end if job else None) or freshness.get("loaded_at")
     node["duration_s"] = run.get("duration_s") or (_run(job).get("duration_s") if job and not run else None)
     rows = (success or {}).get("rows")
-    if rows or (rows == 0 and node.get("materialized") == "table"):  # Others may just have nothing new.
+    if rows or (rows == 0 and node.get("materialized") in WHOLE):  # Others may just have nothing new.
         node["rows"] = rows
 
 

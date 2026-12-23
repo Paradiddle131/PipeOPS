@@ -233,7 +233,7 @@ def from_dbt(target: Path, run_files: list[Path]) -> Spans:
         for key, i in items.items()
     }
     spans: Spans = {}
-    for doc in filter(dbt.did_build, dbt.in_order(run_files)):
+    for doc in dbt.told(run_files, manifest["nodes"]):
         about = doc["metadata"]
         command = keys.dbt(about["invocation_id"])
         ran = {r["unique_id"] for r in doc["results"]}
@@ -287,6 +287,8 @@ def _dbt_span(command: str, result: dict, item: dict, items: dict, parents: list
     status = "blocked" if result["status"] == "skipped" else STATUS.get(result["status"], "unknown")
     about = items.get(dbt.tested(item)) if test and item else None
     code = result.get("compiled_code")
+    about_it = {"dbt.code": code and keys.code_name(code)}
+    about_it |= {"dbt.full_refresh": result["anew"] and kind == "model"}
     telling = status in ("failed", "unknown") or result["status"] == "warn"
     return {
         "key": f"{command}/{unique}",
@@ -299,6 +301,7 @@ def _dbt_span(command: str, result: dict, item: dict, items: dict, parents: list
         "status": status,
         "status_reason": result.get("message") if telling else None,
         "warned": True if result["status"] == "warn" else None,
+        "cut": result["cut"],
         "start": timing[0]["started_at"] if timing else None,
         "end": next((t["completed_at"] for t in reversed(timing) if t.get("completed_at")), None),
         "reads": [dbt.address(items[p]) for p in parents],
@@ -306,7 +309,7 @@ def _dbt_span(command: str, result: dict, item: dict, items: dict, parents: list
         "checks": [dbt.address(about)] if about else [],
         "rows": None if test else dbt.rows_written(result),
         "failures": result.get("failures") if test else None,
-        "attributes": {"dbt.code": keys.code_name(code)} if code else None,
+        "attributes": {k: v for k, v in about_it.items() if v} or None,
         "seen_by": ["dbt"],
     }
 
@@ -588,7 +591,7 @@ def _seconds(time: str | None) -> float:
 
 
 SPAN_FIELDS = (
-    "id", "parent", "name", "step", "kind", "tool", "worker", "status", "status_reason", "warned",
+    "id", "parent", "name", "step", "kind", "tool", "worker", "status", "status_reason", "warned", "cut",
     "queued_at", "start", "end", "reads", "writes", "checks", "rows", "bytes", "failures", "after",
     "log", "attributes", "seen_by", "derived", "folded",
 )  # fmt: skip

@@ -35,7 +35,10 @@ export interface ListFile {
 }
 /** A table that its last write left with fewer or more rows than usual, or with none. */
 export interface Rows {
-  rows: number;
+  /** Only missing with `cut`. */
+  rows?: number;
+  /** dbt was told to leave out all rows, or all but the latest. */
+  cut?: 'empty' | 'sample';
   /** Missing when it was never anything but empty. */
   usual?: number;
 }
@@ -66,6 +69,8 @@ export interface Carried {
   /** What a run brought further up when this was built, and what it has brought since. It is fine there now. */
   rows?: number;
   now?: number;
+  /** How it was built further up when this was. It has all rows again by now. */
+  cut?: Rows['cut'];
 }
 /** What a pipeline left out, though it handles one period after the other. */
 export interface GapFile {

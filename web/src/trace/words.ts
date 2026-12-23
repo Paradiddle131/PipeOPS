@@ -135,18 +135,28 @@ export function lasting({ times }: Problem): string {
 const EXACT = new Intl.NumberFormat('en-GB');
 /** 1.2K. */
 export const SHORT = new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 });
+/** What dbt's --empty and --sample leave. */
+export const CUT = { empty: 'built without data', sample: 'built on a sample' };
 /** 100 rows, usually 1,000. */
-export function amount({ rows, usual }: Rows, as = EXACT): string {
+export function amount({ rows, usual, cut }: Rows, as = EXACT): string {
+  if (cut) return usual ? `${CUT[cut]}, usually ${as.format(usual)} rows` : CUT[cut];
   const now = rows ? `${as.format(rows)} ${rows === 1 ? 'row' : 'rows'}` : 'no rows';
   return usual === undefined ? now : `${now}, usually ${as.format(usual)}`;
 }
 
 /** 8 rows then, 39 now. */
-export const thenAndNow = ({ rows, usual }: Rows) => `${amount({ rows })} then, ${EXACT.format(usual!)} now`;
+export const thenAndNow = ({ rows, usual, cut }: Rows) =>
+  cut ? `${CUT[cut]} then` : `${amount({ rows })} then, ${EXACT.format(usual!)} now`;
+
+/** Whether it holds none, fewer or more than it should. */
+export const compared = ({ rows, usual = 0, cut }: Rows) =>
+  cut === 'empty' || (!cut && !rows) ? 'none' : cut || rows! < usual ? 'fewer' : 'more';
 
 /** The same without the numbers, in place of its state. */
-export const oddly = ({ rows, usual = 0 }: Rows) =>
-  !rows ? 'Empty' : rows < usual ? 'Fewer rows' : 'More rows';
+export const oddly = (odd: Rows) =>
+  odd.cut
+    ? CUT[odd.cut].replace('b', 'B')
+    : { none: 'Empty', fewer: 'Fewer rows', more: 'More rows' }[compared(odd)];
 
 /** 2 of 14 tests warn. */
 export const warn = ({ tests, warnedTests: warned }: Tile) =>
@@ -158,9 +168,9 @@ export const looks = (tile: Tile) => {
   const early = touched?.find((t) => t.first);
   return [
     gap && lacking(gap),
-    odd && (odd.usual === undefined ? 'empty' : amount(odd, SHORT)),
+    odd && (odd.usual === undefined && !odd.cut ? 'empty' : amount(odd, SHORT)),
     warnedTests && (warnings?.[0].text ?? warn(tile)),
-    early && `${early.from.name} had ${thenAndNow(early.was!)}`,
+    early && `${early.from.name} ${early.was!.cut ? 'was' : 'had'} ${thenAndNow(early.was!)}`,
   ]
     .filter(Boolean)
     .join(', ');

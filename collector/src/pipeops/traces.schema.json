@@ -35,7 +35,7 @@
         "counts": {
           "type": "array",
           "items": { "$ref": "#/$defs/odd_count" },
-          "description": "Tables whose last write left fewer or more rows than usual, or none, the furthest off in front. It takes seven counts to judge a table, and views have none: one that is not listed may still be wrong"
+          "description": "Tables whose last write left fewer or more rows than usual, or none, the furthest off in front, after those that dbt built with `cut`. It takes seven counts to judge a table, and views have none: one that is not listed may still be wrong"
         },
         "warnings": {
           "type": "array",
@@ -155,6 +155,7 @@
         "status": { "$ref": "#/$defs/status" },
         "status_reason": { "type": "string", "description": "What the tool said, on a failure or a warning" },
         "warned": { "const": true },
+        "cut": { "$ref": "#/$defs/cut" },
         "queued_at": { "$ref": "#/$defs/time", "description": "When it could have started. Until start it waited" },
         "start": { "$ref": "#/$defs/time", "description": "Missing when it never started. With an end, nobody saw it start" },
         "end": { "$ref": "#/$defs/time" },
@@ -268,18 +269,24 @@
       "required": ["node", "usual", "sure", "text"],
       "additionalProperties": false
     },
+    "cut": {
+      "enum": ["empty", "sample"],
+      "description": "dbt was told to leave out all rows (--empty), or all but the latest (--sample), of what this reads"
+    },
     "odd_count": {
       "type": "object",
       "properties": {
         "node": { "$ref": "#/$defs/node" },
         "trace": { "$ref": "#/$defs/trace_id" },
         "span": { "$ref": "#/$defs/span_id" },
-        "rows": { "$ref": "#/$defs/count" },
+        "rows": { "$ref": "#/$defs/count", "description": "Only missing with `cut`, when nothing says it" },
+        "cut": { "$ref": "#/$defs/cut" },
         "usual": { "$ref": "#/$defs/count", "description": "What it should have been, or was before it became empty. Missing when it was never anything but empty" },
         "follows": { "$ref": "#/$defs/follows" },
         "since": { "$ref": "#/$defs/time", "description": "The first write that did so, with no good one after it" }
       },
-      "required": ["node", "trace", "span", "rows", "since"],
+      "required": ["node", "trace", "span", "since"],
+      "anyOf": [{ "required": ["rows"] }, { "required": ["cut"] }],
       "additionalProperties": false
     },
     "warning": {
@@ -312,7 +319,8 @@
         "from": { "$ref": "#/$defs/node", "description": "The table that something is wrong with" },
         "columns": { "type": "array", "items": { "type": "string" }, "description": "The only columns of `node` it can touch. Without them it can be any" },
         "rows": { "$ref": "#/$defs/count", "description": "What a run brought into `from` when `node` was built. The same run has brought more since, so `from` itself is fine again" },
-        "now": { "$ref": "#/$defs/count", "description": "What it brought the second time. Comes with `rows`" }
+        "now": { "$ref": "#/$defs/count", "description": "What it brought the second time. Comes with `rows`" },
+        "cut": { "$ref": "#/$defs/cut", "description": "How `from` was built when `node` was. It has all rows again by now" }
       },
       "required": ["node", "from"],
       "additionalProperties": false
@@ -350,7 +358,8 @@
             "properties": {
               "problem": { "type": "string" },
               "gap": { "type": "string", "description": "The pipeline" },
-              "rows": { "$ref": "#/$defs/node", "description": "A load that brought too few rows. With `first` it still has them, without it only what was built on it does" }
+              "rows": { "$ref": "#/$defs/node", "description": "A load that brought too few rows, or a table built with `cut`, then said beside it. With `first` it still has them, without it only what was built on it does" },
+              "cut": { "$ref": "#/$defs/cut" }
             },
             "additionalProperties": false
           },
