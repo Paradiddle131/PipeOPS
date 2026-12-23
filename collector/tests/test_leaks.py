@@ -82,6 +82,7 @@ def _write(folder: Path, loud: bool) -> None:
                 item |= louder(item)
         if name == "manifest":
             more = _more_tests(doc["nodes"], loud)
+            _metrics(doc, loud)
         if name == "run_results":
             like = next(r for r in doc["results"] if r["unique_id"].startswith("test."))
             for key in more:
@@ -176,6 +177,34 @@ def _more_tests(nodes: dict[str, Any], loud: bool) -> list[str]:
     return sorted(key for key in set(nodes) - before if not key.endswith("zz_totals"))
 
 
+def _metrics(manifest: dict[str, Any], loud: bool) -> None:
+    """A board that everyone may see asks for one metric of an open table, and for others of closed ones."""
+    models, metrics = manifest["semantic_models"], manifest["metrics"] = {}, {}
+    said = "zz_loud" if loud else "calm"
+    for table in ("stg_orders", SECRET[0], CONFIDENTIAL[1]):
+        on = {"depends_on": {"nodes": [f"model.corner_shop.{table}"]}}
+        sums = [{"name": "sum", "agg": "sum", "expr": said}]
+        about = {"name": table, "dimensions": [{"name": said}], "measures": sums, **on}
+        models[f"semantic_model.corner_shop.{table}"] = about
+    names = {"orders": ["stg_orders"], said: [SECRET[0]], f"{said}_value": [CONFIDENTIAL[1]]}
+    names |= {f"{said}_share": ["stg_orders", SECRET[0]]} if loud else {}
+    models["semantic_model.corner_shop.stg_orders"] |= {
+        "dimensions": [],
+        "measures": [{**sums[0], "expr": "1"}],
+    }
+    for name, tables in names.items():
+        metrics[f"metric.corner_shop.{name}"] = {
+            "name": name, "label": name.capitalize(), "type": "simple", "description": f"How many {name}",
+            "type_params": {"measure": {"name": "sum"}},
+            "depends_on": {"nodes": [f"semantic_model.corner_shop.{table}" for table in tables]},
+        }  # fmt: skip
+    board = json.loads(json.dumps(manifest["exposures"]["exposure.corner_shop.sales_dashboard"]))
+    board |= {"unique_id": "exposure.corner_shop.board", "name": "board", "label": "Board", "url": None}
+    board["config"]["meta"] = board["meta"] = {"sensitivity": "public"}
+    board["depends_on"]["nodes"] = list(metrics)
+    manifest["exposures"]["exposure.corner_shop.board"] = board
+
+
 def _workflows(folder: Path, loud: bool) -> None:
     """A step without a name is called after its command."""
     start, end = "2026-12-22T14:10:00Z", "2026-12-22T14:12:00Z"
@@ -248,6 +277,11 @@ def test_an_open_table_keeps_its_other_tests_and_its_sql(collect):
     kinds = [t["is"] for c in nodes["stg_orders"]["columns"] for t in c.get("tests", [])]
     assert sorted(kinds) == ["not_null", "not_null", "unique"]
     assert nodes["stg_orders"]["sql"].startswith("https://github.com/shop/data/blob/")
+
+
+def test_an_open_metric_stays(collect):
+    nodes = {n["name"]: n for n in json.loads(collect(True, "internal")["shop.json"])["nodes"]}
+    assert [p["metric"] for p in nodes["Board"]["parts"]] == ["orders"]
 
 
 def test_the_test_above_would_notice(collect):

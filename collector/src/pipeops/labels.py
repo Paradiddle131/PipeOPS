@@ -28,9 +28,13 @@ def check(graph: Graph) -> None:
     for at, node in graph.nodes.items():
         if node["sensitivity"] not in SENSITIVITY or node["sensitivity"] == "secret":
             continue
-        shows = [at] if node["columns"] else parents[at]  # A report shows the tables it reads.
+        if any("metric" in part for part in node.get("parts") or []):  # Only sums, and what they go by.
+            places = sorted({e[2:4] for e in graph.column_edges if e[2] == at})
+        else:
+            shows = [at] if node["columns"] else parents[at]  # A report shows the tables it reads.
+            places = [(table, c["name"]) for table in shows for c in graph.nodes[table]["columns"]]
         found = []
-        for place in ((table, c["name"]) for table in shows for c in graph.nodes[table]["columns"]):
+        for place in places:
             if origins := _stricter(graph, into, place, node["sensitivity"], itself=at):
                 found.append(max(origins, key=lambda f: SENSITIVITY[f["level"]]))
         if found:
