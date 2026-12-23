@@ -1,14 +1,14 @@
 """What is wrong with the data of a table goes on into whatever is built on it, although every run went well.
 
-`changes.cells` follows it through the SQL, so a dashboard that only uses good columns is left alone.
+`reach.cells` follows it through the SQL, so a dashboard that only uses good columns is left alone.
 """
 
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
-from .changes import cells
 from .graph import ROWS, Graph
+from .reach import cells, uses
 
 
 @dataclass(frozen=True)
@@ -24,10 +24,11 @@ def carry(graph: Graph, flaws: list[Flaw], built: dict[str, float]) -> list[dict
     """Per table, dashboard and file: the tables further up that something is wrong with, and which of its
     columns that touches. `built` is when each was last written.
     """
+    used = {more: uses(graph, more) for more in {flaw.more for flaw in flaws}}
     reached = {}
     for flaw in flaws:
         before = {at for at, when in built.items() if flaw.since is not None and when < flaw.since}
-        reached[flaw] = cells(graph, {flaw.node: [flaw.column]}, more=flaw.more, without=before)
+        reached[flaw] = cells(used[flaw.more], {flaw.node: [flaw.column]}, before)
     found: dict[tuple[str, str], set[str]] = defaultdict(set)
     for flaw, touched in reached.items():
         if any(_explains(other, flaw) and (flaw.node, ROWS) in reached[other] for other in flaws):

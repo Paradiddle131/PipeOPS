@@ -376,7 +376,7 @@ export function TableCard(props: TableProps) {
             <Neighbours tiles={tile.out.map((i) => all.tiles[i])} onStep={onStep} />
           </div>
         )}
-        <Parts tile={tile} open={props.part} nameOf={props.nameOf} onPart={props.onPart} />
+        <Parts now={!run} tile={tile} open={props.part} nameOf={props.nameOf} onPart={props.onPart} />
         {!run && tile.access && <Readers reads={tile.access.reads} onReader={props.onReader} />}
         {!run && tile.access && <Queries key={tile.key} queries={tile.access.queries} />}
         {!run && (

@@ -127,6 +127,7 @@ export function makePlatform(size) {
       if (random() < 0.12) link(pick(other().mart), t);
     });
   }
+  for (const n of nodes) if (n.kind === 'dashboard') n.parts = charts(n, edges);
   breakSome(nodes, edges, pick, random, Math.max(2, Math.round(size / 230)));
   const count = (key) => nodes.reduce((sum, n) => ({ ...sum, [n[key]]: (sum[n[key]] ?? 0) + 1 }), {});
   return {
@@ -144,6 +145,17 @@ export function makePlatform(size) {
     nodes,
     edges,
   };
+}
+
+/** One chart for each table a dashboard reads, or three of the only one. */
+function charts({ name, id }, edges) {
+  const reads = edges.filter((e) => e.to === id).map((e) => e.from);
+  const about = (at) => nameOf('output', '', at.split('.')[2], '', 'dashboard').replace(' dashboard', '');
+  if (reads.length > 1) return reads.map((at) => ({ name: about(at), tables: [at] }));
+  return ['per day', 'by country', 'this month'].map((how) => ({
+    name: name.replace('dashboard', how),
+    tables: reads,
+  }));
 }
 
 /** A few tables fail, everything after them is blocked, and some others are late. */
