@@ -1,4 +1,4 @@
-import type { Tile } from '../graph/types.ts';
+import { STATUSES, type Status, type Tile } from '../graph/types.ts';
 import type { Cause, Change, Gap, LateFile, OddRows, Past, Problem, Run, Spent, State } from './types.ts';
 
 /** 0.4 s, 48 s, 12 min 5 s, 3 h 20 min. */
@@ -140,6 +140,12 @@ export const looks = (tile: Tile) => {
 /** The same, and what will keep its next run away. Its rows are fine until then. */
 export const watch = (tile: Tile) =>
   [tile.late?.ahead && tile.late.text, looks(tile)].filter(Boolean).join(', ');
+
+/** What the counts pick out: tables in a state, or those that ran well with something to look at. */
+export type Picked = Status | 'look';
+export const PICKS: Picked[] = [...STATUSES, 'look'];
+export const isIn = (t: Tile, picks: ReadonlySet<Picked>) =>
+  picks.has(t.status) || (picks.has('look') && !!watch(t));
 
 /** What was not as usual, in a few words. */
 export function unusual({ what, usual, now, text, sure }: Change): string | undefined {

@@ -444,7 +444,8 @@ function plate(pen: Pen, scene: Scene, t: Tile, strength: number, named: number,
   pen.globalAlpha = alpha;
   if (named && full && t.part)
     paintPart(pen, t, scene.nameOf(t.part.table), { width, height, inset, ink, pixel });
-  if (named && why) {
+  // too faint to read, it would only be in the way
+  if (named && why && live) {
     // beside the second line of the name, or else beside the last line of the reason
     const low = lines.length > 1 ? top + LINE : height / 2 - 15;
     if (waits) {

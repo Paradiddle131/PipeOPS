@@ -321,6 +321,15 @@ select.pill {
   display: flex;
   gap: 6px;
 }
+.health .word {
+  display: none;
+}
+/* rules and steps need the room themselves */
+@media (min-width: 1100px) {
+  .top:not(:has(.rules, .steps)) .word {
+    display: inline;
+  }
+}
 .rules {
   display: flex;
   gap: 6px;
@@ -407,6 +416,7 @@ select.pill {
 .card > .body {
   flex: 0 1 auto;
   display: grid;
+  grid-auto-rows: max-content;
   gap: inherit;
   margin: -3px -16px;
   padding: 3px 16px;
@@ -1124,7 +1134,6 @@ select.pill {
   }
   .pill.silent span,
   .wide-only,
-  .health:has(.failed, .blocked, .stale) :is(.ok, .unknown),
   /* no room beside three states, and the finder has them too */
   .health:has(.failed):has(.blocked):has(.stale) ~ .waiting {
     display: none;
@@ -1784,6 +1793,9 @@ button.reason {
 }
 button.reason svg {
   flex: none;
+}
+button.reason span {
+  min-width: 0;
 }
 button.reason[aria-expanded='true'] svg {
   rotate: 180deg;
