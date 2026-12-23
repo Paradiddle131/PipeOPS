@@ -133,6 +133,15 @@ test('dragging through a run fills the map as it happened, and nothing plays by 
   await expect.poll(async () => (await look(page)).head).toBeNull();
 });
 
+test('the link in a message says where it began and that it is over', async ({ page }) => {
+  const { problems } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
+  const [{ began, times }] = problems.filter((p: { text: string }) => p.text.includes('customer_id'));
+  await open(page, `#graph=pplk8s&run=${times[0].runs[0]}&table=${began[0]}`);
+  await expect(page.locator('.head .failed')).toHaveText(/^Began here, fixed 22 Dec/);
+  await expect(page.locator('.body .reason')).toHaveText(/synthetic_orders has 1 row without customer_id/);
+  if (page.viewportSize()!.width >= 760) await expect(page.locator('.why .over')).toHaveText(/^Fixed 22 Dec/);
+});
+
 test('a press on the reason goes to the table where it began', async ({ page }) => {
   const { traces } = await (await page.request.get('/graphs/pplk8s/traces.json')).json();
   const { id } = traces.find((t: { cause?: { text: string } }) => t.cause?.text.includes('is gone from'));
@@ -407,9 +416,12 @@ test('failures with one cause are one problem, which says since when and leads t
 });
 
 test('what went wrong since the last visit stands out', async ({ page }) => {
-  const last = (made: string) =>
+  // the example moves along with the clock
+  const file = await (await page.request.get('/graphs/made-up-130/traces.json')).json();
+  const began = file.problems.map((p: { times: { since: string }[] }) => Date.parse(p.times[0].since));
+  const last = (made: number) =>
     page.evaluate((at) => {
-      localStorage.setItem('visit of made-up-130', JSON.stringify({ at: 1, made: Date.parse(at) }));
+      localStorage.setItem('visit of made-up-130', JSON.stringify({ at: 1, made: at }));
       location.reload();
     }, made);
   await page.goto('/#graph=made-up-130');
@@ -417,13 +429,13 @@ test('what went wrong since the last visit stands out', async ({ page }) => {
   await expect(failed).toBeVisible();
   await expect(failed).not.toHaveClass(/new/);
   // one of the two went wrong the night before
-  await last('2026-12-22T12:00:00Z');
+  await last((Math.min(...began) + Math.max(...began)) / 2);
   await expect(failed).toHaveClass(/new/);
   await failed.hover();
   await expect(page.locator('.tip')).toContainText('1 since you were last here');
   await failed.click();
-  await expect(page.locator('.holds .why')).toHaveText([/since 21 Dec$/, /new$/]);
-  await last('2026-12-23T00:00:00Z');
+  await expect(page.locator('.holds .why')).toHaveText([/since \d+ \w+$/, /new$/]);
+  await last(Date.parse(file.generated_at));
   await expect(failed).toBeVisible();
   await expect(failed).not.toHaveClass(/new/);
 });

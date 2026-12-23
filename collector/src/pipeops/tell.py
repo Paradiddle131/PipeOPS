@@ -39,7 +39,7 @@ class Item:
     runs: list[str] = field(default_factory=list)
     tables: list[str] = field(default_factory=list)  # where it began and what failed
     failed: list[str] = field(default_factory=list)
-    holds: list[str] = field(default_factory=list)  # names of what waits for it, dashboards and files first
+    holds: list[str] = field(default_factory=list)  # what waits for it, dashboards and files first
 
     def is_also(self, was: dict[str, Any]) -> bool:
         """A problem gets another name when more becomes known about why it happened."""
@@ -58,7 +58,7 @@ def items(problems: list[dict[str, Any]], traces: list[dict[str, Any]], graph: G
             p["id"], p["text"] if p["sure"] == "known" else f"{p['text']} (probably)",
             parse_time(latest["since"]), parse_time(latest["over"]) if "over" in latest else None,
             not failed.isdisjoint(latest["runs"]), latest["runs"], [*p["began"], *p["failed"]],
-            p["failed"], _names(p["held_up"], graph),
+            p["failed"], _ends_first(p["held_up"], graph),
         ))  # fmt: skip
     return out
 
@@ -76,15 +76,23 @@ def missed(late: list[dict[str, Any]], graph: Graph, built: dict[str, datetime])
         text = f"{pipeline} did not start" if "earliest" in entries[0] else entries[0]["text"]
         out.append(Item(
             f"run {pipeline} after {since}", text, parse_time(entries[0]["missing"]["due"]),
-            tables=tables, failed=filled, holds=_names(tables, graph),
+            tables=tables, failed=filled, holds=_ends_first(tables, graph),
         ))  # fmt: skip
     return out
 
 
-def _names(tables: list[str], graph: Graph) -> list[str]:
-    """Dashboards and files first."""
-    nodes = [graph.nodes[at] for at in tables if at in graph.nodes]
-    return [n["name"] for n in sorted(nodes, key=lambda n: n["stage"] != "output")]
+def _ends_first(tables: list[str], graph: Graph) -> list[str]:
+    """Dashboards and files, then tables."""
+    return sorted(
+        (at for at in tables if at in graph.nodes), key=lambda at: graph.nodes[at]["stage"] != "output"
+    )
+
+
+def doubted(graph: Graph, found: dict[str, list]) -> set[str]:
+    """Dashboards and files that something is still wrong with, such as days that are missing."""
+    spoilt = {c["node"] for c in found["carried"]}
+    ends = (n for n in graph.nodes.values() if n["stage"] == "output")
+    return {n["id"] for n in ends if n["id"] in spoilt or n["status"] in ("failed", "blocked", "stale")}
 
 
 def built(graph: Graph, traces: list[dict[str, Any]]) -> dict[str, datetime]:
@@ -126,13 +134,16 @@ class Teller:
         self.known: dict[str, dict[str, Any]] = kept["told"] if kept.get("audience") == audience else {}
         self.found: list[Item] = []
         self.built: dict[str, datetime] = {}
+        self.names: dict[str, str] = {}
+        self.doubted: set[str] = set()
         self.heard: list[Item] | None = None  # Nothing can be over before the first look.
         self.wait, self.again = 0.0, 0.0
         self.trouble: str | None = None
 
     def learn(self, graph: Graph, traces: list[dict[str, Any]], found: dict[str, list]) -> None:
         """All of it cut for the audience of the messages."""
-        self.built = built(graph, traces)
+        self.built, self.doubted = built(graph, traces), doubted(graph, found)
+        self.names = {at: n["name"] for at, n in graph.nodes.items()}
         self.found = items(found["problems"], traces, graph) + missed(found["late"], graph, self.built)
 
     def hear(self, told: Iterable[dict[str, Any]], now: datetime) -> None:
@@ -193,6 +204,7 @@ class Teller:
                 was = self.known[at] = {"seen": now.isoformat(), "told": False}
             was.pop("gone", None)
             was |= {"text": item.text, "runs": item.runs, "tables": item.tables, "failed": item.failed}
+            was["holds"] = item.holds
             was.setdefault("since", iso(item.since.timestamp()))
             if not was["told"] and item.ended and now - parse_time(was["seen"]) >= SETTLED:
                 starts.append(item)
@@ -206,15 +218,24 @@ class Teller:
     def _start(self, item: Item) -> str:
         lines = [f"{self.platform}: {_safe(item.text)}"]
         if item.holds:
-            more = len(item.holds) - NAMED
-            names = ", ".join(map(_safe, item.holds[:NAMED]))
-            lines.append(f"Holds up {names}" + (f" and {more} more" if more > 0 else ""))
-        about = {"run": item.runs[0]} if item.runs else {}
-        return "\n".join([*lines, *self._address(about | ({"table": item.tables[0]} if item.tables else {}))])
+            lines.append(f"Holds up {self._few(item.holds)}")
+        return "\n".join([*lines, *self._place(item.runs, item.tables)])
 
     def _end(self, item: Item, was: dict[str, Any]) -> str:
         lasted = _spell(item.over - parse_time(was["since"]))
-        return f"{self.platform}: over after {lasted}: {_safe(item.text)}"
+        lines = [f"{self.platform}: over after {lasted}: {_safe(item.text)}"]
+        if still := [at for at in was.get("holds", []) if at in self.doubted]:
+            lines.append(f"Not right yet: {self._few(still)}")
+        return "\n".join([*lines, *self._place(was["runs"], was["tables"])])
+
+    def _few(self, tables: list[str]) -> str:
+        more = len(tables) - NAMED
+        names = ", ".join(_safe(self.names.get(at, at)) for at in tables[:NAMED])
+        return names + (f" and {more} more" if more > 0 else "")
+
+    def _place(self, runs: list[str], tables: list[str]) -> list[str]:
+        about = {"run": runs[0]} if runs else {}
+        return self._address(about | ({"table": tables[0]} if tables else {}))
 
     def _address(self, about: dict[str, str]) -> list[str]:
         return [f"{self.link}#{urlencode({'graph': self.graph, **about})}"] if self.link else []

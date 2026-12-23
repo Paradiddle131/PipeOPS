@@ -1,4 +1,5 @@
 import { ChartGantt, ChevronLeft, ChevronRight, Clock, Map as MapIcon, Rows2, X } from 'lucide-react';
+import { capital } from '../graph/filter.ts';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { As } from '../address.ts';
 import type { Stage } from '../graph/types.ts';
@@ -8,7 +9,7 @@ import type { Cause, Problem, Run, Spent } from './types.ts';
 import { SpentBar } from './Spent.tsx';
 import { lineOf } from './timeline.ts';
 import { Wall } from './Wall.tsx';
-import { about, clock, day, lasting, missing, origin, SURE, took, when } from './words.ts';
+import { about, clock, day, fixed, lasting, missing, origin, SURE, took, when } from './words.ts';
 
 interface Props {
   run: Run;
@@ -101,9 +102,7 @@ export function Strip(props: Props) {
           </Hint>
         </div>
       )}
-      {run.cause && (
-        <Why key={run.id} first={run.cause} start={own} {...{ causes, problems, failed, onCause, blame }} />
-      )}
+      {run.cause && <Why key={run.id} start={own} {...{ run, causes, problems, onCause, blame }} />}
       <Hint side="top" tip={older ? `The ${one} before: ${about(older)}` : `No earlier ${one} is known`}>
         <button
           className="step"
@@ -184,30 +183,31 @@ export function Strip(props: Props) {
 
 /** Why the run failed, one cause at a time. */
 function Why({
-  first,
+  run,
   start,
   causes,
   problems,
-  failed,
   onCause,
   blame,
 }: {
-  first: Pick<Cause, 'text' | 'sure'>;
+  run: Run;
   /** The one of the selected table, or -1. */
   start: number;
   causes: Cause[];
   problems: ReadonlyMap<string, Problem>;
-  /** Otherwise it is what a run that is still going waits for. */
-  failed: boolean;
   onCause: (cause: Cause) => void;
   blame: Props['blame'];
 }) {
   const [{ at, from }, setAt] = useState({ at: Math.max(0, start), from: start });
   if (from !== start) setAt({ at: start < 0 ? at : start, from: start });
   const cause = causes[at];
-  const Waiting = STATUS_ICON.blocked;
-  const { text, sure } = cause ?? first;
-  const problem = problems.get(cause?.problem ?? '');
+  const [Waiting, Fine] = [STATUS_ICON.blocked, STATUS_ICON.ok];
+  // the causes come later than the run, which has the text of the first one
+  const { text, sure, problem: id } = cause ?? run.cause!;
+  const problem = problems.get(id ?? '');
+  const over = fixed(problem, run.id);
+  /** Otherwise it is what a run that is still going waits for. */
+  const failed = run.status === 'failed';
   const show = (next: number) => {
     setAt({ at: next, from: start });
     onCause(causes[next]);
@@ -233,6 +233,12 @@ function Why({
         </button>
       </Hint>
       {blame(cause?.changes)}
+      {over && (
+        <span className="over">
+          <Fine size={15} />
+          {capital(over)}
+        </span>
+      )}
       {causes.length > 1 && (
         <Hint side="top" tip={failed ? 'Press for the next failure' : 'Press for what else it waits for'}>
           <button className="rest" onClick={() => show((at + 1) % causes.length)}>

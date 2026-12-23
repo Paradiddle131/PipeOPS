@@ -897,7 +897,7 @@ export function App() {
             />
           ) : (
             <TableCard
-              {...{ runs, run, trace }}
+              {...{ runs, run, trace, problems }}
               why={why === run?.id}
               room={(wide ? cardWide : size.width - 16) - 32}
               onRun={(id) => go({ run: id === run?.id ? null : id }, !run)}

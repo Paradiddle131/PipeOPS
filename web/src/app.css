@@ -1248,6 +1248,13 @@ select.pill {
 .holds .why .others {
   flex: none;
 }
+.why .over {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-2);
+}
 /* the change right before a failure */
 .why .before {
   display: flex;

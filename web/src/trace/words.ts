@@ -100,6 +100,12 @@ export const SURE: Record<Cause['sure'], string> = { known: '', likely: 'Likely:
 const YEAR_DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 export const sinceShort = ({ times: [{ since }] }: Problem) => YEAR_DAY.format(Date.parse(since));
 
+/** When what went wrong in a run was put right, if it was. */
+export function fixed(problem: Problem | undefined, run: string): string | undefined {
+  const over = problem?.times.find((t) => t.runs.includes(run))?.over;
+  return over && `fixed ${day(Date.parse(over))}`;
+}
+
 /** How long a problem goes on, and whether it was there before. */
 export function lasting({ times }: Problem): string {
   const [{ since, over, runs }] = times;
