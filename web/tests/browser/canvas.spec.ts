@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, settle, test } from './test.ts';
+import { expect, test } from './test.ts';
 
 const PHONE = { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true };
 
@@ -27,6 +27,17 @@ const spot = (page: Page, which: 'failed' | 'more' | 'any' = 'failed') =>
     // a large map runs on past the edge of a phone
     return places.find((p) => p.x > 5 && p.x < innerWidth - 5 && p.y > 130 && p.y < innerHeight - 100)!;
   }, which);
+/** Waits until the camera has stopped moving. */
+async function settle(page: Page) {
+  await expect
+    .poll(async () => {
+      const a = await look(page);
+      await page.waitForTimeout(150);
+      const b = await look(page);
+      return a.x === b.x && a.y === b.y && a.zoom === b.zoom && a.kind === b.kind;
+    })
+    .toBe(true);
+}
 async function open(page: Page, hash = '#graph=made-up-130') {
   await page.goto(`/${hash}`);
   await page.waitForFunction(() => window.lineage);
