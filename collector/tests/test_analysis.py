@@ -434,6 +434,20 @@ def test_a_login_refused_to_several_pipelines_is_one_problem(said):
     assert (problem["kind"], len(problem["times"][0]["runs"])) == ("permission", 2)
 
 
+def test_a_problem_is_over_when_another_pipeline_has_built_all_of_its_tables():
+    """As when nothing ties a run of dbt to the Airflow run that started it."""
+
+    def build(day, *tables, **more):
+        model = span(2, f"step of night {day}", 0, 5, writes=list(tables), step=f"{day}/step", **more)
+        return night(day, [model], 5, name=f"pipeline {day}", status=more.get("status", "ok"))
+
+    broken = build(0, "silver.orders", "raw.rates", status="failed")
+    (problem,) = problems(broken, build(1, "silver.orders"))
+    assert "over" not in problem["times"][0]
+    (problem,) = problems(broken, build(1, "silver.orders"), build(2, "raw.rates"))
+    assert problem["times"][0]["over"] == at(2, 5)
+
+
 def test_a_problem_that_another_try_got_over_held_nothing_up():
     gone = 'relation "mart.rates" does not exist'
     first = span(3, "try 1", 0, 4, parent=2, kind="attempt", status="failed", status_reason=gone)

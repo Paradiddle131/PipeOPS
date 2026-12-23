@@ -171,6 +171,7 @@ export function App() {
   const { live, last } = useLive(source?.live && wanted);
   const known = sources.length > 0 && !(source?.live && !live);
   const version = live?.files.graph;
+  const follows = source?.live;
   useEffect(() => {
     if (!wanted) return;
     const path = `./graphs/${encodeURIComponent(wanted)}.json`;
@@ -179,10 +180,10 @@ export function App() {
     let current = true;
     readJson<GraphFile>(path).then(
       (file) => current && setLoaded({ id: wanted, file }),
-      (e: Error) => current && setProblem(e.message),
+      (e: Error) => current && setProblem(follows ? 'Reading the platform for the first time' : e.message),
     );
     return () => void (current = false);
-  }, [wanted, version]);
+  }, [wanted, version, follows]);
 
   const opens = written.column || written.value ? null : written.run;
   const single = useRuns(known && source?.runs ? wanted : undefined, opens, live);

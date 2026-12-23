@@ -4,15 +4,17 @@ pplk8s is a data platform lab: Airflow, dbt and an extraction service on a local
 
 ## Live
 
-With your pplk8s running, and uv, Node 22, `kubectl`, `jq` and `curl`:
+With your pplk8s running, and uv, Node 22, `kubectl`, `jq`, `git` and `curl`:
 
     ./live.sh ~/pplk8s
 
-Then open http://localhost:8000. It says what it could not reach and which pplk8s command starts that.
+Then open http://localhost:8000. It says what it could not reach and how to start that.
 It only reads. Type a number from a table into the search to follow it to its source.
 Add `--tell <webhook>` for messages about problems.
 
 `make tracing-up` in pplk8s adds tests, row counts, requests and queries, from the next runs on.
+
+Untried on WSL. There, install the tools and keep both checkouts in Linux, not in Windows.
 
 ## A snapshot
 
