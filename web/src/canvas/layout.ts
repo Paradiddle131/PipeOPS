@@ -95,6 +95,8 @@ const SHUT = 84;
 const CLOSE = 14;
 /** Ribbons between two stages need this much to be told apart. */
 const LEAST_GUTTER = 110;
+/** And where names would be cut, this has to do. */
+const NARROW_GUTTER = 72;
 
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
@@ -109,8 +111,19 @@ export function layout(view: View, screen: Screen, chosen: Widths = {}, way?: Wa
 }
 
 /** About how wide a text gets, a little too wide rather than too narrow. */
-export const lengthOf = (text: string) =>
-  [...text].reduce((sum, c) => sum + ('mwMW'.includes(c) ? 18.5 : 'fijlrt1. -'.includes(c) ? 7.5 : 12.4), 0);
+export const lengthOf = (text: string) => {
+  const wide = (c: string) =>
+    'mwMW'.includes(c)
+      ? 18.5
+      : 'ijl. '.includes(c)
+        ? 6
+        : 'frt1-'.includes(c)
+          ? 8.6
+          : c < 'a' && c > '@' && c !== '_'
+            ? 13.8
+            : 12.3;
+  return [...text].reduce((sum, c) => sum + wide(c), 0);
+};
 
 /** About how wide a plate has to be for the whole name, with its icon, its marks and when it is due. */
 export function fitting(t: Tile, label = t.label): number {
@@ -141,17 +154,34 @@ function broken(t: Tile, label: string): number {
   return Math.min(...halves.map(([a, b]) => Math.max(fitting(t, a), fitting(t, b))));
 }
 
-/** Shares out a width: no one gets more than they need, and who needs more than an even share gets the same. */
-function share(needs: number[], counts: number[], width: number): number[] {
-  let [left, among] = [width, total(counts)];
-  const result = needs.map(() => 0);
-  const order = needs.map((_, i) => i).sort((a, b) => needs[a] - needs[b]);
-  for (const i of order) {
-    result[i] = Math.min(needs[i], left / among);
-    left -= result[i] * counts[i];
-    among -= counts[i];
-  }
-  return result;
+/** Plates get wider in steps of this much. */
+const STEP = 6;
+
+/**
+ * Shares out a width over the stages, so that as few names as possible are cut and those lose little. Every stage
+ * gives how wide each of its names is, and how many plates stand beside each other.
+ */
+function allot(needs: number[][], beside: number[], width: number): number[] {
+  const widest = needs.map((names) => Math.max(...names));
+  if (total(widest.map((plate, s) => plate * beside[s])) <= width) return widest;
+  const room = Math.floor(width / STEP);
+  // for every width that is used: what the cut names cost at best, and the plates for that
+  let best: { cost: number; plates: number[] }[] = [{ cost: 0, plates: [] }];
+  needs.forEach((names, s) => {
+    const next: typeof best = [];
+    for (let plate = Math.min(widest[s], THIN); ; plate = Math.min(widest[s], plate + STEP)) {
+      const cost = total(names.map((need) => (need > plate ? 1 + (6 * (1 - plate / need)) ** 2 : 0)));
+      const takes = Math.ceil((plate * beside[s]) / STEP);
+      best.forEach((was, used) => {
+        const at = used + takes;
+        if (at <= room && !(next[at]?.cost <= was.cost + cost))
+          next[at] = { cost: was.cost + cost, plates: [...was.plates, plate] };
+      });
+      if (plate === widest[s]) break;
+    }
+    best = next;
+  });
+  return best.reduce((a, b) => (b.cost < a.cost ? b : a)).plates;
 }
 
 /**
@@ -254,10 +284,12 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
 
   const across = order.map((d) => most((t) => t.domain === d, vertical ? 'wide' : 'high'));
   const along = stages.map((s) => most((t) => t.stage === s, vertical ? 'high' : 'wide'));
-  const widest = (stage: Stage, say: (t: Tile) => string) =>
-    clamp(Math.max(...view.tiles.filter((t) => t.stage === stage).map((t) => fitting(t, say(t)))), THIN, 480);
   const shut = stages.map((s) => view.tiles.every((t) => t.stage !== s || t.more?.all));
-  const fits = stages.map((s, i) => (shut[i] ? SHUT : widest(s, (t) => t.label)));
+  const needs = (stage: Stage, say: (t: Tile) => string) =>
+    shut[stages.indexOf(stage)]
+      ? [SHUT]
+      : view.tiles.filter((t) => t.stage === stage).map((t) => clamp(fitting(t, say(t)), THIN, 480));
+  const whole = stages.map((s) => needs(s, (t) => t.label));
   const brief = new Set<Stage>();
   /** Finds the stages that are too narrow for names with the same start, and says whether there are more now. */
   const shorten = () => {
@@ -269,6 +301,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
   let plates = stages.map(() => 236);
   let lane = 20;
   let gutter = 84;
+  let least = LEAST_GUTTER;
   if (vertical)
     gutter = clamp(
       (screen.height * (NAME / READABLE) - total(along) * row) / (stages.length - 1 || 1),
@@ -279,20 +312,25 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     // names come first: rather a little smaller than cut short, and ribbons get what is left
     const high = total(across) * row + order.length * lane;
     const gaps = stages.length - 1 || 1;
-    const whole = total(fits.map((fit, i) => fit * along[i])) + gaps * LEAST_GUTTER + 32;
-    const zoom = Math.max(READABLE / NAME, Math.min(screen.height / high, screen.width / whole));
+    const named = total(whole.map((names, i) => Math.max(...names) * along[i]));
+    const zoom = Math.max(
+      READABLE / NAME,
+      Math.min(screen.height / high, screen.width / (named + gaps * LEAST_GUTTER + 32)),
+    );
     const free = screen.width / zoom - 32;
-    const names = Math.max(236 * total(along), free - gaps * LEAST_GUTTER);
-    plates = share(fits, along, names);
+    least = clamp((free - named) / gaps, NARROW_GUTTER, LEAST_GUTTER);
+    const names = Math.max(236 * total(along), free - gaps * least);
+    const said = () => stages.map((s, i) => (brief.has(s) ? needs(s, briefOf) : whole[i]));
+    plates = allot(whole, along, names);
     // what one stage saves by it is there for the others
-    if (shorten())
-      plates = share(
-        stages.map((s, i) => (brief.has(s) ? widest(s, briefOf) : fits[i])),
-        along,
-        names,
-      );
+    if (shorten()) plates = allot(said(), along, names);
+    // and where that is not enough, every stage with such names helps
+    if (said().some((of, i) => of.some((need) => need > plates[i]))) {
+      for (const t of view.tiles) if (t.shared) brief.add(t.stage);
+      plates = allot(said(), along, names);
+    }
     const taken = total(plates.map((plate, i) => plate * along[i]));
-    gutter = clamp((free - taken) / gaps, LEAST_GUTTER, 460);
+    gutter = clamp((free - taken) / gaps, least, 460);
     const long = taken + (stages.length - 1) * gutter;
     const spare = (long * screen.height) / screen.width - high;
     lane = clamp(lane + spare / order.length, lane, 90);
@@ -305,11 +343,14 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
     plates = plates.map((plate, i) => (shut[i] ? SHUT : Math.max(THIN, chosen[stages[i]] ?? plate)));
   brief.clear();
   shorten();
-  // on a tall screen each domain is as wide as its own names
+  // on a tall screen each domain is as wide as its own name and those of its tables
   const nameOf = (t: Tile) => (brief.has(t.stage) ? briefOf(t) : t.label);
   const broad = order.map((d) =>
     clamp(
-      Math.max(...view.tiles.filter((t) => t.domain === d).map((t) => fitting(t, nameOf(t)))),
+      Math.max(
+        1.25 * lengthOf(d),
+        ...view.tiles.filter((t) => t.domain === d).map((t) => fitting(t, nameOf(t))),
+      ),
       THIN,
       BROAD,
     ),
@@ -368,7 +409,7 @@ function lanes(view: View, screen: Screen, chosen: Widths): Picture {
           stage,
           width: plates[i],
           beside: along[i],
-          fits: fits[i],
+          fits: Math.max(...whole[i]),
           shut: shut[i],
         })),
   };

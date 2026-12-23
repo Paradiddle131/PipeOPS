@@ -1297,7 +1297,7 @@ select.pill {
   color: var(--ink-2);
 }
 
-@media (max-width: 759px) {
+@media (max-width: 759px), (max-width: 1099px) and (max-aspect-ratio: 1/1) {
   .top {
     inset-inline: 8px;
     gap: 6px;
@@ -1344,6 +1344,8 @@ select.pill {
     inset: auto 8px calc(8px + var(--safe-bottom));
     gap: 10px;
     width: auto;
+    max-width: 600px;
+    margin-inline: auto;
     padding: 14px;
   }
   /* folded until someone pulls it up */
@@ -2006,7 +2008,7 @@ button.reason[aria-expanded='true'] svg {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 759px) {
+@media (max-width: 759px), (max-width: 1099px) and (max-aspect-ratio: 1/1) {
   .why {
     height: 48px;
     padding-inline: 12px;

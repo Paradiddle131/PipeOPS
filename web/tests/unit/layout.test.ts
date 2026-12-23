@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { layout, NAME, READABLE, slotsFor, spread, type Picture } from '../../src/canvas/layout.ts';
+import { fitting, layout, NAME, READABLE, slotsFor, spread, type Picture } from '../../src/canvas/layout.ts';
 import { withGuests } from '../../src/canvas/phone.ts';
 import { briefOf } from '../../src/graph/names.ts';
 import { narrow } from '../../src/graph/filter.ts';
@@ -277,14 +277,28 @@ test('a layer that is folded away is narrow, keeps its links and gives its room 
   const raw = shut.tiles.filter((t) => t.stage === 'raw');
   expect(raw.every((t) => t.more?.all && t.in.length && t.out.length)).toBe(true);
   expect(raw.flatMap((t) => t.more!.keys).length).toBe(all.tiles.filter((t) => t.stage === 'raw').length);
-  const width = (view: View, stage: string) =>
-    layout(view, { width: 900, height: 600 }).layers!.find((l) => l.stage === stage)!.width;
-  expect(width(shut, 'raw')).toBeLessThan(width(usual, 'raw') / 2);
-  expect(width(shut, 'intermediate')).toBeGreaterThan(width(usual, 'intermediate'));
+  const widths = (view: View) => {
+    const { layers } = layout(view, { width: 900, height: 600 });
+    const of = (raw: boolean) => layers!.filter((l) => (l.stage === 'raw') === raw).map((l) => l.width);
+    return { raw: of(true)[0], others: of(false).reduce((a, b) => a + b) };
+  };
+  expect(widths(shut).raw).toBeLessThan(widths(usual).raw / 2);
+  expect(widths(shut).others).toBeGreaterThan(widths(usual).others);
   // who asks for one of its tables sees that one
   const [key] = raw[0].more!.keys;
   const found = platformView(all, room(8, { shut: new Set(['raw']), pinned: [key] }));
   expect(found.tiles[found.byKey.get(key)!].cell).toBe(raw[0].cell);
+});
+
+test('in a small window few names are cut, and none beyond recognition', () => {
+  const view = platformView(example('pplk8s'), room(3));
+  const { boxes, brief } = layout(view, { width: 890, height: 520 });
+  const given = view.tiles
+    .filter((t) => !t.more && !t.why)
+    .map((t) => boxes[t.index].width / fitting(t, brief!.has(t.stage) ? briefOf(t) : t.label));
+  expect(given.length).toBeGreaterThan(50);
+  expect(given.filter((part) => part < 0.98).length).toBeLessThan(given.length / 6);
+  expect(Math.min(...given)).toBeGreaterThan(0.6);
 });
 
 describe.each([
