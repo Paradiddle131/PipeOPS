@@ -119,7 +119,7 @@ export function Strip(props: Props) {
           <>
             <b>{run.name}</b>
             <span>{run.past ? origin(run.past) : about(run)}</span>
-            {usual !== undefined && <span>Usually takes {took(usual)}</span>}
+            {usual !== undefined && <span>Usually runs {took(usual)}</span>}
             {spent.length > 0 && <SpentBar spent={spent} />}
           </>
         }

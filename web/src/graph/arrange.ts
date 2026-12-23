@@ -1,5 +1,5 @@
 import { ago } from '../panels/ago.ts';
-import { SHORT, took as lasted } from '../trace/words.ts';
+import { brief, SHORT } from '../trace/words.ts';
 import { valuesOf, wordFor } from './filter.ts';
 import { amount } from './spent.ts';
 import type { Tile, View } from './types.ts';
@@ -12,7 +12,6 @@ export const isGroup = (text: string | null): text is Group => GROUPS.some((g) =
 /** How long the last run that went well took, in milliseconds. */
 const took = (t: Tile) =>
   (t.runs.findLast((r) => r.state === 'ok' && r.size > 0)?.size ?? 0) * 1000 || undefined;
-const brief = (ms: number) => lasted(ms).split(' ').slice(0, 2).join(' ');
 const reached = (t: Tile) => (t.node?.last_run_at ? Date.parse(t.node.last_run_at) : undefined);
 
 export interface Order {

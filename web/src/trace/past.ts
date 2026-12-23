@@ -49,6 +49,7 @@ const empty = (tile: Tile, start: number, end: number): Run => ({
   status: 'ok',
   start,
   end,
+  waited: 0,
   spans: 0,
   steps: [],
   visits: new Map(),

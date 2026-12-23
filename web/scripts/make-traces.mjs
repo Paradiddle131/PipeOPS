@@ -84,7 +84,7 @@ export function makeTraces(graph) {
   for (const { summary, analysis } of traces) {
     const seconds = traces
       .filter((t) => t.summary.name === summary.name && t.summary.start < summary.start)
-      .map((t) => (Date.parse(t.summary.end) - Date.parse(t.summary.start)) / SECOND)
+      .map(({ summary: s }) => (Date.parse(s.end) - Date.parse(s.start)) / SECOND - s.waited_s)
       .sort((a, b) => a - b);
     if (seconds.length < 3) analysis.changes = [];
     else Object.assign(analysis, { usual_s: seconds[seconds.length >> 1], past_runs: seconds.length });
@@ -407,6 +407,10 @@ function simulate({ name, nodes, graph, start, random, usual, usually, odd, back
     status: root.status,
     start: root.start,
     end: root.end,
+    waited_s: spent.reduce(
+      (sum, s) => sum + (s.what === 'queue' || s.what === 'schedule' ? s.seconds : 0),
+      0,
+    ),
     trigger: { kind: 'schedule' },
     spans: spans.length,
     failed: spans.filter((s) => s.status === 'failed').length,
@@ -431,22 +435,31 @@ function simulate({ name, nodes, graph, start, random, usual, usually, odd, back
 }
 
 const WHAT = { model: 'build', test: 'test', load: 'load', wait: 'start', delivery: 'other' };
-/** What the time of a run went to. Between two steps of the slow path something starts up or is tested. */
+/**
+ * What the time of a run went to. Between two steps of the slow path something starts up or is tested, or other
+ * steps work. Between two tasks nothing does.
+ */
 function spentOn(path, spans, start, end) {
   const spent = {};
   const add = (what, ms) => ms > 0 && (spent[what] = (spent[what] ?? 0) + ms / SECOND);
+  const tasks = spans.filter((s) => s.parent === spans[0].id);
   const between = spans
     .filter((s) => s.kind === 'wait' || s.kind === 'test')
     .sort((a, b) => a.start - b.start);
   let at = start;
+  const rest = (until) => {
+    const beside = tasks.some((s) => s.start <= at && at < s.end);
+    add(beside ? 'beside' : 'schedule', until - at);
+  };
   const gap = (until) => {
     for (const s of between) {
       if (s.end <= at || s.start >= until) continue;
-      add(s.name === 'start container' ? 'queue' : 'schedule', s.start - at);
+      if (s.name === 'start container') add('queue', s.start - at);
+      else rest(s.start);
       add(WHAT[s.kind], Math.min(s.end, until) - Math.max(s.start, at));
       at = Math.max(at, Math.min(s.end, until));
     }
-    add('schedule', until - at);
+    rest(until);
     at = Math.max(at, until);
   };
   for (const p of path) {

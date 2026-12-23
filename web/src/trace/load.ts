@@ -32,6 +32,7 @@ function toRun(file: SummaryFile, made: number): Run {
     period: ms(file.data_from),
     start,
     end: ms(file.end) ?? Math.max(start, made),
+    waited: (file.waited_s ?? 0) * 1000,
     spans: file.spans,
     steps: (file.steps ?? []).map(timed).map((s) => ({ ...s, waits: s.kind === 'wait' })),
     visits: new Map(visits.map((v) => [v.node, v])),

@@ -7,7 +7,7 @@ import { plural } from '../panels/Tips.tsx';
 import { lineOf, stack } from './timeline.ts';
 import type { Gap, Problem, Run } from './types.ts';
 import { Days } from './Days.tsx';
-import { about, holes, lacking, lasting, RAN, stretches, SURE, took, unlike, whenShort } from './words.ts';
+import { about, holes, lacking, lasting, ran, RAN, stretches, SURE, unlike, whenShort } from './words.ts';
 import { Wall } from './Wall.tsx';
 
 /** What was open and how far down it was. */
@@ -41,6 +41,8 @@ export const Reason = ({ cause, problem }: { cause: Run['cause']; problem?: Prob
 
 /** How many runs an open row starts with, and how many more each press shows. */
 const OPEN = 12;
+/** The width of a long wait in a large picture, as a share of the longest run. */
+const WAIT = 0.22;
 
 /** A run, or the first and last period of a stretch without any. */
 type Item = Run | number[];
@@ -102,7 +104,9 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
         const gap = gaps.get(name);
         const row = items.length <= fit ? items : items.slice(0, fit - 1);
         const shown = row.filter(isRun);
-        const longest = Math.max(...shown.map((r) => lineOf(r).length));
+        const longest = (room = 0) => Math.max(...shown.map((r) => lineOf(r, room).length));
+        // a large picture says in its hatching how long nothing worked
+        const room = count ? longest() * WAIT : 0;
         const rows = Math.max(
           ...shown.flatMap((r) => [[...r.visits.values()], r.steps]).map((l) => stack(l).rows),
         );
@@ -184,7 +188,7 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
                     }
                   >
                     <button className={`run ${r.status}`} onClick={() => onRun(r.id)}>
-                      <Wall run={r} stageOf={stageOf} span={longest} />
+                      <Wall run={r} stageOf={stageOf} span={longest(room)} room={room} />
                       <span className="unseen">
                         {r.name}, {RAN[r.status]}
                       </span>
@@ -192,7 +196,7 @@ export function Runs({ runs, problems, gaps, kept, stageOf, slots, onRun }: Prop
                         {r.status === 'failed' && <Failed size={14} />}
                         {(r.status === 'queued' || r.status === 'running') && <Waiting size={14} />}
                         {whenShort(r)}
-                        {count && <em>{took(r.end - r.start)}</em>}
+                        {count && <em>{ran(r)}</em>}
                       </span>
                       {count && said.get(r.id) && <span className="cause">{said.get(r.id)}</span>}
                     </button>

@@ -18,6 +18,7 @@ from .graph import parse_time
 SAME_MOMENT = 0.05  # Seconds. Tools round and send their times apart.
 NEVER = float("inf")
 NEARBY = 1.0  # A step that ended this shortly before another began may well have released it.
+Stretch = tuple[float, float]  # From when to when.
 
 
 @dataclass(eq=False)
@@ -159,6 +160,36 @@ class Night:
         parts: list[Part] = []
         _through(root, root.end, root.start, parts)
         return _joined(parts[::-1])
+
+
+def idle(step: Step) -> list[Stretch]:
+    """When nothing of it worked: it waited for something outside, or stood still until it was tried again."""
+    if step.waits:
+        return [(step.start, step.end)]
+    parts = [c for c in step.children if c.start is not None]
+    ends = {c: step.end if c.end is None else c.end for c in parts}
+    rests = {c: idle(c) if c.end is not None else [] for c in parts}
+    worked = [x for c in parts for x in _without([(c.start, ends[c])], rests[c])]
+    if parts and (step.tried_again or step.span["kind"] == "pipeline"):
+        return _without([(step.start, step.end)], worked)
+    return _without([x for c in parts for x in rests[c]], worked)
+
+
+def _without(stretches: list[Stretch], cuts: list[Stretch]) -> list[Stretch]:
+    """What is left of the stretches, joined where they overlap."""
+    out, cuts, done = [], sorted(cuts), float("-inf")
+    for start, end in sorted(stretches):
+        start = max(start, done)
+        for since, until in cuts:
+            if since >= end:
+                break
+            if since > start:
+                out.append((start, since))
+            start = max(start, until)
+        if end > start:
+            out.append((start, end))
+        done = max(done, end)
+    return out
 
 
 def _through(step: Step, until: float, since: float, parts: list[Part]) -> None:
