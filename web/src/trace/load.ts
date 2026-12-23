@@ -24,6 +24,7 @@ function toRun(file: SummaryFile, made: number): Run {
   return {
     id: file.id,
     name: file.name,
+    runId: file.run_id,
     status: file.status,
     reason: file.status_reason,
     trigger: file.trigger?.kind,
@@ -37,6 +38,12 @@ function toRun(file: SummaryFile, made: number): Run {
     steps: (file.steps ?? []).map(timed).map((s) => ({ ...s, waits: s.kind === 'wait' })),
     visits: new Map(visits.map((v) => [v.node, v])),
   };
+}
+
+/** The run that a link from Airflow is about. A plus in an address may have become a space. */
+export function runOf(runs: Run[], dag: string, dagRun: string | null): Run | undefined {
+  const plain = (id?: string) => id?.replaceAll(' ', '+');
+  return runs.find((r) => r.name === dag && (!dagRun || plain(r.runId) === plain(dagRun)));
 }
 
 type Known = Map<string, { said: string; run: Run }>;
