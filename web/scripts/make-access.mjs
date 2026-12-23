@@ -64,6 +64,12 @@ export function makeAccess(graph, random) {
       const from = edges.find((e) => e.to === n.id).from;
       return { node: n.id, personal: [[from, COLUMNS[n.domain][1]]], to: [] };
     });
+  const personal = Object.fromEntries(
+    nodes
+      .filter((n) => COLUMNS[n.domain] && ['raw', 'staging', 'intermediate', 'mart'].includes(n.stage))
+      .filter((n, i) => i % 2 || reads.some((r) => r.table === n.id && r.personal))
+      .map((n) => [n.id, COLUMNS[n.domain].filter((c) => PERSONAL.includes(c))]),
+  );
   return {
     schema_version: '1',
     platform: graph.platform,
@@ -73,6 +79,8 @@ export function makeAccess(graph, random) {
     until: generated_at,
     closed: Object.fromEntries(closed.filter(([, { tables }]) => tables.length)),
     given,
+    personal,
+    rights: allow(nodes, reads, level, generated_at),
     reads,
     queries,
     unclear: 0,
@@ -102,4 +110,26 @@ function spend({ nodes, edges, generated_at }, reads, random) {
     if (!used.has(n.id) && n.stage !== 'source')
       n.unused_since = new Date(Date.parse(generated_at) - 19 * 24 * HOUR).toISOString();
   return queries.sort((a, b) => b.seconds - a.seconds).slice(0, 100);
+}
+
+/** Whoever read a table may, analysts may read what is not raw, and the data team reads it all. */
+function allow(nodes, reads, level, asked_at) {
+  const own = nodes.filter((n) => n.stage !== 'source' && n.stage !== 'output');
+  const wide = own.filter((n) => n.stage !== 'raw').map((n) => n.id);
+  const analysts = [...PEOPLE.slice(0, 3), 'ivo.berg@shop.example'];
+  const given = analysts.map((who) => ({ who, by: ['analysts'], tables: wide }));
+  for (const who of PEOPLE.slice(3)) {
+    const tables = reads.filter((r) => r.who === who && !r.refused).map((r) => r.table);
+    if (tables.length) given.push({ who, tables: [...new Set(tables)] });
+  }
+  const customers = own.filter((n) => n.domain === 'customer').map((n) => n.id);
+  given.push({ who: 'crm-sync@shop.example', columns: ['customer_id', 'country'], tables: customers });
+  const strict = own.filter((n) => level(n) > 2 && wide.includes(n.id));
+  return {
+    asked_at,
+    everything: ['data-team@shop.example'],
+    groups: ['data-team@shop.example'],
+    given,
+    above: strict.flatMap((n) => analysts.map((who) => [n.id, who])),
+  };
 }
