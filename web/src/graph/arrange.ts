@@ -4,8 +4,8 @@ import { valuesOf, wordFor } from './filter.ts';
 import { amount } from './spent.ts';
 import type { Tile, View } from './types.ts';
 
-/** What lanes stand for. Without one, everything is a single set of tables by layer. */
-export const GROUPS = ['domain', 'owner', 'level', 'none'] as const;
+/** What lanes stand for. */
+export const GROUPS = ['domain', 'owner', 'level'] as const;
 export type Group = (typeof GROUPS)[number];
 export const isGroup = (text: string | null): text is Group => GROUPS.some((g) => g === text);
 
@@ -41,9 +41,15 @@ export type Sort = keyof typeof ORDERS;
 export const SORTS = Object.keys(ORDERS) as Sort[];
 export const isSort = (text: string | null): text is Sort => SORTS.some((s) => s === text);
 
+/** An order says too little when its tiles would show only one or two different values. */
+const TELLS = 3;
 /** The orders that tell these tables apart, and the one that is on. */
 export const sortsFor = (all: View, on: Sort | null = null) => {
-  const known = SORTS.filter((s) => all.tiles.some((t) => ORDERS[s].value(t)));
+  const known = SORTS.filter((s) => {
+    const { value, say }: Order = ORDERS[s];
+    const values = all.tiles.map(value).filter((v) => v !== undefined);
+    return s === on || (values.some(Boolean) && new Set(values.map(say)).size >= TELLS);
+  });
   // the last run says little next to what all of them took
   return known.filter((s) => s !== 'slow' || s === on || !known.includes('build'));
 };
@@ -52,9 +58,16 @@ const LEVELS = ['public', 'internal', 'confidential', 'secret'];
 
 const groupOf = (t: Tile, by: Group): string => {
   if (by === 'domain') return t.domain;
-  if (by === 'none') return '';
   const [value] = valuesOf(t, by);
   return value ? wordFor({ field: by, value }) : 'No owner';
+};
+
+/** The ways to group that make more than one group, with the one that is on. Nothing when there is no choice. */
+export const groupsFor = (all: View, on: Group): Group[] => {
+  const found = GROUPS.filter(
+    (by) => by === 'domain' || by === on || new Set(all.tiles.map((t) => groupOf(t, by))).size > 1,
+  );
+  return found.length > 1 ? found : [];
 };
 
 /** The same tables with something else than their domain as their lane. */

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { ORDERS, regroup, SORTS, sortsFor } from '../../src/graph/arrange.ts';
+import { groupsFor, ORDERS, regroup, SORTS, sortsFor } from '../../src/graph/arrange.ts';
 import { layout } from '../../src/canvas/layout.ts';
 import { platformView } from '../../src/graph/views.ts';
 import { example, graph, room } from './helpers.ts';
@@ -24,7 +24,7 @@ test('each order puts the highest first in every group, and what is not known la
   }
 });
 
-test('an order that no table has a value for is not offered', () => {
+test('an order that hardly tells tables apart is not offered', () => {
   const small = graph(
     [
       { id: 'a', stage: 'raw' },
@@ -32,11 +32,22 @@ test('an order that no table has a value for is not offered', () => {
     ],
     ['a>b'],
   );
-  expect(sortsFor(small)).toEqual(['read']);
+  expect(sortsFor(small, 'read')).toEqual(['read']);
+  expect(sortsFor(small)).toEqual([]);
 });
 
-test('lanes can stand for owners, labels or nothing, and keep every table', () => {
-  const lanes = (by: 'owner' | 'level' | 'none') => {
+test('a way to group that makes one group is not offered, unless it is on', () => {
+  const alike = {
+    ...all,
+    tiles: all.tiles.map((t) => ({ ...t, node: { ...t.node!, sensitivity: 'secret' } })),
+  };
+  expect(groupsFor(all, 'domain')).toEqual(['domain', 'owner', 'level']);
+  expect(groupsFor(alike as typeof all, 'domain')).toEqual(['domain', 'owner']);
+  expect(groupsFor(alike as typeof all, 'level')).toEqual(['domain', 'owner', 'level']);
+});
+
+test('lanes can stand for owners or labels, and keep every table', () => {
+  const lanes = (by: 'owner' | 'level') => {
     const view = platformView(regroup(all, by), room(8), true);
     const count = view.tiles.reduce((n, t) => n + (t.more ? t.more.keys.length : 1), 0);
     expect(count).toBe(all.tiles.length);
@@ -44,7 +55,6 @@ test('lanes can stand for owners, labels or nothing, and keep every table', () =
   };
   expect(lanes('owner')).toEqual(['lanes', new Set(all.tiles.map((t) => t.node!.owner)).size]);
   expect(lanes('level')[0]).toBe('lanes');
-  expect(lanes('none')).toEqual(['tables', 1]);
 });
 
 test('labels go from the least to the most strict', () => {
